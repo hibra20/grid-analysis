@@ -5,6 +5,34 @@ import { utc } from '../api/views';
 import { UNASSIGNED, type AnalysisInfo } from '../hooks/useAnalysis';
 import { downloadText, toCsv } from '../util/csv';
 import { useGridFilter } from '../hooks/useGridFilter';
+import FilterTh, { FilterStatus } from './table/FilterTh';
+import { useColumnFilters } from '../hooks/useColumnFilters';
+import type { ColumnDef } from '../util/columnFilter';
+
+const ANALYSIS_COLUMNS: ColumnDef<AnalysisInfo>[] = [
+  { key: 'created', label: 'Created', type: 'text', value: (a) => a.created_at ?? a.name },
+  { key: 'project', label: 'Project / study case', type: 'text', value: (a) => [a.project, a.study_case].filter(Boolean).join(' / ') },
+  { key: 'engine', label: 'Engine', type: 'text', value: (a) => a.engine_version },
+  { key: 'scenarios', label: 'Scenarios', type: 'number', value: (a) => a.scenarios },
+  { key: 'status', label: 'Status', type: 'text', value: (a) => a.status },
+  { key: 'start', label: 'Period (UTC)', type: 'number', value: (a) => a.period_start },
+];
+const PAIR_COLUMNS: ColumnDef<ScenarioPair>[] = [
+  { key: 'equipment', label: 'Switched off', type: 'text', value: (p) => p.equipment.join(', ') },
+  { key: 'a', label: 'A', type: 'text', value: (p) => p.a?.name },
+  { key: 'b', label: 'B', type: 'text', value: (p) => p.b?.name },
+  { key: 'peakA', label: 'Peak loading A', type: 'number', value: (p) => p.a?.loading_max },
+  { key: 'peakB', label: 'B', type: 'number', value: (p) => p.b?.loading_max },
+  { key: 'delta', label: 'Δ', type: 'number', value: (p) => p.delta_loading_max },
+  { key: 'vminA', label: 'Lowest voltage A', type: 'number', value: (p) => p.a?.voltage_min },
+  { key: 'vminB', label: 'B', type: 'number', value: (p) => p.b?.voltage_min },
+  { key: 'overA', label: 'Overloaded times A', type: 'number', value: (p) => p.a?.overloaded_times },
+  { key: 'overB', label: 'B', type: 'number', value: (p) => p.b?.overloaded_times },
+];
+const first = (v: ElementDelta['a']) => (Array.isArray(v) ? v[0] : v);
+const second = (v: ElementDelta['a']) => (Array.isArray(v) ? v[1] : v);
+/** Rows per request when every element is loaded for the column filters (the server's largest page). */
+const ALL_PAGE = 5000;
 
 const PAGE = 200;
 const num = (v: number | null | undefined, digits = 1, unit = '') =>
@@ -53,6 +81,7 @@ export default function CompareDialog({ refreshKey }: { refreshKey: number }) {
         .some((v) => v?.toLowerCase().includes(needle))));
   }, [analyses, query, status]);
   const statuses = useMemo(() => [...new Set((analyses ?? []).map((a) => a.status))].sort(), [analyses]);
+  const analysisTable = useColumnFilters(shown, ANALYSIS_COLUMNS);
 
   const key = picked.length === 2 ? picked.join('|') : '';
   useEffect(() => {
@@ -97,12 +126,15 @@ export default function CompareDialog({ refreshKey }: { refreshKey: number }) {
           <span className="ab-sub">Tick two analyses: the earlier is A, the later B.</span>
         </div>
         {analyses === null && open && <div className="ab-empty" aria-busy>Loading analyses …</div>}
+        {analyses !== null && <FilterStatus table={analysisTable} noun="analyses" />}
         {analyses !== null && (
           <div className="ab-compare__scroll ab-compare__list">
             <table className="ab-table">
-              <thead><tr><th /><th>Created</th><th>Project / study case</th><th>Engine</th><th className="ab-num">Scenarios</th><th>Status</th><th>Period (UTC)</th></tr></thead>
+              <thead><tr><th /><FilterTh table={analysisTable} column="created" /><FilterTh table={analysisTable} column="project" />
+                <FilterTh table={analysisTable} column="engine" /><FilterTh table={analysisTable} column="scenarios" className="ab-num" />
+                <FilterTh table={analysisTable} column="status" /><FilterTh table={analysisTable} column="start" format={(v) => utc(Number(v))} /></tr></thead>
               <tbody>
-                {shown.map((a) => {
+                {analysisTable.rows.map((a) => {
                   const side = picked.indexOf(a.id);
                   return (
                     <tr key={a.id} aria-selected={side >= 0} onClick={() => toggle(a.id)} className="ab-compare__row">
@@ -117,7 +149,7 @@ export default function CompareDialog({ refreshKey }: { refreshKey: number }) {
                     </tr>
                   );
                 })}
-                {shown.length === 0 && <tr><td colSpan={7} className="ab-sub">No analysis matches.</td></tr>}
+                {analysisTable.rows.length === 0 && <tr><td colSpan={7} className="ab-sub">No analysis matches.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -141,6 +173,7 @@ function Checks({ checks }: { checks: CompareCheck[] }) {
 }
 
 function AnalysisResult({ data, pair, onPair }: { data: AnalysisComparison; pair: ScenarioPair | null; onPair: (p: ScenarioPair | null) => void }) {
+  const pairTable = useColumnFilters(data.pairs, PAIR_COLUMNS);
   return (
     <section className="ab-compare" aria-label="Comparison of the two analyses">
       <h4 className="across-card__title">Comparability</h4>
@@ -154,18 +187,16 @@ function AnalysisResult({ data, pair, onPair }: { data: AnalysisComparison; pair
         </details>
       )}
       <h4 className="across-card__title">Scenarios (largest change of the peak loading first)</h4>
+      <FilterStatus table={pairTable} noun="scenario pairs" />
       <div className="ab-compare__scroll">
         <table className="ab-table">
           <thead>
             <tr>
-              <th>Switched off</th><th>A</th><th>B</th>
-              <th className="ab-num">Peak loading A</th><th className="ab-num">B</th><th className="ab-num">Δ</th>
-              <th className="ab-num">Lowest voltage A</th><th className="ab-num">B</th>
-              <th className="ab-num">Overloaded times A</th><th className="ab-num">B</th><th />
+              {PAIR_COLUMNS.map((c, i) => <FilterTh key={c.key} table={pairTable} column={c.key} className={i > 2 ? 'ab-num' : undefined} />)}<th />
             </tr>
           </thead>
           <tbody>
-            {data.pairs.map((p) => {
+            {pairTable.rows.map((p) => {
               const id = `${p.a?.id}|${p.b?.id}`;
               const chosen = pair !== null && `${pair.a?.id}|${pair.b?.id}` === id;
               return (
@@ -199,31 +230,70 @@ const value = (v: ElementDelta['a'], metric: 'loading' | 'voltage') =>
 
 function ElementComparison({ a, b }: { a: string; b: string }) {
   const [metric, setMetric] = useState<'loading' | 'voltage'>('loading');
-  const { grid, kv } = useGridFilter();  // the header's global filters
+  const { grid, kv, scope } = useGridFilter();  // the evaluation's filters
+  const scopeKey = JSON.stringify(scope);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const [result, setResult] = useState<{ key: string; data: ScenarioComparison } | null>(null);
   const [error, setError] = useState('');
-  const key = `${metric}|${query}|${limit}|${grid}|${kv}`;
+  const key = `${metric}|${query}|${limit}|${grid}|${kv}|${scopeKey}`;
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      compare.scenarios(a, b, metric, { limit, offset: 0, q: query.trim() }, { grid, kv }, controller.signal)
+      compare.scenarios(a, b, metric, { limit, offset: 0, q: query.trim() }, { grid, kv, scope }, controller.signal)
         .then((data) => { setResult({ key, data }); setError(''); })
         .catch(() => { if (!controller.signal.aborted) setError('The two scenarios could not be compared.'); });
     }, 200);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [a, b, metric, query, limit, key, grid, kv]);
+  }, [a, b, metric, query, limit, key, grid, kv, scope]);
   const data = result?.key === key ? result.data : result?.data ?? null;
   const loading = metric === 'loading';
+  const elementColumns = useMemo<ColumnDef<ElementDelta>[]>(() => [
+    { key: 'name', label: 'Element', type: 'text', value: (r) => r.name },
+    { key: 'type', label: 'Type', type: 'text', value: (r) => r.type },
+    { key: 'grid', label: 'Grid', type: 'text', value: (r) => r.grid },
+    { key: 'kv', label: 'kV', type: 'number', value: (r) => r.nominal_kv },
+    ...(loading ? [
+      { key: 'a', label: 'A', type: 'number', value: (r) => first(r.a) },
+      { key: 'b', label: 'B', type: 'number', value: (r) => first(r.b) },
+    ] as ColumnDef<ElementDelta>[] : [
+      { key: 'a', label: 'A min', type: 'number', value: (r) => first(r.a) },
+      { key: 'aMax', label: 'A max', type: 'number', value: (r) => second(r.a) },
+      { key: 'b', label: 'B min', type: 'number', value: (r) => first(r.b) },
+      { key: 'bMax', label: 'B max', type: 'number', value: (r) => second(r.b) },
+    ] as ColumnDef<ElementDelta>[]),
+    { key: 'delta', label: 'B − A', type: 'number', value: (r) => r.delta },
+    { key: 'state', label: 'State', type: 'text', value: (r) => STATE_LABEL[r.state] ?? r.state },
+  ], [loading]);
+  // A column filter or sort needs every element, not one page: load them all once.
+  const [all, setAll] = useState<{ key: string; rows: ElementDelta[] } | null>(null);
+  const allKey = `${metric}|${query}|${grid}|${kv}|${scopeKey}`;
+  const table = useColumnFilters(all?.key === allKey ? all.rows : data?.rows ?? [], elementColumns);
+  useEffect(() => {
+    if (!table.engaged || all?.key === allKey) return;
+    const controller = new AbortController();
+    (async () => {
+      const rows: ElementDelta[] = [];
+      for (let offset = 0; ; offset += ALL_PAGE) {
+        const page = await compare.scenarios(a, b, metric, { limit: ALL_PAGE, offset, q: query.trim() }, { grid, kv, scope }, controller.signal);
+        rows.push(...page.rows);
+        if (rows.length >= page.filtered || page.rows.length === 0) break;
+      }
+      setAll({ key: allKey, rows });
+    })().catch(() => { if (!controller.signal.aborted) setError('The two scenarios could not be compared.'); });
+    return () => controller.abort();
+  }, [table.engaged, all?.key, allKey, a, b, metric, query, grid, kv, scope]);
+  const everything = all?.key === allKey;
+  const listed = everything ? table.rows.slice(0, limit) : table.rows;
+  const listedTotal = everything ? table.rows.length : data?.filtered ?? 0;
   const unit = loading ? ' pp' : ' p.u.';
 
   const exportCsv = () => {
     if (!data) return;
     const flat = (v: ElementDelta['a']) => (Array.isArray(v) ? v.map((x) => x ?? '').join(' … ') : v);
     downloadText(`compare-${metric}.csv`, toCsv(['Element', 'Type', 'Grid', 'kV', 'A', 'B', 'Change', 'State'],
-      data.rows.map((r) => [r.name, r.type, r.grid, r.nominal_kv, flat(r.a), flat(r.b), r.delta, r.state])));
+      (everything ? table.rows : data.rows).map((r) => [r.name, r.type, r.grid, r.nominal_kv, flat(r.a), flat(r.b), r.delta, r.state])));
   };
 
   return (
@@ -250,11 +320,17 @@ function ElementComparison({ a, b }: { a: string; b: string }) {
             {data.counts.both} of {data.counts.total} elements in both · {data.counts.higher} higher and {data.counts.lower} lower in B
             (more than {data.tolerance}{unit}) · {loading ? 'highest loading in the outage window' : 'lowest … highest voltage in the outage window'}
           </p>
+          <FilterStatus table={table} noun="elements" />
+          {table.engaged && !everything && <p className="ab-sub" role="status">Loading every element for the column filters …</p>}
           <div className="ab-compare__scroll">
             <table className="ab-table">
-              <thead><tr><th>Element</th><th>Grid</th><th className="ab-num">kV</th><th className="ab-num">A</th><th className="ab-num">B</th><th className="ab-num">B − A</th><th /></tr></thead>
+              <thead><tr><FilterTh table={table} column="name" /><FilterTh table={table} column="grid" /><FilterTh table={table} column="kv" className="ab-num" />
+                {loading
+                  ? <><FilterTh table={table} column="a" className="ab-num" /><FilterTh table={table} column="b" className="ab-num" /></>
+                  : <><FilterTh table={table} column="a" className="ab-num">A</FilterTh><FilterTh table={table} column="b" className="ab-num">B</FilterTh></>}
+                <FilterTh table={table} column="delta" className="ab-num" /><FilterTh table={table} column="state" /></tr></thead>
               <tbody>
-                {data.rows.map((r) => (
+                {listed.map((r) => (
                   <tr key={r.element_id}>
                     <td>{r.name}<span className="ab-sub">{r.type}</span></td>
                     <td>{r.grid}</td>
@@ -268,9 +344,9 @@ function ElementComparison({ a, b }: { a: string; b: string }) {
               </tbody>
             </table>
           </div>
-          {data.rows.length < data.filtered && (
+          {listed.length < listedTotal && (
             <button type="button" className="ab-chip" onClick={() => setLimit((l) => l + PAGE)}>
-              Show more ({data.rows.length} of {data.filtered})
+              Show more ({listed.length} of {listedTotal})
             </button>
           )}
         </>

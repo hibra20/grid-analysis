@@ -1,8 +1,11 @@
+import csv
+import io
 import importlib.util
 import gzip
 import hashlib
 import json
 import uuid
+import tempfile
 from functools import partial
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -110,15 +113,22 @@ def state_catalogue():
 
 
 @router.get('/network/timeline')
-def network_timeline(analysis: str | None = Query(None, max_length=200), element: str | None = Query(None, max_length=200),
+def network_timeline(request: Request, analysis: str | None = Query(None, max_length=200), element: str | None = Query(None, max_length=200),
                      metric: str = Query('loading', pattern='^(loading|voltage|active_power|redispatch)$'),
                      points: int = Query(180, ge=12, le=500), start: int | None = None, end: int | None = None,
-                     db=Depends(store)):
+                     compact: bool = False, db=Depends(store)):
     if start is not None and end is not None and end < start:
         raise HTTPException(422, 'The range ends before it starts.')
     if metric == 'active_power' and element is None:
         raise HTTPException(422, 'Select a generator for active power.')
-    return JSONResponse(network.timeline(db, analysis, element, metric, points, start, end))
+    def render():
+        result = network.timeline(db, analysis, element, metric, points, start, end)
+        if compact:
+            result["clock"] = data.compact_clock(result.pop("times"))
+        return JSONResponse(result).body
+
+    key = ("timeline", database_revision(db.db), analysis, element, metric, points, start, end, compact)
+    return _encoded_resource(request, key, render, "application/json", _course_bytes)
 
 
 @router.get('/network/at-time')
@@ -135,6 +145,20 @@ def network_equipment_at_time(t: int, element: str = Query(..., min_length=1, ma
     if result is None:
         raise HTTPException(404, 'Element not found in this analysis.')
     return JSONResponse(result)
+
+
+@router.get('/redispatch/comparison')
+def redispatch_comparison(request: Request, analysis: str | None = Query(None, max_length=200), db=Depends(store)):
+    analysis = across.resolve_analysis(db.db, analysis)
+    delivery = redispatch.latest(db.db, analysis)
+    if delivery is None:
+        return JSONResponse({"delivery": None, "scenarios": []})
+    def render():
+        scenarios = across._scenario_rows(db.db, analysis)
+        rows = redispatch.comparison(db.db, scenarios, redispatch.reference_runs(db.db, analysis), delivery)
+        return JSONResponse({"delivery": delivery, "scenarios": rows}).body
+    key = ("redispatch-costs", database_revision(db.db), analysis, delivery["id"])
+    return _encoded_resource(request, key, render, "application/json", _course_bytes)
 
 
 class RedispatchImport(BaseModel):
@@ -155,6 +179,31 @@ def import_redispatch(body: RedispatchImport, db=Depends(store)):
         raise HTTPException(409, str(exc)) from None
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
+
+
+@router.post('/redispatch/import-csv')
+async def import_redispatch_file(request: Request, source: str = Query(min_length=1, max_length=200),
+                                 quantity_kind: str = Query(pattern='^(requested|planned|delivered)$'),
+                                 analysis: str | None = Query(None, max_length=200), db=Depends(store)):
+    """Upload a complete annual delivery as UTF-8 CSV without keeping the file or all its rows in RAM."""
+    from starlette.concurrency import run_in_threadpool
+    from app.simulation.imports import ImportBusy
+    archive_access()
+    size = 0
+    with tempfile.TemporaryFile() as upload:
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > 4 * 1024 ** 3:
+                raise HTTPException(413, "The CSV exceeds 4 GiB.")
+            await run_in_threadpool(upload.write, chunk)
+        upload.seek(0)
+        try:
+            with io.TextIOWrapper(upload, encoding='utf-8-sig', newline='') as stream:
+                return await run_in_threadpool(redispatch.import_rows, db, analysis, source, quantity_kind, stream)
+        except ImportBusy as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (ValueError, csv.Error) as exc:
+            raise HTTPException(422, str(exc)) from None
 
 
 @router.get("/capabilities")
@@ -310,6 +359,14 @@ def across_scenarios(
     return across.across_scenarios(db, tuple(over), analysis)
 
 
+def _scope(xgrid, xkv):
+    """The excluded grids / nominal voltages of an evaluation request (JSON lists), or 422."""
+    try:
+        return grids.parse_scope(xgrid, xkv)
+    except ValueError as exc:
+        raise HTTPException(422, f"xgrid/xkv must be JSON lists: {exc}") from None
+
+
 @router.get("/across-scenarios/{scenario_id}/profile")
 def scenario_profile(
     scenario_id: str,
@@ -317,9 +374,11 @@ def scenario_profile(
     points: int = Query(240, ge=20, le=1000),
     grid: str | None = Query(None, max_length=500),
     kv: float | None = None,
+    xgrid: str | None = Query(None, max_length=20000),
+    xkv: str | None = Query(None, max_length=2000),
     db=Depends(store),
 ):
-    result = across.scenario_profile(db, scenario_id, top, points, grid, kv)
+    result = across.scenario_profile(db, scenario_id, top, points, grid, kv, _scope(xgrid, xkv))
     if result is None:
         raise HTTPException(404, "Scenario not found.")
     return JSONResponse(result)
@@ -344,7 +403,14 @@ _map_bytes = TTLCache(max_entries=24, ttl_seconds=600, max_bytes=32 * 1024 * 102
 def _map_resource(request, revision, render, media_type, headers=None):
     if revision is None:
         raise HTTPException(404, "Map not found.")
-    tag = _revision_etag(("network-map-v1", media_type, revision))
+    return _encoded_resource(request, revision, render, media_type, _map_bytes, headers)
+
+
+_course_bytes = TTLCache(max_entries=48, ttl_seconds=600, max_bytes=24 * 1024 * 1024)
+
+
+def _encoded_resource(request, revision, render, media_type, cache, headers=None):
+    tag = _revision_etag(("resource-v3", media_type, revision))
     headers = {**(headers or {}), "ETag": tag, "Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
     if _matches_etag(request, tag, exists=False):
         return Response(status_code=304, headers=headers)
@@ -354,7 +420,7 @@ def _map_resource(request, revision, render, media_type, headers=None):
         body = render()
         return gzip.compress(body, compresslevel=3, mtime=0) if compress else body
 
-    body = _map_bytes.get_or_compute((revision, compress), encode)
+    body = cache.get_or_compute((revision, compress), encode)
     if _matches_etag(request, tag):
         return Response(status_code=304, headers=headers)
     if compress:
@@ -394,6 +460,39 @@ def network_map_match(request: Request, name: str, analysis: str | None = Query(
         raise HTTPException(422, str(error)) from None
 
 
+@router.get("/maps/{name}/mapping.csv")
+def network_map_mapping(name: str, catalogue: bool = False, analysis: str | None = Query(None, max_length=200),
+                        db=Depends(store)):
+    chosen = across.resolve_analysis(db.db, analysis)
+    output = io.StringIO(newline="")
+    try:
+        csv.writer(output).writerows(maps.mapping_rows(db.db, name, chosen, catalogue=catalogue))
+    except FileNotFoundError:
+        raise HTTPException(404, "Map not found.") from None
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    return Response("\ufeff" + output.getvalue(), media_type="text/csv",
+                    headers={"Cache-Control": "no-store", "Content-Disposition": "attachment"})
+
+
+class MapMappingImport(BaseModel):
+    content: str = Field(min_length=1, max_length=16_000_000)
+
+
+@router.post("/maps/{name}/mapping")
+def save_network_map_mapping(name: str, body: MapMappingImport, analysis: str | None = Query(None, max_length=200),
+                             db=Depends(store)):
+    if not settings.ALLOW_DB_SWITCH:
+        raise HTTPException(403, "Der lokale Datenimport ist deaktiviert.")
+    try:
+        chosen = across.resolve_analysis(db.db, analysis)
+        return {"assigned": maps.import_mapping(db.db, name, chosen, body.content)}
+    except FileNotFoundError:
+        raise HTTPException(404, "Map not found.") from None
+    except (ValueError, csv.Error) as error:
+        raise HTTPException(422, str(error)) from None
+
+
 @router.get("/maps/{name}/values")
 def network_map_values(name: str, scenario: str = Query(..., max_length=200), t: int = Query(...),
                        display: bool = False, known_layout: str | None = Query(None, max_length=64), db=Depends(store)):
@@ -429,18 +528,20 @@ def compare_scenarios(
     grid: str | None = Query(None, max_length=200),
     q: str | None = Query(None, max_length=200),
     kv: float | None = None,
+    xgrid: str | None = Query(None, max_length=20000),
+    xkv: str | None = Query(None, max_length=2000),
     db=Depends(store),
 ):
     """Scenario A against B (also from different analyses): every element with its value in both and the change
     B - A, largest change first, paged; with the checks that tell how comparable the two are."""
-    result = compare.compare_scenarios(db, a, b, metric, limit, offset, grid, q, kv)
+    result = compare.compare_scenarios(db, a, b, metric, limit, offset, grid, q, kv, _scope(xgrid, xkv))
     if result is None:
         raise HTTPException(404, "Scenario not found.")
     return JSONResponse(result)
 
 
 @router.get("/scenarios/{scenario_id}/times")
-def scenario_times(scenario_id: str, top: int = Query(10, ge=1, le=100), points: int = Query(2000, ge=10, le=50000),
+def scenario_times(request: Request, scenario_id: str, top: int = Query(10, ge=1, le=100), points: int = Query(2000, ge=10, le=50000),
                    start: int | None = Query(None, description="Range start, epoch seconds (inclusive)"),
                    end: int | None = Query(None, description="Range end, epoch seconds (inclusive)"),
                    db=Depends(store)):
@@ -448,10 +549,15 @@ def scenario_times(scenario_id: str, top: int = Query(10, ge=1, le=100), points:
     values when longer), and its most critical times at full resolution; `start`/`end` cut it to a time range."""
     if start is not None and end is not None and end < start:
         raise HTTPException(422, "The range ends before it starts.")
-    result = timepoint.scenario_times(db, scenario_id, top, points, start, end)
-    if result is None:
-        raise HTTPException(404, "Scenario not found.")
-    return JSONResponse(result)
+    def render():
+        result = timepoint.scenario_times(db, scenario_id, top, points, start, end)
+        if result is None:
+            raise HTTPException(404, "Scenario not found.")
+        return JSONResponse(result).body
+
+    key = ("course", database_revision(db.db), scenario_id, top, points, start, end)
+    return _encoded_resource(request, key, render, "application/json", _course_bytes)
+
 
 
 @router.get("/scenarios/{scenario_id}/areas")
@@ -499,10 +605,12 @@ def scenario_snapshot(
     offset: int = Query(0, ge=0),
     grid: str | None = Query(None, max_length=200),
     kv: float | None = None,
+    xgrid: str | None = Query(None, max_length=20000),
+    xkv: str | None = Query(None, max_length=2000),
     db=Depends(store),
 ):
     """Every element of the scenario at one time against REF, most critical first, in pages."""
-    result = timepoint.snapshot(db, scenario_id, t, metric, limit, offset, grid, kv)
+    result = timepoint.snapshot(db, scenario_id, t, metric, limit, offset, grid, kv, _scope(xgrid, xkv))
     if result is None:
         raise HTTPException(404, "Scenario not found.")
     return JSONResponse(result)
@@ -621,18 +729,23 @@ def resolutions():
 
 @router.get("/timeseries/raw/{identifier}/{code}")
 def raw(
+    request: Request,
     identifier: str,
     code: str,
     start: str | None = None,
     end: str | None = None,
     limit: int = Query(50000, ge=1, le=50000),
     cursor: str | None = None,
+    compact: bool = False,
     repo=Depends(get_repository),
 ):
-    # Large answers (a year of 15-minute values): sent as they are, FastAPI would first walk every point once more.
-    return JSONResponse(data.timeseries(
-        repo, identifier, code, start, end, limit=limit, cursor=cursor
-    ))
+    def render():
+        return JSONResponse(data.timeseries(repo, identifier, code, start, end,
+                                            limit=limit, cursor=cursor, compact=compact)).body
+
+    key = ("raw", database_revision(repo.db), identifier, code, start, end, limit, cursor, compact)
+    return _encoded_resource(request, key, render, "application/json", _course_bytes)
+
 
 
 @router.get("/timeseries/aggregate/{identifier}/{code}")

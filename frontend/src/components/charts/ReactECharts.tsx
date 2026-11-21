@@ -95,7 +95,10 @@ function ReactECharts(
       instanceRef.current = inst;
       inst.setOption(initial.option, { notMerge: initial.notMerge, lazyUpdate: initial.lazyUpdate });
       const current = inst;
-      ro = new ResizeObserver(() => current.resize());
+      ro = new ResizeObserver(([entry]) => {
+        const { width, height } = entry.contentRect;
+        if (Math.round(width) !== current.getWidth() || Math.round(height) !== current.getHeight()) current.resize();
+      });
       ro.observe(container);
       setInstance(inst);
     }, 0);

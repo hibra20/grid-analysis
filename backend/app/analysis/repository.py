@@ -34,6 +34,10 @@ class AnalysisRepository:
         from app.simulation import values
         return values.query(self.db, run_id, query, params, lock=self._lock)
 
+    def series_window(self, run_id, element_id, metric, start, end, limit):
+        from app.simulation import values
+        return values.series_window(self.db, run_id, element_id, metric, start, end, limit, self._lock)
+
     def tuples(self, query, params=()):
         """Rows as plain tuples: for the large reads of a series, where a dict per row costs more than the query."""
         with self._lock:

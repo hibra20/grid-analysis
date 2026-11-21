@@ -9,11 +9,15 @@ import { readAcrossColors, type AcrossColors } from '../../util/acrossColors';
 import { readParam, writeParam } from '../../util/shareLink';
 import { costHeatColour, costMagnitude } from '../../util/mapHeat';
 import { clearMapBackground, outlineEquipment, prepareHeatBackground } from '../../util/mapBackground';
+import MapMapping from '../network/MapMapping';
 import MapEquipmentHover from '../network/MapEquipmentHover';
 import { SvgMapViewport } from '../../util/svgMapViewport';
+import { figmaGroupName } from '../../util/mapFilter';
 
 interface MapInfo { name: string; bytes: number }
 interface MapMatch {
+  map: string;
+  uuid_layers: number;
   /** Matched elements once: [id, name, grid, nominal kV, class]; the values come in this order. */
   elements: [string, string, string | null, number | null, string | null][];
   /** Layer id -> index in `elements`. */
@@ -39,7 +43,7 @@ interface MapValues {
 type MapColumns = Pick<MapValues, 'm' | 'lo' | 'up'>;
 type DisplayValues = Omit<MapValues, keyof MapColumns> & Partial<MapColumns> & { layout: string };
 
-interface Paint { strokes: SVGElement[]; dashes: string[]; all: SVGElement[]; opacity: string[]; nodes:SVGGraphicsElement[]; heat: SVGGElement | null; hit:SVGGElement|null; visible:boolean }
+interface Paint { offline?: boolean; dimmed?: boolean; filtered?: boolean; strokes: SVGElement[]; dashes: string[]; all: SVGElement[]; opacity: string[]; nodes:SVGGraphicsElement[]; heat: SVGGElement | null; hit:SVGGElement|null; visible:boolean }
 interface MapTimings { fetchMs?:number; buildMs?:number; valuesMs?:number; drawMs?:number; hoverMs?:number; labelsMs?:number; shapes?:number; svgBytes?:number }
 
 const SHAPES = 'path,line,polyline,polygon,rect,circle,ellipse';
@@ -72,15 +76,30 @@ function sanitize(text: string): SVGSVGElement | null {
 }
 
 /** Marks every matched layer (one pass over all ids, not one search per layer) and collects its colour shapes. */
-function prepare(svg: SVGSVGElement, layers: Record<string, number>, count: number): Paint[] {
+const SVG_UUID = /^_(?:[\da-f]{32}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
+const DEFINITIONS = 'defs,mask,clipPath,symbol,pattern';
+const OWNER = '[data-index],[data-map-object]';
+
+function prepare(svg: SVGSVGElement, layers: Record<string, number>, count: number, uuidMap: boolean): Paint[] {
   const paints: Paint[] = Array.from({ length: count }, () => ({ strokes: [], dashes: [], all: [], opacity: [], nodes:[], heat: null, hit:null,visible:true }));
-  for (const node of Array.from(svg.querySelectorAll<SVGElement>('[id]'))) {
+  const objects: [SVGElement, number][] = [];
+  for (const node of svg.querySelectorAll<SVGElement>('[id]')) {
+    const matched = Object.hasOwn(layers, node.id);
+    if (!matched && !(uuidMap && SVG_UUID.test(node.id))) continue;
+    if (uuidMap && node.closest(DEFINITIONS)) continue;
+    if (!matched) {
+      node.setAttribute('data-map-object', '');
+      continue;
+    }
     const index = layers[node.id];
-    if (index === undefined) continue;
     node.setAttribute('data-index', String(index));
+    objects.push([node, index]);
+  }
+  for (const [node, index] of objects) {
     const paint = paints[index];
     if(node instanceof SVGGraphicsElement)paint.nodes.push(node);
-    for (const shape of node.matches(SHAPES) ? [node] : Array.from(node.querySelectorAll<SVGElement>(SHAPES))) {
+    for (const shape of node.matches(SHAPES) ? [node] : node.querySelectorAll<SVGElement>(SHAPES)) {
+      if (uuidMap && (shape.closest(OWNER) !== node || shape.closest(DEFINITIONS))) continue;
       const stroke = shape.getAttribute('stroke');
       paint.all.push(shape);
       paint.opacity.push(shape.style.opacity);
@@ -88,6 +107,22 @@ function prepare(svg: SVGSVGElement, layers: Record<string, number>, count: numb
     }
   }
   return paints;
+}
+
+/** Per element the named Figma groups around its layers, outermost first (`Netzkarte › Leitungen 380 › LK1`). */
+function groupPaths(svg: SVGSVGElement, paints: Paint[]): string[][] {
+  const ids = new Set(Array.from(svg.querySelectorAll('g[id]'), (g) => g.id));
+  return paints.map((paint) => {
+    const path: string[] = [];
+    for (const node of paint.nodes) {
+      const own: string[] = [];
+      for (let parent = node.parentElement; parent && parent !== (svg as Element); parent = parent.parentElement) {
+        if (parent.localName === 'g' && parent.id && !SVG_UUID.test(parent.id) && !parent.hasAttribute('data-index')) own.unshift(figmaGroupName(parent.id, ids));
+      }
+      for (const group of own) if (!path.includes(group)) path.push(group);
+    }
+    return path;
+  });
 }
 
 function colourOf(values: MapValues, i: number, colors: AcrossColors, muted: string): string {
@@ -115,18 +150,24 @@ function criticalValue(values:MapValues,i:number):boolean {
  * The network map at one time: original SVG colours preserve voltage levels; a separate background shows
  * results (branches by loading, busbars by voltage). Hover shows the value, click opens the element in the
  * asset view. Built for large maps: the drawing is inserted once, a new time only changes colours, and zooming and
- * panning update the native SVG viewBox and visible equipment without rendering React.
+ * panning update the SVG camera and visible equipment without rebuilding the React scene.
  */
-export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElementId, onElementsLoaded, mode='results', costs, costScale, dataRevision='' }: {
+export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElementId, onElementsLoaded, mode='results', costs, costScale, dataRevision='', canImportMapping=false, filterMask=null, filterMode='hide' }: {
   scenarioId: string;
   t: number;
   onPickAsset?: (elementId: string) => void;
   selectedElementId?: string | null;
-  onElementsLoaded?: (elements: MapMatch['elements']) => void;
+  /** The matched elements (in the order of every value array) and the name of the shown map. */
+  onElementsLoaded?: (elements: MapMatch['elements'], map: string, groups: string[][]) => void;
+  /** The page's map filter: 1 keeps the element at that index of `elements`; null shows everything. */
+  filterMask?: Uint8Array | null;
+  /** Filtered-out equipment is removed from the drawing ('hide') or drawn faint ('dim'). */
+  filterMode?: 'hide' | 'dim';
   mode?: 'results' | 'redispatch';
   costs?: { element_id: string; cost_eur: number | null }[];
   costScale?: number;
   dataRevision?: string;
+  canImportMapping?: boolean;
 }) {
   const { analysis } = useAnalysis();
   const { grid, kv } = useGridFilter();
@@ -157,7 +198,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
   const viewport=useRef<SvgMapViewport<Paint>|null>(null);
   const backgrounds=useRef<ReturnType<typeof prepareHeatBackground>|null>(null);
   const selectedIndex=useRef<number|undefined>(undefined);
-  const paintVisible=useRef<()=>void>(()=>undefined);
+  const paintVisible=useRef<(indices?:Set<number>)=>void>(()=>undefined);
   const labelVisible=useRef<()=>void>(()=>undefined);
   const settleTimer=useRef(0);
   const [visibleCount,setVisibleCount]=useState(0);
@@ -226,19 +267,40 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
   const drawing = useMemo(() => {
     if (!shownMap) return null;
     const svg = sanitize(shownMap.svg);
-    return svg ? { svg, paints: prepare(svg, shownMap.match.layers, shownMap.match.elements.length) } : 'invalid' as const;
+    if (!svg) return 'invalid' as const;
+    const paints = prepare(svg, shownMap.match.layers, shownMap.match.elements.length, shownMap.match.uuid_layers > 0);
+    return { svg, paints, groups: groupPaths(svg, paints) };
   }, [shownMap]);
-  useEffect(()=>{ if(shownMap) onElementsLoaded?.(shownMap.match.elements); },[shownMap,onElementsLoaded]);
+  useEffect(()=>{ if(shownMap&&drawing&&drawing!=='invalid') onElementsLoaded?.(shownMap.match.elements,shownMap.match.map,drawing.groups); },[shownMap,drawing,onElementsLoaded]);
+  // A mask of another map (other length) is ignored until the page has recomputed it for this one.
+  const mask=filterMask&&filterMask.length===(shownMap?.match.elements.length??-1)?filterMask:null;
+  const maskRef=useRef<{mask:Uint8Array|null;hide:boolean}>({mask:null,hide:true});
 
-  // A native viewBox redraws SVG paths/text at the actual display resolution, including Safari.
-  // A CSS compositor scale would enlarge a cached bitmap and keep the entire large network active.
+  // Hiding touches every element once per filter change (not only the visible ones), so panning never reveals
+  // filtered-out equipment. The original shapes keep their colours; only their display changes.
+  useLayoutEffect(()=>{
+    maskRef.current={mask,hide:filterMode==='hide'};
+    if(!drawing||drawing==='invalid')return;
+    const hide=filterMode==='hide';
+    drawing.paints.forEach((paint,i)=>{
+      const filtered=Boolean(mask&&hide&&!mask[i]);
+      if(filtered===Boolean(paint.filtered))return;
+      for(const node of paint.nodes)node.style.display=filtered?'none':'';
+      if(paint.hit)paint.hit.style.pointerEvents=filtered?'none':'';
+      paint.filtered=filtered;
+    });
+    paintVisible.current();labelVisible.current();
+  },[drawing,mask,filterMode]);
+
+  // The SVG camera and viewport overlays share one update per animation frame.
   const apply = () => {
     pending.current = 0;
     const scene=viewport.current,area=frame.current;
     if(!scene||!area)return;
-    if(scene.update(view.current,area.clientWidth,area.clientHeight)){
-      if(!scene.overview)backgrounds.current?.ensure(scene.visible);
-      paintVisible.current();labelVisible.current();
+    const changed = scene.update(view.current,area.clientWidth,area.clientHeight);
+    if(changed){
+      if(!scene.overview && changed.size)backgrounds.current?.ensure(changed);
+      paintVisible.current(changed);labelVisible.current();
       const selected=selectedIndex.current;
       outlineEquipment(scene.svg,selected==null?null:scene.paints[selected]?.heat,'selected');
     }
@@ -307,17 +369,19 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     if (!drawing || drawing === 'invalid' || !values) return;
     let first=0,second=0;
     const off = new Set(values.off);
-    const paint=()=>{
+    const paint=(indices?:Set<number>)=>{
     const started=performance.now();
     const elements = shownMap?.match.elements ?? [];
     const scene=viewport.current;
-    if(scene?.overview)backgrounds.current?.ensure([...scene.visible].filter(i=>mode==='redispatch'
-      ? costsById.get(elements[i]?.[0])!=null&&costsById.get(elements[i]?.[0])!==0 : criticalValue(values,i)),false);
-    for(const i of viewport.current?.visible??[]){
+    const visible = indices ?? scene?.visible;
+    if (!visible?.size) return;
+    if(scene?.overview)backgrounds.current?.ensure([...visible].filter(i=>(!mask||mask[i]===1)&&(mode==='redispatch'
+      ? costsById.get(elements[i]?.[0])!=null&&costsById.get(elements[i]?.[0])!==0 : criticalValue(values,i))),false);
+    for(const i of visible){
       const paint=viewport.current?.paints[i];if(!paint)continue;
       // Filters dim the original drawing without replacing its voltage-level colours.
       const [, , elementGrid, elementKv] = elements[i] ?? [];
-      const outside = (grid !== null && elementGrid !== grid) || (kv !== null && elementKv !== kv);
+      const outside = (grid !== null && elementGrid !== grid) || (kv !== null && elementKv !== kv) || (mask !== null && mask[i] !== 1);
       const cost = costsById.get(elements[i]?.[0]);
       const isPlant=['ElmSym','ElmGenstat','ElmPvsys'].includes(elements[i]?.[4]??'');
       const colour = mode==='redispatch'
@@ -330,19 +394,28 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
         const critical=criticalValue(values,i);
         if(viewport.current?.overview)hasHeat=hasHeat&&(mode==='redispatch'?cost!==0:critical);
         paint.heat.style.display = hasHeat ? '' : 'none';
-        paint.heat.style.opacity=mode==='redispatch'
+        const opacity=mode==='redispatch'
           ? contrast==='normal'?'0.35':'0.52'
           : critical ? contrast==='normal'?'0.32':'0.50' : contrast==='normal'?'0.16':'0.26';
+        if (paint.heat.style.strokeOpacity) paint.heat.style.strokeOpacity = opacity;
+        else paint.heat.style.opacity = opacity;
       }
-      paint.strokes.forEach((shape,j) => { shape.style.strokeDasharray = off.has(i) ? '6 5' : paint.dashes[j]; });
-      paint.all.forEach((shape,j) => { shape.style.opacity = outside ? '0.18' : paint.opacity[j]; });
+      const offline = off.has(i);
+      if (offline !== Boolean(paint.offline)) {
+        paint.strokes.forEach((shape,j) => { shape.style.strokeDasharray = offline ? '6 5' : paint.dashes[j]; });
+        paint.offline = offline;
+      }
+      if (outside !== Boolean(paint.dimmed)) {
+        paint.all.forEach((shape,j) => { shape.style.opacity = outside ? '0.18' : paint.opacity[j]; });
+        paint.dimmed = outside;
+      }
     }
     cancelAnimationFrame(first);cancelAnimationFrame(second);
     if(profiling)first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>recordTiming({drawMs:performance.now()-started}));});
     };
     paintVisible.current=paint;paint();
     return ()=>{paintVisible.current=()=>undefined;cancelAnimationFrame(first);cancelAnimationFrame(second);};
-  }, [drawing, values, colors, theme.mutedText, grid, kv, shownMap,mode,costsById,maxCost,contrast,profiling,recordTiming]);
+  }, [drawing, values, colors, theme.mutedText, grid, kv, shownMap,mode,costsById,maxCost,contrast,profiling,recordTiming,mask]);
 
   useLayoutEffect(()=>{
     if(!drawing||drawing==='invalid'||!shownMap)return;
@@ -360,12 +433,12 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     let group:SVGGElement|null=null;
     const label=()=>{
     group?.remove();group=null;
-    if(!costs||mode!=='redispatch')return;
+    if(!costs||mode!=='redispatch'||viewport.current?.overview)return;
     const started=performance.now();
     group=document.createElementNS('http://www.w3.org/2000/svg','g');group.setAttribute('data-cost-labels','true');
     for(const item of costs){
       const i=elementIndex.get(item.element_id);
-      if(i===undefined||!drawing.paints[i]?.visible||viewport.current?.overview)continue;
+      if(i===undefined||!drawing.paints[i]?.visible||drawing.paints[i]?.filtered||viewport.current?.overview)continue;
       const box=viewport.current?.boxes[i];if(!box)continue;
       const label=document.createElementNS('http://www.w3.org/2000/svg','text');
       label.setAttribute('x',String(box.x+box.width+8));label.setAttribute('y',String(box.y+box.height-3));
@@ -378,7 +451,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     };
     labelVisible.current=label;label();
     return ()=>{labelVisible.current=()=>undefined;group?.remove();};
-  },[drawing,shownMap,costs,mode,elementIndex,recordTiming]);
+  },[drawing,shownMap,costs,mode,elementIndex,recordTiming,mask,filterMode]);
 
   // Wheel and trackpad: smooth zoom around the pointer (a pinch arrives as wheel with ctrlKey, in small steps).
   useEffect(() => {
@@ -398,8 +471,12 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
   }, [drawing]);
 
   const indexAt = (target: EventTarget | null) => {
-    const node = target instanceof Element ? target.closest('[data-index]') : null;
-    return node ? Number(node.getAttribute('data-index')) : null;
+    const node = target instanceof Element ? target.closest(OWNER) : null;
+    const index = node?.getAttribute('data-index');
+    if (index == null) return null;
+    const i = Number(index);
+    const { mask: current, hide } = maskRef.current;
+    return current && hide && !current[i] ? null : i;
   };
   const positionTip=()=>{
     const box=tip.current; const area=frame.current?.getBoundingClientRect();
@@ -489,7 +566,9 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     <ol><li>Netzplan in Figma als SVG mit „Include id attribute“ exportieren.</li>
       <li>Die SVG-Datei in diesen Ordner kopieren, zum Beispiel <code>nord.svg</code>. Mehrere Karten können nebeneinander liegen.</li>
       <li>„Karten neu laden“ klicken und oben die Karte auswählen. Der Server muss nicht neu gestartet werden.</li></ol>
-    <p>Eine Ebene pro Betriebsmittel in der Gruppe „Elements“, benannt wie in PowerFactory. Kraftwerke können in einer Gruppe „Generators“ liegen. Ein neues SVG liefert die Zeichnung; Ergebniswerte kommen aus der gewählten Analyse.</p>
+    <p>Für UUID-Karten trägt jede Objektgruppe ihre Figma-ID mit führendem Unterstrich. Bei älteren Karten stehen die PowerFactory-Namen unter „Elements“ oder „Generators“.</p>
+    {name && map?.match.map === name && map.match.uuid_layers > 0 && <MapMapping key={`${name}|${analysis}`} name={name} analysis={analysis}
+      canImport={canImportMapping} onImported={()=>setMapRevision(n=>n+1)} />}
     <p>Zusätzlich zur SVG: Ergebnisdatenbank mit Stammdaten, Szenarien und Zeitreihen (bei Parquet-Speicherung auch der zugehörige <code>.values</code>-Ordner). Für Redispatch: Stunden-CSV mit Szenario-ID, Kraftwerk-ID, UTC-Intervall, MWh und €/MWh. Eine separate Zuordnungsdatei ist bei passenden SVG-Ebenennamen nicht nötig.</p>
     <button type="button" className="ab-chip" onClick={()=>setMapRevision(n=>n+1)}>Karten neu laden</button>
     {listError&&<p role="alert">{listError}</p>}
@@ -529,7 +608,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
         <button type="button" className="ab-chip" onClick={() => zoomCentre(1 / 1.5)} aria-label="Zoom out">−</button>
         <button type="button" className="ab-chip" onClick={fit}>Gesamtnetz</button>
         {(m?.counts.matched??0)>2000&&<button type="button" className="ab-chip" onClick={detail}>Detailansicht</button>}
-        {m&&<span className="ab-sub">{visibleCount.toLocaleString('de-DE')} von {m.counts.matched.toLocaleString('de-DE')} Betriebsmitteln im Ausschnitt</span>}
+        {m&&<span className="ab-sub">{visibleCount.toLocaleString('de-DE')} von {m.counts.matched.toLocaleString('de-DE')} Betriebsmitteln im Ausschnitt{mask?` · Kartenfilter: ${(m.counts.matched-mask.reduce((n,x)=>n+x,0)).toLocaleString('de-DE')} ${filterMode==='hide'?'ausgeblendet':'abgeblendet'}`:''}</span>}
       </div>
       {profiling&&<details className="ab-map__performance" open>
         <summary>Performance · {(m?.counts.matched??0).toLocaleString('de-DE')} Betriebsmittel · {(timings.shapes??0).toLocaleString('de-DE')} Originalformen · {((timings.svgBytes??0)/1e6).toLocaleString('de-DE',{maximumFractionDigits:2})} MB SVG</summary>
@@ -558,7 +637,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
           <summary className="ab-sub">
             {m.counts.matched} of {m.counts.layers} layers matched · {m.counts.elements_without_layer} elements of the analysis without a layer
           </summary>
-          {m.unmatched_layers.length > 0 && <p className="ab-sub">Layers without element: {m.unmatched_layers.join(', ')}</p>}
+          {m.unmatched_layers.length > 0 && <p className="ab-sub">Layers without element: {m.unmatched_layers.slice(0,200).join(', ')}{m.unmatched_layers.length>200?' …':''}</p>}
           {m.ambiguous_layers.length > 0 && <p className="ab-sub">Names in several grids (name the layer “grid name”): {m.ambiguous_layers.join(', ')}</p>}
           {m.repeated_layers.length > 0 && <p className="ab-sub">Repeated layer names: {m.repeated_layers.join(', ')}</p>}
           {m.elements_without_layer.length > 0 && (

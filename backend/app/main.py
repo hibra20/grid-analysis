@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager
 from pathlib import Path
+import threading
 import uuid
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,8 +12,25 @@ from app.analysis.bootstrap import initialize_analysis, get_repository, close_re
 from app.simulation.routes import router as simulation_router
 from app.simulation.gridlens_routes import router as gridlens_router
 from app.simulation.store import ScenarioStore
-from app.simulation import settings
+from app.simulation import across, grids, settings, timepoint
 from app.core.errors import DashboardError
+
+
+def _warm_caches(path):
+    """Fill the caches of the filter bar (grids, voltage levels of the newest analysis) in the background, so the first
+    visit after a start does not wait for them (0.9 s with 30,000 elements). Results are immutable after the import,
+    and the keys are those of the routes; a failure only means the first request computes them itself."""
+    try:
+        store = ScenarioStore(path)
+        try:
+            grids.grids(store.db, store.path)
+            analysis = across.resolve_analysis(store.db, None)
+            if analysis and analysis != across.UNASSIGNED:
+                timepoint.voltage_levels(store.db, analysis)
+        finally:
+            store.close()
+    except Exception:  # never let warming affect the server
+        pass
 
 
 @asynccontextmanager
@@ -21,6 +39,7 @@ async def lifespan(app):
     if settings.ANALYSIS_MODE == "sqlite":
         store = ScenarioStore(settings.ANALYSIS_DB_PATH)
         store.close()
+        threading.Thread(target=_warm_caches, args=(settings.ANALYSIS_DB_PATH,), name="warm-caches", daemon=True).start()
     try:
         yield
     finally:

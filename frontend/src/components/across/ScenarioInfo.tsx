@@ -1,0 +1,127 @@
+import { memo, useMemo, useState, type CSSProperties } from 'react';
+import type { AcrossScenario } from '../../util/acrossScenarios';
+import { downloadText, toCsv } from '../../util/csv';
+import { filterRows } from '../../util/textFilter';
+import TableFilter from '../TableFilter';
+import FilterTh, { FilterHead, FilterStatus } from '../table/FilterTh';
+import { useColumnFilters } from '../../hooks/useColumnFilters';
+import type { ColumnDef } from '../../util/columnFilter';
+import { SectionCard } from './shared';
+
+const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit' });
+const STAMP = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' });
+const stamp = (t: number | null) => (t === null ? '–' : STAMP.format(new Date(t * 1000)));
+const iso = (t: number | null) => (t === null ? null : new Date(t * 1000).toISOString());
+const duration = (start: number | null, end: number | null) => {
+  if (start === null || end === null || end < start) return '–';
+  const hours = (end - start + 1) / 3600;
+  return hours >= 48 ? `${(hours / 24).toLocaleString('en-GB', { maximumFractionDigits: 1 })} days` : `${hours.toLocaleString('en-GB', { maximumFractionDigits: 1 })} h`;
+};
+const STATUS: Record<string, string> = {
+  completed: 'calculated', incomplete: 'calculated, values missing', not_converged: 'not converged', failed: 'failed',
+};
+
+/**
+ * Scenario information only: what each scenario switches off, when and for how long, and whether its runs were
+ * calculated. Verdicts, loadings and criticality belong to the assessment, not here.
+ */
+export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSelect, periodHours, period }: {
+  scenarios: AcrossScenario[];
+  codeOf: (id: string) => string;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  periodHours: number;
+  period: [number, number] | null | undefined;
+}) {
+  const [query, setQuery] = useState('');
+  const searched = useMemo(() => filterRows(scenarios, query, (s) => [codeOf(s.id), s.name, STATUS[s.status ?? 'completed'] ?? s.status,
+    ...s.outages.flatMap((o) => [o.name, o.equipment_name])]), [scenarios, query, codeOf]);
+  const columns = useMemo<ColumnDef<AcrossScenario>[]>(() => [
+    { key: 'scenario', label: 'Scenario', type: 'text', value: (s) => `${codeOf(s.id)} ${s.name}` },
+    { key: 'equipment', label: 'Switched off', type: 'text', value: (s) => [...new Set(s.outages.map((o) => o.equipment_name ?? o.name))].join(', ') },
+    { key: 'start', label: 'Start (UTC)', type: 'number', value: (s) => (s.outages.length ? Math.min(...s.outages.map((o) => o.start ?? Infinity)) : null) },
+    { key: 'end', label: 'End (UTC)', type: 'number', value: (s) => (s.outages.length ? Math.max(...s.outages.map((o) => o.end ?? -Infinity)) : null) },
+    { key: 'hours', label: 'Duration h', type: 'number', value: (s) => s.outages.reduce((n, o) => n + (o.start !== null && o.end !== null ? (o.end - o.start + 1) / 3600 : 0), 0) || null },
+    { key: 'status', label: 'Calculation', type: 'text', value: (s) => STATUS[s.status ?? 'completed'] ?? s.status },
+  ], [codeOf]);
+  const table = useColumnFilters(searched, columns);
+  const rows = table.rows;
+  const axis = useMemo(() => {
+    const windows = scenarios.flatMap((s) => s.outages).filter((o) => o.start !== null && o.end !== null) as { start: number; end: number }[];
+    const start = period?.[0] ?? (windows.length ? Math.min(...windows.map((o) => o.start)) : 0);
+    const seconds = periodHours > 0 ? periodHours * 3600 : windows.length ? Math.max(...windows.map((o) => o.end)) - start : 0;
+    const days = Math.max(1, Math.round(seconds / 86400));
+    const every = Math.max(1, Math.ceil(days / 8));
+    return { start, seconds, ticks: Array.from({ length: Math.floor(days / every) + 1 }, (_, i) => i * every).filter((d) => d < days || d === 0) };
+  }, [scenarios, period, periodHours]);
+  const pos = (t: number) => Math.min(Math.max(((t - axis.start) / axis.seconds) * 100, 0), 100);
+  const current = scenarios.find((s) => s.id === selectedId) ?? scenarios[0];
+  const exportCsv = () => downloadText('scenarios.csv', toCsv(
+    ['Scenario', 'Name', 'Outage', 'Equipment', 'Start (UTC)', 'End (UTC)', 'Calculation'],
+    rows.flatMap((s) => (s.outages.length ? s.outages : [null]).map((o) => [codeOf(s.id), s.name, o?.name ?? null, o?.equipment_name ?? null,
+      iso(o?.start ?? null), iso(o?.end ?? null), STATUS[s.status ?? 'completed'] ?? s.status ?? null]))));
+  return (
+    <SectionCard
+      title="Scenario information"
+      summary={`${scenarios.length} scenarios · what is switched off, when and for how long`}
+      hint="Information only: the planned outages of each scenario and whether its runs were calculated. The assessment of the results is in the Assessment section."
+      actions={<>
+        <TableFilter value={query} onChange={setQuery} label="Filter scenarios" placeholder="Filter scenario, equipment" shown={rows.length} total={scenarios.length} />
+        <FilterStatus table={table} noun="scenarios" />
+        <button type="button" className="ab-chip" onClick={exportCsv}>CSV</button>
+      </>}
+    >
+      <div className="ab-scroll ab-table-wide">
+        <table className="ab-table ab-scenario-table" aria-label="Scenarios and their outages">
+          <colgroup><col style={{ width: '20%' }} /><col style={{ width: '22%' }} /><col style={{ width: '30%' }} /><col style={{ width: '16%' }} /><col style={{ width: '12%' }} /></colgroup>
+          <thead><tr>
+            <FilterTh table={table} column="scenario" />
+            <FilterTh table={table} column="equipment" />
+            <th scope="col"><span className="block mb-2"><FilterHead table={table} column="start" format={(v) => stamp(Number(v))}>Outage window (UTC)</FilterHead></span><div className="ab-axis">
+              {axis.seconds > 0 && axis.ticks.map((d) => <span key={d} style={{ left: `${((d * 86400) / axis.seconds) * 100}%` }}>{DAY.format(new Date((axis.start + d * 86400) * 1000))}</span>)}
+            </div></th>
+            <th scope="col"><span className="inline-flex flex-wrap gap-1">
+              <FilterHead table={table} column="end" format={(v) => stamp(Number(v))}>From – to</FilterHead>
+              <FilterHead table={table} column="hours">· duration</FilterHead></span></th>
+            <FilterTh table={table} column="status" />
+          </tr></thead>
+          <tbody>
+            {rows.map((s) => (
+              <tr key={s.id} aria-selected={s.id === current?.id}>
+                <td><button type="button" className="ab-scenario-select" aria-pressed={s.id === current?.id} onClick={() => onSelect(s.id)}>
+                  <span className="ab-ov__title"><span className="ab-code">{codeOf(s.id)}</span><span>{s.name}</span></span></button></td>
+                <td><span className="ab-ov__contents">
+                  {s.outages.length === 0 && <span className="ab-sub">no outage saved</span>}
+                  {[...new Set(s.outages.map((o) => o.equipment_name ?? o.name))].map((name) => <span key={name} className="ab-tag">{name}</span>)}
+                </span></td>
+                <td><span className="ab-timeline" style={{ '--day': axis.seconds > 0 ? `${(86400 / axis.seconds) * 100}%` : '100%', '--c': 'var(--grid-primary)' } as CSSProperties} role="img"
+                  aria-label={`Outage window ${s.outages.map((o) => `${o.equipment_name ?? o.name}: ${stamp(o.start)} to ${stamp(o.end)}`).join('; ')}`}>
+                  {axis.seconds > 0 && s.outages.map((o) => o.start === null || o.end === null ? null : (
+                    <span key={o.id} className="ab-timeline__win" style={{ left: `${pos(o.start)}%`, width: `${Math.max(pos(o.end) - pos(o.start), 0)}%` }}
+                      title={`${o.equipment_name ?? o.name}\n${stamp(o.start)} – ${stamp(o.end)}`} />
+                  ))}
+                </span></td>
+                <td>{s.outages.map((o) => <div key={o.id}>{stamp(o.start)} – {stamp(o.end)} <span className="ab-sub">· {duration(o.start, o.end)}</span></div>)}</td>
+                <td>{STATUS[s.status ?? 'completed'] ?? s.status}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows.length === 0 && <div className="ab-empty">No scenario matches the filter.</div>}
+      </div>
+      {current && current.outages.length > 0 && (
+        <div className="mt-3">
+          <h4 className="across-card__title">{codeOf(current.id)} · {current.name} · planned outages</h4>
+          <div className="ab-scroll">
+            <table className="ab-table" aria-label="Outages of the chosen scenario">
+              <thead><tr><th scope="col">Outage</th><th scope="col">Equipment</th><th scope="col">Start (UTC)</th><th scope="col">End (UTC)</th><th scope="col">Duration</th></tr></thead>
+              <tbody>{current.outages.map((o) => (
+                <tr key={o.id}><td>{o.name}</td><td>{o.equipment_name ?? '–'}</td><td>{stamp(o.start)}</td><td>{stamp(o.end)}</td><td>{duration(o.start, o.end)}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </SectionCard>
+  );
+});

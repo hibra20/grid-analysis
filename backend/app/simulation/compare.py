@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from app.core.cache import TTLCache
 from app.simulation import across, timepoint
+from app.simulation.grids import FULL_SCOPE, in_scope
 
 _COMPARE_CACHE = TTLCache(max_entries=16, ttl_seconds=600)
 # Below these changes two values count as equal (rounding of PowerFactory results).
@@ -245,7 +246,7 @@ def _bus_row(item_a, item_b):
     }
 
 
-def compare_scenarios(store, a, b, metric="loading", limit=200, offset=0, grid=None, q=None, kv=None):
+def compare_scenarios(store, a, b, metric="loading", limit=200, offset=0, grid=None, q=None, kv=None, scope=FULL_SCOPE):
     """Every element of two scenarios with its value in A and B and the change, worst change first (paged).
 
     None when a scenario is unknown or has no runs.
@@ -305,6 +306,8 @@ def compare_scenarios(store, a, b, metric="loading", limit=200, offset=0, grid=N
         rows_out = [r for r in rows_out if r["grid"] == grid]
     if kv is not None:
         rows_out = [r for r in rows_out if r["nominal_kv"] == kv]
+    if scope != FULL_SCOPE:
+        rows_out = [r for r in rows_out if in_scope(r["grid"], r["nominal_kv"], scope)]
     if q:
         needle = q.lower()
         rows_out = [r for r in rows_out if needle in r["name"].lower()]

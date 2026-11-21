@@ -15,7 +15,8 @@ from pathlib import Path
 from app.core.cache import TTLCache
 from app.simulation import across, states, values
 from app.simulation.data import component_id
-from app.simulation.grids import grid_name
+from app.simulation.grids import FULL_SCOPE, grid_name, in_scope
+from app.simulation.store import database_revision
 
 # Results of a stored run never change; the fallback aggregation of an earlier import takes seconds once.
 _TIMES_CACHE = TTLCache(max_entries=64, ttl_seconds=3600)
@@ -49,7 +50,20 @@ def run_times(store, run_id):
             return {"source": "import", "rows": {r[0]: tuple(r[1:]) for r in rows}}
         rows = values.query(store.db, run_id, _FALLBACK_SQL, (run_id,))
         return {"source": "computed", "rows": {r[0]: tuple(r[1:]) for r in rows}}
-    return _TIMES_CACHE.get_or_compute((getattr(store, "path", None), run_id), compute)
+    return _TIMES_CACHE.get_or_compute((database_revision(store.db), run_id), compute)
+
+
+def loading_at_hour(store, run_id, t):
+    """Use the imported (run, time) key. Older runs can still compute the summary from samples."""
+    row = store.db.execute(
+        "SELECT loading_max, loading_over FROM pf_run_times WHERE run_id=? AND t=?", (run_id, t)
+    ).fetchone()
+    if row is not None:
+        return row
+    if store.db.execute("SELECT 1 FROM pf_run_times WHERE run_id=? LIMIT 1", (run_id,)).fetchone():
+        return None
+    row = run_times(store, run_id)["rows"].get(t)
+    return row[:2] if row is not None else None
 
 
 def _scenario(store, scenario_id):
@@ -198,7 +212,7 @@ def _histogram(values, edges):
     return counts
 
 
-def snapshot(store, scenario_id, t, metric="loading", limit=50, offset=0, grid=None, kv=None):
+def snapshot(store, scenario_id, t, metric="loading", limit=50, offset=0, grid=None, kv=None, scope=FULL_SCOPE):
     """Every element of the scenario at time t with REF, scenario, delta and limit; most critical first, in pages."""
     row, runs = _scenario(store, scenario_id)
     if row is None or metric not in ("loading", "voltage"):
@@ -217,7 +231,7 @@ def snapshot(store, scenario_id, t, metric="loading", limit=50, offset=0, grid=N
 
     def compute():
         elements = [e for e in _run_elements(store, runs["OUTAGE"], metric, row["analysis_id"])
-                    if (grid is None or e[4] == grid) and (kv is None or e[5] == kv)]
+                    if (grid is None or e[4] == grid) and (kv is None or e[5] == kv) and in_scope(e[4], e[5], scope)]
         # The scenario and the REF values at t, read at the same time (SQLite releases Python while it searches).
         with ThreadPoolExecutor(max_workers=2) as pool:
             out_values = pool.submit(_values_at, store.path, runs["OUTAGE"], metric, t)
@@ -225,7 +239,7 @@ def snapshot(store, scenario_id, t, metric="loading", limit=50, offset=0, grid=N
             values, reference = out_values.result(), ref_values.result()
         found = [(e[0], e[1], e[2], e[3], e[4], e[5], reference.get(e[0]), values.get(e[0]), e[6], e[7]) for e in elements]
         return sorted(((severity(item), item) for item in found), key=lambda pair: pair[0], reverse=True)
-    scored = _SNAPSHOT_CACHE.get_or_compute((getattr(store, "path", None), scenario_id, t, metric, grid, kv), compute)
+    scored = _SNAPSHOT_CACHE.get_or_compute((getattr(store, "path", None), scenario_id, t, metric, grid, kv, scope), compute)
 
     def as_row(item):
         element_id, name, class_name, kind, grid_of, nominal_kv, ref, value, lower, upper = item

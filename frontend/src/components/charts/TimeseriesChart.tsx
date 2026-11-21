@@ -41,6 +41,8 @@ echarts.use([
   CanvasRenderer,
 ]);
 
+const EMPTY_LEVELS: number[] = [];
+const EMPTY_LABELS: string[] = [];
 const LARGE_THRESHOLD = 2000;
 
 interface AxisExtent {
@@ -90,9 +92,9 @@ interface Props {
 
 export default function TimeseriesChart({
   seriesList,
-  thresholdLevels = [],
-  thresholdLevelNames = [],
-  thresholdLevelColors = [],
+  thresholdLevels = EMPTY_LEVELS,
+  thresholdLevelNames = EMPTY_LABELS,
+  thresholdLevelColors = EMPTY_LABELS,
   yAxisScaleType = 'auto',
   yAxisMin,
   yAxisMax,
@@ -116,15 +118,12 @@ export default function TimeseriesChart({
     [],
   );
 
-  // Transform the raw points into ECharts [timestamp, value] tuples once per
-  // data change. The option below rebuilds on cheaper triggers too (theme,
-  // legend toggle, y-axis controls); keeping this mapping in its own memo
-  // avoids re-walking every point on those. Also precompute the sorted
-  // timestamps used for the export filename.
-  const { mappedData, allTimestamps } = useMemo(() => {
-    const mapped = seriesList.map((s) => s.data.map((p) => [p.timestamp, p.value] as [string | number, number | null]));
-    const timestamps = seriesList.flatMap((s) => s.data.map((p) => p.timestamp)).sort();
-    return { mappedData: mapped, allTimestamps: timestamps };
+  // API series are chronological. Only their two endpoints are needed for the export filename.
+  const { mappedData, firstTime, lastTime } = useMemo(() => {
+    const starts = seriesList.filter(s => s.data.length).map(s => s.data[0].timestamp).sort();
+    const ends = seriesList.filter(s => s.data.length).map(s => s.data[s.data.length - 1].timestamp).sort();
+    const mappedData = seriesList.map(s => s.data.map(p => [Date.parse(p.timestamp), p.value]));
+    return { mappedData, firstTime: starts[0], lastTime: ends[ends.length - 1] };
   }, [seriesList]);
 
   // Group by unit so e.g. P (kW) and U (V) don't collapse onto a single
@@ -170,8 +169,8 @@ export default function TimeseriesChart({
     const exportName = buildChartExportName({
       base: exportBaseName,
       signals: seriesList.map((s) => `${s.component_name}-${s.measurement_type}`),
-      startDate: allTimestamps[0],
-      endDate: allTimestamps[allTimestamps.length - 1],
+      startDate: firstTime,
+      endDate: lastTime,
     });
 
     // Manual min/max/log only make sense with a single unit — one range
@@ -394,7 +393,7 @@ export default function TimeseriesChart({
         series,
       },
     };
-  }, [seriesList, mappedData, allTimestamps, thresholdLevels, thresholdLevelNames, thresholdLevelColors, theme, yAxisScaleType, yAxisMin, yAxisMax, yAxisLog, exportBaseName, legendSelected]);
+  }, [seriesList, mappedData, firstTime, lastTime, thresholdLevels, thresholdLevelNames, thresholdLevelColors, theme, yAxisScaleType, yAxisMin, yAxisMax, yAxisLog, exportBaseName, legendSelected]);
 
   if (!option) {
     return (

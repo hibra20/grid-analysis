@@ -13,6 +13,23 @@ import { readAcrossColors, withAlpha } from '../../util/acrossColors';
 import { SUMMARY_IDS } from '../../util/acrossScenarios';
 import { downloadText, fileSafe, toCsv } from '../../util/csv';
 import { SectionCard } from '../across/shared';
+import TableFilter from '../TableFilter';
+import FilterTh, { FilterStatus } from '../table/FilterTh';
+import { useColumnFilters } from '../../hooks/useColumnFilters';
+import type { ColumnDef } from '../../util/columnFilter';
+import { filterRows } from '../../util/textFilter';
+
+const AREA_COLUMNS: ColumnDef<AreaRow>[] = [
+  { key: 'area', label: 'Area', type: 'text', value: (a) => a.area },
+  { key: 'load_mean', label: 'Load mean', type: 'number', value: (a) => a.load_mean },
+  { key: 'load_peak', label: 'Load peak', type: 'number', value: (a) => a.load_peak },
+  { key: 'generation_mean', label: 'Generation mean', type: 'number', value: (a) => a.generation_mean },
+  { key: 'net_mean', label: 'Net mean', type: 'number', value: (a) => a.net_mean },
+  { key: 'import_peak', label: 'Peak import', type: 'number', value: (a) => a.import_peak },
+  { key: 'export_peak', label: 'Peak export', type: 'number', value: (a) => a.export_peak },
+  { key: 'transit_peak', label: 'Peak transit', type: 'number', value: (a) => a.transit_peak },
+  { key: 'ref_import', label: 'Peak import REF', type: 'number', value: (a) => a.ref?.import_peak },
+];
 
 echarts.use([LineChart, GraphChart, HeatmapChart, GridComponent, LegendComponent, TooltipComponent, MarkAreaComponent,
   DataZoomComponent, VisualMapComponent, CanvasRenderer]);
@@ -47,16 +64,23 @@ export default memo(function AreasView({ scenarioId, label, refreshKey }: { scen
 
   const loaded = view?.key === key ? view.data : null;
   // The header's grid filter: an area is a grid, so only that area, its course and the flows touching it remain.
-  const { grid, kv } = useGridFilter();
+  // Excluded grids of the evaluation scope are left out as areas, with their courses and flows.
+  const { grid, kv, scope } = useGridFilter();
   const data = useMemo(() => {
-    if (!loaded || grid === null) return loaded;
-    const keep = <T,>(record: Record<string, T> | undefined) => (record && grid in record ? { [grid]: record[grid] } : {});
+    if (!loaded || (grid === null && scope.grids.length === 0)) return loaded;
+    const shown = (area: string) => (grid === null || area === grid) && !scope.grids.includes(area);
+    const keep = <T,>(record: Record<string, T> | undefined) =>
+      Object.fromEntries(Object.entries(record ?? {}).filter(([area]) => shown(area)));
     return {
-      ...loaded, areas: (loaded.areas ?? []).filter((a) => a.area === grid), course: keep(loaded.course), daily: keep(loaded.daily),
-      flows: (loaded.flows ?? []).filter((f) => f.from === grid || f.to === grid),
+      ...loaded, areas: (loaded.areas ?? []).filter((a) => shown(a.area)), course: keep(loaded.course), daily: keep(loaded.daily),
+      flows: (loaded.flows ?? []).filter((f) => grid === null ? shown(f.from) && shown(f.to) : f.from === grid || f.to === grid),
     };
-  }, [loaded, grid]);
+  }, [loaded, grid, scope]);
   const areas = useMemo(() => data?.areas ?? [], [data]);
+  const [areaQuery, setAreaQuery] = useState('');
+  const searchedAreas = useMemo(() => filterRows(areas, areaQuery, (a) => [a.area]), [areas, areaQuery]);
+  const areaTable = useColumnFilters(searchedAreas, AREA_COLUMNS);
+  const areaRows = areaTable.rows;
   const area = picked && areas.some((a) => a.area === picked) ? picked : neediest(areas);
   const { axis, tooltip } = useMemo(() => ({
     axis: { axisLabel: { color: theme.mutedText, fontSize: 10 }, axisLine: { lineStyle: { color: theme.axis } } },
@@ -216,18 +240,18 @@ export default memo(function AreasView({ scenarioId, label, refreshKey }: { scen
               {kv !== null ? 'The voltage-level filter does not apply here: an area balance sums every voltage level.' : ''}
             </p>
           )}
+          <TableFilter value={areaQuery} onChange={setAreaQuery} label="Filter areas" placeholder="Filter areas"
+            shown={areaRows.length} total={areas.length} />
+          <FilterStatus table={areaTable} noun="areas" />
           <div className="ab-scroll">
             <table className="ab-table">
               <thead>
                 <tr>
-                  <th>Area</th><th className="ab-num">Load mean</th><th className="ab-num">Load peak</th>
-                  <th className="ab-num">Generation mean</th><th className="ab-num">Net mean</th>
-                  <th className="ab-num">Peak import</th><th className="ab-num">Peak export</th><th className="ab-num">Peak transit</th>
-                  <th className="ab-num">Peak import REF</th>
+                  {AREA_COLUMNS.map((c, i) => <FilterTh key={c.key} table={areaTable} column={c.key} className={i ? 'ab-num' : undefined} />)}
                 </tr>
               </thead>
               <tbody>
-                {areas.map((a) => (
+                {areaRows.map((a) => (
                   <tr key={a.area} aria-selected={a.area === area} onClick={() => setPicked(a.area)} className="ab-compare__row">
                     <td>{a.area}{a.missing_times > 0 && <span className="ab-sub">{a.missing_times} times with missing values</span>}</td>
                     <td className="ab-num">{mw(a.load_mean)}</td>

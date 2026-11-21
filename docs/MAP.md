@@ -8,12 +8,13 @@ folder too, retaining its relative location next to the database. A complete ana
 supported transfer format. Redispatch additionally requires the hourly energy/price CSV described in
 [REDISPATCH.md](REDISPATCH.md). The SVG alone contains no simulation or cost results.
 
-Figma Design supports this export: select the map frame, choose SVG in Export, open advanced export settings
-and enable **Include “id” attribute**. Keep equipment as separate vector layers, with one named child per item
-under **Elements** (or **Generators** for plants). Names must match PowerFactory equipment names, qualified
-grid/name or full paths. With matching names no separate mapping file is required. Keep the voltage colours
-in the drawing. Export the complete frame rather than a flattened screenshot. Figma exports geometry and layer
-IDs; the recorded hourly values come from the result database, and supplied Redispatch data from CSV.
+For UUID-based maps, name each equipment group with its underscore-prefixed UUID, export the frame as SVG
+with **Include “id” attribute**, and link each group to an equipment ID using the database-backed CSV import.
+The German guide covers the Figma hierarchy, CSV workflow and what happens after a rename.
+[Figma-Struktur und Zuordnung](FIGMA-ZUORDNUNG.md).
+
+Legacy drawings can use one named child per item under **Elements** or **Generators**. Their layer IDs match
+PowerFactory names, qualified grid/name or full paths. Keep the original voltage colours in either drawing format.
 See [Figma's export documentation](https://help.figma.com/hc/en-us/articles/13402894554519-Export-formats-and-settings-for-static-designs).
 
 ## Hover comparison and emphasis
@@ -32,9 +33,10 @@ behind the original SVG strokes. Transparent hit areas make thin lines easier to
 keeps the softer setting in a link. Neither contrast nor outlines replace voltage-level colours.
 
 Maps above 2,000 equipment open in a **Detailansicht** with readable equipment labels. **Gesamtnetz** shows the
-overview; **Detailansicht** centres the selected equipment (or a central equipment in drawing order). Zoom/pan
-change the native SVG `viewBox`, so Safari redraws vector paths and text at display resolution instead of scaling
-a cached bitmap. A spatial index activates equipment in the visible area plus a small edge buffer. Backgrounds
+overview; **Detailansicht** centres the selected equipment (or a central equipment in drawing order). Zoom and pan update the native SVG viewBox.
+A spatial index selects equipment in the visible area plus a small edge buffer. Large contiguous groups of
+equipment can be culled together while preserving drawing order. Drawings with embedded styles or symbol
+references retain their original group hierarchy. Backgrounds
 and wider hit areas are created on demand, and only visible equipment receives colour updates. The counter
 reports active equipment out of the full matched total; all equipment and results remain available.
 
@@ -86,7 +88,7 @@ flowchart LR
   db --> vals
 ```
 
-## Drawing the map in Figma
+## Drawing a legacy name-based map in Figma
 
 1. Put every piece of equipment into a group named **`Elements`**. Each layer in it is one element: a line is
    a path, a transformer a group (for example two circles and its connections), a busbar a rectangle or thick line.
@@ -157,6 +159,22 @@ Figma to see the expected layer structure, change it, and export it back.
 - The supplied 30,000-equipment stress map uses indexed viewport rendering; far larger drawings still need measurement.
 - Geographic routes (a JSON of line routes) are not supported yet; they would use the same matching.
 
+## Map filter and scenario comparison
+
+The network page has its own **Kartenfilter**, independent of the dashboard's grid/voltage-level filter:
+voltage levels (several at once, e.g. 380 kV only), equipment kinds, grids, **Figma groups** and a name search.
+Figma groups are the named groups around each equipment layer (`Leitungen 380 › LK1`, see
+[FIGMA-ZUORDNUNG.md](FIGMA-ZUORDNUNG.md)); with more than 40 groups the chips give way to the search, which
+also searches the group path. Patterns: `LK*`, `LK1, LK2`, exclusions `-LK9*`, `?` for one character.
+**Ausblenden** removes filtered-out equipment from the drawing (no hover, no click, no background);
+**Abblenden** keeps it faint. The filter is part of the link (`mkv`, `mkind`, `mgrid`, `mgroup`, `mq`, `mfilter`).
+
+**Szenariovergleich der Auswahl** below the map evaluates exactly the filtered equipment at the chosen hour in
+every scenario: highest loading (with the equipment, one click shows it on the map), counts at/above the warning
+limit and above 100 %, lowest/highest voltage, busbars outside their band and switched-off equipment. It reads
+each scenario's hour values once (the map's compact layout is reused) and reduces them in the browser. The table
+can be sorted, filtered and exported as CSV.
+
 ## Reproducible 30,000-equipment stress demo
 
 `backend/.venv/bin/python scripts/prepare_network_stress_demo.py` builds a separate database in
@@ -204,6 +222,12 @@ searching the entire large SVG once per generator.
 The initial stress test exposed repeated style/layout work while inserting equipment backgrounds. Backgrounds
 and transparent hit areas now build in detached fragments and attach in two batches. Loading-colour maps also
 avoid a full repaint when a selected asset refreshes unchanged Redispatch details.
+
+A one-year variant (`--year`, written to `backend/data/network-stress-30000-year/`) calculates REF and the six
+cases over all 8,760 hours with one-week planned outages spread over the year: about 2.75 billion QDS values in
+seven Parquet files. Result rows and cells have no upper limit. Redispatch is supplied only for the
+plants near each outage during its window (one delivery holds at most 50,000 hourly rows). `--hours N` builds
+a shorter trial with the same layout. The same benchmark script works against it.
 
 ### Native-vector viewport update
 

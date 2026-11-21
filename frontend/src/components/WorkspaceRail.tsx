@@ -8,7 +8,8 @@ import {
   Scale,
   type LucideIcon,
 } from 'lucide-react';
-import { WORKSPACES, type WorkspaceId } from '../util/workspaces';
+import { workspacesOf, type DashboardPageId, type WorkspaceId } from '../util/workspaces';
+import NetworkMapOrb from './ui/NetworkMapOrb';
 
 const WORKSPACE_ICONS: Record<WorkspaceId, LucideIcon> = {
   assessment: LayoutDashboard,
@@ -19,7 +20,10 @@ const WORKSPACE_ICONS: Record<WorkspaceId, LucideIcon> = {
   charts: BarChart3,
 };
 
-export default function WorkspaceRail({ value, onChange }: {
+export default function WorkspaceRail({ page, value, onChange, mapHref }: {
+  page: DashboardPageId;
+  /** Link to the network map (keeps the chosen calculation). */
+  mapHref: string;
   value: WorkspaceId;
   onChange: (workspace: WorkspaceId) => void;
 }) {
@@ -35,9 +39,9 @@ export default function WorkspaceRail({ value, onChange }: {
   }, [value]);
   return (
     <aside ref={rail} className="workspace-rail">
-      <div className="workspace-rail__eyebrow">Analysis</div>
+      <div className="workspace-rail__eyebrow">{page === 'evaluation' ? 'Evaluation' : 'Charts'}</div>
       <nav className="workspace-rail__nav" aria-label="Analysis sections">
-        {WORKSPACES.map(({ id, label, shortLabel, description }) => {
+        {workspacesOf(page).map(({ id, label, shortLabel, description }) => {
           const Icon = WORKSPACE_ICONS[id];
           return <button
             key={id}
@@ -53,8 +57,11 @@ export default function WorkspaceRail({ value, onChange }: {
           </button>;
         })}
       </nav>
+      <div className="workspace-rail__map"><NetworkMapOrb href={mapHref} /></div>
       <div className="workspace-rail__hint">
-        Select a section to focus the analysis. Add n-1 views from Charts when needed.
+        {page === 'evaluation'
+          ? 'Everything here follows the grids, voltage levels and cases chosen above.'
+          : 'Each chart chooses its own equipment, grid and voltage level.'}
       </div>
     </aside>
   );

@@ -1,3 +1,4 @@
+import RedispatchComparison from '../network/RedispatchComparison';
 import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import TimeRangeControl from '../TimeRangeControl';
 import { useAcrossData } from '../../hooks/useAcrossData';
@@ -9,10 +10,12 @@ import ErrorBoundary from '../ErrorBoundary';
 import EquipmentFilter, { type EquipmentFilterValue } from './EquipmentFilter';
 import AcrossKpis from './AcrossKpis';
 import ScenarioDetails from './ScenarioDetails';
+import ScenarioInfo from './ScenarioInfo';
+import ResultQuality from './ResultQuality';
 import { HelpContext } from './help';
 import { SectionCard } from './shared';
 import { readParam, writeParam } from '../../util/shareLink';
-import type { WorkspaceId } from '../../util/workspaces';
+import { workspacesOf, type DashboardPageId, type WorkspaceId } from '../../util/workspaces';
 import DashboardSection from '../DashboardSection';
 
 const AcrossCharts = lazy(() => import('./AcrossCharts'));
@@ -56,9 +59,16 @@ function OnDemandPanel({ title, description, children }: {
   );
 }
 
-export default memo(function AcrossScenarios({ refreshKey, intro, onWorkspaceChange, onSectionsChange }: {
+export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, progress, sourceAssessment, context, onWorkspaceChange, onSectionsChange }: {
+  /** The sections of this page are rendered: the evaluation, or the asset view of the charts page. */
+  page?: DashboardPageId;
   refreshKey: number;
-  intro?: ReactNode;
+  /** What the PowerFactory script is doing and runs with problems: top of the assessment. */
+  progress?: ReactNode;
+  /** PowerFactory's own assessment of the run: end of the assessment. */
+  sourceAssessment?: ReactNode;
+  /** Where the results come from (model, study case, version): scenario information. */
+  context?: ReactNode;
   onWorkspaceChange?: (workspace: WorkspaceId) => void;
   /** Reports the sections currently on screen, for the navigation bar. */
   onSectionsChange?: (sections: SummarySection[]) => void;
@@ -77,13 +87,26 @@ export default memo(function AcrossScenarios({ refreshKey, intro, onWorkspaceCha
   const data = useMemo(
     () => (loaded && status !== 'all' ? { ...loaded, scenarios: byStatus(loaded.scenarios, status) } : loaded), [loaded, status]);
   // An element clicked on the network map, shown in the asset view.
-  const [assetRequest, setAssetRequest] = useState<{ id: string; at: number } | null>(null);
+  // An element to show in the asset view: from the address (?asset=…, a link from the evaluation) or a map click.
+  const [assetRequest, setAssetRequest] = useState<{ id: string; at: number } | null>(() => {
+    const id = readParam('asset');
+    return id ? { id, at: 0 } : null;
+  });
   const pickAsset = useCallback((id: string) => {
+    if (page === 'evaluation') {
+      // The asset view lives on the charts page: open the element there.
+      const query = new URLSearchParams({ view: 'assets', asset: id });
+      const analysisId = readParam('analysis');
+      if (analysisId) query.set('analysis', analysisId);
+      window.location.assign(`/charts?${query}`);
+      return;
+    }
     setAssetRequest({ id, at: Date.now() });
     onWorkspaceChange?.('assets');
-  }, [onWorkspaceChange]);
+  }, [page, onWorkspaceChange]);
   const problemCount = useMemo(() => byStatus(loaded?.scenarios ?? [], 'problems').length, [loaded]);
   const { grid } = useGridFilter();
+  const shows = useCallback((workspace: WorkspaceId) => workspacesOf(page).some((w) => w.id === workspace), [page]);
   // The chosen scenario travels in the address (?scenario=…), so a link or bookmark opens it again.
   const [selected, setSelectedState] = useState<string | null>(() => readParam('scenario'));
   const setSelected = useCallback((id: string | null) => {
@@ -140,23 +163,28 @@ export default memo(function AcrossScenarios({ refreshKey, intro, onWorkspaceCha
   const worstBranch = useMemo(
     () => [...(full?.lines ?? [])].sort((a, b) => (b.max ?? -Infinity) - (a.max ?? -Infinity))[0]?.line.id ?? null, [full]);
   const scenarioCodes = useMemo(() => new Map((full?.scenarios ?? []).map((s) => [s.scenario.id, s.code])), [full]);
+  const codeOf = useCallback((id: string) => scenarioCodes.get(id) ?? id, [scenarioCodes]);
+  const scenarioList = useMemo(() => (full?.scenarios ?? []).map((s) => s.scenario), [full]);
+  const costScenarioIds = useMemo(() => new Set(full?.scenarios.map(s => s.scenario.id)), [full]);
   const selectedScenario = full?.scenarios.find((s) => s.scenario.id === selectedId) ?? null;
 
   if (error && !data || !analysis || !full || full.scenarios.length === 0) {
     const message = error && !data ? error : loading ? 'Loading evaluation …' : loaded && status !== 'all'
       ? 'No scenario matches the status filter.' : 'No calculated scenarios yet.';
     return <>
-      <DashboardSection workspace="assessment">{intro}<p role={error ? 'alert' : 'status'}>{message}</p>
+      {shows('assessment') && <DashboardSection workspace="assessment">{progress}<p role={error ? 'alert' : 'status'}>{message}</p>
         {loaded && status !== 'all' && <button type="button" className="ab-chip" onClick={() => setStatus('all')}>Show all scenarios</button>}
-      </DashboardSection>
+        {sourceAssessment}
+      </DashboardSection>}
+      {shows('scenarios') && <DashboardSection workspace="scenarios">{context}</DashboardSection>}
     </>;
   }
   const periodHours = data!.period_hours;
   return (
     <HelpContext.Provider value={help}>
       <div className="across-scope grid gap-3" aria-label="Across-scenarios evaluation">
-        <DashboardSection workspace="assessment">
-        {intro}
+        {shows('assessment') && <DashboardSection workspace="assessment">
+        {progress}
         <div className="ab-toolbar">
           {loading && shown < total ? (
             <div className="ab-progress" role="status" aria-live="polite">
@@ -175,7 +203,6 @@ export default memo(function AcrossScenarios({ refreshKey, intro, onWorkspaceCha
             </select>
             <button type="button" className="ab-chip" aria-pressed={help} onClick={toggleHelp} title="Show or hide the explanations of all sections">Explanations</button>
           </div>
-          <TimeRangeControl />
         </div>
         {data!.listing && (
           <p className="ab-progress" role="note">
@@ -196,29 +223,36 @@ export default memo(function AcrossScenarios({ refreshKey, intro, onWorkspaceCha
           >
             <AcrossKpis kpis={full.kpis} scenarios={full.scenarios} assessments={assessments} />
           </SectionCard>
-
-        </DashboardSection>
-        <DashboardSection workspace="scenarios" lazy>
-            {selectedScenario && (
-              <ErrorBoundary label="Loading profile">
-                <Suspense fallback={<div className="ab-empty" aria-busy>Loading profile …</div>}>
-                  <ScenarioProfile scenarioId={selectedScenario.scenario.id} label={`${selectedScenario.code} ${selectedScenario.scenario.name}`} refreshKey={refreshKey} />
-                </Suspense>
-              </ErrorBoundary>
-            )}
-            <ScenarioDetails scenarios={full.scenarios} selectedId={selectedId} onSelect={setSelected} />
-            <OnDemandPanel
-              title="Scenario list"
-              description={`${full.scenarios.length} scenarios with outage windows, verdicts and criticality.`}
-            >
-              <Suspense fallback={<div className="ab-empty" aria-busy>Loading scenario table …</div>}>
-                <ScenarioOverview scenarios={full.scenarios} assessments={assessments} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} period={data!.period} />
+          <RedispatchComparison revision={refreshKey} visibleIds={costScenarioIds} />
+          <ResultQuality scenarios={scenarioList} codeOf={codeOf} />
+          <Suspense fallback={<div className="ab-empty" aria-busy>Loading scenario assessment …</div>}>
+            <ScenarioOverview scenarios={full.scenarios} assessments={assessments} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} />
+          </Suspense>
+          <ScenarioDetails scenarios={full.scenarios} selectedId={selectedId} onSelect={setSelected} />
+          {selectedScenario && (
+            <ErrorBoundary label="Loading profile">
+              <Suspense fallback={<div className="ab-empty" aria-busy>Loading profile …</div>}>
+                <ScenarioProfile scenarioId={selectedScenario.scenario.id} label={`${selectedScenario.code} ${selectedScenario.scenario.name}`} refreshKey={refreshKey} />
               </Suspense>
-            </OnDemandPanel>
-        </DashboardSection>
+            </ErrorBoundary>
+          )}
+          {sourceAssessment}
+        </DashboardSection>}
+        {shows('scenarios') && <DashboardSection workspace="scenarios" lazy>
+          <ScenarioInfo scenarios={scenarioList} codeOf={codeOf} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} period={data!.period} />
+          {context}
+        </DashboardSection>}
 
-        <DashboardSection workspace="network" lazy>
+        {shows('network') && <DashboardSection workspace="network" lazy>
           {selectedScenario && <>
+            <div className="ab-toolbar">
+              <label className="ab-chips">Scenario for network view
+                <select className="ab-control" value={selectedScenario.scenario.id} onChange={e => setSelected(e.target.value)}>
+                  {full.scenarios.map(({ code, scenario }) => <option key={scenario.id} value={scenario.id}>{code} {scenario.name}</option>)}
+                </select>
+              </label>
+              <TimeRangeControl />
+            </div>
             <ErrorBoundary label="Network at a time">
               <Suspense fallback={<div className="ab-empty" aria-busy>Loading network view …</div>}>
                 <TimePointView scenarioId={selectedScenario.scenario.id} label={`${selectedScenario.code} ${selectedScenario.scenario.name}`} refreshKey={refreshKey} onPickAsset={pickAsset} />
@@ -240,21 +274,21 @@ export default memo(function AcrossScenarios({ refreshKey, intro, onWorkspaceCha
               </OnDemandPanel>
             )}
           </>}
-        </DashboardSection>
+        </DashboardSection>}
 
-        <DashboardSection workspace="assets" lazy>
+        {shows('assets') && <DashboardSection workspace="assets" lazy>
           <ErrorBoundary label="Asset">
             <Suspense fallback={<div className="ab-empty" aria-busy>Loading asset view …</div>}>
               <AssetExplorer items={assetItems} defaultId={worstBranch} codes={scenarioCodes} requested={assetRequest} />
             </Suspense>
           </ErrorBoundary>
-        </DashboardSection>
+        </DashboardSection>}
 
-        <DashboardSection workspace="compare" lazy>
+        {shows('compare') && <DashboardSection workspace="compare" lazy>
             <SectionCard id={SUMMARY_IDS.charts} title="Scenario comparison" summary={`${analysis.scenarios.length} scenarios · ${analysis.lines.length} equipment`}>
               <ErrorBoundary label="Evaluation charts">
                 <Suspense fallback={<div className="ab-empty" aria-busy>Loading charts …</div>}>
-                  <AcrossCharts lines={analysis.lines} scenarios={analysis.scenarios} periodHours={periodHours} hasLodf={data!.has_lodf} />
+                  <AcrossCharts lines={analysis.lines} scenarios={analysis.scenarios} periodHours={periodHours} />
                 </Suspense>
               </ErrorBoundary>
             </SectionCard>
@@ -282,7 +316,7 @@ export default memo(function AcrossScenarios({ refreshKey, intro, onWorkspaceCha
                 <LineSummaryTable lines={analysis.lines} scenarios={analysis.scenarios} hasLodf={data!.has_lodf} periodHours={periodHours} />
               </Suspense>
             </OnDemandPanel>
-        </DashboardSection>
+        </DashboardSection>}
       </div>
     </HelpContext.Provider>
   );

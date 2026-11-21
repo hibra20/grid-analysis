@@ -116,9 +116,7 @@ CLASS_CATEGORIES = {
     'ElmTr3': ('transformer',),
     'ElmTerm': ('voltage',),
 }
-MAX_RESULT_ROWS = 35040
-MAX_RESULT_CELLS = 20000000
-MAX_RUN_CELLS = 120000000
+# No limit on result rows or cells (local change, see SOURCE.md): every calculated value is read and kept.
 MAX_TABLE_ROWS = 5000
 PUBLICATION_LOG_INTERVAL_SECONDS = 5.0
 SNAPSHOT_PREFIX = 'OA_'
@@ -825,8 +823,6 @@ def collect_series(elmres, counters=None):
         raise RuntimeError('ElmRes contains no result rows.')
     if columns <= 0:
         raise RuntimeError('ElmRes contains no result columns.')
-    if rows > MAX_RESULT_ROWS:
-        raise RuntimeError('ElmRes has {} rows and exceeds the limit of {} (MAX_RESULT_ROWS).'.format(rows, MAX_RESULT_ROWS))
     t_column = time_column(elmres, columns, rows)
     try:
         time_unit = normalize_time_unit(elmres.GetUnit(t_column))
@@ -911,9 +907,6 @@ def collect_series(elmres, counters=None):
             'No result series belongs to the assessed equipment ({}; {} series were out of scope). Grids in the '
             'result: {}. Choose one of these grids in Settings -> Network scope, or clear the selection (and '
             'GRID_NAME_FILTER) to assess every element.'.format(grid_scope_text(), out_of_scope, _grid_listing(grids)))
-    cells = rows * len(chosen)
-    if cells > MAX_RESULT_CELLS:
-        raise RuntimeError('ElmRes contains {} evaluated cells ({} rows x {} series) and exceeds the limit of {} (MAX_RESULT_CELLS).'.format(cells, rows, len(chosen), MAX_RESULT_CELLS))
     series = []
     dark_series = 0
     plot_rows = sample_rows(rows)
@@ -1029,7 +1022,10 @@ def _grid_listing(grids):
 
 
 def check_run_budget(results):
-    """Cells held in memory; a reused case shares its source's data and costs nothing."""
+    """Cells held in memory (for the run statistics); a reused case shares its source's data and costs nothing.
+
+    Local change (SOURCE.md): no upper limit, every result is evaluated.
+    """
     cells = 0
     for result in results:
         if str(result.get('provenance', '')).startswith('REUSED'):
@@ -1037,8 +1033,6 @@ def check_run_budget(results):
         rows = len(result['labels'])
         for category in result['by_category']:
             cells += rows * len(result['by_category'][category])
-    if cells > MAX_RUN_CELLS:
-        raise OutageAssessmentError('The run contains {} result cells across {} cases and exceeds the limit of {} (MAX_RUN_CELLS). Reduce cases, time range or model scope.'.format(cells, len(results), MAX_RUN_CELLS))
     return cells
 
 
@@ -13269,7 +13263,7 @@ def _element_name(item, entry):
 # ---------------------------------------------------------------------------
 
 
-def execute_outage_assessment(app, result_consumer=None, assessment_consumer=None):
+def execute_outage_assessment(app, result_consumer=None):
     """Execute one assessment in the active PowerFactory study case.
 
     Resolve and validate the request before calculation. Keep native results,
@@ -13487,8 +13481,12 @@ def execute_outage_assessment(app, result_consumer=None, assessment_consumer=Non
             "app": app, "study_case": study_case, "qds": qds,
             "request": request, "runs": runs, "n1_runs": n1_runs,
             "result_objects": result_objects, "logger": logger, "span": span,
-            "n0": n0, "n1_grid": n1_grid, "evaluate_source": True,
+            "n0": n0, "n1_grid": n1_grid,
         })
+        # Dashboard mode (user decision 2026-11-21): PowerFactory only calculates and exports the native results
+        # to the database; the dashboard does every evaluation. Phase 2 below (which holds the values of every
+        # case in memory, ~45 bytes per value) is not run.
+        return imported
     logger.step(6, "Evaluation (phase 2): reading and comparing the kept result objects")
     if open_column_buffer(app) is None:
         logger.write("EXTRACTION", "No IntVec could be created in this ComPython, so results are read value by value "
@@ -13508,10 +13506,6 @@ def execute_outage_assessment(app, result_consumer=None, assessment_consumer=Non
         check_run_budget(results)
         apply_reference(results)
         judge_cases(results)
-    if result_consumer is not None:
-        if assessment_consumer is not None:
-            assessment_consumer(imported, results, request)
-        return imported
     logger.step(7, "Results and report publication")
     with RUN_STATS.measure("log the results"):
         _log_results(logger, results, request)

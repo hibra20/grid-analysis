@@ -10,10 +10,10 @@ dashboard reads both. New archive restorations retain Parquet. PowerFactory writ
 dashboard can additionally import explicit Redispatch deliveries through the same serialized write lock.
 The SQLite file uses WAL mode, so reading never blocks the script and the script never blocks a reader.
 
-Layout version: **19** (`PRAGMA user_version`; results schema 2 in `schema_migrations`). The tables are defined in
+Layout version: **23** (`PRAGMA user_version`; results schema 2 in `schema_migrations`). The tables are defined in
 `backend/app/analysis/migrations/002_analysis.sql` (results), `backend/app/simulation/store.py` (PowerFactory bridge,
 summaries, views) and `backend/app/simulation/gridlens_store.py` (analyses, master data, native results). An older
-file is brought up to date once when it is opened. Layout 19 indexes generator lookups and hourly Redispatch reads. Layout 18 adds `rd_imports` and `rd_hours`, defined in
+file is brought up to date once when it is opened. Layout 22 adds `gl_n1_pairs` (per sweep, contingency and overloaded branch: highest loading after the contingency, its time and the study times above the limit; written at import so the n-1 pairs chart never aggregates raw cells; results carry `metadata.n1_pairs = 1`); layout 23 its rank index. Layout 21 adds `rd_reference_hours` for explicit reference-run Redispatch costs. Layout 20 adds the cross-analysis table `map_element_links(map_id, figma_id, element_id)` with a composite primary key on the first two columns. [Figma mapping guide](FIGMA-ZUORDNUNG.md). Layout 19 indexes generator lookups and hourly Redispatch reads. Layout 18 adds `rd_imports` and `rd_hours`, defined in
 `backend/app/simulation/redispatch.py`: immutable delivery revisions and supplied hourly MWh, EUR/MWh and exact
 signed costs. These are distinct from native power-flow measurements and included in analysis archives.
 The import contract is described in [REDISPATCH.md](REDISPATCH.md).
@@ -355,7 +355,7 @@ with closing(sqlite3.connect('file:/absolute/results.sqlite3?mode=ro', uri=True)
 
 The following SQL/pandas examples query **SQLite values only**. Check `v_run_storage` first or use the complete
 CLI above for new imports. Layout 14 → 15 adds the storage view without moving or rewriting values. Analysis
-schema and result contract remain at version 2; Redispatch remains an open work item.
+schema and result contract remain at version 2. Redispatch deliveries use their own tables.
 
 ### Examples (SQL)
 

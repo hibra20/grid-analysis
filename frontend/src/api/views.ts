@@ -1,6 +1,7 @@
 /** The time-point view, the asset explorer and the PowerFactory restore package (read-only API). */
 import api from './client';
 import type { TimeRange } from '../util/timeRange';
+import { scopeParams, type EvaluationScope } from '../util/grids';
 
 export type ViewMetric = 'loading' | 'voltage';
 
@@ -133,8 +134,9 @@ export const views = {
     return (await api.get<ScenarioTimes>(`/scenarios/${encodeURIComponent(scenarioId)}/times`, { params, signal })).data;
   },
   async snapshot(scenarioId: string, t: number, metric: ViewMetric, page: { limit: number; offset: number },
-    filter: { grid: string | null; kv: number | null }, signal?: AbortSignal) {
-    const params = { t, metric, ...page, ...(filter.grid === null ? {} : { grid: filter.grid }), ...(filter.kv === null ? {} : { kv: filter.kv }) };
+    filter: { grid: string | null; kv: number | null; scope?: EvaluationScope }, signal?: AbortSignal) {
+    const params = { t, metric, ...page, ...(filter.grid === null ? {} : { grid: filter.grid }), ...(filter.kv === null ? {} : { kv: filter.kv }),
+      ...(filter.scope ? scopeParams(filter.scope) : {}) };
     return (await api.get<Snapshot>(`/scenarios/${encodeURIComponent(scenarioId)}/snapshot`, { params, signal })).data;
   },
   async restorePackage(scenarioId: string, t: number | null, signal?: AbortSignal) {

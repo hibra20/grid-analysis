@@ -1,6 +1,20 @@
 import { useMemo, useState } from 'react';
 import type { AnalysisInfo } from '../hooks/useAnalysis';
 import { UNASSIGNED } from '../hooks/useAnalysis';
+import FilterTh, { FilterStatus } from './table/FilterTh';
+import { useColumnFilters } from '../hooks/useColumnFilters';
+import type { ColumnDef } from '../util/columnFilter';
+
+type Calculation = AnalysisInfo & { cases: { case_id: string; name: string; status: string; reason?: string | null }[]; case_count: number; results: Record<string, ResultCounts> };
+const CALCULATION_COLUMNS: ColumnDef<Calculation>[] = [
+  { key: 'name', label: 'Calculation', type: 'text', value: (c) => (c.id === UNASSIGNED ? 'Earlier results (unassigned)' : c.name ?? c.native_run_id) },
+  { key: 'created', label: 'Created', type: 'text', value: (c) => c.created_at },
+  { key: 'cases', label: 'Cases', type: 'number', value: (c) => c.case_count },
+  { key: 'qds', label: 'n-0 / QDS', type: 'number', value: (c) => stored(c.results.QDS) },
+  { key: 'n1', label: 'n-1', type: 'number', value: (c) => stored(c.results['n-1']) },
+  { key: 'n1p', label: "(n-1)'", type: 'number', value: (c) => stored(c.results["(n-1)'"]) },
+  { key: 'status', label: 'Import status', type: 'text', value: (c) => c.status },
+];
 
 export type ResultCounts = Record<string, number>;
 export interface DatabaseInventory {
@@ -36,6 +50,7 @@ export default function DatabaseContents({ data, selected, onSelect }: {
     return data.analyses.filter((item) => !needle || [item.name, item.project, item.study_case, item.native_run_id, item.status,
       ...item.cases.map((c) => c.name)].some((value) => value?.toLocaleLowerCase().includes(needle)));
   }, [data, query]);
+  const table = useColumnFilters(shown as Calculation[], CALCULATION_COLUMNS);
   const current = selected ?? data.default_analysis;
   const entries = [
     ['Calculations', data.totals.calculations], ['Cases', data.totals.cases],
@@ -58,11 +73,12 @@ export default function DatabaseContents({ data, selected, onSelect }: {
     <label className="block"><span className="grid-form-label">Find calculation or case</span>
       <input type="search" className="grid-form-input w-full" value={query} onChange={(e) => setQuery(e.target.value)}
         placeholder="Name, case, project, study case or status" /></label>
+    <FilterStatus table={table} noun="calculations" />
     <div className="ab-scroll max-h-[45vh] overflow-y-auto">
       <table className="ab-table" aria-label="Calculations in the open database"><thead><tr>
-        <th>Calculation</th><th>Created</th><th>Cases</th><th>n-0 / QDS</th><th>n-1</th><th>(n-1)'</th><th>Import status</th><th />
+        {CALCULATION_COLUMNS.map((c) => <FilterTh key={c.key} table={table} column={c.key} />)}<th />
       </tr></thead><tbody>
-        {shown.map((item) => <tr key={item.id} aria-selected={current === item.id}>
+        {table.rows.map((item) => <tr key={item.id} aria-selected={current === item.id}>
           <td><strong>{item.id === UNASSIGNED ? 'Earlier results (unassigned)' : item.name ?? item.native_run_id}</strong>
             <span className="ab-sub">{[item.project, item.study_case].filter(Boolean).join(' / ')}</span></td>
           <td>{when(item.created_at)}</td>
@@ -76,7 +92,7 @@ export default function DatabaseContents({ data, selected, onSelect }: {
             aria-label={`View calculation ${item.name ?? item.native_run_id ?? 'Earlier results'}`}>
             {current === item.id ? 'Viewing' : 'View calculation'}</button></td>
         </tr>)}
-        {shown.length === 0 && <tr><td colSpan={8}>{data.analyses.length ? 'No calculation matches your search.' : 'This database contains no calculations yet.'}</td></tr>}
+        {table.rows.length === 0 && <tr><td colSpan={8}>{data.analyses.length ? 'No calculation matches your search.' : 'This database contains no calculations yet.'}</td></tr>}
       </tbody></table>
     </div>
   </div>;

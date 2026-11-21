@@ -24,7 +24,7 @@ scenario_id,element_id,start_utc,end_utc,energy_mwh,price_eur_per_mwh
   the mapping. Only recorded `ElmSym`, `ElmGenstat` and `ElmPvsys` generators are accepted; external grids are
   not treated as power plants. No name-based or external-ID mapping is guessed.
 - Select the quantity kind: requested, planned or delivered. It is stored with the source file name and creation
-  time. Max. 10 MB of CSV text and 50,000 rows; nonfinite, excessive-precision and duplicate keys are rejected.
+  time. The map accepts UTF-8 files up to 4 GiB through the streaming CSV endpoint. The JSON endpoint accepts up to 10 MB of CSV text and 50,000 rows; nonfinite, excessive-precision and duplicate keys are rejected.
 - Each upload is a complete delivery revision for the analysis. The newest revision is displayed; prior
   revisions remain in the database and archive. Corrections/cancellations must be supplied as a new complete
   delivery, with explicit zero rows where zero is intended. No row-level cancellation adapter is implemented.
@@ -36,7 +36,25 @@ scenario_id,element_id,start_utc,end_utc,energy_mwh,price_eur_per_mwh
 the database-switch capability and is disabled by default in network/production operation. The writer acquires
 `app.simulation.imports.serialized(database)` and publishes the delivery in one transaction.
 
+## Kosten eines Szenarios gegenüber REF
+
+Die Gesamtauswertung zeigt alle ausgewählten Szenarien. Unter der großen Netzkarte steht derselbe Vergleich für das dort gewählte Szenario. Die Beträge beziehen sich auf das gesamte Netz und den Zeitraum der neuesten Redispatch-Lieferung. Die Stundentabelle der Karte bezieht sich auf die eingestellte Simulationszeit.
+
+REF wird mit Energie und Preis in derselben CSV geliefert. In der Spalte `scenario_id` steht `REF:<PowerFactory-Lauf-ID>`. Der Dialog exportiert diese IDs mit den zugehörigen Kraftwerks-IDs. Verwenden alle Szenarien denselben Referenzlauf, ist auch `REF` zulässig. Eine gemeinsame REF-Zeile wird einmal importiert und kann für mehrere Szenarien gelten.
+
+```csv
+scenario_id,element_id,start_utc,end_utc,energy_mwh,price_eur_per_mwh
+<scenario-id>,<generator-id>,2025-04-12T05:00:00Z,2025-04-12T06:00:00Z,2.5,80
+REF,<generator-id>,2025-04-12T05:00:00Z,2025-04-12T06:00:00Z,1,80
+```
+
+Hier kostet das Szenario 200 €, die Referenz 80 € und die Differenz beträgt +120 €. Die Spalte „Bekannte Kosten“ enthält alle gelieferten Szenariowerte. Die drei Vergleichsspalten enthalten nur Paare mit derselben Kraftwerks-ID und UTC-Stunde. Ein positives Δ bedeutet Mehrkosten, ein negatives Δ eine Einsparung. Die Abdeckung zeigt die Anzahl gemeinsamer, gelieferter Szenario- und gelieferter REF-Kraftwerksstunden. Bei unterschiedlichen Mengen an gelieferten Stunden ist Δ ein Teilvergleich. Ohne passendes Paar bleibt Δ offen. Eine explizite Null ist ein gültiger Kostenwert.
+
+`GET /api/simulation/redispatch/comparison?analysis=…` liefert Summen als exakte Dezimalstrings. `POST /api/simulation/redispatch/import-csv` akzeptiert eine UTF-8-Datei als Request-Body sowie `analysis`, `source` und `quantity_kind` als Queryparameter. Die Datei wird temporär gepuffert und zeilenweise in einer Transaktion importiert. Eine fehlerhafte Zeile verwirft die gesamte neue Revision.
+
 ## Storage and archive
+
+Layout 21 adds `rd_reference_hours`, keyed by delivery, reference run, generator and UTC hour. Archives retain REF prices and signed energy alongside scenario data. Older deliveries continue to show known scenario costs.
 
 Layout 18 adds `rd_imports` (source, quantity kind, contract version, revision) and `rd_hours` (scenario, generator,
 UTC interval, energy, price, exact cost as decimal strings). Existing analysis and native result contracts remain

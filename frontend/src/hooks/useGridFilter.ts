@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { GridSelection } from '../util/grids';
+import { FULL_SCOPE, type EvaluationScope, type GridSelection } from '../util/grids';
 
 export interface GridFilter {
   grid: GridSelection;
@@ -7,6 +7,9 @@ export interface GridFilter {
   /** Nominal voltage in kV; null = all voltage levels. */
   kv: number | null;
   setKv: (kv: number | null) => void;
+  /** What the evaluation leaves out (grids, voltage levels, cases); see util/grids. */
+  scope: EvaluationScope;
+  setScope: (scope: EvaluationScope) => void;
 }
 
 /**
@@ -14,6 +17,6 @@ export interface GridFilter {
  * dashboard reads it: the equipment dropdown, the summary (key figures, verdicts, tables, plots)
  * and the added scenario charts. Without a provider: all grids.
  */
-export const GridFilterContext = createContext<GridFilter>({ grid: null, setGrid: () => {}, kv: null, setKv: () => {} });
+export const GridFilterContext = createContext<GridFilter>({ grid: null, setGrid: () => {}, kv: null, setKv: () => {}, scope: FULL_SCOPE, setScope: () => {} });
 
 export const useGridFilter = (): GridFilter => useContext(GridFilterContext);

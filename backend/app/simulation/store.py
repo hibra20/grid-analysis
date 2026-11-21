@@ -11,8 +11,9 @@ from pathlib import Path
 from app.analysis import schema
 from app.analysis.series import insert_values
 from app.simulation import values
-from app.simulation.gridlens_store import TABLES as GRIDLENS_TABLES
-from app.simulation.redispatch import TABLES as REDISPATCH_TABLES
+from app.simulation.gridlens_store import N1_PAIRS_TABLE, TABLES as GRIDLENS_TABLES
+from app.simulation.redispatch import REFERENCE_TABLE, TABLES as REDISPATCH_TABLES
+from app.core import textfilter
 
 
 def database_revision(db):
@@ -231,7 +232,14 @@ VIEWS = """
 
 # PRAGMA user_version after set-up. Raise it whenever PF_TABLES or VIEWS change, so every existing
 # database is brought up to date once when it is next opened.
-LAYOUT_VERSION = 19
+LAYOUT_VERSION = 23
+
+MAP_LINKS = """
+    CREATE TABLE IF NOT EXISTS map_element_links (
+        map_id TEXT NOT NULL, figma_id TEXT NOT NULL, element_id TEXT NOT NULL,
+        PRIMARY KEY(map_id, figma_id)
+    ) WITHOUT ROWID;
+"""
 
 HOUR_INDEXES = """
     CREATE INDEX IF NOT EXISTS gl_plants_by_name ON gl_elements(assessment_id, name)
@@ -299,6 +307,7 @@ class ScenarioStore:
             raise
         if schema.needs_setup(self.db, LAYOUT_VERSION):
             self._set_up()
+        textfilter.register(self.db)  # text_match(query, text, ...) for server-filtered tables, once per connection
 
     def _set_up(self):
         """Create what is missing and bring an earlier layout up to date; runs once per database file."""
@@ -310,7 +319,9 @@ class ScenarioStore:
                 if column not in {row[1] for row in self.db.execute("PRAGMA table_info(" + table + ")")}:
                     self.db.execute("ALTER TABLE {} ADD COLUMN {} {}".format(table, column, declaration))
             self.db.executescript(BACKFILL + VIEWS)
-        self.db.executescript(HOUR_INDEXES)
+        if schema.needs_setup(self.db, 19):
+            self.db.executescript(HOUR_INDEXES)
+        self.db.executescript(MAP_LINKS + REFERENCE_TABLE + N1_PAIRS_TABLE)
         schema.mark_set_up(self.db, LAYOUT_VERSION)
 
     def close(self):

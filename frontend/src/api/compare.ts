@@ -1,6 +1,7 @@
 /** Analysis A against B and scenario A against B (read-only API, GET /api/simulation/compare/…). */
 import api from './client';
 import type { AnalysisInfo } from '../hooks/useAnalysis';
+import { scopeParams, type EvaluationScope } from '../util/grids';
 
 export interface CompareCheck {
   check: string;
@@ -75,10 +76,11 @@ export const compare = {
     return (await api.get<AnalysisComparison>('/compare/analyses', { params: { a, b }, signal })).data;
   },
   async scenarios(a: string, b: string, metric: 'loading' | 'voltage', page: { limit: number; offset: number; q: string },
-    filter: { grid: string | null; kv: number | null }, signal?: AbortSignal) {
+    filter: { grid: string | null; kv: number | null; scope?: EvaluationScope }, signal?: AbortSignal) {
     const params = {
       a, b, metric, limit: page.limit, offset: page.offset, ...(page.q ? { q: page.q } : {}),
       ...(filter.grid === null ? {} : { grid: filter.grid }), ...(filter.kv === null ? {} : { kv: filter.kv }),
+      ...(filter.scope ? scopeParams(filter.scope) : {}),
     };
     return (await api.get<ScenarioComparison>('/compare/scenarios', { params, signal })).data;
   },

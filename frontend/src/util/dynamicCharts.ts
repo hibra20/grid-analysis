@@ -204,31 +204,38 @@ export function spearman(points: { x: number; y: number }[]): number {
   return pearson(xRanks.map((x, i) => ({ x, y: yRanks[i] })));
 }
 
-/** Kendall's tau-b: fraction of concordant minus discordant pairs, corrected
- * for ties in each variable separately (tau-a would overstate |tau| when a
- * signal has repeated readings, common for sensor data). O(n^2) pairwise
- * comparison — fine for typical dashboard point counts, but the slowest of
- * the three methods on very large selections. */
+/** Exact Kendall tau-b in O(n log n). A Fenwick tree counts earlier X groups by Y rank. */
 export function kendallTau(points: { x: number; y: number }[]): number {
-  const n = points.length;
-  if (n < 2) return 0;
-  let concordant = 0;
-  let discordant = 0;
-  let tiesX = 0;
-  let tiesY = 0;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      const dx = points[j].x - points[i].x;
-      const dy = points[j].y - points[i].y;
-      if (dx === 0 && dy === 0) continue;
-      if (dx === 0) { tiesX++; continue; }
-      if (dy === 0) { tiesY++; continue; }
-      if (dx * dy > 0) concordant++; else discordant++;
-    }
+  const pairs = (n: number) => n * (n - 1) / 2;
+  const ordered = [...points].sort((a, b) => a.x - b.x);
+  const frequencies = new Map<number, number>();
+  for (const { y } of ordered) frequencies.set(y, (frequencies.get(y) ?? 0) + 1);
+  const ranks = new Map([...frequencies.keys()].sort((a, b) => a - b).map((y, i) => [y, i + 1]));
+  const counts = new Uint32Array(ranks.size + 1);
+  function prefix(rank: number) {
+    let sum = 0;
+    for (let k = rank; k > 0; k -= k & -k) sum += counts[k];
+    return sum;
   }
-  const totalPairs = (n * (n - 1)) / 2;
-  const denominator = Math.sqrt((totalPairs - tiesX) * (totalPairs - tiesY));
-  return denominator === 0 ? 0 : (concordant - discordant) / denominator;
+  let numerator = 0, tiedX = 0, tiedY = 0;
+  for (const n of frequencies.values()) tiedY += pairs(n);
+  for (let first = 0; first < ordered.length;) {
+    let end = first + 1;
+    while (end < ordered.length && ordered[end].x === ordered[first].x) end++;
+    tiedX += pairs(end - first);
+    // Count only strictly smaller/larger Y among points with strictly smaller X.
+    for (let i = first; i < end; i++) {
+      const rank = ranks.get(ordered[i].y)!;
+      numerator += prefix(rank - 1) - (first - prefix(rank));
+    }
+    for (let i = first; i < end; i++) {
+      for (let k = ranks.get(ordered[i].y)!; k < counts.length; k += k & -k) counts[k]++;
+    }
+    first = end;
+  }
+  const total = pairs(points.length);
+  const denominator = Math.sqrt((total - tiedX) * (total - tiedY));
+  return denominator ? numerator / denominator : 0;
 }
 
 export const CORRELATION_METHOD_LABELS: Record<CorrelationMethod, string> = {

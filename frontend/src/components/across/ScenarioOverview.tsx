@@ -1,12 +1,11 @@
-import { memo, useMemo, useState, type CSSProperties } from 'react';
-import { ANALYSIS, BAND_ORDER, LOADING_BANDS, bandOf, bandVar } from '../../config/loadingBands';
+import { memo, useDeferredValue, useMemo, useState } from 'react';
+import { ANALYSIS, BAND_ORDER, LOADING_BANDS, bandOf } from '../../config/loadingBands';
 import {
   compareScenarioCriticality,
   fmtHours,
   fmtPct,
   fmtLodf,
   fmtPp,
-  fmtPeriod,
   fmtShare,
   type ScenarioStats,
   SUMMARY_IDS,
@@ -14,6 +13,12 @@ import {
 import { compareVerdict, type Assessment } from '../../util/outageAssessment';
 import { BandLegend, ScenarioTag, SectionCard } from './shared';
 import VerdictBadge from './VerdictBadge';
+import TableFilter from '../TableFilter';
+import FilterTh, { FilterHead, FilterStatus } from '../table/FilterTh';
+import { useColumnFilters } from '../../hooks/useColumnFilters';
+import type { ColumnDef } from '../../util/columnFilter';
+import { VERDICTS } from '../../config/assessment';
+import { filterRows } from '../../util/textFilter';
 
 interface Props {
   scenarios: ScenarioStats[];
@@ -21,56 +26,27 @@ interface Props {
   selectedId: string | null;
   onSelect: (id: string) => void;
   periodHours: number;
-  /** [start, end] in epoch seconds, when the database knows it. */
-  period: [number, number] | null | undefined;
 }
-
-// Built once: toLocale*String with options builds a new formatter on every call.
-const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit' });
-const STAMP = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' });
-const dayLabel = (epoch: number) => DAY.format(new Date(epoch * 1000));
-const stamp = (epoch: number | null) => (epoch === null ? '–' : STAMP.format(new Date(epoch * 1000)) + ' UTC');
-
-interface Axis { start: number; seconds: number; days: number; ticks: number[] }
 
 /**
  * One scenario row. Memoised: choosing a scenario re-renders only the rows whose selection changes,
  * not the timelines, stacks and key figures of all the others.
  */
-const OverviewRow = memo(function OverviewRow({ s, assess, selected, onSelect, axis, periodHours }: {
+const OverviewRow = memo(function OverviewRow({ s, assess, selected, onSelect, periodHours }: {
   s: ScenarioStats;
   assess: Assessment | undefined;
   selected: boolean;
   onSelect: (id: string) => void;
-  axis: Axis;
   periodHours: number;
 }) {
-  const pos = (epoch: number) => Math.min(Math.max(((epoch - axis.start) / axis.seconds) * 100, 0), 100);
-  const dayWidth = axis.seconds > 0 ? `${(86400 / axis.seconds) * 100}%` : '100%';
   const band = s.maxValue === null ? 'ok' : bandOf(s.maxValue).id;
-  const equipment = [...new Set(s.scenario.outages.map((o) => o.equipment_name ?? o.name))];
   return (
     <tr aria-selected={selected}>
       <td>
         <button type="button" className="ab-scenario-select" aria-pressed={selected} onClick={() => onSelect(s.scenario.id)}>
         <span className="ab-ov__title" title={s.scenario.name}><ScenarioTag code={s.code} scenario={s.scenario} /><span>{s.scenario.name}</span></span>
-        <span className="ab-ov__contents">
-          {equipment.length === 0 && <span className="ab-sub">no outage saved</span>}
-          {equipment.map((name) => <span key={name} className="ab-tag" title={`Switched off: ${name}`}>{name}</span>)}
-        </span>
         </button>
       </td>
-      <td><span className="ab-timeline" style={{ '--day': dayWidth, '--c': bandVar(band) } as CSSProperties} role="img"
-        aria-label={`Outage window ${s.scenario.outages.map((o) => `${o.equipment_name ?? o.name}: ${stamp(o.start)} to ${stamp(o.end)}`).join('; ')}`}>
-        {axis.seconds > 0 && s.scenario.outages.map((o) => o.start === null || o.end === null ? null : (
-          <span
-            key={o.id}
-            className="ab-timeline__win"
-            style={{ left: `${pos(o.start)}%`, width: `${Math.max(pos(o.end) - pos(o.start), 0)}%` }}
-            title={`${o.equipment_name ?? o.name}\n${stamp(o.start)} – ${stamp(o.end)}`}
-          />
-        ))}
-      </span></td>
       <td><span
         className="ab-stack"
         role="img"
@@ -106,9 +82,11 @@ const OverviewRow = memo(function OverviewRow({ s, assess, selected, onSelect, a
  * One row per scenario: what is switched off, when (timeline over the simulation
  * period), how the lines distribute over the loading bands, and the key figures.
  */
-export default memo(function ScenarioOverview({ scenarios, assessments, selectedId, onSelect, periodHours, period }: Props) {
+export default memo(function ScenarioOverview({ scenarios, assessments, selectedId, onSelect, periodHours }: Props) {
   const [order, setOrder] = useState<'critical' | 'original'>('critical');
-  const rows = useMemo(
+  const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
+  const sorted = useMemo(
     () => (order === 'critical'
       ? [...scenarios].sort((a, b) => {
           const x = assessments.get(a.scenario.id);
@@ -118,25 +96,30 @@ export default memo(function ScenarioOverview({ scenarios, assessments, selected
       : scenarios),
     [scenarios, order, assessments],
   );
-
-  const axis = useMemo<Axis>(() => {
-    const windows = scenarios.flatMap((s) => s.scenario.outages)
-      .filter((o): o is typeof o & { start: number; end: number } => o.start !== null && o.end !== null);
-    const start = period?.[0] ?? (windows.length ? Math.min(...windows.map((o) => o.start)) : 0);
-    const seconds = periodHours > 0 ? periodHours * 3600
-      : windows.length ? Math.max(...windows.map((o) => o.end)) - start : 0;
-    const days = Math.max(1, Math.round(seconds / 86400));
-    const every = Math.max(1, Math.ceil(days / 8));
-    const ticks = Array.from({ length: Math.floor(days / every) + 1 }, (_, i) => i * every).filter((d) => d < days || d === 0);
-    return { start, seconds, days, ticks };
-  }, [scenarios, period, periodHours]);
+  const searched = useMemo(() => filterRows(sorted, deferredQuery, (s) => {
+    const assess = assessments.get(s.scenario.id);
+    return [s.code, s.scenario.name, ...s.scenario.outages.map((o) => o.equipment_name ?? o.name),
+      assess?.verdict, ...(assess?.reasons ?? []), s.maxLine?.name];
+  }), [sorted, deferredQuery, assessments]);
+  const columns = useMemo<ColumnDef<ScenarioStats>[]>(() => [
+    { key: 'scenario', label: 'Scenario', type: 'text', value: (s) => `${s.code} ${s.scenario.name}` },
+    { key: 'n100', label: 'Equipment > 100 %', type: 'number', value: (s) => s.n100 },
+    { key: 'verdict', label: 'Assessment', type: 'text', value: (s) => { const v = assessments.get(s.scenario.id)?.verdict; return v ? VERDICTS[v].label : null; } },
+    { key: 'max', label: 'Max loading %', type: 'number', value: (s) => s.maxValue },
+    { key: 'line', label: 'Most loaded equipment', type: 'text', value: (s) => s.maxLine?.name },
+  ], [assessments]);
+  const table = useColumnFilters(searched, columns);
+  const rows = table.rows;
 
   return (
     <SectionCard
       id={SUMMARY_IDS.overview}
       title="Scenario assessment"
-      hint={`Assessment per scenario with reasons, what is switched off and when (simulation period ${Number.isFinite(periodHours) ? fmtPeriod(periodHours) : 'unknown'}), and how the equipment is distributed over the loading bands. Select a row for the profile and details.`}
-      actions={
+      hint="Verdict per scenario with its reasons, how the equipment is distributed over the loading bands, and the key figures. Select a row for its key figures and loading profile. What a scenario switches off and when is listed under Scenarios."
+      actions={<>
+        <TableFilter value={query} onChange={setQuery} label="Filter scenarios" placeholder="Filter scenarios"
+          shown={rows.length} total={scenarios.length} />
+        <FilterStatus table={table} noun="scenarios" />
         <label className="ab-toggle">
           Sort order
           <select className="ab-control" value={order} onChange={(e) => setOrder(e.target.value as 'critical' | 'original')}>
@@ -144,27 +127,24 @@ export default memo(function ScenarioOverview({ scenarios, assessments, selected
             <option value="original">Original order</option>
           </select>
         </label>
-      }
+      </>}
     >
       <div className="mb-2"><BandLegend /></div>
       <div className="ab-scroll ab-table-wide">
         <table className="ab-table ab-scenario-table" aria-label="Scenarios with outages and key figures">
-        <colgroup><col style={{ width: '24%' }} /><col style={{ width: '28%' }} /><col style={{ width: '24%' }} /><col style={{ width: '24%' }} /></colgroup>
+        <colgroup><col style={{ width: '26%' }} /><col style={{ width: '34%' }} /><col style={{ width: '40%' }} /></colgroup>
         <thead><tr>
-          <th scope="col">Scenario · contains</th>
-          <th scope="col"><span className="block mb-2">Outage window (UTC)</span><div className="ab-axis">
-            {axis.seconds > 0 && axis.ticks.map((d) => (
-              <span key={d} style={{ left: `${((d * 86400) / axis.seconds) * 100}%` }}>{dayLabel(axis.start + d * 86400)}</span>
-            ))}
-          </div></th>
-          <th scope="col">Equipment per loading</th>
-          <th scope="col">Assessment and key figures</th>
+          <FilterTh table={table} column="scenario" />
+          <th scope="col"><span className="inline-flex flex-wrap gap-1">Equipment per loading · <FilterHead table={table} column="n100">&gt; 100 %</FilterHead></span></th>
+          <th scope="col"><span className="inline-flex flex-wrap gap-2"><FilterHead table={table} column="verdict" />
+            <FilterHead table={table} column="max">Max %</FilterHead><FilterHead table={table} column="line">Equipment</FilterHead></span></th>
         </tr></thead><tbody>
         {rows.map((s) => (
           <OverviewRow key={s.scenario.id} s={s} assess={assessments.get(s.scenario.id)} selected={selectedId === s.scenario.id}
-            onSelect={onSelect} axis={axis} periodHours={periodHours} />
+            onSelect={onSelect} periodHours={periodHours} />
         ))}
         </tbody></table>
+        {rows.length === 0 && <div className="ab-empty">No scenario matches the filter.</div>}
       </div>
     </SectionCard>
   );

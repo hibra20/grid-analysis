@@ -11,6 +11,7 @@ import { SUMMARY_IDS, fmtPct } from '../../util/acrossScenarios';
 import { SectionCard } from './shared';
 import { useGridFilter } from '../../hooks/useGridFilter';
 import { gridLabel } from '../../util/grids';
+import { scopeParams } from '../../util/grids';
 
 echarts.use([LineChart, DataZoomComponent, GridComponent, LegendComponent, MarkAreaComponent, TooltipComponent, CanvasRenderer]);
 
@@ -29,19 +30,19 @@ export default memo(function ScenarioProfile({ scenarioId, label, refreshKey }: 
   const theme = useChartTheme();
   const chart = useRef<ReactEChartsHandle>(null);
   const colors = useMemo(() => readAcrossColors(theme.isLight), [theme.isLight]);
-  const { grid, kv } = useGridFilter();
+  const { grid, kv, scope } = useGridFilter();
   const [loaded, setLoaded] = useState<{ id: string; filter: string; profile: Profile } | null>(null);
-  const filter = `${grid}|${kv}`;
+  const filter = `${grid}|${kv}|${JSON.stringify(scope)}`;
   const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    const params = { top: 5, points: 300, ...(grid === null ? {} : { grid }), ...(kv === null ? {} : { kv }) };
+    const params = { top: 5, points: 300, ...(grid === null ? {} : { grid }), ...(kv === null ? {} : { kv }), ...scopeParams(scope) };
     api.get<Profile>(`/across-scenarios/${encodeURIComponent(scenarioId)}/profile`, { params })
       .then((response) => { if (active) { setLoaded({ id: scenarioId, filter, profile: response.data }); setFailed(null); } })
       .catch(() => { if (active) setFailed(scenarioId); });
     return () => { active = false; };
-  }, [scenarioId, refreshKey, grid, kv, filter]);
+  }, [scenarioId, refreshKey, grid, kv, scope, filter]);
 
   const profile = loaded?.id === scenarioId && loaded.filter === filter ? loaded.profile : null;
   const option = useMemo(() => {

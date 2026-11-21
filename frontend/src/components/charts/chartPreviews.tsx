@@ -336,6 +336,7 @@ const PREVIEW_MAP: Record<ChartKind, PreviewFn> = {
   acrossTime:         ExceedancePreview,
   acrossDelta:        BarsPreview,
   acrossLodf:         CorrelationScatterPreview,
+  acrossLodfBars:     BarsPreview,
   acrossVoltage:      BarsPreview,
   acrossVoltageDelta: BarsPreview,
   overlay:            OverlayPreview,

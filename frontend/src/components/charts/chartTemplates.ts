@@ -43,6 +43,7 @@ export type ChartKind =
   | 'acrossTime'
   | 'acrossDelta'
   | 'acrossLodf'
+  | 'acrossLodfBars'
   | 'acrossVoltage'
   | 'acrossVoltageDelta'
   // n-1 contingency analysis of a scenario (reads the recorded n-1 cells):
@@ -184,6 +185,17 @@ export const CHART_TEMPLATES: ChartTemplate[] = [
     kind: 'acrossLodf',
     name: 'LODF and change of loading',
     question: 'Where do a high LODF and a large additional load coincide?',
+    category: 'scenarioEvaluation',
+    measurements: [],
+    arity: 'none',
+    scenarioLevel: true,
+    needsScenarioOptions: true,
+  },
+  {
+    id: 'across-lodf-bars',
+    kind: 'acrossLodfBars',
+    name: 'LODF per line of one outage',
+    question: 'How much of the flow of the switched-off equipment does each line take over?',
     category: 'scenarioEvaluation',
     measurements: [],
     arity: 'none',

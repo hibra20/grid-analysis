@@ -12,6 +12,12 @@ def timeline(store, analysis=None, element=None, metric='loading', points=180, s
     analysis = across.resolve_analysis(store.db, analysis)
     scenarios = _scenarios(store, analysis)
     delivery = redispatch.latest(store.db, analysis)
+    cost_range = ''
+    bounds = []
+    for operator, bound in (('>=', start), ('<=', end)):
+        if bound is not None:
+            cost_range += ' AND start_t' + operator + '?'
+            bounds.append(bound)
     courses, clock = [], set()
     for row, runs in scenarios:
         course = {}
@@ -19,26 +25,36 @@ def timeline(store, analysis=None, element=None, metric='loading', points=180, s
             if delivery:
                 clause = ' AND element_id=?' if element else ''
                 params = (delivery['id'], row['id'], element) if element else (delivery['id'], row['id'])
-                for r in store.db.execute('SELECT start_t,cost_eur FROM rd_hours WHERE import_id=? AND scenario_id=?' + clause, params):
-                    with localcontext() as context:
-                        context.prec = 64
-                        course[r[0]] = course.get(r[0], Decimal(0)) + Decimal(r[1])
+                sql = 'SELECT start_t,cost_eur FROM rd_hours WHERE import_id=? AND scenario_id=?' + clause + cost_range
+                with localcontext() as context:
+                    context.prec = 64
+                    for hour, cost in store.db.execute(sql, (*params, *bounds)):
+                        course[hour] = course.get(hour, 0) + Decimal(cost)
                 course = {t: float(v) for t,v in course.items()}
         elif 'OUTAGE' in runs:
             if element:
-                course = dict(values.query(store.db, runs['OUTAGE'],
-                    'SELECT v.t,v.value FROM analysis_series se JOIN analysis_values v ON v.series_id=se.id '
-                    'WHERE se.run_id=? AND se.element_id=? AND se.metric_id=? ORDER BY v.t', (runs['OUTAGE'], element, metric)))
+                course = dict(values.series_window(store.db, runs['OUTAGE'], element, metric, start, end))
             else:
-                field = 0 if metric == 'loading' else 2
-                course = {t: r[field] for t, r in timepoint.run_times(store, runs['OUTAGE'])['rows'].items()}
-        course = {t: v for t, v in course.items() if (start is None or t >= start) and (end is None or t <= end)}
+                run = runs['OUTAGE']
+                field = 'loading_max' if metric == 'loading' else 'voltage_min'
+                predicates, params = ['run_id=?'], [run]
+                for op, bound in (('>=', start), ('<=', end)):
+                    if bound is not None:
+                        predicates.append('t' + op + '?')
+                        params.append(bound)
+                course = dict(store.db.execute('SELECT t,' + field + ' FROM pf_run_times WHERE '
+                                               + ' AND '.join(predicates) + ' ORDER BY t', params))
+                if not course and not store.db.execute('SELECT 1 FROM pf_run_times WHERE run_id=? LIMIT 1', (run,)).fetchone():
+                    k = timepoint.TIME_FIELDS.index(field)
+                    course = {t: r[k] for t, r in timepoint.run_times(store, run)['rows'].items()}
+        if start is not None or end is not None:
+            course = {t: v for t, v in course.items() if (start is None or t >= start) and (end is None or t <= end)}
         clock.update(course)
         courses.append((row, runs, course))
     # Costs may cover hours without a calculated QDS sample. Keep those navigable, with missing network values.
     if delivery:
-        clock.update(r[0] for r in store.db.execute('SELECT DISTINCT start_t FROM rd_hours WHERE import_id=?', (delivery['id'],))
-                     if (start is None or r[0] >= start) and (end is None or r[0] <= end))
+        clock.update(r[0] for r in store.db.execute('SELECT DISTINCT start_t FROM rd_hours WHERE import_id=?' + cost_range,
+                                                     (delivery['id'], *bounds)))
     clock = sorted(clock)
     size = max(1, -(-len(clock) // points))
     columns = [{'start': clock[i], 'end': clock[min(i + size - 1, len(clock) - 1)]} for i in range(0, len(clock), size)]
@@ -69,15 +85,18 @@ def at_time(store, analysis, t, element=None, grid=None, kv=None):
         if (grid is None or r['grid'] == grid) and (kv is None or r['nominal_kv'] == kv)]
     selected = store.db.execute('SELECT * FROM gl_elements WHERE assessment_id=? AND element_id=?', (analysis, element)).fetchone() if element else None
     plant_ids = [plant["element_id"] for plant in plants]
+    # The generation of every scenario at this hour, read from all run files in parallel (one file per run).
+    powers = values.element_values_at_runs(store.db, [runs.get('OUTAGE') for _row, runs in scenarios], 'active_power', t,
+                                           plant_ids) if plant_ids else {}
     results, generators = [], []
     for row, runs in scenarios:
-        entry = {'id': row['id'], 'name': row['name'], 'loading_max': None, 'loading_over': None, 'value': None, 'ref': None,
+        entry = {'id': row['id'], 'name': row['name'], 'ref_run_id': runs.get('REF'), 'loading_max': None, 'loading_over': None, 'value': None, 'ref': None,
                  'metric': None, 'outaged': False, 'has_time': False}
         if 'OUTAGE' in runs:
-            run_times = timepoint.run_times(store, runs['OUTAGE'])['rows']
-            entry['has_time'] = t in run_times
-            if t in run_times:
-                entry['loading_max'], entry['loading_over'] = run_times[t][:2]
+            hour = timepoint.loading_at_hour(store, runs['OUTAGE'], t)
+            entry['has_time'] = hour is not None
+            if hour is not None:
+                entry['loading_max'], entry['loading_over'] = hour
             if selected:
                 metric = 'voltage' if selected['class_name'] == 'ElmTerm' else 'active_power' if selected['class_name'] in redispatch.PLANT_CLASSES else 'loading'
                 vals = []
@@ -88,7 +107,7 @@ def at_time(store, analysis, t, element=None, grid=None, kv=None):
                 entry.update(value=vals[0], ref=vals[1], metric=metric)
                 _ids, _chosen, windows, equipment = across._outage_context(store, row)
                 entry['outaged'] = selected['name'] in equipment and any(a <= t <= b for a, b in windows)
-            power = values.element_values_at(store.db, runs['OUTAGE'], 'active_power', t, plant_ids)
+            power = powers.get(runs['OUTAGE'], {})
         else:
             power = {}
         hour_rows = []

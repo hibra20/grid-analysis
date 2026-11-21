@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { ASSESSMENT } from '../../config/assessment';
 import { LOADING_LIMITS } from '../../config/loadingBands';
-import { DeltaChart, LoadingRangeChart, LodfChart, OverloadTimeChart } from './AcrossCharts';
+import { DeltaChart, LoadingRangeChart, LodfBarsChart, LodfChart, OverloadTimeChart } from './AcrossCharts';
 import GroupedBars, { type GroupedMarkLine } from './GroupedBars';
 import { useAcrossData } from '../../hooks/useAcrossData';
 import { analyse, fmtPct, fmtPp, scenarioCode } from '../../util/acrossScenarios';
@@ -127,20 +127,21 @@ export default function AcrossChartBody({ kind, config }: { kind: ChartKind; con
     if (selecting && noChoice) return NEED_CHOICE;
     if (buses.length === 0) return <Empty>No busbars with voltage values.</Empty>;
     content = <VoltageBars buses={buses} groups={groups} delta={kind === 'acrossVoltageDelta'} colors={colors} />;
-  } else if (selecting && kind !== 'acrossLodf') {
+  } else if (selecting && kind !== 'acrossLodf' && kind !== 'acrossLodfBars') {
     if (noChoice) return NEED_CHOICE;
     if (!chosen || chosen.length === 0) return <Empty>The chosen equipment does not match the type filter.</Empty>;
     content = <ChosenBranchBars kind={kind} chosen={chosen} groups={groups} period={period} colors={colors} />;
   } else {
-    // Automatic top N (or the chosen branches in the LODF scatter).
+    // Automatic top N (or the chosen branches in the LODF charts).
     if (selecting && noChoice) return NEED_CHOICE;
-    const lines = kind === 'acrossLodf' && chosen ? analysis.lines.filter((l) => chosen.some((c) => c.id === l.line.id)) : analysis.lines;
+    const lines = (kind === 'acrossLodf' || kind === 'acrossLodfBars') && chosen ? analysis.lines.filter((l) => chosen.some((c) => c.id === l.line.id)) : analysis.lines;
     content = (
       <>
         {kind === 'acrossLoading' && <LoadingRangeChart lines={lines} scenarios={analysis.scenarios} top={top} />}
         {kind === 'acrossTime' && <OverloadTimeChart lines={lines} scenarios={analysis.scenarios} periodHours={period} top={top} />}
         {kind === 'acrossDelta' && <DeltaChart lines={lines} scenarios={analysis.scenarios} top={top} />}
         {kind === 'acrossLodf' && <LodfChart lines={lines} scenarios={analysis.scenarios} hasLodf={data!.has_lodf} />}
+        {kind === 'acrossLodfBars' && <LodfBarsChart lines={lines} scenarios={analysis.scenarios} hasLodf={data!.has_lodf} />}
       </>
     );
   }

@@ -14,7 +14,7 @@
  * The window is styled with the dashboard's `--grid-*` theme tokens (scoped via
  * `grid-theme-scope`) so it matches the SCADA theme and follows light/dark.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AggregationFn, ResolutionInfo } from '../api/client';
 import SearchableDropdown from './SearchableDropdown';
 import {
@@ -63,6 +63,8 @@ interface Props {
   startIso?: string;
   endIso?: string;
   onGenerate: (templateId: string, config: DynamicChartConfig) => void;
+  /** The page's signal selection, shown in the dialog for charts that need time series. */
+  signalPicker?: ReactNode;
 }
 
 export default function ChartTemplatePicker({
@@ -73,6 +75,7 @@ export default function ChartTemplatePicker({
   startIso,
   endIso,
   onGenerate,
+  signalPicker,
 }: Props) {
   const { grid, kv } = useGridFilter();
   const [query, setQuery] = useState('');
@@ -165,7 +168,32 @@ export default function ChartTemplatePicker({
         ? componentOptionsRef.current.map((c) => c.key)
         : sourceOptionsRef.current.map((s) => s.key),
     );
+    knownKeys.current = new Set((selected.componentLevel ? componentOptionsRef.current : sourceOptionsRef.current).map((o) => o.key));
   }, [selected, defaultResolution]);
+
+  // A signal added while the dialog is open (with its own signal picker) is meant for this chart: select it right away,
+  // in the first free slot or in the multi-selection. Only new keys count, so a refresh never changes the selection.
+  const knownKeys = useRef<Set<string>>(new Set());
+  const slotsRef = useRef<(string | null)[]>([null, null, null]);
+  useEffect(() => { slotsRef.current = [primaryKey, secondaryKey, tertiaryKey]; });
+  const sourceKeyList = sourceOptions.map((s) => s.key).join('|');
+  const componentKeyList = componentOptions.map((c) => c.key).join('|');
+  useEffect(() => {
+    const options = selected?.componentLevel ? componentOptionsRef.current : sourceOptionsRef.current;
+    const fresh = options.map((o) => o.key).filter((key) => !knownKeys.current.has(key));
+    options.forEach((o) => knownKeys.current.add(o.key));
+    if (!selected || fresh.length === 0) return;
+    setMultiKeys((keys) => [...keys, ...fresh.filter((key) => !keys.includes(key))]);
+    const slots = [...slotsRef.current];
+    for (const key of fresh) {
+      const free = slots.indexOf(null);
+      if (free < 0) break;
+      slots[free] = key;
+    }
+    setPrimaryKey(slots[0]);
+    setSecondaryKey(slots[1]);
+    setTertiaryKey(slots[2]);
+  }, [selected, sourceKeyList, componentKeyList]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -291,6 +319,7 @@ export default function ChartTemplatePicker({
             sourceOptions={sourceOptions}
             componentOptions={componentOptions}
             availableSeriesCount={availableSeries.length}
+            signalPicker={signalPicker}
             startIso={startIso}
             endIso={endIso}
             resolutions={resolutions}
@@ -413,6 +442,7 @@ function TemplateCard({ template, onSelect }: { template: ChartTemplate; onSelec
 
 interface ConfigPanelProps {
   template: ChartTemplate;
+  signalPicker?: ReactNode;
   sourceOptions: DashboardSeries[];
   componentOptions: DashboardSeries[];
   availableSeriesCount: number;
@@ -560,7 +590,7 @@ function ThresholdLevelsEditor({
 
 function ConfigPanel(props: ConfigPanelProps) {
   const {
-    template, sourceOptions, componentOptions, availableSeriesCount, resolutions,
+    template, signalPicker, sourceOptions, componentOptions, availableSeriesCount, resolutions,
     primaryKey, setPrimaryKey, secondaryKey, setSecondaryKey, tertiaryKey, setTertiaryKey, multiKeys, setMultiKeys,
     threshold, setThreshold, thresholdLevels, setThresholdLevels, voltageMinPct, setVoltageMinPct, voltageMaxPct, setVoltageMaxPct,
     thresholdLevelNames, setThresholdLevelNames,
@@ -595,16 +625,23 @@ function ConfigPanel(props: ConfigPanelProps) {
             Reads the n-1 results of the scenarios. Scenario, with or without the maintenance and how many pairs are
             chosen on the chart itself; the time range of the toolbar applies.
           </p>
-        ) : noSources ? (
-          <div className="rounded border border-[var(--grid-warning)]/40 bg-[var(--grid-danger-soft)] px-4 py-3 text-sm text-[var(--grid-warning)]">
-            First add time series with the dropdowns above; they then become available as the source of this chart.
-          </div>
-        ) : noMatchingSources ? (
-          <div className="rounded border border-[var(--grid-warning)]/40 bg-[var(--grid-danger-soft)] px-4 py-3 text-sm text-[var(--grid-warning)]">
-            No suitable measurement in the selection. This chart needs: {template.measurements.join(', ')}.
-          </div>
+        ) : noSources || noMatchingSources ? (
+          <>
+            {signalPicker}
+            <p className="text-sm text-[var(--grid-muted)]">
+              {noSources
+                ? 'Choose a run, an equipment and a measurement above and press “Add signal”; the signal then becomes the source of this chart.'
+                : `None of the added signals fits this chart. Add a signal with: ${template.measurements.join(', ')}.`}
+            </p>
+          </>
         ) : (
           <div className="space-y-4">
+            {signalPicker && (
+              <details className="rounded border border-[var(--grid-border)] px-3 py-2">
+                <summary className="cursor-pointer text-sm text-[var(--grid-muted)]">Add more signals</summary>
+                <div className="mt-2">{signalPicker}</div>
+              </details>
+            )}
             {/* Component-level: pick equipment; needed measurements are pulled automatically. */}
             {template.componentLevel && (
               <div>

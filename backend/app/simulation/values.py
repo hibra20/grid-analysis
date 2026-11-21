@@ -23,6 +23,7 @@ from collections import namedtuple
 from pathlib import Path
 
 from app.core.cache import TTLCache
+from concurrent.futures import ThreadPoolExecutor
 
 SERIES_PER_GROUP = 1000
 BLOCK_SECONDS = 7 * 86400
@@ -346,6 +347,30 @@ def file_of(db, database, run_id):
     return None if path is None else folder(database) / path
 
 
+def series_window(db, run_id, element_id, metric, start, end, limit=None, lock=None):
+    """Resolve one numeric series in SQLite so Parquet can prune by series and time directly."""
+    predicates = ["series_id=?"]
+    bounds = []
+    for operator, bound in ((">=", start), ("<=", end)):
+        if bound is not None:
+            predicates.append("t " + operator + " ?")
+            bounds.append(bound)
+    tail = " WHERE " + " AND ".join(predicates) + " ORDER BY t" + (" LIMIT ?" if limit is not None else "")
+    with lock if lock is not None else nullcontext():
+        series = db.execute("SELECT id FROM analysis_series WHERE run_id=? AND element_id=? AND metric_id=?",
+                            (run_id, element_id, metric)).fetchone()
+        if series is None:
+            return []
+        params = [series[0], *bounds]
+        if limit is not None:
+            params.append(limit)
+        file = file_of(db, database_of(db), run_id)
+        if file is None:
+            return db.execute("SELECT t,value FROM analysis_values" + tail, params).fetchall()
+    with _instance().cursor() as cursor:
+        return cursor.execute("SELECT t,value FROM read_parquet(?)" + tail, [str(file), *params]).fetchall()
+
+
 def samples_at(db, run_id, t, series_ids):
     """Read just the requested numeric series keys at one time. IDs belong to run_id."""
     if not series_ids:
@@ -353,26 +378,58 @@ def samples_at(db, run_id, t, series_ids):
     ids = list(series_ids)
     file = file_of(db, database_of(db), run_id)
     if file is not None:
-        # The range also lets Parquet skip row groups. This lookup needs no metadata
-        # tables in DuckDB, even on the very first request of the run.
-        low, high = min(ids), max(ids)
-        with _instance().cursor() as cursor:
-            if len(ids) >= 256 and high - low + 1 <= 2 * len(ids):
-                # Dense map selections already cover most of the range. Avoid binding
-                # thousands of individual parameters while still returning only requested IDs.
-                wanted = set(ids)
-                rows = cursor.execute("SELECT series_id,value FROM read_parquet(?) WHERE t=? AND series_id BETWEEN ? AND ?",
-                                      (str(file), t, low, high)).fetchall()
-                return {sid: v for sid, v in rows if sid in wanted}
-            return dict(cursor.execute(
-                "SELECT series_id, value FROM read_parquet(?) WHERE t=? AND series_id BETWEEN ? AND ? "
-                "AND series_id IN (SELECT unnest(?))", [str(file), t, low, high, ids],
-            ).fetchall())
+        return parquet_samples_at(file, t, ids)
     found = {}
     for batch in _id_batches(ids):
         marks = ",".join("?" for _ in batch)
         found.update(db.execute(f"SELECT series_id,value FROM analysis_values WHERE t=? AND series_id IN ({marks})",
                                 (t, *batch)))
+    return found
+
+
+def parquet_samples_at(file, t, ids):
+    """The requested series of one Parquet run file at time t. Touches no SQLite connection, so several runs can be
+    read in parallel threads (DuckDB releases the GIL while it reads)."""
+    ids = list(ids)
+    if not ids:
+        return {}
+    # The range also lets Parquet skip row groups. This lookup needs no metadata
+    # tables in DuckDB, even on the very first request of the run.
+    low, high = min(ids), max(ids)
+    with _instance().cursor() as cursor:
+        if len(ids) >= 256 and high - low + 1 <= 2 * len(ids):
+            # Dense map selections already cover most of the range. Avoid binding
+            # thousands of individual parameters while still returning only requested IDs.
+            wanted = set(ids)
+            rows = cursor.execute("SELECT series_id,value FROM read_parquet(?) WHERE t=? AND series_id BETWEEN ? AND ?",
+                                  (str(file), t, low, high)).fetchall()
+            return {sid: v for sid, v in rows if sid in wanted}
+        return dict(cursor.execute(
+            "SELECT series_id, value FROM read_parquet(?) WHERE t=? AND series_id BETWEEN ? AND ? "
+            "AND series_id IN (SELECT unnest(?))", [str(file), t, low, high, ids],
+        ).fetchall())
+
+
+def element_values_at_runs(db, runs, metric, t, elements):
+    """element_values_at for several runs at once: the SQLite lookups one after the other, the Parquet reads of all
+    runs in parallel. {run_id: {element_id: value}}."""
+    plans, found = [], {}
+    for run_id in dict.fromkeys(r for r in runs if r):
+        series = {}
+        for batch in _id_batches(elements):
+            marks = ",".join("?" for _ in batch)
+            series.update(db.execute(
+                f"SELECT id,element_id FROM analysis_series WHERE run_id=? AND metric_id=? AND element_id IN ({marks})",
+                (run_id, metric, *batch)))
+        file = file_of(db, database_of(db), run_id) if series else None
+        if file is None:
+            found[run_id] = {series[sid]: value for sid, value in samples_at(db, run_id, t, series).items()}
+        else:
+            plans.append((run_id, file, series))
+    if plans:
+        with ThreadPoolExecutor(max_workers=min(8, len(plans))) as pool:
+            for (run_id, _file, series), samples in zip(plans, pool.map(lambda p: parquet_samples_at(p[1], t, p[2]), plans)):
+                found[run_id] = {series[sid]: value for sid, value in samples.items()}
     return found
 
 

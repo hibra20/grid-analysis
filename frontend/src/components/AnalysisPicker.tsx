@@ -18,7 +18,9 @@ const analysisLabel = (a: AnalysisInfo) => {
 };
 
 /** Analysis dropdown of the dashboard header; empty selection = the newest analysis. */
-export default function AnalysisPicker({ refreshKey }: { refreshKey: number }) {
+export default function AnalysisPicker({ refreshKey, label = 'Calculation', placeholder = '- Newest calculation -' }: {
+  refreshKey: number; label?: string; placeholder?: string;
+}) {
   const { analysis, setAnalysis } = useAnalysis();
   const [analyses, setAnalyses] = useState<AnalysisInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,13 +42,13 @@ export default function AnalysisPicker({ refreshKey }: { refreshKey: number }) {
 
   return (
     <SearchableDropdown
-      label="Analysis"
+      label={label}
       items={analyses}
       idOf={(a) => a.id}
       labelOf={analysisLabel}
       value={analysis}
       onChange={setAnalysis}
-      placeholder="- Newest analysis -"
+      placeholder={placeholder}
       emptyHint="No analysis in this database"
       loading={loading}
       loadingLabel="Loading analyses"

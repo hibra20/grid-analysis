@@ -1,12 +1,11 @@
 """Network maps: SVG files exported from the operator's Figma map, matched to the elements of an analysis.
 
-A map is an SVG as Figma exports it with "Include id attribute". Every layer inside the group named "Elements" is
-one piece of equipment; its id (the layer name, Figma replaces spaces with underscores and numbers repeated names
-"_2", "_3") names the PowerFactory element: its name, "<grid> <name>" or its full path. Everything outside that
-group is drawing (background, labels, generators). The maps lie in the folder `maps` next to the results database,
-or in OA_MAP_DIR. Read-only; the SVG is never executed on the server (docs/MAP.md).
+SVG object IDs of the form _<UUID> are mapped explicitly in map_element_links. Older maps match
+direct children of Elements and Generators by PowerFactory name, grid/name or path (docs/MAP.md).
 """
 
+import csv
+import io
 import os
 import re
 import xml.etree.ElementTree as ET
@@ -22,6 +21,7 @@ from app.simulation.values import samples_at
 MAX_BYTES = 20 * 1024 * 1024
 ELEMENTS_GROUP = "elements"
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,120}$")
+_FIGMA_ID = re.compile(r"_(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})", re.IGNORECASE)
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 _REPEATED = re.compile(r"^(.*)_(\d+)$")
 # Unmatched elements listed by name; the rest only counted.
@@ -86,7 +86,7 @@ def read(name):
 
 
 def element_layers(svg):
-    """Ids of the equipment layers: the direct children of the group named "Elements" (first one found)."""
+    """Nested UUID objects in drawing order, plus the named objects of legacy maps."""
     # Figma writes no DTD; refusing one rules out entity expansion and external entities before parsing.
     if re.search(r"<!(DOCTYPE|ENTITY)", svg, re.IGNORECASE):
         raise ValueError("The map declares a DOCTYPE or entities; export it from Figma again.")
@@ -94,14 +94,33 @@ def element_layers(svg):
         root = ET.fromstring(svg)
     except ET.ParseError as error:
         raise ValueError(f"The map is not valid SVG: {error}") from None
-    group = next((node for node in root.iter() if key(node.get("id")) == ELEMENTS_GROUP), None)
-    if group is None:
-        raise ValueError('The map has no group named "Elements" with the equipment layers.')
-    layers = [child.get("id") for child in group if child.get("id")]
-    generators = next((node for node in root.iter() if key(node.get('id')) == 'generators'), None)
-    if generators is not None and generators is not group:
-        layers.extend(child.get('id') for child in generators if child.get('id'))
-    return layers
+    uuids = []
+    seen = set()
+    groups = {}
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if node.tag.rsplit("}", 1)[-1] in {"defs", "mask", "clipPath", "symbol", "pattern"}:
+            continue
+        layer = node.get("id", "")
+        if _FIGMA_ID.fullmatch(layer):
+            if layer in seen:
+                raise ValueError(f"Doppelte Figma-ID im SVG: {layer}")
+            seen.add(layer)
+            uuids.append(layer)
+        elif layer and key(layer) in (ELEMENTS_GROUP, "generators"):
+            groups.setdefault(key(layer), node)
+        pending.extend(reversed(node))
+
+    if not uuids and ELEMENTS_GROUP not in groups:
+        raise ValueError('The map has no group named "Elements" or equipment with a _UUID.')
+    legacy = []
+    for name in (ELEMENTS_GROUP, "generators"):
+        for node in groups.get(name, ()):
+            layer = node.get("id")
+            if layer and (not uuids or not any(part.get("id") in seen for part in node.iter())):
+                legacy.append(layer)
+    return legacy + uuids
 
 
 def _elements(db, analysis):
@@ -130,15 +149,26 @@ def _match(db, name, analysis):
         raise FileNotFoundError(name)
     layers = element_layers(svg)
     elements = _elements(db, analysis)
+    links = dict(db.execute("SELECT figma_id, element_id FROM map_element_links WHERE map_id=?", (name,)))
+    by_id = {r[0]: r for r in elements}
     ambiguous_key = object()
     by_key = {}
-    for row in elements:
+    uuid_layers = {layer for layer in layers if _FIGMA_ID.fullmatch(layer)}
+    legacy_elements = elements if len(uuid_layers) < len(layers) else ()
+    for row in legacy_elements:
         for candidate in (key(row[1]), key(f"{row[3]} {row[1]}"), key(row[4])):
             if candidate:
                 if by_key.setdefault(candidate, row[0]) != row[0]:
                     by_key[candidate] = ambiguous_key
     matched, unmatched, ambiguous, repeated = {}, [], [], []
     for layer in layers:
+        if layer in uuid_layers:
+            target = links.get(layer)
+            if target in by_id:
+                matched[layer] = target
+            else:
+                unmatched.append(layer)
+            continue
         found = by_key.get(key(layer))
         if found is None and (stem := _REPEATED.match(layer)):
             found = by_key.get(key(stem.group(1)))  # a repeated layer name: Figma appended _2, _3 …
@@ -154,12 +184,12 @@ def _match(db, name, analysis):
     missing_rows = sorted((r for r in elements if r[0] not in shown), key=lambda r: (r[3] or "", r[1]))
     missing = [{"element_id": r[0], "name": r[1], "class_name": r[2], "grid": r[3]}
                for r in missing_rows[:LIST_LIMIT]]
-    by_id = {r[0]: r for r in elements}
     order = list(dict.fromkeys(matched.values()))
     index = {element_id: i for i, element_id in enumerate(order)}
     return {
         "map": name,
         "analysis": analysis,
+        "uuid_layers": len(uuid_layers),
         "elements": [[e, by_id[e][1], by_id[e][3], by_id[e][5], by_id[e][2]] for e in order],
         "layers": {layer: index[e] for layer, e in matched.items()},
         "counts": {"layers": len(layers), "matched": len(matched), "elements": len(elements),
@@ -169,6 +199,61 @@ def _match(db, name, analysis):
         "repeated_layers": repeated,
         "elements_without_layer": missing,
     }
+
+
+def mapping_rows(db, name, analysis, *, catalogue=False):
+    svg = read(name)
+    if svg is None:
+        raise FileNotFoundError(name)
+    if catalogue:
+        yield ("element_id", "name", "grid", "class_name", "path")
+        yield from db.execute("SELECT element_id,name,grid,class_name,path FROM gl_elements "
+                              "WHERE assessment_id=? ORDER BY grid,name,element_id", (analysis,))
+        return
+    links = dict(db.execute("SELECT figma_id,element_id FROM map_element_links WHERE map_id=?", (name,)))
+    yield ("figma_id", "element_id")
+    for layer in element_layers(svg):
+        if _FIGMA_ID.fullmatch(layer):
+            yield layer, links.get(layer, "")
+
+
+def import_mapping(db, name, analysis, content):
+    """Validate the entire CSV before applying its nonempty assignments in one transaction."""
+    source = io.StringIO(content.lstrip("\ufeff"), newline="")
+    first_line = source.readline()
+    source.seek(0)
+    reader = csv.reader(source, delimiter=";" if ";" in first_line else ",", strict=True)
+    if next(reader, []) != ["figma_id", "element_id"]:
+        raise ValueError("Erwartete CSV-Spalten: figma_id,element_id")
+    rows = {}
+    seen = set()
+    svg = read(name)
+    if svg is None:
+        raise FileNotFoundError(name)
+    layers = {layer for layer in element_layers(svg) if _FIGMA_ID.fullmatch(layer)}
+    for row in reader:
+        if not row:
+            continue
+        if len(row) != 2:
+            raise ValueError(f"Zeile {reader.line_num}: Zwei Spalten erwartet.")
+        layer, target = (value.strip() for value in row)
+        if layer not in layers or layer in seen:
+            raise ValueError(f"Zeile {reader.line_num}: Unbekannte oder doppelte Figma-ID {layer}.")
+        seen.add(layer)
+        if target:
+            rows[layer] = target
+    if not rows:
+        raise ValueError("Die CSV enthält keine Zuordnungen.")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        targets = {r[0] for r in db.execute("SELECT element_id FROM gl_elements WHERE assessment_id=?", (analysis,))}
+        for layer, target in rows.items():
+            if target not in targets:
+                raise ValueError(f"Unbekannte element_id für {layer}: {target}")
+        db.executemany("INSERT INTO map_element_links(map_id,figma_id,element_id) VALUES(?,?,?) "
+                       "ON CONFLICT(map_id,figma_id) DO UPDATE SET element_id=excluded.element_id "
+                       "WHERE element_id<>excluded.element_id", ((name, layer, target) for layer, target in rows.items()))
+    return len(rows)
 
 
 _LAYOUT_CACHE = TTLCache(max_entries=16, ttl_seconds=3600)

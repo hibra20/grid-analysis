@@ -3,15 +3,6 @@ import { bandOf } from '../../config/loadingBands';
 import { SUMMARY_IDS, fmtLodf, fmtPct, fmtPp, type ScenarioStats } from '../../util/acrossScenarios';
 import { ScenarioTag, SectionCard } from './shared';
 
-const time = (value: number | null) =>
-  value === null ? '–' : new Date(value * 1000).toLocaleString('en-GB', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' });
-
-const duration = (start: number | null, end: number | null) => {
-  if (start === null || end === null || end < start) return '–';
-  const hours = (end - start) / 3600;
-  return hours >= 48 ? `${(hours / 24).toLocaleString('en-GB', { maximumFractionDigits: 1 })} days` : `${hours.toLocaleString('en-GB', { maximumFractionDigits: 1 })} h`;
-};
-
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return <tr><th scope="row">{label}</th><td>{children}</td></tr>;
 }
@@ -31,11 +22,10 @@ export default memo(function ScenarioDetails({ scenarios, selectedId, onSelect }
   return (
     <SectionCard
       collapsible
-      defaultOpen={false}
       id={SUMMARY_IDS.details}
-      title="Scenario details"
-      summary={`${current.code} · ${scenario.name} – key figures and outages. Click to expand.`}
-      hint="Key figures of the chosen scenario over all lines in service."
+      title={`Key figures · ${current.code} ${scenario.name}`}
+      summary="Loading figures of the chosen scenario over all lines in service."
+      hint="Key figures of the chosen scenario over all lines in service. What it switches off and when is listed under Scenarios."
       actions={
         <div className="ab-chips" role="group" aria-label="Choose scenario">
           {scenarios.map((s) => (
@@ -46,7 +36,7 @@ export default memo(function ScenarioDetails({ scenarios, selectedId, onSelect }
         </div>
       }
     >
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5">
         <table className="ab-kv" aria-label="Scenario key figures">
           <tbody>
             <Row label="Scenario"><ScenarioTag code={current.code} scenario={scenario} /> <span className="ab-kv__sub">{scenario.name}</span></Row>
@@ -70,27 +60,6 @@ export default memo(function ScenarioDetails({ scenarios, selectedId, onSelect }
             <Row label="Lines in service">{current.total}</Row>
           </tbody>
         </table>
-        <div className="min-w-0">
-          <div className="ab-scroll">
-            <table className="ab-table" aria-label="Outages of the scenario">
-              <thead>
-                <tr><th scope="col">Outage</th><th scope="col">Equipment</th><th scope="col">Start (UTC)</th><th scope="col">End (UTC)</th><th scope="col">Duration</th></tr>
-              </thead>
-              <tbody>
-                {scenario.outages.length === 0 && <tr><td colSpan={5}>No outage data saved.</td></tr>}
-                {scenario.outages.map((o) => (
-                  <tr key={o.id}>
-                    <td>{o.name}</td>
-                    <td>{o.equipment_name ?? '–'}</td>
-                    <td>{time(o.start)}</td>
-                    <td>{time(o.end)}</td>
-                    <td>{duration(o.start, o.end)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
       </div>
     </SectionCard>
   );

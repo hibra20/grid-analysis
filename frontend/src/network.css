@@ -107,3 +107,12 @@
 .ab-map__files p { margin:8px 0; }.ab-map__files code { color:var(--grid-text); overflow-wrap:anywhere; }
 .ab-map__files ol { list-style:decimal; padding-left:20px; margin:8px 0; }.ab-map__files li { margin:3px 0; }
 .nw-page--map-only .ab-map__files[open] { max-height:25vh; overflow:auto; }
+/* Map filter and the scenario comparison of the filtered equipment. */
+.nw-map-filter { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin-bottom:12px; padding:8px 10px; border:1px solid var(--grid-border); border-radius:8px; background:var(--grid-surface-soft); }
+.nw-map-filter .nw-segment { flex-wrap:wrap; }
+.nw-map-filter__query { width:220px; max-width:100%; }
+.nw-map-filter__count { color:var(--grid-muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.nw-map-filter .nw-button { display:inline-flex; align-items:center; gap:4px; }
+.nw-compare-table td.is-worst { color:var(--ab-severe, #c94f55); }
+.nw-compare-table tr[aria-selected=true] td { background:var(--grid-control-hover); }
+.nw-compare-table button.nw-sort { background:transparent; border:0; color:inherit; font:inherit; cursor:pointer; padding:0; }

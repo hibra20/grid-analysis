@@ -49,6 +49,7 @@ TABLES = (
     ("lodf", "pf_lodf", "outage_key IN (SELECT id FROM _outages)"),
     ("lodf_undefined", "pf_lodf_undefined", "outage_key IN (SELECT id FROM _outages)"),
     ("elements", "gl_elements", "assessment_id = :analysis"),
+    ("map_links", "map_element_links", "element_id IN (SELECT element_id FROM gl_elements WHERE assessment_id=:analysis)"),
     ("cases", "gl_cases", "assessment_id = :analysis"),
     ("evaluations", "gl_evaluations", "assessment_id = :analysis"),
     ("scenarios", "pf_scenarios", "id IN (SELECT id FROM _scenarios)"),
@@ -57,6 +58,7 @@ TABLES = (
     ("scenario_runs", "pf_scenario_runs", "scenario_id IN (SELECT id FROM _scenarios)"),
     ("scenario_provenance", "pf_scenario_provenance", "scenario_id IN (SELECT id FROM _scenarios)"),
     ("runs", "analysis_runs", "id IN (SELECT id FROM _runs)"),
+    ("redispatch_reference_hours", "rd_reference_hours", "import_id IN (SELECT id FROM rd_imports WHERE analysis_id = :analysis)"),
     ("run_notes", "pf_run_notes", "run_id IN (SELECT id FROM _runs)"),
     ("run_times", "pf_run_times", "run_id IN (SELECT id FROM _runs)"),
     ("area_times", "pf_area_times", "run_id IN (SELECT id FROM _runs)"),
@@ -76,6 +78,7 @@ TABLES = (
     ("n1_values", "gl_values", "result_id IN (SELECT id FROM _results)"),
     ("n1_hourly", "gl_n1_hourly", "result_id IN (SELECT id FROM _results)"),
     ("n1_columns", "gl_n1_columns", "result_id IN (SELECT id FROM _results)"),
+    ("n1_overload_pairs", "gl_n1_pairs", "result_id IN (SELECT id FROM _results)"),
 )
 _VALUES_SQL = (
     "SELECT v.series_id, v.t, v.value FROM analysis_values v "
@@ -175,9 +178,11 @@ def export_analysis(database, analysis_id, out_dir, on_file=None, context=None):
         files = []
         try:
             for name, table, where in TABLES:
-                if table in ('rd_imports', 'rd_hours') and not db.execute(
+                if table == "rd_reference_hours" and layout < 21:
+                    continue
+                if table in ('rd_imports', 'rd_hours', 'rd_reference_hours', 'map_element_links') and not db.execute(
                         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
-                    continue  # read-only export of a pre-layout-18 database
+                    continue  # read-only export of an older database
                 schema = _schema(pa, db, table)
                 path = partial / f"{name}.parquet"
                 rows = _write(pa, pq, path, schema, db.execute(f"SELECT * FROM {table} WHERE {where}",
@@ -308,11 +313,17 @@ def verify_archive(path):
                     if columns != entry.get("columns"):
                         problems.append(f"{name} schema differs from manifest")
         optional_v1 = {"pf_catalog", "pf_jobs", "pf_scenario_cells", "pf_lodf", "pf_lodf_undefined"}
-        required = {table for _, table, _ in TABLES} - {"gl_evaluations", "gl_unresolved_rows", "rd_imports", "rd_hours"}
+        required = {table for _, table, _ in TABLES} - {"gl_evaluations", "gl_unresolved_rows", "rd_imports", "rd_hours", "rd_reference_hours", "map_element_links", "gl_n1_pairs"}
         source = manifest.get('source')
         layout = source.get('layout_version') if isinstance(source, dict) else None
         if isinstance(layout, int) and layout >= 18:
             required |= {'rd_imports', 'rd_hours'}
+        if isinstance(layout, int) and layout >= 20:
+            required.add("map_element_links")
+        if isinstance(layout, int) and layout >= 21:
+            required.add("rd_reference_hours")
+        if isinstance(layout, int) and layout >= 22:
+            required.add("gl_n1_pairs")
         if manifest["format_version"] == 1:
             required -= optional_v1
         if required - tables:
@@ -407,10 +418,17 @@ def import_analysis(archive, database, on_file=None):
                       "WHERE s.analysis_id IS NOT i.analysis_id OR e.class_name IS NULL "
                       "OR e.class_name NOT IN ('ElmSym','ElmGenstat','ElmPvsys') LIMIT 1").fetchone():
             raise ArchiveError('Archive contains foreign Redispatch scenarios or generators.')
+        if db.execute("SELECT 1 FROM rd_reference_hours h JOIN rd_imports i ON i.id=h.import_id "
+                      "LEFT JOIN gl_elements e ON e.assessment_id=i.analysis_id AND e.element_id=h.element_id "
+                      "WHERE e.class_name IS NULL OR e.class_name NOT IN ('ElmSym','ElmGenstat','ElmPvsys') "
+                      "OR NOT EXISTS(SELECT 1 FROM pf_scenario_runs sr JOIN pf_scenarios s ON sr.scenario_id=s.id "
+                      "WHERE s.analysis_id=i.analysis_id AND sr.kind='REF' AND sr.run_id=h.run_id) LIMIT 1").fetchone():
+            raise ArchiveError('Archive contains foreign Redispatch reference runs or generators.')
         from decimal import Decimal, InvalidOperation
         from app.simulation.redispatch import _decimal, product
         try:
-            for energy, price, cost in db.execute('SELECT energy_mwh,price_eur_per_mwh,cost_eur FROM rd_hours'):
+            for energy, price, cost in db.execute('SELECT energy_mwh,price_eur_per_mwh,cost_eur FROM rd_hours '
+                                                 'UNION ALL SELECT energy_mwh,price_eur_per_mwh,cost_eur FROM rd_reference_hours'):
                 e, p, c = _decimal(energy), _decimal(price), Decimal(cost)
                 if not c.is_finite() or product(e,p) != c:
                     raise ValueError()

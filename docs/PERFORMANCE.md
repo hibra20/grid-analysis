@@ -1,3 +1,65 @@
+# Page requests on the one-year test data · 2026-11-21
+
+Test data: `scripts/prepare_network_stress_demo.py --year` (30,000 equipment, REF + 6 cases, 8,760 hours, 2.75 billion
+QDS values, 24 contingencies with n-1 and (n-1)' per case). Load: one engineer on one local PC; the cost is the data
+volume per request, not the request rate. Target: an interaction (filter, case, hour, chart) below 200 ms; the first
+view of a page up to about 2 s. Measured with `scripts/benchmark_pages.py` (loopback HTTP, gzip and JSON decoding, no
+browser rendering; cold = first call after the server started, warm = median of five).
+
+| Request | Before, warm | After, warm | Change |
+|---|---:|---:|---|
+| Evaluation: scenario index (every page load) | 2,676 ms | 12 ms | result-quality query searched by primary key instead of scanning 2.7 million n-1 cells per run |
+| Charts: n-1 pairs | 454 ms | 44 ms | pairs stored once at import (`gl_n1_pairs`, 2.4 s per import for 12 sweeps); top N read through a rank index |
+| Map: hour across all scenarios | 191 ms | 116 ms | the six run files are read in parallel (DuckDB releases the GIL) |
+
+Evaluation page in the browser (same data, Chromium, server started fresh): key figures visible after 5.9 s before,
+1.9 s after (0.9 s on the second visit); 42 instead of 17 API requests in the first seconds. The PowerFactory results
+panel loaded the n-1 extremes of all 12 sweeps at once, twice (the panel was mounted again when the data arrived), and
+each request registered a Python SQL function on the shared connection; the requests queued up and also delayed the
+scenario index to 5 s. Extremes now load when a sweep is opened, `text_match` is registered once per connection and
+only used with a search.
+
+First visit right after a server start: the server now fills the filter-bar caches (grids 658 → 17 ms, voltage levels
+224 → 20 ms) in a background thread at start-up; key figures visible after 1.4 s instead of 1.9 s. The one remaining
+cold step is decoding the prepared scenario cells on their first request (0.9 s for six scenarios); afterwards they
+come from the response cache.
+
+Summary against the targets on the one-year data: evaluation page 1.4 s first visit, 0.9 s afterwards; charts page
+0.8 s; network map 2.0 s first view, 151 ms per hour step; every interaction below 200 ms.
+
+Unchanged and within target: loading profile, map values and network at a time are slow only on the first call
+(310–540 ms cold, 4–70 ms warm); every element of an hour (680 kB) 130 ms. The n-1 pairs keep the raw-cell path for a
+chosen time window, a chart filter (grid, kV, equipment; about 160 ms here) and databases written before layout 22;
+both paths return identical results (tests/test_n1_pairs_summary.py). The dashboard launcher now reuses its port after
+a quick restart on macOS/Linux (the port check honours TIME_WAIT like uvicorn). Reports:
+`backend/data/network-stress-30000-year/page-benchmark-before.json` and `page-benchmark-after.json` (not in git).
+
+# Jahreslauf mit Redispatch-Kostenvergleich · 21. November 2026
+
+Lokaler Test mit einer Kopie der synthetischen Jahresanalyse: 30.000 Betriebsmittel, sechs Szenarien, 8.760 stündliche Simulationszeitpunkte. Die separate Redispatch-Lieferung umfasste 14.112 Szenario-Kraftwerksstunden und 14.112 explizite REF-Kraftwerksstunden. Diese Lieferwerte verteilen sich auf 1.008 UTC-Stunden des Jahres. Die REF-Werte wurden ausschließlich in der Testkopie für den Vergleich erzeugt.
+
+| Messung | Vorher | Jetzt |
+|---|---:|---:|
+| Kosten-Heatmap für alle gelieferten Stunden berechnen | 18,82 ms | 11,71 ms |
+| Kosten-Heatmap für einen Ausschnitt von 24 Stunden berechnen | 18,25 ms | 0,76 ms |
+
+Gemessen wurde dieselbe Backend-Funktion auf derselben Datenbank, jeweils als Median von sieben Wiederholungen nach einem Aufwärmlauf. Das Zeitfenster wird direkt in SQLite gefiltert. Der Kostenvergleich aller sechs Szenarien brauchte im lokalen API-Test einschließlich Antwortverarbeitung 54,47 ms beim ersten Aufruf und im Median 1,99 ms bei fünf Wiederholungen. Bildschirmaufbau und Netzwerklatenz sind in diesen API-Zahlen nicht enthalten.
+
+Im Chromium-Test löste das Ziehen des Stundenreglers über 22 Zwischenpositionen keinen Stundenabruf aus. Beim Loslassen erfolgte ein Abruf. Die sechs zusätzlichen Kartenabfragen für den Szenariovergleich starteten beim Scrollen zur Vergleichstabelle. Der Wechsel der Stunde und des Szenarios verwendete den bereits geladenen Kostenvergleich. Die Übersichtsseite lud beim Einstieg keine Rohzeitreihe und keinen Betriebsmittelkatalog für Einzelplots.
+
+# Zoom der Netzkarte · 21. November 2026
+
+Lokaler Vergleich des vorherigen Frontends (`6409991`) mit dem aktualisierten Build. Beide liefen im selben Chrome-Testbrowser mit derselben synthetischen Karte, 30.000 Betriebsmitteln und derselben Zoommitte. Gemessen wurde vom Auslösen der Bedienaktion bis zum zweiten Animationsframe. Die Zahlen sind Mediane. Sie umfassen das Aktualisieren der sichtbaren Auswertungsebenen und die Darstellung im Browser. Die GPU-Fertigstellung wurde nicht separat erfasst.
+
+| Bedienaktion | Vorher | Jetzt |
+|---|---:|---:|
+| Detailansicht → Gesamtnetz | 245 ms | 141 ms |
+| Gesamtnetz → Detailansicht | 299 ms | 96 ms |
+| Ein Mausradschritt heraus | 63 ms | 48 ms |
+| Ein Mausradschritt hinein | 54 ms | 40 ms |
+
+Je Build wurden fünf Wechsel in jede Ansicht und vier Serien mit je sieben synthetischen Mausradereignissen gemessen (14 je Richtung, 240 Pixel Delta pro Ereignis). Die Zoomschritte liefen ohne Datenabruf. Die Karte aktualisiert nur neu sichtbare Markierungen, bündelt geeignete benachbarte SVG-Elemente für die Sichtbarkeitsprüfung und zeichnet einteilige Markierungen mit Strichtransparenz. Zoom und Treffertest verwenden weiterhin die SVG-Koordinaten.
+
 # Network dashboard follow-up — 2026-11-20
 
 The baseline is the first optimization pass documented below. Both passes used the same local database with 30,000 assets, six scenarios and 35 hourly timestamps.

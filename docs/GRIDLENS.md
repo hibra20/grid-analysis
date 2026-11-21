@@ -33,13 +33,11 @@ server it started. A failure keeps the cases already stored; the cases that
 are missing get status `IMPORT FAILED` with the reason, and the native results
 stay in PowerFactory for a new import.
 
-After the native import, the original 8.2 evaluation runs on the kept results. Source n-0 verdicts,
-locations and episodes, and n-1 summaries/statistics are stored in `gl_evaluations` and exposed by the
-assessment API. `?summary=true` omits the large n-1 statistics and lists the first 100 n-0 episodes
-per case; the panel links to a complete JSON download. The PowerFactory assessment panel polls while evaluation is pending, then shows these
-findings separately from browser-based criteria. A source evaluation failure keeps imported native results
-and is shown explicitly; interrupted evaluations are marked failed when the next import recovers the file.
-Assessment status changes from `importing` to `evaluating` to `complete` (or `evaluation_failed`).
+PowerFactory only calculates and exports: after the native import the run ends, nothing is evaluated there (no
+verdicts, no episodes, nothing held in memory for an evaluation). The assessment status changes from `importing` to
+`complete`. The dashboard evaluates the stored raw results itself (key figures, verdicts, result quality, charts,
+n-1 summaries). Databases written by earlier versions may still carry `evaluating` / `evaluation_failed` and stored
+source findings (`gl_evaluations`); these are shown as before.
 
 Untick n-0 for n-1 only. No ComStatsim is required: the source samples outage windows using the n-1 time
 step in Settings. These cases appear in the source panel with paginated contingency extremes. QDS widgets

@@ -7,6 +7,7 @@ and summation preserve them. This contract accepts already integrated UTC hours 
 
 import csv
 import io
+import sqlite3
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, localcontext
@@ -29,6 +30,22 @@ CREATE TABLE IF NOT EXISTS rd_hours (
     CHECK(end_t=start_t+3600 AND start_t%3600=0), PRIMARY KEY(import_id,scenario_id,element_id,start_t)
 );
 """
+
+
+REFERENCE_TABLE = """
+CREATE TABLE IF NOT EXISTS rd_reference_hours (
+    import_id TEXT NOT NULL REFERENCES rd_imports(id), run_id TEXT NOT NULL REFERENCES analysis_runs(id),
+    element_id TEXT NOT NULL, start_t INTEGER NOT NULL, end_t INTEGER NOT NULL,
+    energy_mwh TEXT NOT NULL, price_eur_per_mwh TEXT NOT NULL, cost_eur TEXT NOT NULL,
+    CHECK(end_t=start_t+3600 AND start_t%3600=0), PRIMARY KEY(import_id,run_id,element_id,start_t)
+) WITHOUT ROWID;
+"""
+
+
+def reference_runs(db, analysis):
+    return dict(db.execute("SELECT sr.scenario_id,sr.run_id FROM pf_scenario_runs sr "
+                           "JOIN pf_scenarios s ON s.id=sr.scenario_id WHERE s.analysis_id=? AND sr.kind='REF'",
+                           (analysis,)))
 
 
 def _time(text):
@@ -58,6 +75,10 @@ def product(energy, price):
 
 
 def import_csv(store, analysis, source, quantity_kind, content):
+    return import_rows(store, analysis, source, quantity_kind, io.StringIO(content.lstrip('\ufeff')), max_rows=50_000)
+
+
+def import_rows(store, analysis, source, quantity_kind, stream, max_rows=None):
     from app.simulation import across
     analysis = across.resolve_analysis(store.db, analysis)
     if analysis == across.UNASSIGNED or not store.db.execute('SELECT 1 FROM gl_assessments WHERE id=?', (analysis,)).fetchone():
@@ -65,39 +86,51 @@ def import_csv(store, analysis, source, quantity_kind, content):
     if quantity_kind not in ('requested', 'planned', 'delivered'):
         raise ValueError('Choose requested, planned or delivered quantities.')
     scenarios = {r['id'] for r in across._scenario_rows(store.db, analysis)}
+    references = {run for scenario, run in reference_runs(store.db, analysis).items() if scenario in scenarios}
+    ref_keys = {"REF:" + run: run for run in references}
+    if len(references) == 1:
+        ref_keys["REF"] = next(iter(references))
     plants = {r[0] for r in store.db.execute(
         "SELECT element_id FROM gl_elements WHERE assessment_id=? AND class_name IN ('ElmSym','ElmGenstat','ElmPvsys')", (analysis,))}
-    reader = csv.DictReader(io.StringIO(content.lstrip('\ufeff')))
+    reader = csv.DictReader(stream)
     if reader.fieldnames != list(FIELDS):
         raise ValueError('CSV columns must be: ' + ','.join(FIELDS))
-    prepared, seen = [], set()
-    for number, row in enumerate(reader, 2):
-        try:
-            if None in row or any(v is None for v in row.values()):
-                raise ValueError('Unexpected number of columns.')
-            if row['scenario_id'] not in scenarios or row['element_id'] not in plants:
-                raise ValueError('Unknown scenario or generator ID in this calculation. Use the mapping CSV.')
-            start, end = _time(row['start_utc']), _time(row['end_utc'])
-            if start % 3600 or end != start + 3600:
-                raise ValueError('Each row must cover exactly one complete UTC hour [start, end).')
-            key = (row['scenario_id'], row['element_id'], start)
-            if key in seen:
-                raise ValueError('Duplicate scenario/generator/hour. Supply one aggregated hourly row.')
-            seen.add(key)
-            energy, price = _decimal(row['energy_mwh']), _decimal(row['price_eur_per_mwh'])
-            prepared.append((*key[:2], start, end, str(energy), str(price), str(product(energy, price))))
-            if len(prepared) > 50_000:
-                raise ValueError('At most 50,000 hourly rows per delivery.')
-        except ValueError as exc:
-            raise ValueError(f'CSV row {number}: {exc}') from None
-    if not prepared:
-        raise ValueError('The CSV has no hourly rows.')
     identifier = uuid.uuid4().hex
     with serialized(store.path), store.db:
         store.db.execute('INSERT INTO rd_imports VALUES(?,?,?,?,?,?,?)', (
-            identifier, analysis, source, quantity_kind, datetime.now(timezone.utc).isoformat(), 1, len(prepared)))
-        store.db.executemany('INSERT INTO rd_hours VALUES(?,?,?,?,?,?,?,?)', [(identifier, *r) for r in prepared])
-    return {'id': identifier, 'analysis_id': analysis, 'rows': len(prepared)}
+            identifier, analysis, source, quantity_kind, datetime.now(timezone.utc).isoformat(), 1, 0))
+        count = 0
+        for number, row in enumerate(reader, 2):
+            try:
+                if None in row or any(v is None for v in row.values()):
+                    raise ValueError('Unexpected number of columns.')
+                owner = row['scenario_id']
+                if owner == 'REF' and len(references) != 1:
+                    raise ValueError('Use the specific REF:<run_id> from the mapping for this analysis.')
+                ref = ref_keys.get(owner)
+                if (owner not in scenarios and ref is None) or row['element_id'] not in plants:
+                    raise ValueError('Unknown scenario or generator ID in this calculation. Use the mapping CSV.')
+                start, end = _time(row['start_utc']), _time(row['end_utc'])
+                if start % 3600 or end != start + 3600:
+                    raise ValueError('Each row must cover exactly one complete UTC hour [start, end).')
+                energy, price = _decimal(row['energy_mwh']), _decimal(row['price_eur_per_mwh'])
+                table = 'rd_reference_hours' if ref else 'rd_hours'
+                store.db.execute('INSERT INTO ' + table + ' VALUES(?,?,?,?,?,?,?,?)',
+                                 (identifier, ref or owner, row['element_id'], start, end,
+                                  str(energy), str(price), str(product(energy, price))))
+                count += 1
+                if max_rows is not None and count > max_rows:
+                    raise ValueError('At most 50,000 hourly rows per JSON delivery. Use the CSV upload for larger files.')
+            except sqlite3.IntegrityError as exc:
+                if exc.sqlite_errorcode not in (sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY, sqlite3.SQLITE_CONSTRAINT_UNIQUE):
+                    raise
+                raise ValueError(f'CSV row {number}: Duplicate scenario/generator/hour.') from None
+            except ValueError as exc:
+                raise ValueError(f'CSV row {number}: {exc}') from None
+        if not count:
+            raise ValueError('The CSV has no hourly rows.')
+        store.db.execute('UPDATE rd_imports SET rows=? WHERE id=?', (count, identifier))
+    return {'id': identifier, 'analysis_id': analysis, 'rows': count}
 
 
 def latest(db, analysis):
@@ -119,3 +152,42 @@ def for_hour(db, delivery, t):
     hour = t - t % 3600
     return {(r['scenario_id'], r['element_id']): dict(r) for r in db.execute(
         'SELECT * FROM rd_hours WHERE import_id=? AND start_t=?', (delivery['id'], hour))}
+
+
+def comparison(db, scenarios, refs, delivery):
+    """One pass over supplied costs. Only identical UTC hour and generator keys contribute to a delta."""
+    rows = []
+    with localcontext() as context:
+        context.prec = 64
+        totals, counts = {}, {}
+        for run, cost in db.execute("SELECT run_id,cost_eur FROM rd_reference_hours WHERE import_id=?", (delivery['id'],)):
+            totals[run] = totals.get(run, Decimal(0)) + Decimal(cost)
+            counts[run] = counts.get(run, 0) + 1
+        for scenario in scenarios:
+            sid = scenario['id']
+            run = refs.get(sid)
+            total = Decimal(0)
+            matched_scenario = matched_ref = Decimal(0)
+            n = matched = 0
+            if run in totals:
+                samples = db.execute(
+                    "SELECT s.cost_eur,r.cost_eur FROM rd_hours s LEFT JOIN rd_reference_hours r "
+                    "ON r.import_id=s.import_id AND r.run_id=? AND r.element_id=s.element_id AND r.start_t=s.start_t "
+                    "WHERE s.import_id=? AND s.scenario_id=?", (run, delivery['id'], sid))
+            else:
+                samples = db.execute("SELECT cost_eur,NULL FROM rd_hours WHERE import_id=? AND scenario_id=?",
+                                     (delivery['id'], sid))
+            for cost, baseline in samples:
+                amount = Decimal(cost)
+                total += amount
+                n += 1
+                if baseline is not None:
+                    matched_scenario += amount
+                    matched_ref += Decimal(baseline)
+                    matched += 1
+            rows.append({'id': sid, 'name': scenario['name'], 'scenario_eur': str(total) if n else None,
+                         'scenario_rows': n, 'ref_eur': str(totals[run]) if run in totals else None,
+                         'ref_rows': counts.get(run, 0), 'matched_scenario_eur': str(matched_scenario) if matched else None,
+                         'matched_ref_eur': str(matched_ref) if matched else None,
+                         'delta_eur': str(matched_scenario - matched_ref) if matched else None, 'matched_rows': matched})
+    return rows

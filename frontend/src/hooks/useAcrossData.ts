@@ -3,7 +3,7 @@ import { analysisParams, useAnalysis } from './useAnalysis';
 import api from '../api/client';
 import { cellsQuery, committedPrefix, mergeCells, scenarioGroups, type AcrossIndex, type CellsPayload } from '../util/acrossLoad';
 import type { AcrossData } from '../util/acrossScenarios';
-import { restrictToGrid, type GridSelection } from '../util/grids';
+import { applyScope, restrictToGrid, type EvaluationScope, type GridSelection } from '../util/grids';
 import { useGridFilter } from './useGridFilter';
 
 /** How many groups of scenarios are asked for at the same time. Small on purpose: the database may be large. */
@@ -60,9 +60,10 @@ export interface AcrossLoad {
  * Index first (instant), then the values of each scenario in the background. Scenarios appear in
  * their fixed order as they arrive, so the first verdicts are visible long before the last scenario
  * is reduced. A refresh only fetches scenarios that are not cached yet.
- * The data is restricted to the grid chosen in the dashboard header (all grids when none is chosen).
+ * The data is restricted to the grid chosen in the dashboard header (all grids when none is chosen) and leaves out
+ * whatever the evaluation scope excludes (grids, voltage levels, cases), so excluded results count nowhere.
  */
-export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelection; kv?: number | null }): AcrossLoad {
+export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelection; kv?: number | null; scope?: EvaluationScope }): AcrossLoad {
   const { analysis } = useAnalysis();
   const [index, setIndex] = useState<AcrossIndex | null>(null);
   const [parts, setParts] = useState<Record<string, CellsPayload | null>>({});
@@ -128,8 +129,9 @@ export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelectio
   const grid = filter?.grid === undefined ? header.grid : filter.grid;
   const kv = filter?.kv === undefined ? header.kv : filter.kv;
   const merged = useMemo(() => (index ? mergeCells(index, committedPrefix(index, parts)) : null), [index, parts]);
-  const data = useMemo(() => (merged ? restrictToGrid(merged, grid, kv) : null), [merged, grid, kv]);
-  const total = index?.scenarios.length ?? 0;
+  const scope = filter?.scope ?? header.scope;
+  const data = useMemo(() => (merged ? applyScope(restrictToGrid(merged, grid, kv), scope) : null), [merged, grid, kv, scope]);
+  const total = index ? index.scenarios.filter((scenario) => !scope.cases.includes(scenario.id)).length : 0;
   const failed = index ? index.scenarios.filter((scenario) => parts[scenario.id] === null).length : 0;
   return { data, total, shown: data?.scenarios.length ?? 0, failed, loading, error };
 }

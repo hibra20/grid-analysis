@@ -172,14 +172,15 @@ def test_network_routes_and_network_mode_cannot_import(store, monkeypatch):
 def test_archive_roundtrip_keeps_external_delivery_revision_and_exact_costs(store,tmp_path):
     from app.archive.parquet import export_analysis, import_analysis
     analysis, scenario, plant, t = context(store)
-    redispatch.import_csv(store,analysis,'market.csv','requested',delivery(scenario,plant,t,'3.125','78.1234'))
+    costs = delivery(scenario,plant,t,'3.125','78.1234') + delivery('REF',plant,t,'-1','10').splitlines()[1] + '\n'
+    redispatch.import_csv(store,analysis,'market.csv','requested',costs)
     archive=export_analysis(store.path,analysis,tmp_path/'archive')
     target=tmp_path/'restore.sqlite3'
     import_analysis(archive,target)
     restored=ScenarioStore(target)
     try:
         assert restored.db.execute('PRAGMA user_version').fetchone()[0]==LAYOUT_VERSION
-        for table in ('rd_imports','rd_hours'):
+        for table in ('rd_imports','rd_hours','rd_reference_hours'):
             assert [tuple(r) for r in restored.db.execute('SELECT * FROM '+table)]==[tuple(r) for r in store.db.execute('SELECT * FROM '+table)]
     finally:
         restored.close()
@@ -200,3 +201,93 @@ def test_legacy_database_exports_read_only_without_redispatch_tables(store,tmp_p
         assert network.timeline(restored)['analysis']==analysis
     finally:
         restored.close()
+
+
+def test_cost_comparison_pairs_generator_hours_and_keeps_legacy_costs(store, monkeypatch):
+    from app.main import app
+
+    analysis, scenario, plant, t = context(store)
+    refs = redispatch.reference_runs(store.db, analysis)
+    ref = 'REF:' + refs[scenario]
+    header, first = delivery(scenario, plant, t, '2', '10').splitlines()
+    def row(owner, hour, energy, price):
+        return delivery(owner, plant, hour, energy, price).splitlines()[1]
+
+    source = '\n'.join([header, first, row(scenario, t + 3600, '1', '-3.25'),
+                        row(ref, t, '3', '10'), row(ref, t + 7200, '4', '2')])
+    monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', store.path)
+    monkeypatch.setattr(settings, 'ALLOW_DB_SWITCH', True)
+    params = {'analysis': analysis, 'source': 'delivery.csv', 'quantity_kind': 'planned'}
+    with TestClient(app) as client:
+        path = '/api/simulation/redispatch/'
+        assert client.get(path + 'comparison', params={'analysis': analysis}).json()['delivery'] is None
+        result = client.post(path + 'import-csv', params=params, content=source.encode())
+        assert result.status_code == 200 and result.json()['rows'] == 4
+        view = client.get(path + 'comparison', params={'analysis': analysis})
+        by_id = {r['id']: r for r in view.json()['scenarios']}
+        own = by_id[scenario]
+        assert (own['scenario_eur'], own['ref_eur'], own['delta_eur']) == ('16.75', '38', '-10')
+        assert (own['matched_scenario_eur'], own['matched_ref_eur']) == ('20', '30')
+        assert (own['scenario_rows'], own['ref_rows'], own['matched_rows']) == (2, 2, 1)
+        assert all(r['delta_eur'] is None for sid, r in by_id.items() if sid != scenario)
+        # A rejected duplicate (including REF aliases) leaves the previous revision intact.
+        dup = client.post(path + 'import-csv', params=params, content=(source + '\n' + row('REF', t, '0', '10')).encode())
+        assert dup.status_code == 422 and 'Duplicate' in dup.text
+        assert redispatch.latest(store.db, analysis)['id'] == result.json()['id']
+        zero = '\n'.join([header, row(scenario, t, '0', '10'), row(ref, t, '0', '2')])
+        assert client.post(path + 'import-csv', params=params, content=zero).status_code == 200
+        updated = client.get(path + 'comparison', params={'analysis': analysis}, headers={'If-None-Match': view.headers['etag']})
+        assert updated.status_code == 200
+        assert next(r for r in updated.json()['scenarios'] if r['id'] == scenario)['delta_eur'] == '0'
+        unchanged = client.get(path + 'comparison', params={'analysis': analysis}, headers={'If-None-Match': updated.headers['etag']})
+        assert unchanged.status_code == 304
+        # Legacy delivery with no baseline must not use the reference from the earlier revision.
+        redispatch.import_csv(store, analysis, 'legacy.csv', 'planned', header + '\n' + first)
+        legacy = client.get(path + 'comparison', params={'analysis': analysis}).json()
+        own = next(r for r in legacy['scenarios'] if r['id'] == scenario)
+        assert own['scenario_eur'] == '20' and own['ref_eur'] is None and own['delta_eur'] is None
+        monkeypatch.setattr(settings, 'ALLOW_DB_SWITCH', False)
+        assert client.post(path + 'import-csv', params=params, content=zero).status_code == 403
+
+
+def test_reference_ids_must_identify_the_linked_run_when_scenarios_have_different_refs(store):
+    analysis, first, plant, t = context(store)
+    second = next(s for s in redispatch.reference_runs(store.db, analysis) if s != first)
+    with store.db:
+        store.db.execute("DELETE FROM pf_scenario_runs WHERE scenario_id=? AND kind='REF'", (second,))
+        # Use another scenario's outage run to represent a distinct, stored reference in this fixture.
+        other = timepoint._scenario(store, first)[1]['OUTAGE']
+        store.db.execute("INSERT INTO pf_scenario_runs VALUES(?,?,'REF')", (second, other))
+    with pytest.raises(ValueError, match='specific REF'):
+        redispatch.import_csv(store, analysis, 'ambiguous.csv', 'planned', delivery('REF', plant, t))
+    source = delivery(second, plant, t) + delivery('REF:' + other, plant, t, '1', '10').splitlines()[1]
+    redispatch.import_csv(store, analysis, 'explicit.csv', 'planned', source)
+    result = redispatch.comparison(store.db, [r for r, _ in network._scenarios(store, analysis)],
+                                   redispatch.reference_runs(store.db, analysis), redispatch.latest(store.db, analysis))
+    assert next(row for row in result if row['id'] == second)['delta_eur'] == '190.0'
+    assert next(row for row in result if row['id'] == first)['ref_eur'] is None
+
+
+def test_streaming_upload_accepts_a_full_year_across_six_scenarios_and_ref(store, monkeypatch):
+    from app.main import app
+
+    analysis, _, plant, first = context(store)
+    owners = [s['id'] for s, _ in network._scenarios(store, analysis)]
+    monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', store.path)
+    monkeypatch.setattr(settings, 'ALLOW_DB_SWITCH', True)
+
+    def chunks():
+        yield (','.join(redispatch.FIELDS) + '\n').encode()
+        for hour in range(8760):
+            t = first + 3600 * hour
+            utc = datetime.fromtimestamp(t, timezone.utc).isoformat()
+            end = datetime.fromtimestamp(t + 3600, timezone.utc).isoformat()
+            yield ''.join(f'{s},{plant},{utc},{end},1,{1 if s == "REF" else 2}\n' for s in [*owners, 'REF']).encode()
+
+    with TestClient(app) as client:
+        response = client.post('/api/simulation/redispatch/import-csv', content=chunks(),
+                               params={'analysis': analysis, 'source': 'annual.csv', 'quantity_kind': 'planned'})
+        assert response.status_code == 200 and response.json()['rows'] == 7 * 8760
+        result = client.get('/api/simulation/redispatch/comparison', params={'analysis': analysis}).json()
+        assert len(result['scenarios']) == 6
+        assert all(r['delta_eur'] == '8760' and r['matched_rows'] == 8760 for r in result['scenarios'])

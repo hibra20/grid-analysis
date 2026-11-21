@@ -67,7 +67,7 @@ def native(tmp_path, monkeypatch):
     return app, tmp_path / 'native.sqlite3'
 
 
-def test_gui_and_native_qds_then_import_and_original_evaluation_without_report(native):
+def test_gui_and_native_qds_then_import_without_evaluation_or_report(native):
     app, path = native
     outcome = bridge.run_assessment(app, path)
     assert app.qds.execute_calls == 2
@@ -393,7 +393,6 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
     store = ScenarioStore(path)
     details = raw.assessment(store.db, outcome['assessment_id'])
     assert {result['kind'] for result in details['results']} == ({'QDS'} if n0 else set()) | {'n-1', "(n-1)'"}
-    assert details['evaluations']['C1']['n1']['status'] == 'EVALUATED'
     assert len(store.overview()['scenarios']) == 1
     n1, prime = [next(result for result in details['results'] if result['kind'] == kind) for kind in ('n-1', "(n-1)'")]
     assert len(raw.contingencies(store.db, n1['id'])) == len(raw.contingencies(store.db, prime['id'])) == 2
@@ -421,72 +420,17 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
         # n-1 stays below the limit: no pair.
         assert client.get(url, params={'kind': 'n-1'}).json()['total_pairs'] == 0
         source = client.get('/api/simulation/gridlens/assessments/' + outcome['assessment_id']).json()
-        assert source['evaluations']['C1']['n1']['status'] == 'EVALUATED'
+        assert source['evaluations']['C1']['status'] == 'not_evaluated'  # PowerFactory only calculates and exports
         response = client.get('/api/simulation/gridlens/results/' + prime['id'] + '/extremes')
         assert response.status_code == 200
         assert response.json()['rows'][0]['high'] == 110.0
         assert client.get('/api/simulation/gridlens/results/' + prime['id'] + '/extremes', params={'limit': 0}).status_code == 422
 
 
-def test_original_verdict_and_episodes_survive_import_and_archive(native, monkeypatch, tmp_path):
-    app, path = native
-    clone = Result.clone
-
-    def outage_clone(result):
-        kept = clone(result)
-        if result.qds.iopt_maint:
-            kept.columns = (kept.columns[0], [110.0] * len(kept.columns[0]), *kept.columns[2:])
-        return kept
-
-    monkeypatch.setattr(Result, 'clone', outage_clone)
-    outcome = bridge.run_assessment(app, path)
-    with closing(ScenarioStore(path)) as store:
-        evaluation = raw.assessment(store.db, outcome['assessment_id'])['evaluations']['C1']
-        assert evaluation['n0']['assessment'] == gl.ASSESSMENT_LOADING
-        assert evaluation['episodes'][0]['element_name'] == 'Line A'
-        assert evaluation['episodes'][0]['peak_text'] == '110.0 %'
-    from app.archive.parquet import export_analysis, import_analysis
-    archive = tmp_path / 'archive'
-    archive = export_analysis(path, outcome['assessment_id'], archive)
-    restored = tmp_path / 'restored.sqlite3'
-    import_analysis(archive, restored)
-    with closing(ScenarioStore(restored)) as store:
-        assert raw.assessment(store.db, outcome['assessment_id'])['evaluations']['C1'] == evaluation
 
 
-def test_evaluation_failure_keeps_native_results_and_reports_failure(native, monkeypatch):
-    app, path = native
-
-    def fail(*args):
-        raise RuntimeError('Evaluation failed deliberately')
-
-    monkeypatch.setattr(gl, 'evaluate_runs', fail)
-    with pytest.raises(RuntimeError, match='Evaluation failed deliberately'):
-        bridge.run_assessment(app, path)
-    with closing(ScenarioStore(path)) as store:
-        assessment = raw.assessments(store.db)[0]
-        assert assessment['status'] == 'evaluation_failed'
-        detail = raw.assessment(store.db, assessment['id'])
-        assert len(detail['results']) == 2
-        assert detail['evaluations']['C1'] == {'status': 'failed', 'reason': 'Evaluation failed deliberately'}
-        assert app.qds.iopt_maint == 0
 
 
-def test_import_owner_is_held_until_original_evaluation_finishes(native, monkeypatch):
-    app, path = native
-    from app.simulation import imports
-    evaluate = gl.evaluate_runs
-
-    def evaluate_while_owned(*args):
-        with pytest.raises(imports.ImportBusy):
-            with imports.serialized(path):
-                pytest.fail('Another import must not recover an active evaluation.')
-        return evaluate(*args)
-
-    monkeypatch.setattr(gl, 'evaluate_runs', evaluate_while_owned)
-    bridge.run_assessment(app, path)
-    with imports.serialized(path):
-        pass
 
 
 @pytest.mark.parametrize('form', ['pair', 'direct', 'index', 'axis_index', 'legacy', 'default_axis'])
@@ -578,7 +522,6 @@ def test_unresolved_contingency_rows_are_retained_without_inventing_identity(nat
         assert row['row_index'] == 1 and json.loads(row['cells'])[0]['value'] == 145.0
         assert json.loads(row['diagnostic'])
         assert store.db.execute('SELECT COUNT(*) FROM gl_values WHERE result_id=?', (native['id'],)).fetchone()[0] == 1
-        assert detail['evaluations']['C1']['n1']['status'] == 'NOT EVALUATED'
         assert len(store.overview()['scenarios']) == 1
     monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', str(path))
     monkeypatch.setattr(settings, 'ANALYSIS_MODE', 'sqlite')
@@ -614,7 +557,7 @@ def test_identity_resolution_rejects_monitored_equipment_and_retains_diagnostics
     assert any(item.get('class') == 'ElmLne' for item in diagnostics)
 
 
-def test_indexed_contingency_identity_is_shared_by_import_and_original_evaluator(native, monkeypatch):
+def test_indexed_contingency_identity_is_read_by_the_import(native, monkeypatch):
     app, path = native
     fault = PFObject('Indexed fault', 'ComOutage')
     fault_key = gl.object_key(fault)
@@ -646,7 +589,6 @@ def test_indexed_contingency_identity_is_shared_by_import_and_original_evaluator
         result = next(row for row in detail['results'] if row['kind'] == 'n-1')
         assert result['status'] == 'completed' and result['metadata']['unresolved_rows'] == 0
         assert raw.contingencies(store.db, result['id'])[0]['path'] == fault_key
-        assert detail['evaluations']['C1']['n1']['status'] == 'EVALUATED'
 
 
 def test_case_manager_requires_name_before_starting_calculation():

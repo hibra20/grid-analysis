@@ -23,13 +23,11 @@ import {
 const TimeseriesChart          = lazy(() => import('../components/charts/TimeseriesChart'));
 import ErrorBoundary from '../components/ErrorBoundary';
 import SearchableDropdown from '../components/SearchableDropdown';
-import GridPicker from '../components/GridPicker';
 import AnalysisPicker from '../components/AnalysisPicker';
 import ShareLink from '../components/ShareLink';
 import LimitsDialog from '../components/LimitsDialog';
 import Bookmarks from '../components/Bookmarks';
 import CompareDialog from '../components/CompareDialog';
-import VoltageLevelPicker from '../components/VoltageLevelPicker';
 import { SectionExpansionContext, type SectionExpansion } from '../hooks/useSectionExpansion';
 import { useAnalysis } from '../hooks/useAnalysis';
 import { useGridFilter } from '../hooks/useGridFilter';
@@ -47,7 +45,8 @@ import { logError } from '../debug/debugLog';
 import CinematicThemeSwitch from '../components/ui/cinematic-theme-switcher';
 import { applyGridThemeMode, storedThemeMode, type ThemeMode } from '../util/theme';
 import AnimatedButton from '../components/ui/AnimatedButton';
-import OutageManagement from '../components/OutageManagement';
+import OutageManagement, { RunProgressNotes } from '../components/OutageManagement';
+import { useOutageManagement } from '../hooks/useOutageManagement';
 import { CHART_TEMPLATES } from '../components/charts/chartTemplates';
 import { SectionCard } from '../components/across/shared';
 import AcrossScenarios from '../components/across/AcrossScenarios';
@@ -57,7 +56,10 @@ import { useWorkspaceScroll } from '../hooks/useWorkspaceScroll';
 import DatabasePicker from '../components/DatabasePicker';
 import GeneratingLoader from '../components/ui/GeneratingLoader';
 import WorkspaceRail from '../components/WorkspaceRail';
-import { isWorkspaceId, workspaceDefinition, type WorkspaceId } from '../util/workspaces';
+import { PAGES, isWorkspaceId, workspaceDefinition, workspacesOf, type DashboardPageId, type WorkspaceId } from '../util/workspaces';
+import EvaluationScopeBar from '../components/EvaluationScopeBar';
+import { GridFilterContext } from '../hooks/useGridFilter';
+import { FULL_SCOPE } from '../util/grids';
 import { readParam, writeParam } from '../util/shareLink';
 
 // Up to this many elements the equipment list is loaded whole and searched in the browser; a larger run is searched
@@ -124,22 +126,41 @@ function RemovePanelButton({ onRemove, label }: { onRemove: () => void; label: s
   );
 }
 
-export default function DashboardPage() {
+/** The charts page chooses equipment per chart: the evaluation's grid, voltage-level and case filter does not apply. */
+const NO_EVALUATION_FILTER = { grid: null, kv: null, setGrid: () => {}, setKv: () => {}, scope: FULL_SCOPE, setScope: () => {} };
+
+export default function DashboardPage({ page = 'evaluation' }: { page?: DashboardPageId }) {
   const [sectionExpansion, setSectionExpansion] = useState<SectionExpansion>({ revision: 0 });
   const setAllSectionsOpen = (open: boolean) => {
     setSectionExpansion(previous => ({ revision: previous.revision + 1, open }));
   };
+  // Older links and bookmarks (/?view=charts or /?view=assets) open the section on its own page now.
+  useEffect(() => {
+    const view = readParam('view');
+    const home = isWorkspaceId(view) ? workspaceDefinition(view).page : page;
+    if (home !== page) window.location.replace(`${PAGES.find((p) => p.id === home)!.path}${window.location.search}`);
+  }, [page]);
   const [workspace, setWorkspaceState] = useState<WorkspaceId>(() => {
     const value = readParam('view');
-    return isWorkspaceId(value) ? value : 'assessment';
+    const own = workspacesOf(page);
+    return isWorkspaceId(value) && own.some((w) => w.id === value) ? value : own[0].id;
   });
+  const [needsSources, setNeedsSources] = useState(page === 'charts');
   const tabScrollRef = useRef<HTMLDivElement>(null);
   const activateWorkspace = useCallback((next: WorkspaceId) => {
+    if (next === 'charts') setNeedsSources(true);
     setWorkspaceState(next);
-    writeParam('view', next === 'assessment' ? null : next);
-  }, []);
+    writeParam('view', next === workspacesOf(page)[0].id ? null : next);
+  }, [page]);
   const setWorkspace = useWorkspaceScroll(tabScrollRef, workspace, activateWorkspace);
   const workspaceMeta = workspaceDefinition(workspace);
+  // Links between the pages keep the chosen calculation (and, on the evaluation page, its scope).
+  const pageQuery = (() => {
+    const query = new URLSearchParams();
+    for (const key of ['analysis', 'xgrid', 'xkv', 'xcase']) { const value = readParam(key); if (value) query.set(key, value); }
+    const text = query.toString();
+    return text ? `?${text}` : '';
+  })();
   // Restore the locally persisted view once on mount, so a reload (or recovery after a dropped
   // connection) is lossless.
   const initialView = useMemo(() => loadLocalView(), []);
@@ -280,25 +301,33 @@ export default function DashboardPage() {
   // null means the n-1 availability check has not completed yet.
 
   const { analysis } = useAnalysis();
+  const facilityRequest = useRef(0);
   const lastFacilityRefreshRef = useRef(0);
   const refreshFacilities = useCallback(() => {
+    if (!needsSources) return;
+    const request = ++facilityRequest.current;
     setFacilitiesLoading(true);
     return getFacilities(undefined, analysis)
       .then((data) => {
+        if (request !== facilityRequest.current) return;
         setFacilities(data);
         setFacilitiesError(null);
         lastFacilityRefreshRef.current = Date.now();
       })
       .catch((err) => {
+        if (request !== facilityRequest.current) return;
         const msg = extractError(err);
         setFacilities([]);
         setFacilitiesError(msg);
         logError('Dashboard', 'Scenarios could not be loaded', msg);
       })
-      .finally(() => setFacilitiesLoading(false));
-  }, [analysis]);
+      .finally(() => { if (request === facilityRequest.current) setFacilitiesLoading(false); });
+  }, [analysis, needsSources]);
 
-  useEffect(() => { refreshFacilities(); }, [refreshFacilities]);
+  useEffect(() => {
+    refreshFacilities();
+    return () => { facilityRequest.current++; };
+  }, [refreshFacilities]);
 
 
   useEffect(() => {
@@ -317,10 +346,11 @@ export default function DashboardPage() {
   }, [refreshFacilities]);
 
   useEffect(() => {
+    if (!needsSources) return;
     getResolutions()
       .then((data) => { if (Array.isArray(data)) setResolutions(data); })
       .catch(() => { /* keep the hard-coded fallback */ });
-  }, []);
+  }, [needsSources]);
 
   // Auto-select first facility once facilities are loaded (helps UX and makes
   // it obvious data is present).
@@ -336,6 +366,7 @@ export default function DashboardPage() {
   const endIso = undefined;
 
   useEffect(() => {
+    if (!needsSources) return;
     if (!selectedFacilityId) {
       setComponents([]);
       setSelectedComponentId(null);
@@ -377,9 +408,10 @@ export default function DashboardPage() {
       })
       .finally(() => { if (active) setComponentsLoading(false); });
     return () => { active = false; };
-  }, [selectedFacilityId]);
+  }, [selectedFacilityId, needsSources]);
 
   useEffect(() => {
+    if (!needsSources) return;
     if (!selectedComponentId) {
       setMeasurementTypes([]);
       setSelectedMtype('');
@@ -413,7 +445,7 @@ export default function DashboardPage() {
       })
       .finally(() => { if (active) setMeasurementTypesLoading(false); });
     return () => { active = false; };
-  }, [selectedComponentId]);
+  }, [selectedComponentId, needsSources]);
 
   // A large run: every change of the search text, grid or voltage level asks the server for the matching page.
   const serverSearch = componentTotal !== null;
@@ -437,9 +469,9 @@ export default function DashboardPage() {
   // Choosing another grid drops an equipment selection that is not part of it (complete lists only: a search page
   // of a large run need not contain the chosen element).
   useEffect(() => {
-    if (componentsLoading || !selectedComponentId || componentTotal !== null) return;
+    if (!needsSources || restoreRef.current?.cmp === selectedComponentId || componentsLoading || !selectedComponentId || componentTotal !== null) return;
     if (!gridComponents.some((c) => c.id === selectedComponentId)) setSelectedComponentId(null);
-  }, [gridComponents, selectedComponentId, componentsLoading, componentTotal]);
+  }, [gridComponents, selectedComponentId, componentsLoading, componentTotal, needsSources]);
 
   const addSeries = useCallback(() => {
     if (!selectedComponentId || !selectedMtype || !selectedFacilityId) return;
@@ -644,9 +676,120 @@ export default function DashboardPage() {
   );
 
   const timeseriesRefreshing = loading || timeseriesLoadingKeys.size > 0;
-  const assessmentIntro = useMemo(() => <><NativeAssessment refreshKey={refreshNonce} /><OutageManagement onResultsChanged={() => {
+  const resultsChanged = useCallback(() => {
     clearCache(); refreshFacilities(); setRefreshNonce((n) => n + 1);
-  }} /></>, [refreshFacilities, refreshNonce]);
+  }, [refreshFacilities]);
+  // One poll of /outage-management feeds the progress notes (assessment) and the calculation context (scenarios).
+  const outageOverview = useOutageManagement(resultsChanged);
+  const progressNotes = useMemo(() => <RunProgressNotes {...outageOverview} />, [outageOverview]);
+  const calculationContext = useMemo(() => <OutageManagement {...outageOverview} />, [outageOverview]);
+  const sourceAssessment = useMemo(() => <NativeAssessment refreshKey={refreshNonce} />, [refreshNonce]);
+
+  // The signal selection (run → equipment → measurement → add). Shown on the charts page and inside the "Add chart"
+  // dialog, so a chart that needs time series can get them without closing the dialog.
+  const signalPicker = (
+  <fieldset className="mb-3 rounded border border-gray-700 p-3">
+    <legend className="px-1 text-sm font-semibold">Signals for individual charts</legend>
+    <div className="flex flex-wrap items-start gap-3">
+      <SearchableDropdown
+        label="Simulation run"
+        items={Array.isArray(facilities) ? facilities : []}
+        idOf={(f) => f.id}
+        labelOf={(f) => `${f.name}${f.project ? ` · ${f.project}` : ''}`}
+        value={selectedFacilityId}
+        onChange={setSelectedFacilityId}
+        placeholder="Select a run"
+        emptyHint="No calculated scenarios yet"
+        loading={facilitiesLoading}
+        loadingLabel="Loading runs"
+        className="min-w-[200px]"
+      />
+      <SearchableDropdown
+        label="Equipment"
+        items={listedComponents}
+        onQueryChange={componentTotal === null ? undefined : setComponentQuery}
+        totalCount={componentTotal ?? undefined}
+        idOf={(c) => c.id}
+        labelOf={(c) => `${c.name}${c.class_name ? ` (${c.class_name})` : ''}${c.nominal_kv ? ` · ${c.nominal_kv} kV` : ''}`}
+        searchOf={(c) => [c.name, c.id, c.class_name ?? '', c.nominal_kv ? `${c.nominal_kv} kV` : ''].join(' ')}
+        value={selectedComponentId}
+        onChange={setSelectedComponentId}
+        placeholder="- Equipment - (name, ID, kV level)"
+        emptyHint="No equipment"
+        disabled={!selectedFacilityId}
+        loading={componentsLoading}
+        loadingLabel="Loading equipment"
+        className="min-w-[240px]"
+      />
+      <SearchableDropdown
+        label="Measurement"
+        items={measurementTypes}
+        idOf={(mt) => mt.type}
+        labelOf={(mt) => `${MTYPE_LABELS[mt.type] || mt.type} (${mt.unit})`}
+        value={selectedMtype || null}
+        onChange={(v) => setSelectedMtype(v ?? '')}
+        placeholder="- Measurement -"
+        emptyHint="No measurements"
+        disabled={!selectedComponentId}
+        loading={measurementTypesLoading}
+        loadingLabel="Loading measurements"
+        className="min-w-[180px]"
+      />
+      <div className="flex flex-col">
+        <span aria-hidden className="mb-1 block h-4 text-xs">&nbsp;</span>
+        <AnimatedButton
+          variant="primary"
+          size="md"
+          onClick={addSeries}
+          disabled={!selectedComponentId || !selectedMtype}
+          icon={<span aria-hidden>+</span>}
+        >
+          Add signal
+        </AnimatedButton>
+      </div>
+
+    </div>
+
+    {selectedSeriesList.length > 0 && (
+      <div className="flex flex-wrap gap-1.5 mt-2 pt-2 border-t border-gray-700">
+        {selectedSeriesList.map((s) => (
+          <span
+            key={s.key}
+            className={`relative inline-flex items-center gap-1 overflow-hidden bg-gray-700 border text-xs text-gray-200 px-2 py-0.5 rounded-full ${
+              timeseriesLoadingKeys.has(s.key) ? 'border-cyan-500/70' : 'border-gray-600'
+            }`}
+            aria-busy={timeseriesLoadingKeys.has(s.key)}
+          >
+            <span className="text-gray-400">{s.facilityName}/</span>
+            {s.componentName} - {MTYPE_LABELS[s.measurementType]?.split(' ')[0] || s.measurementType}
+            {timeseriesLoadingKeys.has(s.key) && (
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full border border-cyan-300/40 border-t-cyan-300 animate-spin" />
+            )}
+            <button onClick={() => removeSeries(s.key)} className="text-gray-400 hover:text-red-400 ml-0.5 font-bold">x</button>
+            {timeseriesLoadingKeys.has(s.key) && (
+              <span className="absolute inset-x-0 bottom-0 h-0.5 bg-gray-900/60">
+                <span className="block h-full w-1/2 bg-gradient-to-r from-cyan-500 via-blue-400 to-cyan-500 animate-shimmer" />
+              </span>
+            )}
+          </span>
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedSeriesList([]);
+            setTimeseriesDataMap({});
+            setTimeseriesErrors({});
+            setTimeseriesLoadingKeys(new Set());
+            timeseriesScopeByKeyRef.current = {};
+          }}
+          className="text-xs text-gray-500 hover:text-red-400 px-1"
+        >
+          Clear all
+        </button>
+      </div>
+    )}
+  </fieldset>
+  );
 
   return (
     <SectionExpansionContext.Provider value={sectionExpansion}>
@@ -661,7 +804,10 @@ export default function DashboardPage() {
           <small>{workspaceMeta.description}</small>
         </div>
         <div className="dashboard-topbar__actions">
-          <a className="ab-chip" href={`/network${window.location.search}`}>Netzkarte ↗</a>
+          <nav className="page-nav" aria-label="Pages">
+            {PAGES.map((p) => <a key={p.id} href={`${p.path}${pageQuery}`} aria-current={p.id === page ? 'page' : undefined} title={p.description}>{p.label}</a>)}
+            <a className="page-nav__map" href={`/network${pageQuery}`} title="Network map with its own map filter">Netzkarte ↗</a>
+          </nav>
           <div role="group" aria-label="Expand or collapse dashboard sections" className="flex items-center gap-1">
             <button type="button" className="ab-chip" onClick={() => setAllSectionsOpen(false)} title="Collapse all cards">Collapse</button>
             <button type="button" className="ab-chip" onClick={() => setAllSectionsOpen(true)} title="Expand all cards">Expand</button>
@@ -677,27 +823,15 @@ export default function DashboardPage() {
 
 
       <div className="dashboard-workbench">
-        <WorkspaceRail value={workspace} onChange={setWorkspace} />
+        <WorkspaceRail page={page} value={workspace} onChange={setWorkspace} mapHref={`/network${pageQuery}`} />
         <main className="workspace-main">
-          <section className="analysis-context-bar" aria-label="Analysis context">
+          <section className="analysis-context-bar" aria-label={page === 'evaluation' ? 'What the evaluation covers' : 'Calculation'}>
+            <span className="grid-form-label">{page === 'evaluation'
+              ? 'What the evaluation covers · unticked grids, voltage levels and cases are left out of every section'
+              : 'Calculation · each chart chooses its own equipment, grid and voltage level'}</span>
             <div className="flex flex-wrap items-start gap-3">
               <AnalysisPicker refreshKey={refreshNonce} />
-              <GridPicker refreshKey={refreshNonce} />
-              <VoltageLevelPicker refreshKey={refreshNonce} />
-              <div className="flex items-start gap-1">
-                <SearchableDropdown
-                  label="Scenario"
-                  items={Array.isArray(facilities) ? facilities : []}
-                  idOf={(f) => f.id}
-                  labelOf={(f) => `${f.name}${f.project ? ` · ${f.project}` : ''}`}
-                  value={selectedFacilityId}
-                  onChange={setSelectedFacilityId}
-                  placeholder="- Scenario -"
-                  emptyHint="No calculated scenarios yet"
-                  loading={facilitiesLoading}
-                  loadingLabel="Loading scenarios"
-                  className="min-w-[200px]"
-                />
+              {page === 'evaluation' && <EvaluationScopeBar refreshKey={refreshNonce} />}
                 <div className="flex flex-col">
                   <span aria-hidden className="mb-1 block h-4 text-xs">&nbsp;</span>
                   <button
@@ -707,115 +841,27 @@ export default function DashboardPage() {
                       refreshFacilities();
                       setRefreshNonce((n) => n + 1);
                     }}
-                    title="Reload scenarios and charts"
+                    aria-label="Refresh analysis" title="Refresh analysis"
                     className={`flex h-10 w-10 items-center justify-center rounded border border-gray-600 bg-gray-700 text-sm text-gray-400 transition-colors hover:bg-gray-600 hover:text-white ${facilitiesLoading ? 'animate-pulse' : ''}`}
                   >
                     ↻
                   </button>
                 </div>
-              </div>
-              {/* Equipment and measurement are offered in every workspace; their time series are drawn under Charts. */}
-              <SearchableDropdown
-                label="Equipment"
-                items={listedComponents}
-                onQueryChange={componentTotal === null ? undefined : setComponentQuery}
-                totalCount={componentTotal ?? undefined}
-                idOf={(c) => c.id}
-                labelOf={(c) => `${c.name}${c.class_name ? ` (${c.class_name})` : ''}${c.nominal_kv ? ` · ${c.nominal_kv} kV` : ''}`}
-                searchOf={(c) => [c.name, c.id, c.class_name ?? '', c.nominal_kv ? `${c.nominal_kv} kV` : ''].join(' ')}
-                value={selectedComponentId}
-                onChange={setSelectedComponentId}
-                placeholder="- Equipment - (name, ID, kV level)"
-                  emptyHint="No equipment"
-                  disabled={!selectedFacilityId}
-                  loading={componentsLoading}
-                  loadingLabel="Loading equipment"
-                  className="min-w-[240px]"
-                />
-              <SearchableDropdown
-                label="Measurement"
-                items={measurementTypes}
-                idOf={(mt) => mt.type}
-                labelOf={(mt) => `${MTYPE_LABELS[mt.type] || mt.type} (${mt.unit})`}
-                value={selectedMtype || null}
-                onChange={(v) => setSelectedMtype(v ?? '')}
-                placeholder="- Measurement -"
-                emptyHint="No measurements"
-                disabled={!selectedComponentId}
-                loading={measurementTypesLoading}
-                loadingLabel="Loading measurements"
-                className="min-w-[180px]"
-              />
-              <div className="flex flex-col">
-                <span aria-hidden className="mb-1 block h-4 text-xs">&nbsp;</span>
-                <AnimatedButton
-                  variant="primary"
-                  size="md"
-                  onClick={addSeries}
-                  disabled={!selectedComponentId || !selectedMtype}
-                  icon={<span aria-hidden>+</span>}
-                >
-                  Add
-                </AnimatedButton>
-              </div>
-
             </div>
-
-            {selectedSeriesList.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mt-2 pt-2 border-t border-gray-700">
-                {workspace !== 'charts' && (
-                  <button type="button" className="ab-chip" onClick={() => setWorkspace('charts')}
-                    title="The added time series are drawn in the Charts workspace">
-                    Show in Charts →
-                  </button>
-                )}
-                {selectedSeriesList.map((s) => (
-                  <span
-                    key={s.key}
-                    className={`relative inline-flex items-center gap-1 overflow-hidden bg-gray-700 border text-xs text-gray-200 px-2 py-0.5 rounded-full ${
-                      timeseriesLoadingKeys.has(s.key) ? 'border-cyan-500/70' : 'border-gray-600'
-                    }`}
-                    aria-busy={timeseriesLoadingKeys.has(s.key)}
-                  >
-                    <span className="text-gray-400">{s.facilityName}/</span>
-                    {s.componentName} - {MTYPE_LABELS[s.measurementType]?.split(' ')[0] || s.measurementType}
-                    {timeseriesLoadingKeys.has(s.key) && (
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full border border-cyan-300/40 border-t-cyan-300 animate-spin" />
-                    )}
-                    <button onClick={() => removeSeries(s.key)} className="text-gray-400 hover:text-red-400 ml-0.5 font-bold">x</button>
-                    {timeseriesLoadingKeys.has(s.key) && (
-                      <span className="absolute inset-x-0 bottom-0 h-0.5 bg-gray-900/60">
-                        <span className="block h-full w-1/2 bg-gradient-to-r from-cyan-500 via-blue-400 to-cyan-500 animate-shimmer" />
-                      </span>
-                    )}
-                  </span>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedSeriesList([]);
-                    setTimeseriesDataMap({});
-                    setTimeseriesErrors({});
-                    setTimeseriesLoadingKeys(new Set());
-                    timeseriesScopeByKeyRef.current = {};
-                  }}
-                  className="text-xs text-gray-500 hover:text-red-400 px-1"
-                >
-                  Clear all
-                </button>
-              </div>
-            )}
-
           </section>
 
           <div ref={tabScrollRef} className="flex-1 overflow-y-auto">
-            <AcrossScenarios refreshKey={refreshNonce} onWorkspaceChange={setWorkspace} intro={assessmentIntro} />
-            <DashboardSection workspace="charts" lazy>
-                {/* -- Charts overlay: rises up over the sticky map ------- */}
-                <section
+            {page === 'evaluation' && (
+              <AcrossScenarios page="evaluation" refreshKey={refreshNonce} onWorkspaceChange={setWorkspace} progress={progressNotes}
+                sourceAssessment={sourceAssessment} context={calculationContext} />
+            )}
+            {page === 'charts' && progressNotes}
+            {page === 'charts' && <DashboardSection workspace="charts" lazy>
+                {needsSources && <section
                   className="charts-overlay"
                   aria-label="Time series charts"
                 >
+                  {signalPicker}
                   {facilitiesError && (
                     <div className="mx-4 mb-3 flex items-start gap-3 py-3 px-4 bg-red-900/20 rounded border border-red-800/40">
                       <span className="text-red-400 text-xl shrink-0">⚠</span>
@@ -940,8 +986,13 @@ export default function DashboardPage() {
 
                     </SectionCard>
                   </div>
-                </section>
-            </DashboardSection>
+                </section>}
+            </DashboardSection>}
+            {page === 'charts' && (
+              <GridFilterContext.Provider value={NO_EVALUATION_FILTER}>
+                <AcrossScenarios page="charts" refreshKey={refreshNonce} onWorkspaceChange={setWorkspace} />
+              </GridFilterContext.Provider>
+            )}
 
           </div>
         </main>
@@ -955,6 +1006,7 @@ export default function DashboardPage() {
       startIso={startIso}
       endIso={endIso}
       onGenerate={addDynamicChart}
+      signalPicker={signalPicker}
     />
     </SectionExpansionContext.Provider>
   );

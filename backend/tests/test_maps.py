@@ -166,3 +166,57 @@ def test_display_reuses_only_the_current_map_layout(api, database, tmp_path, mon
     updated = fetch(times[0], display=True, known_layout=first["layout"])
     assert updated["layout"] != first["layout"]
     assert updated["m"] == [0] and updated["v"] == full["v"][:1]
+
+
+def test_uuid_mapping_import_uses_explicit_ids_and_preserves_the_previous_result_on_error(api, database, monkeypatch, tmp_path):
+    import csv
+    import io
+
+    monkeypatch.setenv("OA_MAP_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "ALLOW_DB_SWITCH", True)
+    one = "_550e8400-e29b-41d4-a716-446655440000"
+    two = "_550e8400-e29b-41d4-a716-446655440001"
+    three = "_550e8400-e29b-41d4-a716-446655440002"
+    svg = (f'<svg><g id="Leitungen_380"><g id="LK1"><g id="{one}"><path id="Trasse"/></g>'
+           f'<path id="{two}"/><path id="{three}"/></g></g></svg>')
+    (tmp_path / "uuid-plan.svg").write_text(svg)
+    (tmp_path / "anderer-plan.svg").write_text(svg)
+    url = "/api/simulation/maps/uuid-plan"
+    store = ScenarioStore(database)
+    try:
+        scenario, analysis = store.db.execute("SELECT id,analysis_id FROM pf_scenarios LIMIT 1").fetchone()
+        t = store.db.execute("SELECT MIN(t) FROM pf_run_times").fetchone()[0]
+    finally:
+        store.close()
+    params = {"analysis": analysis}
+    target = next(r["element_id"] for r in csv.DictReader(io.StringIO(
+        api.get(url + "/mapping.csv", params={**params, "catalogue": True}).text.lstrip("\ufeff"))) if r["name"] == "Line L0")
+    empty = api.get(url + "/match", params=params)
+    assert empty.json()["unmatched_layers"] == [one, two, three]
+    assert empty.json()["uuid_layers"] == 3
+    def submit(rows):
+        return api.post(url + "/mapping", params=params, json={"content": "figma_id;element_id\n" + rows})
+    assert submit(f"{one};{target}\n{two};{target}\n{three};").json() == {"assigned": 2}
+    matched = api.get(url + "/match", params=params, headers={"If-None-Match": empty.headers["etag"]})
+    assert matched.status_code == 200
+    assert matched.json()["layers"] == {one: 0, two: 0}
+    assert matched.json()["elements"][0][0] == target
+    hour = api.get(url + "/values", params={"scenario": scenario, "t": t}).json()
+    assert len(hour["v"]) == 1 and hour["v"][0] is not None
+    assert submit(f"{three};{target}\n{one};missing").status_code == 422
+    assert submit(f"{three};{target}\n{three};{target}").status_code == 422
+    assert submit(f"Trasse;{target}").status_code == 422
+    assert api.get(url + "/match").json()["unmatched_layers"] == [three]
+    assert api.get("/api/simulation/maps/anderer-plan/match").json()["unmatched_layers"] == [one, two, three]
+    assert f"{one},{target}" in api.get(url + "/mapping.csv").text
+    monkeypatch.setattr(settings, "ALLOW_DB_SWITCH", False)
+    assert submit(f"{three};{target}").status_code == 403
+
+
+def test_uuid_discovery_excludes_definitions_and_keeps_legacy_objects():
+    layer = "_550e8400e29b41d4a716446655440000"
+    svg = (f'<svg><defs><path id="{layer}"/></defs><g id="Elements"><path id="Line_L0"/>'
+           f'<g id="LK1"><path id="{layer}"/></g></g></svg>')
+    assert maps.element_layers(svg) == ["Line_L0", layer]
+    with pytest.raises(ValueError, match="Doppelte Figma-ID"):
+        maps.element_layers(svg.replace("</svg>", f'<g id="{layer}"/></svg>'))

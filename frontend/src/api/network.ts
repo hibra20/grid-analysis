@@ -1,4 +1,5 @@
 import api from './client';
+import { expandClock, type SimulationClock } from './simulationClock';
 
 export type NetworkMetric = 'loading' | 'voltage' | 'active_power' | 'redispatch';
 export interface HeatCell { t: number; value: number }
@@ -15,7 +16,7 @@ export interface PlantHour {
 }
 export interface NetworkHour {
   analysis: string; t: number; hour_start: number; delivery: Delivery | null;
-  scenarios: { id: string; name: string; has_time: boolean; loading_max: number | null; loading_over: number | null;
+  scenarios: { id: string; name: string; has_time: boolean; ref_run_id: string | null; loading_max: number | null; loading_over: number | null;
     value: number | null; ref: number | null; metric: string | null; outaged: boolean;
     redispatch: { energy_mwh: number; cost_eur: number; hours: number } | null; redispatch_expected_plants: number }[];
   plants: PlantHour[];
@@ -33,7 +34,10 @@ export interface EquipmentHour {
 }
 export const networkApi = {
   async timeline(params: { analysis: string | null; element?: string; metric: NetworkMetric; start?: number; end?: number }, signal: AbortSignal) {
-    return (await api.get<NetworkTimeline>('/network/timeline', { params, signal })).data;
+    const { data } = await api.get<NetworkTimeline & { clock?: SimulationClock }>('/network/timeline', {
+      params: { ...params, compact: true }, signal,
+    });
+    return data.clock ? { ...data, times: expandClock(data.clock) } : data;
   },
   async hour(params: { analysis: string | null; t: number; element?: string; grid: string | null; kv: number | null }, signal: AbortSignal) {
     return (await api.get<NetworkHour>('/network/at-time', { params, signal })).data;

@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  kendallTau,
   buildAnomalyScore,
   buildVoltageBand,
   type DashboardSeries,
@@ -54,4 +55,9 @@ test('voltage compliance: swapped percentages are normalized to lower and upper 
   const out = buildVoltageBand(src('C1', 'U'), ts([[H(0), 100]], 'U', 'kV'), 100, 112, 88);
   assert.equal(out[1].data[0].value, 112);
   assert.equal(out[2].data[0].value, 88);
+});
+
+test('Kendall tau-b handles repeated pairs and one-sided ties', () => {
+  assert.equal(kendallTau([{ x: 1, y: 2 }, { x: 1, y: 2 }, { x: 2, y: 1 }]), -1);
+  assert.equal(kendallTau([{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }]), 0.5);
 });

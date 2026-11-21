@@ -190,3 +190,33 @@ def test_a_large_scenario_sends_every_element_a_verdict_or_key_figure_depends_on
     monkeypatch.setattr(across, "FULL_LIST_LIMIT", 10 ** 6)
     row = store.db.execute("SELECT id FROM pf_scenarios").fetchone()
     assert "listing" not in across.relevant_cells(across.scenario_cells(store, row["id"]))
+
+
+def test_compact_clock_and_cached_annual_responses(store, api):
+    from app.simulation.data import compact_clock, component_id
+
+    for hours in (8760, 8784):
+        stamps = list(range(0, hours * 3600, 3600))
+        assert compact_clock(stamps) == {"start": 0, "step": 3600, "count": hours}
+    for irregular in ([], [42], [0, 3600, 10800]):
+        assert compact_clock(irregular) == irregular
+
+    run, element = store.db.execute("SELECT run_id,element_id FROM analysis_series WHERE metric_id='loading' LIMIT 1").fetchone()
+    for path in ("/network/timeline", "/timeseries/raw/" + component_id(run, element) + "/L"):
+        url = "/api/simulation" + path
+        response = api.get(url, params={"compact": True})
+        assert response.status_code == 200
+        cached = api.get(url, params={"compact": True}, headers={"If-None-Match": response.headers["etag"]})
+        assert cached.status_code == 304 and not cached.content
+        compact = response.json()
+        clock = compact["clock"]
+        times = clock if isinstance(clock, list) else [clock["start"] + i * clock["step"] for i in range(clock["count"])]
+        original = api.get(url).json()
+        if path == "/network/timeline":
+            assert original["times"] == times
+            assert original["scenarios"] == compact["scenarios"]
+        else:
+            from datetime import datetime
+            assert [datetime.fromisoformat(p["timestamp"]).timestamp() for p in original["data"]] == times
+            assert [p["value"] for p in original["data"]] == compact["values"]
+            assert compact["meta"] == original["meta"]

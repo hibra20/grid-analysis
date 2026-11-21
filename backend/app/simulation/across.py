@@ -34,8 +34,8 @@ import sqlite3
 from datetime import datetime, timezone
 
 from app.core.cache import TTLCache
-from app.simulation import values
-from app.simulation.grids import grid_name
+from app.simulation import quality, values
+from app.simulation.grids import FULL_SCOPE, grid_name, in_scope
 from app.simulation.store import database_revision, outage_key
 
 LOADING = "loading"
@@ -297,6 +297,8 @@ def scenario_index(store, analysis=None):
                 "has_lodf": outage_key(ids) in lodf_keys,
                 # why there is no LODF: not defined for this outage (and the reason), or None
                 "lodf_note": undefined.get(outage_key(ids)),
+                # How many time steps of each run converged (see app/simulation/quality.py).
+                "quality": {"REF": quality.run_quality(db, runs["REF"]), "OUTAGE": quality.run_quality(db, runs["OUTAGE"])},
             }
         )
     return {
@@ -605,7 +607,7 @@ class _NoProfile(Exception):
     """An unknown scenario: answered with None and never cached, it may be saved later."""
 
 
-def scenario_profile(store, scenario_id, top=5, points=240, grid=None, kv=None):
+def scenario_profile(store, scenario_id, top=5, points=240, grid=None, kv=None, scope=FULL_SCOPE):
     """Loading over time of the most critical branches of one scenario (of one grid and nominal voltage, when
     `grid` / `kv` are given), cached.
 
@@ -613,18 +615,18 @@ def scenario_profile(store, scenario_id, top=5, points=240, grid=None, kv=None):
     most `points` buckets by their maximum, so short peaks are never averaged away.
     """
     def compute():
-        result = _scenario_profile(store, scenario_id, top, points, grid, kv)
+        result = _scenario_profile(store, scenario_id, top, points, grid, kv, scope)
         if result is None:
             raise _NoProfile()
         return result
 
     try:
-        return _PROFILE_CACHE.get_or_compute((getattr(store, "path", None), scenario_id, top, points, grid, kv), compute)
+        return _PROFILE_CACHE.get_or_compute((getattr(store, "path", None), scenario_id, top, points, grid, kv, scope), compute)
     except _NoProfile:
         return None
 
 
-def _scenario_profile(store, scenario_id, top, points, grid, kv=None):
+def _scenario_profile(store, scenario_id, top, points, grid, kv=None, scope=FULL_SCOPE):
     db = store.db
     row = db.execute("SELECT * FROM pf_scenarios WHERE id=?", (scenario_id,)).fetchone()
     if row is None:
@@ -645,6 +647,7 @@ def _scenario_profile(store, scenario_id, top, points, grid, kv=None):
         )
         if e["type"] not in ("bus", "load", "generator", "external") and e["name"] not in equipment
         and (grid is None or grid_name(e["path"]) == grid) and (kv is None or e["nominal_kv"] == kv)
+        and in_scope(grid_name(e["path"]), e["nominal_kv"], scope)
     }
     peaks = _extremes(db, runs["OUTAGE"], windows)
     ranked = sorted((i for i in peaks if i in elements), key=lambda i: peaks[i], reverse=True)[: max(1, top)]

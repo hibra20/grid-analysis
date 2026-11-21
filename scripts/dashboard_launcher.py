@@ -104,6 +104,11 @@ def _detached_options():
 def _choose_port(host, port, notes):
     """The fixed port when it is free, otherwise any free one (noted in `notes`)."""
     with socket.socket() as sock:
+        if os.name != "nt":
+            # A just stopped server leaves its port in TIME_WAIT; uvicorn binds it again (it sets SO_REUSEADDR), so
+            # the check must too, or every quick restart lands on a random port. Not on Windows: there the option
+            # would let two servers share a port.
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             sock.bind((host, port))
             return sock.getsockname()[1]

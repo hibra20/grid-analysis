@@ -19,6 +19,9 @@ import EquipmentName from './EquipmentName';
 import { DataBar, DivergingBar, ScenarioTag, SectionCard, SpacerRow } from './shared';
 import { useVirtualRows } from '../../hooks/useVirtualRows';
 import { downloadText, toCsv } from '../../util/csv';
+import FilterTh, { FilterStatus } from '../table/FilterTh';
+import { useColumnFilters } from '../../hooks/useColumnFilters';
+import type { ColumnDef, ColumnType } from '../../util/columnFilter';
 
 type SortKey =
   | 'name' | 'base' | 'min' | 'max' | 'delta' | 'spread' | 'n100' | 'n110' | 'n120'
@@ -92,7 +95,6 @@ function CauseNotes({ counts }: { counts: { caused: number; preexisting: number 
 }
 
 export default memo(function LineSummaryTable({ lines, scenarios, hasLodf, periodHours }: Props) {
-  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'status', dir: 'desc' });
   const [query, setQuery] = useState('');
   const [onlyRelevant, setOnlyRelevant] = useState(false);
   const [details, setDetails] = useState(false);
@@ -112,21 +114,24 @@ export default memo(function LineSummaryTable({ lines, scenarios, hasLodf, perio
     lodf: Math.max(0.3, ...lines.map((s) => s.maxAbsLodf ?? 0)),
   }), [lines]);
 
-  const rows = useMemo(() => {
+  const searched = useMemo(() => {
     const needle = deferredQuery.trim().toLocaleLowerCase('en');
-    const filtered = lines.filter((s) =>
+    return lines.filter((s) =>
       (!needle || s.line.name.toLocaleLowerCase('en').includes(needle)) &&
       (!onlyRelevant || s.n100 > 0 || s.pattern !== null));
-    const sign = sort.dir === 'asc' ? 1 : -1;
-    return [...filtered].sort((a, b) => {
-      const x = sortValue(a, sort.key, codeOf);
-      const y = sortValue(b, sort.key, codeOf);
-      if (x === null && y === null) return 0;
-      if (x === null) return 1; // missing values always last
-      if (y === null) return -1;
-      return (typeof x === 'string' && typeof y === 'string' ? x.localeCompare(y, 'en') : (x as number) - (y as number)) * sign;
-    });
-  }, [lines, deferredQuery, onlyRelevant, sort, codeOf]);
+  }, [lines, deferredQuery, onlyRelevant]);
+  // Excel-like column filters; every column sorts by the same figures as before.
+  const columnDefs = useMemo<ColumnDef<LineStats>[]>(() => COLUMNS.map((c) => {
+    const text = c.key === 'name' || c.key === 'maxScenario' || c.key === 'lodfScenario' || c.key === 'status';
+    const value = (s: LineStats) => (c.key === 'status' ? (s.band ? STATUS_LABEL[s.band] : null)
+      : c.key === 'delta' ? s.maxDelta : sortValue(s, c.key, codeOf));
+    const type: ColumnType = text ? 'text' : 'number';
+    return c.key === 'status' || c.key === 'delta'
+      ? { key: c.key, label: c.label, type, value, sortValue: (s: LineStats) => sortValue(s, c.key, codeOf), sortType: 'number' as const }
+      : { key: c.key, label: c.label, type, value };
+  }), [codeOf]);
+  const table = useColumnFilters(searched, columnDefs, { key: 'status', dir: -1 });
+  const rows = table.rows;
 
   const columns = COLUMNS.filter((c) => details || !c.detail);
   // "Show more" can list hundreds of rows; only those around the visible part are rendered.
@@ -146,8 +151,6 @@ export default memo(function LineSummaryTable({ lines, scenarios, hasLodf, perio
       codeOf(s.maxScenarioId), s.maxDelta, s.spread, s.n100, s.n110, s.n120, s.overloadShare, s.sumExcess, s.maxExcess,
       s.meanExcess, s.maxAbsLodf]),
   ));
-  const toggle = (key: SortKey) =>
-    setSort((cur) => cur.key === key ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'name' ? 'asc' : 'desc' });
 
   return (
     <SectionCard
@@ -162,6 +165,7 @@ export default memo(function LineSummaryTable({ lines, scenarios, hasLodf, perio
         <label className="ab-toggle"><input type="checkbox" className="accent-[var(--grid-primary)]" checked={onlyRelevant} onChange={(e) => { setOnlyRelevant(e.target.checked); setLimit(PAGE); }} />conspicuous only</label>
         <label className="ab-toggle"><input type="checkbox" className="accent-[var(--grid-primary)]" checked={details} onChange={(e) => setDetails(e.target.checked)} />Excess details</label>
         <button type="button" className="ab-chip" onClick={exportCsv} title="Download every row of the current filter and sort order as CSV">CSV</button>
+        <FilterStatus table={table} noun="equipment" />
       </>}
     >
       <div className="ab-scroll ab-table-wide">
@@ -169,18 +173,8 @@ export default memo(function LineSummaryTable({ lines, scenarios, hasLodf, perio
           <thead>
             <tr>
               {columns.map((c, i) => (
-                <th
-                  key={c.key}
-                  scope="col"
-                  className={`${i === 0 ? 'ab-sticky' : ''} ${c.align === 'right' ? 'ab-num' : ''}`}
-                  title={c.title}
-                  aria-sort={sort.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                >
-                  <button type="button" className="ab-sort" onClick={() => toggle(c.key)}>
-                    {c.label}
-                    <span className="ab-sort__arrow" aria-hidden>{sort.key === c.key ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
-                  </button>
-                </th>
+                <FilterTh key={c.key} table={table} column={c.key} title={c.title}
+                  className={`${i === 0 ? 'ab-sticky' : ''} ${c.align === 'right' ? 'ab-num' : ''}`} />
               ))}
             </tr>
           </thead>

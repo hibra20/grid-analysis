@@ -5,9 +5,38 @@ The PowerFactory script stores every element with its full name, e.g.
 so the grid is known for every database, also for ones written before the dashboard had a grid filter.
 """
 
+import json
+
 from app.core.cache import TTLCache
 
 NO_GRID = ""
+
+#: Nothing excluded: (grids, nominal voltages) left out of an evaluation.
+FULL_SCOPE = (frozenset(), frozenset())
+
+
+def parse_scope(xgrid=None, xkv=None):
+    """The grids and nominal voltages an evaluation leaves out, from the JSON query parameters `xgrid` / `xkv`
+    (lists, e.g. ["North", ""] and [110]); FULL_SCOPE when both are absent. Raises ValueError when malformed."""
+    def listed(text):
+        if not text:
+            return []
+        value = json.loads(text)
+        if not isinstance(value, list):
+            raise ValueError("expected a JSON list")
+        return value
+    try:
+        grids = frozenset(g for g in listed(xgrid) if isinstance(g, str))
+        kvs = frozenset(float(k) for k in listed(xkv) if isinstance(k, (int, float)) and not isinstance(k, bool))
+    except json.JSONDecodeError as exc:
+        raise ValueError(str(exc)) from None
+    return grids, kvs
+
+
+def in_scope(grid, kv, scope=FULL_SCOPE):
+    """True unless the element's grid or nominal voltage is excluded by `scope` (see parse_scope)."""
+    grids, kvs = scope
+    return (grid or NO_GRID) not in grids and not (kv is not None and float(kv) in kvs)
 
 
 def grid_name(path):

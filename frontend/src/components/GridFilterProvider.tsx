@@ -1,53 +1,49 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { GridFilterContext } from '../hooks/useGridFilter';
-import type { GridSelection } from '../util/grids';
+import { type EvaluationScope, type GridSelection } from '../util/grids';
 import { readParam, writeParam } from '../util/shareLink';
 
-const STORAGE_KEY = 'powerfactoryDashboardGrid';
-const KV_KEY = 'powerfactoryDashboardKv';
-
-const readStored = (): GridSelection => {
+function readList(key: string): unknown[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw === null ? null : (JSON.parse(raw) as string);
+    const value = JSON.parse(readParam(key) ?? '[]');
+    return Array.isArray(value) ? value : [];
   } catch {
-    return null;
+    return [];
   }
-};
+}
 
-const readKv = (): number | null => {
-  try {
-    const raw = localStorage.getItem(KV_KEY);
-    return raw === null ? null : Number(raw);
-  } catch {
-    return null;
-  }
-};
+/** Keys under which earlier versions remembered the filters in the browser (they then applied unnoticed). */
+const FORGOTTEN_KEYS = ['powerfactoryDashboardGrid', 'powerfactoryDashboardKv'];
 
-/** Holds the chosen grid and voltage level for the whole dashboard; remembered per browser so a reload keeps them. */
+/**
+ * Holds the chosen grid and voltage level for the whole dashboard. They live only in the address (?grid=…&kv=…),
+ * so a link or bookmark opens the same view, and a new visit starts with everything shown: a filter chosen
+ * days ago never hides results without the user noticing.
+ */
 export default function GridFilterProvider({ children }: { children: ReactNode }) {
-  // A shared link (?grid=…&kv=…) takes precedence over what this browser remembers.
-  const [grid, setGridState] = useState<GridSelection>(() => readParam('grid') ?? readStored());
+  const [grid, setGridState] = useState<GridSelection>(() => readParam('grid'));
   const [kv, setKvState] = useState<number | null>(() => {
     const shared = readParam('kv');
-    return shared !== null && Number.isFinite(Number(shared)) ? Number(shared) : readKv();
+    return shared !== null && Number.isFinite(Number(shared)) ? Number(shared) : null;
   });
-  const setKv = useCallback((value: number | null) => {
-    setKvState(value);
-    writeParam('kv', value);
-    try {
-      if (value === null) localStorage.removeItem(KV_KEY);
-      else localStorage.setItem(KV_KEY, String(value));
-    } catch { /* storage unavailable: keep it for this visit */ }
+  // The evaluation scope: everything is evaluated unless the user leaves something out. In the address as JSON
+  // lists (?xgrid=["North"]&xkv=[110]&xcase=["…"]), so a link or bookmark keeps it.
+  const [scope, setScopeState] = useState<EvaluationScope>(() => ({
+    grids: readList('xgrid').filter((x): x is string => typeof x === 'string'),
+    kvs: readList('xkv').filter((x): x is number => typeof x === 'number' && Number.isFinite(x)),
+    cases: readList('xcase').filter((x): x is string => typeof x === 'string'),
+  }));
+  const setScope = useCallback((next: EvaluationScope) => {
+    setScopeState(next);
+    writeParam('xgrid', next.grids.length ? JSON.stringify(next.grids) : null);
+    writeParam('xkv', next.kvs.length ? JSON.stringify(next.kvs) : null);
+    writeParam('xcase', next.cases.length ? JSON.stringify(next.cases) : null);
   }, []);
-  const setGrid = useCallback((value: GridSelection) => {
-    setGridState(value);
-    writeParam('grid', value);
-    try {
-      if (value === null) localStorage.removeItem(STORAGE_KEY);
-      else localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-    } catch { /* storage unavailable: keep it for this visit */ }
+  useEffect(() => {
+    try { for (const key of FORGOTTEN_KEYS) localStorage.removeItem(key); } catch { /* storage unavailable */ }
   }, []);
-  const value = useMemo(() => ({ grid, setGrid, kv, setKv }), [grid, setGrid, kv, setKv]);
+  const setKv = useCallback((value: number | null) => { setKvState(value); writeParam('kv', value); }, []);
+  const setGrid = useCallback((value: GridSelection) => { setGridState(value); writeParam('grid', value); }, []);
+  const value = useMemo(() => ({ grid, setGrid, kv, setKv, scope, setScope }), [grid, setGrid, kv, setKv, scope, setScope]);
   return <GridFilterContext.Provider value={value}>{children}</GridFilterContext.Provider>;
 }

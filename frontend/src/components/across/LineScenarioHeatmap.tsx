@@ -14,6 +14,9 @@ import { CAUSE_LABEL, causeOf, equipmentTitle } from '../../util/outageAssessmen
 import EquipmentName from './EquipmentName';
 import { BandLegend, ScenarioTag, SectionCard, SpacerRow } from './shared';
 import { useVirtualRows } from '../../hooks/useVirtualRows';
+import FilterTh, { FilterHead, FilterStatus } from '../table/FilterTh';
+import { useColumnFilters } from '../../hooks/useColumnFilters';
+import type { ColumnDef } from '../../util/columnFilter';
 
 interface Props {
   lines: LineStats[];
@@ -37,15 +40,25 @@ export default memo(function LineScenarioHeatmap({ lines, scenarios, selectedId,
   const deferredRowCount = useDeferredValue(rowCount);
   const deferredOnlyOverloaded = useDeferredValue(onlyOverloaded);
 
-  const shown = useMemo(() => {
+  const ordered = useMemo(() => {
     const needle = deferredQuery.trim().toLocaleLowerCase('en');
-    let rows = lines.filter((s) => (!needle || s.line.name.toLocaleLowerCase('en').includes(needle)) && (!deferredOnlyOverloaded || s.n100 > 0));
-    rows = [...rows].sort((a, b) =>
+    const rows = lines.filter((s) => (!needle || s.line.name.toLocaleLowerCase('en').includes(needle)) && (!deferredOnlyOverloaded || s.n100 > 0));
+    return [...rows].sort((a, b) =>
       deferredSort === 'name' ? a.line.name.localeCompare(b.line.name, 'en')
       : deferredSort === 'max' ? (b.max ?? -Infinity) - (a.max ?? -Infinity)
       : b.priority - a.priority);
-    return { total: rows.length, rows: deferredRowCount === 0 ? rows : rows.slice(0, deferredRowCount) };
-  }, [lines, deferredSort, deferredRowCount, deferredQuery, deferredOnlyOverloaded]);
+  }, [lines, deferredSort, deferredQuery, deferredOnlyOverloaded]);
+  // Excel-like filters on every column (a scenario column filters and sorts by its loading); a column sort
+  // replaces the order chosen above.
+  const columnDefs = useMemo<ColumnDef<LineStats>[]>(() => [
+    { key: 'name', label: 'Equipment', type: 'text', value: (s) => s.line.name },
+    { key: 'base', label: 'Base', type: 'number', value: (s) => s.base },
+    ...scenarios.map((sc): ColumnDef<LineStats> => ({ key: sc.scenario.id, label: sc.code, type: 'number',
+      value: (s) => { const cell = s.line.cells[sc.scenario.id]; return cell && !cell.outaged ? cell.value : null; } })),
+  ], [scenarios]);
+  const table = useColumnFilters(ordered, columnDefs);
+  const shown = useMemo(() => ({ total: table.rows.length, rows: deferredRowCount === 0 ? table.rows : table.rows.slice(0, deferredRowCount) }),
+    [table.rows, deferredRowCount]);
 
   // With all equipment of a large grid only the rows around the visible part are rendered.
   const rowKeys = useMemo(() => shown.rows.map((stats) => stats.line.id), [shown.rows]);
@@ -131,6 +144,7 @@ export default memo(function LineScenarioHeatmap({ lines, scenarios, selectedId,
           </span>
         </span>
         <span className="text-[11px] text-[var(--grid-muted)]">{shown.rows.length} of {shown.total} equipment items</span>
+        <FilterStatus table={table} noun="equipment" />
       </div>
       {shown.rows.length === 0 ? (
         <p className="py-6 text-center text-sm text-[var(--grid-muted)]">No equipment matches the filter.</p>
@@ -144,14 +158,15 @@ export default memo(function LineScenarioHeatmap({ lines, scenarios, selectedId,
             </colgroup>
             <thead>
               <tr>
-                <th className="ab-heat__line" scope="col">Equipment</th>
-                <th scope="col" title="REF maximum over the whole period">Base</th>
+                <FilterTh table={table} column="name" className="ab-heat__line" />
+                <FilterTh table={table} column="base" title="REF maximum over the whole period" />
                 {scenarios.map((s) => (
                   <th key={s.scenario.id} scope="col">
                     <button type="button" className="ab-heat__colbtn" aria-pressed={selectedId === s.scenario.id} onClick={() => onSelect(s.scenario.id)} title={s.scenario.name}>
                       <ScenarioTag code={s.code} scenario={s.scenario} />
                       <span className="ab-heat__colname">{s.scenario.name.replace(/^Outage\s+/, '')}</span>
                     </button>
+                    <FilterHead table={table} column={s.scenario.id}>{''}</FilterHead>
                   </th>
                 ))}
               </tr>

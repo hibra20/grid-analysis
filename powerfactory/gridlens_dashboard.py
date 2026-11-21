@@ -21,6 +21,7 @@ from itertools import repeat
 import gridlens_runtime as engine
 from app.simulation import across, areas, imports, prepared
 from app.simulation import values as value_files
+from app.simulation import gridlens_store as raw_store
 from app.simulation.gridlens_store import RESULT_SCHEMA_VERSION
 from app.simulation.grids import grid_name
 from app.simulation.store import ScenarioStore
@@ -163,8 +164,8 @@ def _run_period(bundle):
 
 def _qds_axis(result, period):
     rows, columns = int(result.GetNumberOfRows()), int(result.GetNumberOfColumns())
-    if rows <= 0 or rows > engine.MAX_RESULT_ROWS:
-        raise engine.OutageAssessmentError('The QDS result has no rows or exceeds MAX_RESULT_ROWS.')
+    if rows <= 0:
+        raise engine.OutageAssessmentError('The QDS result has no rows.')
     column = engine.time_column(result, columns, rows)
     unit = engine.normalize_time_unit(result.GetUnit(column))
     if unit not in ('s', 'min', 'h', 'd'):
@@ -260,8 +261,6 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
         elements.flush()
         if not chosen:
             raise engine.OutageAssessmentError('The QDS result has no in-scope numeric series.')
-        if len(timestamps) * len(chosen) > engine.MAX_RESULT_CELLS:
-            raise engine.OutageAssessmentError('QDS raw result exceeds MAX_RESULT_CELLS.')
         incomplete = False
         writer = value_files.ValueWriter(database, analysis_id)
         per_time = RunTimes(len(timestamps))
@@ -520,8 +519,10 @@ def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
     db.executemany('INSERT INTO gl_values VALUES(?,?,?,?,?,?,?)', cells)
     elements.flush()
     summary.finish()
+    raw_store.build_n1_pairs(db, result_id)  # overload pairs once at import; the chart never scans raw cells
     missing = sorted(set(metadata['requested_times']) - moments)
-    metadata.update(calculated_times=sorted(moments), missing_times=missing, unreadable_cells=unreadable, unresolved_rows=unresolved)
+    metadata.update(calculated_times=sorted(moments), missing_times=missing, unreadable_cells=unreadable, unresolved_rows=unresolved,
+                    n1_pairs=1)
     reason = '{} contingency row(s) could not be identified; raw cells and diagnostics retained separately.'.format(unresolved) if unresolved else ''
     db.execute('UPDATE gl_results SET metadata=?,status=?,reason=? WHERE id=?',
                (text_json(metadata), 'incomplete' if missing or unreadable or unresolved else 'completed', reason, result_id))
@@ -653,7 +654,7 @@ def _import_results(bundle, database, on_saved=None):
                     'states': [(lo, hi, sorted(keys)) for lo, hi, keys in plan['states']],
                 }
                 db.execute('INSERT INTO gl_evaluations VALUES(?,?,?)',
-                           (assessment_id, plan['id'], text_json({'status': 'pending' if bundle.get('evaluate_source') and plan['status'] == engine.PLAN_READY else 'not_evaluated', 'reason': plan['reason']})))
+                           (assessment_id, plan['id'], text_json({'status': 'not_evaluated', 'reason': plan['reason']})))
                 db.execute('INSERT INTO gl_cases VALUES(?,?,?,?,?,?)',
                            (assessment_id, plan['id'], plan['name'], plan['status'], plan['reason'], text_json(definition)))
         for run in runs:
@@ -721,37 +722,14 @@ def _import_results(bundle, database, on_saved=None):
 
 
 def run_assessment(app, database, on_saved=None):
-    imported = None
     ownership = ExitStack()
 
     def consume(bundle):
-        nonlocal imported
         ownership.enter_context(imports.serialized(database))
-        imported = _import_results(bundle, database, on_saved)
-        store = ScenarioStore(str(database))
-        try:
-            with store.db:
-                store.db.execute("UPDATE gl_assessments SET status='evaluating' WHERE id=?", (imported['assessment_id'],))
-        finally:
-            store.close()
-        return imported
+        return _import_results(bundle, database, on_saved)
 
     try:
-        return engine.execute_outage_assessment(
-            app, result_consumer=consume, assessment_consumer=save_assessments)
-    except BaseException as exc:
-        if imported is not None:
-            store = ScenarioStore(str(database))
-            try:
-                with store.db:
-                    store.db.execute(
-                        "UPDATE gl_evaluations SET payload=? WHERE assessment_id=? AND json_extract(payload,'$.status')='pending'",
-                        (text_json({'status': 'failed', 'reason': str(exc)[:1000]}), imported['assessment_id']))
-                with store.db:
-                    store.db.execute("UPDATE gl_assessments SET status='evaluation_failed' WHERE id=?", (imported['assessment_id'],))
-            finally:
-                store.close()
-        raise
+        return engine.execute_outage_assessment(app, result_consumer=consume)
     finally:
         try:
             engine.reset_settings()
@@ -771,35 +749,3 @@ def assessment_json(value):
     return value
 
 
-def save_assessments(imported, results, request):
-    """Persist the unmodified 8.2 judgments and episodes separately from dashboard criteria.
-
-    Called only after native state restoration, import and original evaluation. Never serialize PF objects
-    or the large value arrays: episode rows use the same formatting as the source assessment.
-    """
-    store = ScenarioStore(imported['database'])
-    try:
-        with store.db:
-            for result in results:
-                steps = engine.row_steps(result['hours']) if result.get('hours') else []
-                reference = result['id'] == engine.REFERENCE_CASE_ID
-                episodes = []
-                found = result.get('episodes') or [] if reference else [
-                    (record['item'], episode)
-                    for records in (result.get('comparison') or {}).values()
-                    for record in records
-                    for episode in record.get('episodes') or []]
-                for item, episode in found:
-                    episodes.append(engine._episode_row(0, result, item, episode, steps, reference))
-                source = result.get('n1') or {}
-                n1 = {key: source[key] for key in ('status', 'reason', 'kind', 'summary', 'times',
-                      'contingencies', 'details', 'requested_times', 'statistics', 'reference_statistics') if key in source}
-                # n-1 evaluation contains only native assessment data, no PowerFactory handles.
-                payload = {'engine_version': engine.PUBLISHER_VERSION, 'status': result.get('status'),
-                           'reason': result.get('reason') or result.get('message') or '', 'n0': result.get('judged'),
-                           'n1': n1, 'episodes': episodes}
-                store.db.execute('INSERT OR REPLACE INTO gl_evaluations VALUES(?,?,?)',
-                                 (imported['assessment_id'], result['id'], text_json(assessment_json(payload))))
-            store.db.execute("UPDATE gl_assessments SET status='complete' WHERE id=?", (imported['assessment_id'],))
-    finally:
-        store.close()

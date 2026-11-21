@@ -3,8 +3,15 @@ import { useAnalysis } from '../hooks/useAnalysis';
 import { useGridFilter } from '../hooks/useGridFilter';
 import { downloadText } from '../util/csv';
 import { pinnedViewUrl } from '../util/shareLink';
+import FilterTh from './table/FilterTh';
+import { useColumnFilters } from '../hooks/useColumnFilters';
+import type { ColumnDef } from '../util/columnFilter';
 
 interface Bookmark { name: string; url: string; created: string }
+const BOOKMARK_COLUMNS: ColumnDef<Bookmark>[] = [
+  { key: 'name', label: 'Name', type: 'text', value: (b) => b.name },
+  { key: 'created', label: 'Saved', type: 'number', value: (b) => Date.parse(b.created) },
+];
 
 const KEY = 'dashboardBookmarks';
 
@@ -33,6 +40,7 @@ export default function Bookmarks() {
   const { analysis } = useAnalysis();
   const { grid, kv } = useGridFilter();
   const [items, setItems] = useState<Bookmark[]>([]);
+  const table = useColumnFilters(items, BOOKMARK_COLUMNS);
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
 
@@ -80,9 +88,10 @@ export default function Bookmarks() {
         {items.length === 0 ? <p className="ab-empty">No bookmarks yet.</p> : (
           <div className="ab-scroll mt-2">
             <table className="ab-table">
-              <thead><tr><th>Name</th><th>Saved</th><th /></tr></thead>
+              <thead><tr><FilterTh table={table} column="name" />
+                <FilterTh table={table} column="created" format={(v) => new Date(Number(v)).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })} /><th /></tr></thead>
               <tbody>
-                {items.map((b) => (
+                {table.rows.map((b) => (
                   <tr key={b.name}>
                     <td>{b.name}</td>
                     <td>{new Date(b.created).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}</td>

@@ -53,7 +53,7 @@ scripts/try_example.sh
 ```
 
 Builds the IEEE 39-bus transmission system as a synthetic run through the real import path (with its network map
-in the Figma export format) and opens the dashboard; `--fresh` builds it again. Map: [docs/MAP.md](docs/MAP.md).
+in the Figma export format) and opens the dashboard; `--fresh` builds it again. Map: [docs/MAP.md](docs/MAP.md). [Figma-Struktur und UUID-Zuordnung](docs/FIGMA-ZUORDNUNG.md).
 For a test on a Windows PC before the rollout, `backend/.venv/bin/python scripts/package_example.py` builds
 `release/ieee39-example.zip` (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), "Test before the rollout").
 

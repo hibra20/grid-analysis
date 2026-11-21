@@ -79,6 +79,24 @@ export interface AcrossScenario {
   lodf_note?: string | null;
   /** Worst calculation state of its REF and OUTAGE run: completed, incomplete, not_converged or failed. */
   status?: string;
+  /** Load-flow convergence of its REF and OUTAGE run (absent from older servers; null: not recorded). */
+  quality?: { REF: RunQuality | null; OUTAGE: RunQuality | null };
+}
+
+/** How many time steps of one QDS run converged (backend app/simulation/quality.py). */
+export interface RunQuality {
+  run_id?: string;
+  steps: number;
+  /** null when the run records no branch loading, so convergence cannot be judged. */
+  converged: number | null;
+  not_converged: number | null;
+  /** Every time step without a load-flow solution (epoch seconds). */
+  not_converged_times: number[];
+  /** Time steps at which single series have no valid value (de-energised parts, invalid numbers). */
+  steps_with_missing: number;
+  step_seconds: number | null;
+  first: number;
+  last: number;
 }
 
 export type StatusFilter = 'all' | 'complete' | 'problems';

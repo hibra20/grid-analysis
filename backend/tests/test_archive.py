@@ -17,6 +17,9 @@ pq = pytest.importorskip("pyarrow.parquet")
 def database(tmp_path_factory):
     path = tmp_path_factory.mktemp("archive") / "a.sqlite3"
     outcome = large_dataset.build(path, model=Gaps(12, 2, 4, 24))
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO map_element_links SELECT 'netz', '_550e8400-e29b-41d4-a716-446655440000', element_id "
+                   "FROM gl_elements WHERE assessment_id=? LIMIT 1", (outcome["assessment_id"],))
     return path, outcome["assessment_id"]
 
 

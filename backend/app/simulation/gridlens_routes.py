@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 
+from app.core import textfilter
 from app.simulation import gridlens_store as raw
 from app.simulation.routes import store
 
@@ -93,13 +94,18 @@ def series(identifier: str, column_id: int = Query(..., ge=0), contingency_id: s
 
 
 @router.get('/results/{identifier}/extremes')
-def extremes(identifier: str, offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=1000), db=Depends(store)):
+def extremes(identifier: str, offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=1000),
+             q: str = Query('', max_length=500), db=Depends(store)):
     required_result(db.db, identifier)
+    where, params = 'FROM gl_n1_columns n JOIN gl_columns c USING(result_id,column_id) WHERE n.result_id=? ', [identifier]
+    if q.strip():
+        # Only with a search: a Python function per row is cheap alone but serialises concurrent requests.
+        where += 'AND text_match(?,c.name,c.variable,c.unit,c.class_name)=1 '
+        params.append(q)
     rows = db.db.execute(
-        'SELECT c.name,c.variable,c.unit,n.low,n.high,n.lower,n.upper,n.violation_times,n.violations '
-        'FROM gl_n1_columns n JOIN gl_columns c USING(result_id,column_id) WHERE n.result_id=? '
-        'ORDER BY n.severity DESC,c.name,n.column_id LIMIT ? OFFSET ?', (identifier, limit, offset))
-    total = db.db.execute('SELECT COUNT(*) FROM gl_n1_columns WHERE result_id=?', (identifier,)).fetchone()[0]
+        'SELECT c.name,c.variable,c.unit,n.low,n.high,n.lower,n.upper,n.violation_times,n.violations ' + where +
+        'ORDER BY n.severity DESC,c.name,n.column_id LIMIT ? OFFSET ?', (*params, limit, offset))
+    total = db.db.execute('SELECT COUNT(*) ' + where, params).fetchone()[0]
     return {'rows': [dict(row) for row in rows], 'total': total, 'offset': offset, 'limit': limit}
 
 

@@ -46,9 +46,6 @@ export default function PlotFilters({ template, config, availableSeries, onChang
   const header = useGridFilter();
   const [gridOptions, setGridOptions] = useState<GridInfo[]>([]);
   const [voltageOptions, setVoltageOptions] = useState<VoltageLevel[]>([]);
-  const grid = config.grid === undefined ? header.grid : config.grid;
-  const kv = config.kv === undefined ? header.kv : config.kv;
-
   useEffect(() => {
     let active = true;
     void grids().then((items) => { if (active) setGridOptions(items); });
@@ -75,25 +72,27 @@ export default function PlotFilters({ template, config, availableSeries, onChang
 
   return (
     <fieldset className="plot-filter-bar">
-      <legend className="plot-filter-bar__legend">Plot filters</legend>
+      <legend className="plot-filter-bar__legend">Filters for this chart</legend>
       <label className="plot-filter-bar__field">
         <span>Grid</span>
         <select
           className={selectClass}
-          value={grid ?? ''}
-          onChange={(event) => patch({ grid: event.target.value || null, componentId: null, elementMode: 'auto', elementIds: [] })}
+          value={config.grid === undefined ? 'inherit' : config.grid === null ? '' : 'grid:' + config.grid}
+          onChange={(event) => patch({ grid: event.target.value === 'inherit' ? undefined : event.target.value === '' ? null : event.target.value.slice(5), componentId: null, elementMode: 'auto', elementIds: [] })}
         >
+          <option value="inherit">Analysis filter · {header.grid === null ? 'All grids' : gridLabel(header.grid)}</option>
           <option value="">All grids</option>
-          {gridOptions.map((item) => <option key={item.name} value={item.name}>{gridLabel(item.name)}</option>)}
+          {gridOptions.map((item) => <option key={item.name} value={'grid:' + item.name}>{gridLabel(item.name)}</option>)}
         </select>
       </label>
       <label className="plot-filter-bar__field">
         <span>Voltage</span>
         <select
           className={selectClass}
-          value={kv ?? ''}
-          onChange={(event) => patch({ kv: event.target.value ? Number(event.target.value) : null, componentId: null, elementMode: 'auto', elementIds: [] })}
+          value={config.kv === undefined ? 'inherit' : config.kv ?? ''}
+          onChange={(event) => patch({ kv: event.target.value === 'inherit' ? undefined : event.target.value ? Number(event.target.value) : null, componentId: null, elementMode: 'auto', elementIds: [] })}
         >
+          <option value="inherit">Analysis filter · {header.kv === null ? 'All levels' : header.kv + ' kV'}</option>
           <option value="">All levels</option>
           {voltageOptions.map((item) => <option key={item.kv} value={item.kv}>{item.kv} kV</option>)}
         </select>

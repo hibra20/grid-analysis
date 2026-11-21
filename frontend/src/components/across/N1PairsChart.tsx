@@ -183,7 +183,13 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] } }: { ki
 
   if (!currentIndex) return <div className="ab-empty" aria-busy>Loading n-1 cases …</div>;
   if (currentIndex.error) return <div className="ab-empty" role="alert">{currentIndex.error}</div>;
-  if (scenarios.length === 0) return <div className="ab-empty" role="status">No imported n-1 results for the selected calculation and case selection.</div>;
+  if (scenarios.length === 0) {
+    // While PowerFactory's results are still being imported the n-1 sweeps come after every QDS run.
+    const importing = currentIndex?.data?.status === 'importing';
+    return <div className="ab-empty" role="status" aria-busy={importing}>{importing
+      ? 'The calculation is still being imported: the n-1 results follow after the QDS runs and appear here automatically.'
+      : 'No imported n-1 results for the selected calculation and case selection.'}</div>;
+  }
   const d = shown?.data;
   const side = new Set(pairs.map((p) => p.contingency)).size;
   const dumbbellHeight = 64 + 26 * pairs.length;

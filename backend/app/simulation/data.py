@@ -100,21 +100,8 @@ def dataset(repo, identifier, code, start=None, end=None):
     finish = parse_time(end) if end else None
     if begin and finish and begin > finish:
         raise InvalidRequestError("The start must be before the end.")
-    conditions = ["se.run_id=?", "se.metric_id=?", "se.element_id=?"]
-    params = [run_id, metric["id"], element["id"]]
-    if begin:
-        conditions.append("v.t >= ?")
-        params.append(begin.timestamp())
-    if finish:
-        conditions.append("v.t <= ?")
-        params.append(finish.timestamp())
-    stored = repo.run_values(
-        run_id,
-        "SELECT v.t, v.value FROM analysis_series se JOIN analysis_values v ON v.series_id = se.id WHERE "
-        + " AND ".join(conditions)
-        + " ORDER BY v.t LIMIT 200001",
-        params,
-    )
+    stored = repo.series_window(run_id, element["id"], metric["id"], begin.timestamp() if begin else None,
+                                finish.timestamp() if finish else None, 200001)
     if len(stored) > 200000:
         raise RawRangeTooLargeError(estimated_points=len(stored), max_points=200000)
     base = {
@@ -132,6 +119,15 @@ def native_step(stamps):
     return float(min(gaps)) if gaps else 0
 
 
+def compact_clock(stamps):
+    """Regular samples need only their origin and step. Irregular samples retain every timestamp."""
+    if len(stamps) >= 2:
+        step = stamps[1] - stamps[0]
+        if step > 0 and all(t == stamps[0] + i * step for i, t in enumerate(stamps)):
+            return {"start": stamps[0], "step": step, "count": len(stamps)}
+    return stamps
+
+
 def timeseries(
     repo,
     identifier,
@@ -142,6 +138,7 @@ def timeseries(
     method="MINMAX",
     limit=50000,
     cursor=None,
+    compact=False,
 ):
     """One series, raw or reduced to buckets of `bucket` seconds.
 
@@ -178,13 +175,17 @@ def timeseries(
             next_cursor = _iso(points[limit - 1][0])
             points = points[:limit]
     missing = sum(1 for _t, v in points if v is None)
-    return {
-        **base,
-        "data": [
+    if compact:
+        payload = {"clock": compact_clock([t for t, _ in points]), "values": [v for _, v in points]}
+    else:
+        payload = {"data": [
             {"timestamp": _iso(t), "value": v} if v is not None
             else {"timestamp": _iso(t), "value": None, "state": states.INVALID_OR_MISSING}
             for t, v in points
-        ],
+        ]}
+    return {
+        **base,
+        **payload,
         "next_cursor": next_cursor,
         "meta": {
             "is_raw": bucket is None,

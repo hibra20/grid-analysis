@@ -1,4 +1,19 @@
+import { useState } from 'react';
 import ReactECharts from './ReactECharts';
+import TableFilter from '../TableFilter';
+import FilterTh, { FilterStatus } from '../table/FilterTh';
+import { useColumnFilters } from '../../hooks/useColumnFilters';
+import type { ColumnDef } from '../../util/columnFilter';
+
+type RankedDay = { day: string; minutes_above: number; max_value: number; mean_value: number; rank: number };
+const DAY_COLUMNS: ColumnDef<RankedDay>[] = [
+  { key: 'rank', label: '#', type: 'number', value: (d) => d.rank + 1 },
+  { key: 'day', label: 'Day', type: 'text', value: (d) => d.day },
+  { key: 'minutes', label: 'Duration (min)', type: 'number', value: (d) => d.minutes_above },
+  { key: 'max', label: 'Max', type: 'number', value: (d) => d.max_value },
+  { key: 'mean', label: 'Mean', type: 'number', value: (d) => d.mean_value },
+];
+import { filterRows } from '../../util/textFilter';
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart } from 'echarts/charts';
 import { DataZoomComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
@@ -28,6 +43,9 @@ export default function ExceedanceChart({ data, ...yScale }: Props & YAxisScaleP
   const hours = Math.floor(data.total_minutes_above / 60);
   const mins = Math.round(data.total_minutes_above % 60);
   const topDays = data.top_days.slice(0, 10);
+  const [dayQuery, setDayQuery] = useState('');
+  const dayTable = useColumnFilters(filterRows(topDays.map((d, rank) => ({ ...d, rank })), dayQuery, (d) => [d.day]), DAY_COLUMNS);
+  const dayRows = dayTable.rows;
   const chartDays = [...topDays].sort((a, b) => a.day.localeCompare(b.day));
   const hasExceedances = chartDays.length > 0;
   const chartOption = {
@@ -187,25 +205,28 @@ export default function ExceedanceChart({ data, ...yScale }: Props & YAxisScaleP
       )}
 
       {/* Top days table */}
+      {topDays.length > 0 && <TableFilter value={dayQuery} onChange={setDayQuery} label="Filter days" placeholder="Filter days, e.g. 2025-03*"
+        shown={dayRows.length} total={topDays.length} />}
+      {topDays.length > 0 && <FilterStatus table={dayTable} noun="days" />}
       {topDays.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-[var(--grid-border)] bg-[var(--grid-surface-soft)]">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[var(--grid-border)] text-[var(--grid-muted)]">
-                <th className="text-left py-1.5 px-2">#</th>
-                <th className="text-left py-1.5 px-2">Tag</th>
-                <th className="text-right py-1.5 px-2">Duration</th>
-                <th className="text-right py-1.5 px-2">Max</th>
-                <th className="text-right py-1.5 px-2">Mean</th>
+                <FilterTh table={dayTable} column="rank" className="text-left py-1.5 px-2" />
+                <FilterTh table={dayTable} column="day" className="text-left py-1.5 px-2" />
+                <FilterTh table={dayTable} column="minutes" className="text-right py-1.5 px-2">Duration</FilterTh>
+                <FilterTh table={dayTable} column="max" className="text-right py-1.5 px-2" />
+                <FilterTh table={dayTable} column="mean" className="text-right py-1.5 px-2" />
               </tr>
             </thead>
             <tbody>
-              {topDays.map((d, i) => {
+              {dayRows.map((d) => {
                 const h = Math.floor(d.minutes_above / 60);
                 const m = Math.round(d.minutes_above % 60);
                 return (
                   <tr key={d.day} className="border-b border-[var(--grid-border-soft)] hover:bg-[var(--grid-control-hover)]">
-                    <td className="py-1.5 px-2 text-[var(--grid-muted)]">{i + 1}</td>
+                    <td className="py-1.5 px-2 text-[var(--grid-muted)]">{d.rank + 1}</td>
                     <td className="py-1.5 px-2 font-mono text-[var(--grid-text)]">{d.day}</td>
                     <td className="py-1.5 px-2 text-right text-yellow-400">
                       {h > 0 ? `${h}h ${m}m` : `${m}m`}

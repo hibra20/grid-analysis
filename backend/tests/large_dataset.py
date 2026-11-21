@@ -153,8 +153,12 @@ class QdsResult(PFObject):
         return self.columns[column][2]
 
     def GetColumnValues(self, vector, column):
+        fast = getattr(self.model, 'column_values', None)
         if column == 0:
             vector.V = [float(h) for h in range(self.rows)]
+        elif fast is not None:
+            # Same values as columns()[column - 1], computed for the whole column at once (very large models).
+            vector.V = fast(column - 1, self.start, self.rows, self.active)
         else:
             value = self.columns[column][3]
             vector.V = [value(t, self.active) for t in range(self.start, self.start + self.rows * 3600, 3600)]
@@ -235,6 +239,8 @@ def synthetic_n1(model, bundle):
             continue
         outages = [o for o in model.outages if gl.object_key(o) in {r['key'] for r in plan['members']}]
         times = sorted({t for o in outages for t in range(o.starttime - o.starttime % 3600, o.endtime + 1, 3600)})
+        # Every n-th study time of the outage windows: a sweep reads every contingency x every monitored cell.
+        times = times[::max(1, getattr(model, 'n1_step', 1))]
         limits = {'loading': (RECORDING_LOADING,), 'voltage': RECORDING_VOLTAGE}
         entries[plan['id']] = {
             'status': 'CALCULATED', 'elements_of': elements_of, 'filtered_out': {},
@@ -244,11 +250,18 @@ def synthetic_n1(model, bundle):
     return entries
 
 
-def build(path, branches=330, cases=6, contingencies=100, window=120, spacing=None, model=None):
-    """Run the synthetic PowerFactory run into `path`; `model` replaces the generated network (tests/ieee39.py)."""
+def build(path, branches=330, cases=6, contingencies=100, window=120, spacing=None, model=None, *,
+          period_hours=8760, settings=None):
+    """Run the synthetic PowerFactory run into `path`; `model` replaces the generated network (tests/ieee39.py).
+
+    `period_hours` is the ComStatsim period from YEAR_START; `settings` are extra run settings (for example
+    {'qds_period': gl.QDS_SPAN_CONFIGURED} to calculate the whole period instead of following the outages).
+    """
     model = model or Model(branches, cases, contingencies, window, spacing)
     app = App(model.outages)
-    app.qds.startTime, app.qds.endTime = YEAR_START, YEAR_START + 8760 * 3600
+    app.qds.startTime, app.qds.endTime = YEAR_START, YEAR_START + period_hours * 3600
+    if (settings or {}).get('qds_period') == gl.QDS_SPAN_CONFIGURED:
+        app.qds.calcPeriod = 4  # user-defined startTime .. endTime, as set for a run over the whole period
     app.qds.stepSize, app.qds.stepUnit = 1, 2
     app.qds.results = app.original_result = QdsResult(model, app.qds)
     gl.CASE_SOURCE = 'gui'
@@ -258,7 +271,7 @@ def build(path, branches=330, cases=6, contingencies=100, window=120, spacing=No
     def case_manager(records, *_args, **_kwargs):
         config = gl.empty_case_config()
         # As the engineer sets it in Settings -> Run when there are more cases than the default allows.
-        config['settings'] = {'max_cases': max(len(records), gl.MAX_CASES)}
+        config['settings'] = {'max_cases': max(len(records), gl.MAX_CASES), **(settings or {})}
         config['cases'] = [{'id': 'C%d' % (k + 1), 'name': record['name'], 'outages': [record['key']]}
                            for k, record in enumerate(records)]
         return config

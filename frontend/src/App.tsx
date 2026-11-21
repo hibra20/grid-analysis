@@ -6,5 +6,5 @@ import GridFilterProvider from './components/GridFilterProvider';
 const DashboardPage = lazy(()=>import('./pages/DashboardPage'));
 const NetworkPage = lazy(()=>import('./pages/NetworkPage'));
 export default function App() {
-  return <Suspense fallback={<div className="min-h-screen bg-[var(--grid-bg)] text-[var(--grid-muted)] p-8">Loading…</div>}><ErrorBoundary label="Outage Assessment"><AnalysisProvider><GridFilterProvider>{window.location.pathname==='/network' ? <NetworkPage/> : <DashboardPage />}</GridFilterProvider></AnalysisProvider></ErrorBoundary></Suspense>;
+  return <Suspense fallback={<div className="min-h-screen bg-[var(--grid-bg)] text-[var(--grid-muted)] p-8">Loading…</div>}><ErrorBoundary label="Outage Assessment"><AnalysisProvider><GridFilterProvider>{window.location.pathname==='/network' ? <NetworkPage/> : <DashboardPage page={window.location.pathname==='/charts' ? 'charts' : 'evaluation'} />}</GridFilterProvider></AnalysisProvider></ErrorBoundary></Suspense>;
 }

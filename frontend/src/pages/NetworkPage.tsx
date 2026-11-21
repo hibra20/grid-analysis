@@ -1,12 +1,15 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X } from 'lucide-react';
+import RedispatchComparison from '../components/network/RedispatchComparison';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Undo2, Redo2, ChevronLeft, ChevronRight, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X } from 'lucide-react';
 import AnalysisPicker from '../components/AnalysisPicker';
 import SearchableDropdown from '../components/SearchableDropdown';
-import GridPicker from '../components/GridPicker';
-import VoltageLevelPicker from '../components/VoltageLevelPicker';
 import LimitsDialog from '../components/LimitsDialog';
 import { useAnalysis } from '../hooks/useAnalysis';
-import { useGridFilter } from '../hooks/useGridFilter';
+import { GridFilterContext } from '../hooks/useGridFilter';
+import { FULL_SCOPE } from '../util/grids';
+
+/** The dashboard's grid/voltage-level filter switched off for the map page (its map filter replaces it). */
+const NO_GLOBAL_FILTER = { grid: null, kv: null, setGrid: () => {}, setKv: () => {}, scope: FULL_SCOPE, setScope: () => {} };
 import { networkApi, type NetworkHour, type NetworkTimeline, type NetworkMetric } from '../api/network';
 import api from '../api/client';
 import { readParam, writeParam } from '../util/shareLink';
@@ -16,10 +19,18 @@ import { costMagnitude } from '../util/mapHeat';
 import { useInView } from '../hooks/useInView';
 import NetworkMap from '../components/views/NetworkMap';
 import RedispatchImportDialog from '../components/network/RedispatchImportDialog';
+import MapFilterBar from '../components/network/MapFilterBar';
+import MapScenarioComparison from '../components/network/MapScenarioComparison';
+import FilterTh, { FilterStatus } from '../components/table/FilterTh';
+import { FILTER_TEXTS, FilterLanguage } from '../components/table/filterLanguage';
+import { useColumnFilters } from '../hooks/useColumnFilters';
+import { useUndoHistory } from '../hooks/useUndoHistory';
+import type { ColumnDef } from '../util/columnFilter';
+import type { PlantHour } from '../api/network';
+import { mapFilterMask, readMapFilter, writeMapFilter, type MapElement, type MapFilter } from '../util/mapFilter';
 import '../network.css';
 
 const ScenarioTimeHeatmap = lazy(() => import('../components/network/ScenarioTimeHeatmap'));
-type MapElement = [string, string, string | null, number | null, string | null];
 const utcDate = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' });
 const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const decimals = [0, 1, 2, 3].map(maximumFractionDigits => new Intl.NumberFormat('de-DE', { maximumFractionDigits }));
@@ -34,9 +45,41 @@ const compareAssets = (a: AssetChoice, b: AssetChoice) => a.name.localeCompare(b
 const NO_TIMES: number[] = [];
 const empty = <div className="nw-empty" role="status">Ergebnisse werden geladen …</div>;
 
+function SimulationClockSlider({ times, index, onPick }: {
+  times: number[]; index: number; onPick: (t: number) => void;
+}) {
+  const pointer = useRef(false);
+  const [preview, setPreview] = useState<number | null>(null);
+  const position = preview ?? Math.max(0, index);
+  const finish = (input: HTMLInputElement) => {
+    if (!pointer.current) return;
+    pointer.current = false;
+    setPreview(null);
+    const next = input.valueAsNumber;
+    if (times[next] !== undefined && next !== index) onPick(times[next]);
+  };
+  return <div className="nw-clock-slider">
+    <input aria-label="Simulationszeitpunkt" aria-valuetext={times[position] === undefined ? undefined : date(times[position])}
+      type="range" min={0} max={Math.max(0, times.length - 1)} step={1} value={position} disabled={!times.length}
+      onPointerDown={e => { pointer.current = true; e.currentTarget.setPointerCapture(e.pointerId); }}
+      onChange={e => {
+        const next = e.currentTarget.valueAsNumber;
+        if (pointer.current) setPreview(next);
+        else onPick(times[next]);
+      }}
+      onPointerUp={e => finish(e.currentTarget)} onLostPointerCapture={e => finish(e.currentTarget)}
+      onBlur={e => finish(e.currentTarget)} onPointerCancel={() => { pointer.current = false; setPreview(null); }} />
+    <div><span>{times.length ? date(times[0]) : '—'}</span>
+      <span>{index >= 0 && <>{preview !== null && date(times[position]) + ' · '}{position + 1} / {times.length} verfügbare Zeitpunkte</>}</span>
+      <span>{times.length ? date(times[times.length - 1]) : '—'}</span></div>
+  </div>;
+}
+
 export default function NetworkPage() {
   const { analysis } = useAnalysis();
-  const { grid, kv } = useGridFilter();
+  // The map page has its own map filter (voltage levels, grids, Figma groups, names); the dashboard's grid and
+  // voltage-level filter does not apply here, so nothing on this page is hidden by a filter set elsewhere.
+  const grid = null, kv = null;
   const [revision, setRevision] = useState(0);
   const [base, setBase] = useState<{ key: string | null; data: NetworkTimeline } | null>(null);
   const [error, setError] = useState('');
@@ -46,6 +89,15 @@ export default function NetworkPage() {
   });
   const [element, setElement] = useState<string | null>(()=>readParam('element'));
   const [mapElements, setMapElements] = useState<MapElement[]>([]);
+  const [mapName, setMapName] = useState<string | null>(null);
+  const [mapGroups, setMapGroups] = useState<string[][]>([]);
+  const onMapLoaded = useCallback((elements: MapElement[], name: string, groups: string[][]) => {
+    setMapElements(elements); setMapName(name); setMapGroups(groups);
+  }, []);
+  const [mapFilter, setMapFilter] = useState<MapFilter>(() => readMapFilter(readParam));
+  const changeMapFilter = (next: MapFilter) => { setMapFilter(next); writeMapFilter(next, writeParam); };
+  const filterMask = useMemo(() => mapFilterMask(mapElements, mapFilter, mapGroups), [mapElements, mapFilter, mapGroups]);
+  const filterShown = useMemo(() => (filterMask ? filterMask.reduce((n, x) => n + x, 0) : mapElements.length), [filterMask, mapElements]);
   const [heatRef, heatVisible] = useInView<HTMLElement>({ rootMargin: '0px' });
   const [heatMetric, setHeatMetric] = useState<NetworkMetric>('loading');
   const [elementHeat, setElementHeat] = useState(false);
@@ -81,8 +133,29 @@ export default function NetworkPage() {
       .catch(()=>{if(!controller.signal.aborted)setError('Die Analyse konnte nicht geladen werden. Bitte erneut laden.');});
     return ()=>controller.abort();
   },[analysis,revision]);
+  // Undo/redo of the whole view: map filter, grid, voltage level, scenario, selected equipment and map layer.
+  const view = useMemo(() => ({ filter: mapFilter, scenario: scenarioId, element, mode: mapMode }),
+    [mapFilter, scenarioId, element, mapMode]);
+  const restoreView = useCallback((v: typeof view) => {
+    setMapFilter(v.filter); writeMapFilter(v.filter, writeParam);
+    setScenarioId(v.scenario); writeParam('scenario', v.scenario);
+    setElement(v.element); writeParam('element', v.element);
+    setMapMode(v.mode); writeParam('layer', v.mode === 'redispatch' ? 'cost' : 'loading');
+  }, []);
+  const history = useUndoHistory(view, restoreView);
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return; // their own undo
+      event.preventDefault();
+      if (event.shiftKey) history.redo(); else history.undo();
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [history]);
   const data = base?.key === analysis ? base.data : null;
-  const scenarios = data?.scenarios ?? [];
+  const scenarios = useMemo(() => data?.scenarios ?? [], [data]);
   const scenario = scenarios.find(s=>s.id===scenarioId) ?? scenarios[0];
   const times = data?.times ?? NO_TIMES;
   const timeIndex = useMemo(()=>{
@@ -121,17 +194,27 @@ export default function NetworkPage() {
   },[analysis,effectiveMetric,heatElement,heatKey]);
   const heatData = effectiveMetric==='loading'&&!heatElement ? data : heat?.key===heatKey ? heat.data : null;
   const selectedHour = current?.scenarios.find(s=>s.id===scenario?.id);
-  const selectedName = current?.element?.name ?? mapElements.find(e=>e[0]===element)?.[1];
   const plants = useMemo(()=>{
     const q=plantQuery.trim().toLowerCase();
     return (current?.plants ?? []).filter(p=>(plantScope==='all'||p.scenario_id===scenario?.id)&&(!q||`${p.name} ${p.scenario_name}`.toLowerCase().includes(q)));
   },[current,plantScope,scenario?.id,plantQuery]);
+  const plantColumns = useMemo<ColumnDef<PlantHour>[]>(() => [
+    { key: 'scenario', label: 'Szenario', type: 'text', value: (p) => code(Math.max(0, scenarios.findIndex((s) => s.id === p.scenario_id))) },
+    { key: 'name', label: 'Kraftwerk', type: 'text', value: (p) => p.name },
+    { key: 'grid', label: 'Netz', type: 'text', value: (p) => p.grid },
+    { key: 'power', label: 'Erzeugung MW', type: 'number', value: (p) => p.active_power_mw },
+    { key: 'energy', label: 'Redispatch MWh', type: 'number', value: (p) => p.energy_mwh },
+    { key: 'price', label: '€/MWh', type: 'number', value: (p) => p.price_eur_per_mwh },
+    { key: 'cost', label: 'Kosten / Stunde', type: 'number', value: (p) => p.cost_eur },
+  ], [scenarios]);
+  const plantTable = useColumnFilters(plants, plantColumns);
   const costLabels = useMemo(()=>(current?.plants ?? []).filter(p=>p.scenario_id===scenario?.id).map(p=>({element_id:p.element_id,cost_eur:p.cost_eur})),[current,scenario?.id]);
   const costScale=useMemo(()=>costMagnitude((current?.plants??[]).map(p=>p.cost_eur)),[current]);
   const mapChoices = useMemo(() => {
     const choices = mapElements.map(([id, name]) => ({ id, name })).sort(compareAssets);
     return { choices, names: new Map(choices.map(item => [item.id, item.name])) };
   }, [mapElements]);
+  const selectedName = current?.element?.name ?? (element ? mapChoices.names.get(element) : undefined);
   const elementChoices = useMemo(() => {
     const extra = new Map<string, AssetChoice>();
     for (const plant of current?.plants ?? []) {
@@ -148,13 +231,22 @@ export default function NetworkPage() {
   const moveHour = (direction:number)=>{
     if(t===null)return;
     const target=t+direction*3600;
-    const next=direction>0 ? times.find(x=>x>=target) : [...times].reverse().find(x=>x<=target);
+    let lo = 0, hi = times.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (direction > 0 ? times[mid] < target : times[mid] <= target) lo = mid + 1;
+      else hi = mid;
+    }
+    const next = times[direction > 0 ? lo : lo - 1];
     if(next!==undefined)pickTime(next);
   };
-  return <div className={`grid-theme-scope across-scope nw-page${mapFocus?' nw-page--map-only':''}`}>
+  return <GridFilterContext.Provider value={NO_GLOBAL_FILTER}><FilterLanguage.Provider value={FILTER_TEXTS.de}><div className={`grid-theme-scope across-scope nw-page${mapFocus?' nw-page--map-only':''}`}>
     <header className="nw-header">
       <div className="nw-brand"><a href={`/?${backQuery}`} className="nw-back" aria-label="Zurück zum Dashboard"><ArrowLeft size={18}/></a><MapIcon size={23}/><div><h1>Netzkarte</h1><p>Szenarien, Netzbelastung und Redispatch</p></div></div>
-      <div className="nw-actions">{!mapFocus&&<a href="#network-heatmap" className="nw-button">Zeitvergleich</a>}
+      <div className="nw-actions">
+        <button className="nw-icon" aria-label="Rückgängig (Strg/Cmd+Z)" title="Rückgängig (Strg/Cmd+Z): Kartenfilter, Szenario, Auswahl, Kartenmodus" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16}/></button>
+        <button className="nw-icon" aria-label="Wiederholen (Strg/Cmd+Umschalt+Z)" title="Wiederholen (Strg/Cmd+Umschalt+Z)" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16}/></button>
+        {!mapFocus&&<a href="#network-heatmap" className="nw-button">Zeitvergleich</a>}
         {!mapFocus&&<button className="nw-button" aria-pressed={inspectorVisible} onClick={()=>setInspectorVisible(v=>!v)}>{inspectorVisible?'Details ausblenden':'Details anzeigen'}</button>}<LimitsDialog/>
         <button className="nw-button" onClick={()=>setTheme(v=>v==='dark'?'light':'dark')}>{theme==='dark'?'Hell':'Dunkel'}</button>
         <button className="nw-icon" aria-label="Ergebnisse neu laden" onClick={()=>setRevision(n=>n+1)}><RefreshCw size={16}/></button>
@@ -165,7 +257,7 @@ export default function NetworkPage() {
         }}>{mapFocus?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
       </div>
     </header>
-    <div className="nw-context"><AnalysisPicker refreshKey={revision}/><GridPicker refreshKey={revision}/><VoltageLevelPicker refreshKey={revision}/>
+    <div className="nw-context"><AnalysisPicker refreshKey={revision} label="Berechnung" placeholder="- Neueste Berechnung -"/>
       <label className="nw-select">Szenario<select value={scenario?.id??''} onChange={e=>pickScenario(e.target.value)} disabled={!scenarios.length}>{scenarios.map((s,i)=><option key={s.id} value={s.id}>{code(i)} · {s.name}</option>)}</select></label>
       <div className="nw-segment" role="group" aria-label="Kartenfärbung"><button aria-pressed={mapMode==='results'} onClick={()=>{setMapMode('results');writeParam('layer','loading');}}>Auslastung</button><button aria-pressed={mapMode==='redispatch'} onClick={()=>{setMapMode('redispatch');writeParam('layer','cost');}}>Kosten</button></div>
     </div>
@@ -179,9 +271,12 @@ export default function NetworkPage() {
           <section className="nw-map-panel" aria-label="Große interaktive Netzkarte">
             <div className="nw-panel-heading"><div><span className="nw-eyebrow">{code(Math.max(0,scenarios.indexOf(scenario!)))} · {scenario?.name}</span><h2>{t===null?'Keine QDS-Zeitpunkte':`${date(t)} UTC`}</h2></div>
               <span className="nw-state">{mapMode==='redispatch'?'Kosten je Kraftwerk und Stunde':'Leitungen: Auslastung · Sammelschienen: Spannung'}</span></div>
-            {t!==null&&scenario?.has_qds ? <Suspense fallback={empty}><NetworkMap scenarioId={scenario.id} t={t} onPickAsset={pickElement}
-              selectedElementId={element} onElementsLoaded={setMapElements} mode={mapMode} costs={costLabels} costScale={costScale} dataRevision={`${revision}|${current?.delivery?.id??''}`}/></Suspense>
+            <MapFilterBar elements={mapElements} groups={mapGroups} filter={mapFilter} onChange={changeMapFilter} shown={filterShown} />
+            {t!==null&&scenario?.has_qds ? <Suspense fallback={empty}><NetworkMap canImportMapping={allowed} scenarioId={scenario.id} t={t} onPickAsset={pickElement}
+              selectedElementId={element} onElementsLoaded={onMapLoaded} mode={mapMode} costs={costLabels} costScale={costScale} dataRevision={`${revision}|${data.delivery?.id??''}`}
+              filterMask={filterMask} filterMode={mapFilter.mode}/></Suspense>
               : <div className="nw-empty">Dieser Fall enthält keine QDS-Zeitreihe für die Karte. n-1-Ergebnisse bleiben im Dashboard verfügbar.</div>}
+            {data.delivery && scenario && <RedispatchComparison revision={revision} scenarioId={scenario.id} />}
           </section>
           {!mapFocus&&inspectorVisible&&<aside className="nw-inspector" aria-label="Betriebsmittel über alle Szenarien">
             <div className="nw-inspector-title"><span className="nw-eyebrow">Betriebsmittel</span>{element&&<button className="nw-icon" aria-label="Auswahl aufheben" onClick={()=>pickElement(null)}><X size={14}/></button>}</div>
@@ -203,8 +298,10 @@ export default function NetworkPage() {
             <p className="nw-muted">— bedeutet nicht verfügbar. Bekannte Kosten sind Teilsummen; fehlende Kraftwerke werden nicht als 0 € gezählt.</p>
           </aside>}
         </div>
-        {!mapFocus&&<><section ref={heatRef} id="network-heatmap" className="nw-section" aria-label="Szenarien-Zeit-Heatmap">
-          <div className="nw-section-heading"><div><span className="nw-eyebrow">Szenario × Zeit</span><h2>Wo wird es kritisch?</h2><p>{elementHeat&&selectedName?selectedName:'Gesamtnetz, unabhängig von Netz- und Spannungsfilter'} · {effectiveMetric==='voltage'?'Minimum':effectiveMetric==='redispatch'?'Betragsgrößte bekannte Stundenkosten':'Maximum'} je Zeitfenster. Klick öffnet Szenario und tatsächlichen Zeitpunkt.</p></div>
+        {!mapFocus&&<><MapScenarioComparison map={mapName} elements={mapElements} mask={filterMask} filter={mapFilter} scenarios={scenarios}
+          t={t} selectedScenario={scenario?.id??null} onPickScenario={pickScenario} onPickElement={pickElement} revision={String(revision)} />
+        <section ref={heatRef} id="network-heatmap" className="nw-section" aria-label="Szenarien-Zeit-Heatmap">
+          <div className="nw-section-heading"><div><span className="nw-eyebrow">Szenario × Zeit</span><h2>Wo wird es kritisch?</h2><p>{elementHeat&&selectedName?selectedName:'Gesamtnetz, unabhängig vom Kartenfilter'} · {effectiveMetric==='voltage'?'Minimum':effectiveMetric==='redispatch'?'Betragsgrößte bekannte Stundenkosten':'Maximum'} je Zeitfenster. Klick öffnet Szenario und tatsächlichen Zeitpunkt.</p></div>
             <div className="nw-actions"><label className="nw-checkbox"><input type="checkbox" checked={elementHeat} disabled={!element} onChange={e=>{
               setElementHeat(e.target.checked);
               if(heatMetric!=='redispatch')setHeatMetric(e.target.checked&&generatorSelected?'active_power':e.target.checked&&current?.element?.class_name==='ElmTerm'?'voltage':'loading');
@@ -217,18 +314,19 @@ export default function NetworkPage() {
         </section>
         <section className="nw-section" aria-label="Redispatch-Kosten je Kraftwerk">
           <div className="nw-section-heading"><div><span className="nw-eyebrow">Kraftwerke · {current?`${date(current.hour_start)}–${date(current.hour_start+3600)} UTC`:'Stundenwerte'}</span><h2>Redispatch-Mengen und Kosten</h2><p>{current?.delivery?`${current.delivery.source} · ${current.delivery.quantity_kind==='delivered'?'gelieferte':current.delivery.quantity_kind==='planned'?'geplante':'angeforderte'} Mengen · ${current.delivery.rows.toLocaleString('de-DE')} Datensätze`:'Keine Redispatch-Lieferung angebunden. Netzberechnungswerte sind bereits verfügbar.'}</p></div>
-            <div className="nw-actions">{allowed&&<RedispatchImportDialog data={current} onImported={()=>setRevision(n=>n+1)}/>}<button className="nw-button" disabled={!plants.length} onClick={()=>downloadText('kraftwerke-stunde.csv',toCsv(['scenario_id','Szenario','element_id','Kraftwerk','UTC Stunde','P MW','Redispatch MWh','Preis EUR/MWh','Kosten EUR'],plants.map(p=>[p.scenario_id,p.scenario_name,p.element_id,p.name,current?date(current.hour_start):'',p.active_power_mw,p.energy_mwh,p.price_eur_per_mwh,p.cost_eur])))}>CSV exportieren</button></div></div>
+            <div className="nw-actions">{allowed&&<RedispatchImportDialog data={current} onImported={()=>setRevision(n=>n+1)}/>}<button className="nw-button" disabled={!plantTable.rows.length} onClick={()=>downloadText('kraftwerke-stunde.csv',toCsv(['scenario_id','Szenario','element_id','Kraftwerk','UTC Stunde','P MW','Redispatch MWh','Preis EUR/MWh','Kosten EUR'],plantTable.rows.map(p=>[p.scenario_id,p.scenario_name,p.element_id,p.name,current?date(current.hour_start):'',p.active_power_mw,p.energy_mwh,p.price_eur_per_mwh,p.cost_eur])))}>CSV exportieren</button></div></div>
           <div className="nw-table-controls"><div className="nw-segment" role="group" aria-label="Kraftwerk-Szenariofilter"><button aria-pressed={plantScope==='scenario'} onClick={()=>{setPlantScope('scenario');setPlantLimit(50);}}>Aktuelles Szenario</button><button aria-pressed={plantScope==='all'} onClick={()=>{setPlantScope('all');setPlantLimit(50);}}>Alle Szenarien</button></div><input type="search" aria-label="Kraftwerke durchsuchen" placeholder="Kraftwerk oder Szenario suchen …" value={plantQuery} onChange={e=>{setPlantQuery(e.target.value);setPlantLimit(50);}}/></div>
-          <div className="nw-table-scroll"><table className="nw-table"><thead><tr><th>Szenario</th><th>Kraftwerk</th><th>Netz</th><th>Erzeugung MW</th><th>Redispatch MWh</th><th>€/MWh</th><th>Kosten / Stunde</th></tr></thead><tbody>{plants.slice(0,plantLimit).map(p=><tr key={`${p.scenario_id}|${p.element_id}`} className={element===p.element_id?'is-selected':undefined}><td>{code(Math.max(0,scenarios.findIndex(s=>s.id===p.scenario_id)))}</td><td><button onClick={()=>pickElement(p.element_id)}>{p.name}<ArrowRight size={12}/></button></td><td>{p.grid}</td><td>{number(p.active_power_mw,2)}</td><td>{number(p.energy_mwh,3)}</td><td>{number(p.price_eur_per_mwh,2)}</td><td>{money(p.cost_eur)}</td></tr>)}</tbody></table>{!plants.length&&<p className="nw-empty">Keine Kraftwerke für diese Auswahl aufgezeichnet.</p>}</div>
-          {plants.length>plantLimit&&<button className="nw-button" onClick={()=>setPlantLimit(n=>n+100)}>Weitere Kraftwerke ({plantLimit} / {plants.length})</button>}
+          <div className="nw-table-scroll"><table className="nw-table"><thead><tr>{plantColumns.map(c=><FilterTh key={c.key} table={plantTable} column={c.key}/>)}</tr></thead><tbody>{plantTable.rows.slice(0,plantLimit).map(p=><tr key={`${p.scenario_id}|${p.element_id}`} className={element===p.element_id?'is-selected':undefined}><td>{code(Math.max(0,scenarios.findIndex(s=>s.id===p.scenario_id)))}</td><td><button onClick={()=>pickElement(p.element_id)}>{p.name}<ArrowRight size={12}/></button></td><td>{p.grid}</td><td>{number(p.active_power_mw,2)}</td><td>{number(p.energy_mwh,3)}</td><td>{number(p.price_eur_per_mwh,2)}</td><td>{money(p.cost_eur)}</td></tr>)}</tbody></table>{!plants.length&&<p className="nw-empty">Keine Kraftwerke für diese Auswahl aufgezeichnet.</p>}</div>
+          <FilterStatus table={plantTable} noun="Kraftwerken" />
+          {plantTable.rows.length>plantLimit&&<button className="nw-button" onClick={()=>setPlantLimit(n=>n+100)}>Weitere Kraftwerke ({plantLimit} / {plantTable.rows.length})</button>}
           <p className="nw-muted">Kosten = gelieferte MWh × gelieferter €/MWh-Preis, vorzeichengetreu. Die Mengenart steht an der Lieferung. Keine Ableitung aus REF-/Szenario-Leistungsdifferenzen.</p>
         </section></>}
       </>}
     </main>
     <footer className="nw-clock" aria-label="Zeitnavigation">
       <div className="nw-clock-buttons"><button className="nw-icon" disabled={timeIndex<=0} aria-label="Eine Stunde zurück" onClick={()=>moveHour(-1)}><ChevronLeft size={20}/></button><div><span className="nw-eyebrow">Simulationszeit · UTC</span><strong>{t===null?'Keine Zeitpunkte':date(t)}</strong></div><button className="nw-icon" disabled={timeIndex<0||timeIndex>=times.length-1} aria-label="Eine Stunde weiter" onClick={()=>moveHour(1)}><ChevronRight size={20}/></button></div>
-      <div className="nw-clock-slider"><input aria-label="Simulationszeitpunkt" type="range" min={0} max={Math.max(0,times.length-1)} step={1} value={Math.max(0,timeIndex)} disabled={!times.length} onChange={e=>pickTime(times[Number(e.target.value)])}/><div><span>{times.length?date(times[0]):'—'}</span><span>{timeIndex>=0?`${timeIndex+1} / ${times.length} verfügbare Zeitpunkte`:''}</span><span>{times.length?date(times[times.length-1]):'—'}</span></div></div>
+      <SimulationClockSlider key={analysis + '|' + revision} times={times} index={timeIndex} onPick={pickTime} />
       <label className="nw-time-input">Zu Datum / Uhrzeit<input type="datetime-local" aria-label="Zu UTC-Zeitpunkt springen" value={t===null?'':new Date(t*1000).toISOString().slice(0,16)} onChange={e=>{const target=Date.parse(e.target.value+'Z');if(Number.isFinite(target))pickTime(target/1000);}}/></label>
     </footer>
-  </div>;
+  </div></FilterLanguage.Provider></GridFilterContext.Provider>;
 }

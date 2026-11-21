@@ -1,3 +1,4 @@
+import { expandClock, type SimulationClock } from './simulationClock';
 import axios from 'axios';
 import { logInfo, logError } from '../debug/debugLog';
 import { withCache, paramsKey, type CacheOptions } from './cache';
@@ -224,13 +225,22 @@ export async function getRawTimeseries(
   opts?: { limit?: number; cursor?: string; signal?: AbortSignal },
 ): Promise<TimeseriesData> {
   const fetchPage = async (cursor?: string): Promise<TimeseriesData> => {
-    const params: Record<string, string | number | undefined> = { start, end };
+    const params: Record<string, string | number | undefined> = { start, end, compact: 1 };
     if (opts?.limit !== undefined) params.limit = opts.limit;
     if (cursor) params.cursor = cursor;
     const res = await api.get(`/timeseries/raw/${componentId}/${measurementType}`, {
       params,
       signal: opts?.signal,
     });
+    const page: TimeseriesData & { clock?: SimulationClock; values?: (number | null)[] } = res.data;
+    if (page.clock && page.values) {
+      const { clock, values, ...meta } = page;
+      const times = expandClock(clock);
+      return flattenMeta({ ...meta, data: values.map((value, i) => {
+        const timestamp = new Date(times[i] * 1000).toISOString().replace('.000Z', '+00:00');
+        return value === null ? { timestamp, value, state: 'invalid_or_missing' } : { timestamp, value };
+      }) });
+    }
     return flattenMeta(res.data);
   };
 

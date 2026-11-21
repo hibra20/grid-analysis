@@ -106,6 +106,37 @@ CREATE TABLE IF NOT EXISTS gl_n1_columns (
 """
 
 
+# Per contingency and overloaded branch over a whole sweep: the highest loading after the contingency, the study time
+# of it and at how many study times the branch was above its limit. Written once at import (build_n1_pairs), so the
+# n-1 pairs chart never aggregates the raw cells per request (385,000 cells per sweep in the 30,000-element test,
+# far more in a real run). Only pairs above the limit at least once are stored.
+N1_PAIRS_TABLE = """
+CREATE TABLE IF NOT EXISTS gl_n1_pairs (
+    result_id TEXT NOT NULL, contingency_id TEXT NOT NULL, column_id INTEGER NOT NULL,
+    post REAL NOT NULL, t INTEGER NOT NULL, over_n INTEGER NOT NULL, upper REAL,
+    PRIMARY KEY(result_id, contingency_id, column_id)
+) WITHOUT ROWID;
+-- The chart shows the strongest pairs first: read the top N in index order instead of sorting every pair.
+CREATE INDEX IF NOT EXISTS gl_n1_pairs_rank ON gl_n1_pairs(result_id, post DESC, over_n DESC);
+"""
+
+# The aggregate behind gl_n1_pairs; also the fallback for databases written before it existed, and for a time window.
+# SQLite returns t of the row that holds the maximum (bare column next to MAX).
+_PAIRS_SQL = (
+    'SELECT v.contingency_id, v.column_id, MAX(v.value) post, v.t, '
+    'SUM(CASE WHEN v.value > COALESCE(k.upper, 100) THEN 1 ELSE 0 END) over_n, k.upper '
+    'FROM gl_values v JOIN gl_n1_columns k ON k.result_id=v.result_id AND k.column_id=v.column_id '
+    "WHERE v.result_id=? AND k.metric='loading' AND v.contingency_id<>'' AND v.value IS NOT NULL{window} "
+    'GROUP BY v.contingency_id, v.column_id HAVING over_n > 0')
+
+
+def build_n1_pairs(db, result_id):
+    """Store the overload pairs of one imported sweep, inside the caller's transaction. The caller marks the result
+    with metadata `n1_pairs: 1`; without that mark (older databases) the pairs are aggregated from the raw cells."""
+    db.execute('INSERT OR REPLACE INTO gl_n1_pairs SELECT ?, pairs.* FROM (' + _PAIRS_SQL.format(window='') + ') pairs',
+               (result_id, result_id))
+
+
 def decode_row(row, fields=()):
     if row is None:
         return None
@@ -276,26 +307,38 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
     if end is not None:
         window += ' AND v.t<=?'
         params.append(end)
-    # SQLite returns t of the row that holds the maximum (bare column next to MAX).
-    found = db.execute(
-        'SELECT v.contingency_id, v.column_id, MAX(v.value) post, v.t, '
-        'SUM(CASE WHEN v.value > COALESCE(k.upper, 100) THEN 1 ELSE 0 END) over_n, k.upper '
-        'FROM gl_values v JOIN gl_n1_columns k ON k.result_id=v.result_id AND k.column_id=v.column_id '
-        "WHERE v.result_id=? AND k.metric='loading' AND v.contingency_id<>'' AND v.value IS NOT NULL" + window +
-        ' GROUP BY v.contingency_id, v.column_id HAVING over_n > 0', params).fetchall()
-    columns = {r[0]: r[1:] for r in db.execute(
-        "SELECT c.column_id, c.element_id, c.name, c.path, e.nominal_kv, "
-        "CASE WHEN c.class_name IN ('ElmTr2', 'ElmTr3') THEN 'transformer' ELSE 'line' END FROM gl_columns c "
-        'LEFT JOIN gl_elements e ON e.assessment_id=? AND e.element_id=c.element_id WHERE c.result_id=?',
-        (assessment, identifier))}
+    stored = not window and db.execute(
+        "SELECT json_extract(metadata, '$.n1_pairs') FROM gl_results WHERE id=?", (identifier,)).fetchone()[0]
+    column_sql = ("SELECT c.column_id, c.element_id, c.name, c.path, e.nominal_kv, "
+                  "CASE WHEN c.class_name IN ('ElmTr2', 'ElmTr3') THEN 'transformer' ELSE 'line' END FROM gl_columns c "
+                  'LEFT JOIN gl_elements e ON e.assessment_id=? AND e.element_id=c.element_id WHERE c.result_id=?')
     chosen_ids = set(element_ids or ())
-    if grid is not None or kv is not None or equipment != 'all' or chosen_ids:
-        found = [r for r in found if (grid is None or grid_name(columns[r[1]][2]) == grid)
-                 and (kv is None or columns[r[1]][3] == kv)
-                 and (equipment == 'all' or columns[r[1]][4] == equipment)
-                 and (not chosen_ids or columns[r[1]][0] in chosen_ids)]
-    found.sort(key=lambda r: (-r[2], -r[4]))
-    shown = found[:limit]
+    filtered = grid is not None or kv is not None or equipment != 'all' or chosen_ids
+    if stored and not filtered:
+        # The usual chart: every branch, the strongest N first. Counts and the top N come straight from the stored
+        # pairs and their rank index; branch details only for the rows shown.
+        total, contingency_count, element_count = db.execute(
+            'SELECT COUNT(*), COUNT(DISTINCT contingency_id), COUNT(DISTINCT column_id) FROM gl_n1_pairs WHERE result_id=?',
+            (identifier,)).fetchone()
+        shown = db.execute(
+            'SELECT contingency_id, column_id, post, t, over_n, upper FROM gl_n1_pairs WHERE result_id=? '
+            'ORDER BY post DESC, over_n DESC, contingency_id, column_id LIMIT ?', (identifier, limit)).fetchall()
+        wanted = sorted({r[1] for r in shown})
+        columns = {r[0]: r[1:] for r in db.execute(
+            column_sql + ' AND c.column_id IN ({})'.format(','.join('?' * len(wanted))), (assessment, identifier, *wanted))}
+    else:
+        found = (db.execute('SELECT contingency_id, column_id, post, t, over_n, upper FROM gl_n1_pairs WHERE result_id=?',
+                            (identifier,)).fetchall() if stored
+                 else db.execute(_PAIRS_SQL.format(window=window), params).fetchall())
+        columns = {r[0]: r[1:] for r in db.execute(column_sql, (assessment, identifier))}
+        if filtered:
+            found = [r for r in found if (grid is None or grid_name(columns[r[1]][2]) == grid)
+                     and (kv is None or columns[r[1]][3] == kv)
+                     and (equipment == 'all' or columns[r[1]][4] == equipment)
+                     and (not chosen_ids or columns[r[1]][0] in chosen_ids)]
+        found.sort(key=lambda r: (-r[2], -r[4]))
+        shown = found[:limit]
+        total, contingency_count, element_count = len(found), len({r[0] for r in found}), len({r[1] for r in found})
     names = dict(db.execute('SELECT id, name FROM gl_contingencies WHERE result_id=?', (identifier,)).fetchall())
     prime = kind == "(n-1)'"
     pre = db.execute("SELECT analysis_run_id FROM gl_results WHERE assessment_id=? AND case_id=? AND kind='QDS' "
@@ -323,7 +366,7 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
         'scenario_id': scenario_id, 'kind': kind, 'result_id': identifier,
         'before': 'planning case' if prime else 'REF', 'step_hours': step,
         'period': [stamps[0], stamps[-1]] if stamps else None,
-        'total_pairs': len(found),
-        'contingencies': len({r[0] for r in found}), 'elements': len({r[1] for r in found}),
+        'total_pairs': total,
+        'contingencies': contingency_count, 'elements': element_count,
         'pairs': pairs,
     }

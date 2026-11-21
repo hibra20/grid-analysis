@@ -7,13 +7,20 @@ Local integration changes are limited to `execute_outage_assessment`, calculatio
 identity reading in `_read_n1_sub` via the added `contingency_row_object` helper. Calculation commands,
 state restoration and engineering classification rules remain those of the source.
 
+Result size limits are removed (user decision 2026-11-21: every result is needed): the source's
+`MAX_RESULT_ROWS` (35,040), `MAX_RESULT_CELLS` (20 million per ElmRes) and `MAX_RUN_CELLS` (120 million per run)
+no longer exist; `check_run_budget` only counts. The dashboard import streams one column at a time and is not
+bounded by memory.
+
 The dashboard handoff changes `execute_outage_assessment` in three places:
 
 1. Optional `result_consumer` and `assessment_consumer` callbacks select dashboard mode and bypass IntReport.
 2. After verified PowerFactory state restoration, the native bundle is passed to `result_consumer`, including
    `n0` and `n1_grid`. Import commits each native result independently and opens the browser on the first case.
-3. The original evaluator, value release, reference application and case judgments still run. After judgment,
-   `assessment_consumer` saves source findings; dashboard mode returns before report table building/publication.
+3. Dashboard mode returns right after the import (user decision 2026-11-21): PowerFactory only calculates and
+   exports the native results; the original evaluator (phase 2: value reading, reference application, case
+   judgments) and `assessment_consumer` no longer run, so nothing is held in memory for an evaluation. The dashboard
+   evaluates everything itself.
 
 The case manager requires a name for the whole calculation before starting. It is saved as optional
 `analysis_name` in the backwards-compatible case configuration and in each assessment's configuration JSON.

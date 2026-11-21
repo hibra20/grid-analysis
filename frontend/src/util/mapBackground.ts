@@ -39,8 +39,7 @@ export function prepareHeatBackground(svg: SVGSVGElement, paints: { all: SVGElem
   parent.insertBefore(hits,background.nextSibling);
   // Create geometry on demand for the viewport, not two full copies of every equipment on initial load.
   const ensure=(indices:Iterable<number>,interactive=true)=>{
-  const base=background.getCTM();if(!base)return;
-  const inverse=base.inverse();
+  let inverse: DOMMatrix | undefined;
   const heatFragment=document.createDocumentFragment();
   const hitFragment=document.createDocumentFragment();
   for (const index of indices) {
@@ -48,7 +47,9 @@ export function prepareHeatBackground(svg: SVGSVGElement, paints: { all: SVGElem
     if(paint.heat&&(!interactive||paint.hit))continue;
     const group = document.createElementNS(ns, 'g');
     group.style.display = 'none';
-    if(!paint.heat)for (const shape of paint.all) {
+    if (!paint.heat && !inverse) inverse = background.getCTM()?.inverse();
+    if(!paint.heat && !inverse)continue;
+    if(!paint.heat && inverse)for (const shape of paint.all) {
       if (!(shape instanceof SVGGraphicsElement)) continue;
       const matrix = shape.getCTM();
       if (!matrix) continue;
@@ -70,7 +71,13 @@ export function prepareHeatBackground(svg: SVGSVGElement, paints: { all: SVGElem
       group.append(clone);
     }
     if(!paint.heat){
-      group.style.opacity = '0.22';heatFragment.append(group);paint.heat=group;
+      if (group.childElementCount === 1) {
+        (group.firstElementChild as SVGElement).style.strokeOpacity = 'inherit';
+        group.style.strokeOpacity = '0.22';
+      } else {
+        group.style.opacity = '0.22';
+      }
+      heatFragment.append(group);paint.heat=group;
     }
     if(interactive&&!paint.hit){
       const hitGroup=document.createElementNS(ns,'g');
@@ -104,6 +111,7 @@ export function outlineEquipment(svg:SVGSVGElement, heat:SVGGElement|null, kind:
   for(const [colour,extra] of [['#ffffff',6],[kind==='hover'?'#172e43':'#2563eb',3]] as const){
     for(const source of Array.from(heat.children)){
       const clone=source.cloneNode(false) as SVGElement;
+      clone.style.strokeOpacity='1';
       clone.style.stroke=colour;
       clone.style.strokeWidth=String(Math.max(1,parseFloat((source as SVGElement).style.strokeWidth)-HEAT_EXTRA_WIDTH+extra));
       outline.append(clone);
