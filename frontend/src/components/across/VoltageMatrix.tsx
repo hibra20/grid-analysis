@@ -67,6 +67,8 @@ export default memo(function VoltageMatrix({ buses, scenarios, selectedId, onSel
             const cls = result.state === 'ok' ? 'ab-fill--ok ab-ink--ok'
               : result.state === 'near' ? 'ab-fill--high ab-ink--high'
               : result.cause === 'preexisting' ? 'ab-fill--clear ab-ink--clear ab-cell--pre'
+              // A violation of unknown cause (no REF range) keeps its severity but not the "caused" mark.
+              : result.cause === 'unknown' ? 'ab-fill--severe ab-ink--severe'
               : 'ab-fill--severe ab-ink--severe ab-cell--caused';
             const tip = [
               `${bus.name} · ${s.code} ${s.scenario.name}`,

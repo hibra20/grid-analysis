@@ -75,6 +75,10 @@ export interface AcrossScenario {
   outages: AcrossOutage[];
   outaged_element_ids: string[];
   has_lodf: boolean;
+  /** False for a scenario without a REF and an OUTAGE run (n-1 only): it has no time-series values (absent: older server, QDS). */
+  qds?: boolean;
+  /** Which evaluations exist: 'qds', 'n-1', "(n-1)'". */
+  evaluations?: string[];
   /** Duration of this scenario's stored simulation, added when its cells are loaded. */
   period_hours?: number;
   /** Why this scenario has no LODF: the load flow has no solution without its equipment, or it cuts off branches. */

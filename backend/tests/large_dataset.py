@@ -32,9 +32,9 @@ for folder in ('backend', 'powerfactory'):
     if str(ROOT / folder) not in sys.path:
         sys.path.insert(0, str(ROOT / folder))
 
-import gridlens_dashboard as bridge  # noqa: E402
-import gridlens_runtime as gl  # noqa: E402
-from tests.gridlens_fixture import App, PFObject, PlannedOutage, VariableSelection  # noqa: E402
+import gridlens_dashboard as bridge
+import gridlens_runtime as gl
+from tests.gridlens_fixture import App, PFObject, PlannedOutage, VariableSelection
 
 YEAR_START = int(datetime(2025, 1, 1, tzinfo=timezone.utc).timestamp())
 GRIDS = ('North', 'Central', 'South')

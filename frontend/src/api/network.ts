@@ -8,6 +8,8 @@ export interface NetworkTimeline {
   analysis: string; times: number[]; columns: { start: number; end: number }[];
   scenarios: { id: string; name: string; has_qds: boolean; cells: (HeatCell | null)[] }[];
   metric: NetworkMetric; interval_steps: number; element: string | null; delivery: Delivery | null;
+  /** The UTC bucket length of each column when a resolution was chosen; null: `points` columns of equal steps. */
+  bucket_seconds?: number | null;
 }
 export interface Delivery { id: string; source: string; quantity_kind: string; created_at: string; rows: number }
 export interface PlantHour {
@@ -34,7 +36,7 @@ export interface EquipmentHour {
     metrics: EquipmentMetric[]; redispatch: { energy_mwh: number; price_eur_per_mwh: number; cost_eur: number } | null }[];
 }
 export const networkApi = {
-  async timeline(params: { analysis: string | null; element?: string; metric: NetworkMetric; start?: number; end?: number; grid?: string | null; kv?: number | null; scope?: EvaluationScope }, signal: AbortSignal) {
+  async timeline(params: { analysis: string | null; element?: string; metric: NetworkMetric; start?: number; end?: number; bucket_seconds?: number; grid?: string | null; kv?: number | null; scope?: EvaluationScope }, signal: AbortSignal) {
     const { data } = await api.get<NetworkTimeline & { clock?: SimulationClock }>('/network/timeline', {
       params: { ...params, scope: undefined, ...(params.scope ? scopeParams(params.scope) : {}), compact: true }, signal,
     });

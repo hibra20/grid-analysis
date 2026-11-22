@@ -21,7 +21,7 @@ def test_sqlite_function_filters_and_counts():
     textfilter.register(db)
     db.execute('CREATE TABLE t(name TEXT, variable TEXT)')
     db.executemany('INSERT INTO t VALUES(?,?)', [('LK1', 'c:loading'), ('LK9', 'c:loading'), ('Busbar B1', 'm:u')])
-    count = lambda q: db.execute('SELECT COUNT(*) FROM t WHERE text_match(?,name,variable)=1', (q,)).fetchone()[0]  # noqa: E731
+    count = lambda q: db.execute('SELECT COUNT(*) FROM t WHERE text_match(?,name,variable)=1', (q,)).fetchone()[0]
     assert count('') == 3
     assert count('LK*, -LK9') == 1
     assert count('m:u') == 1

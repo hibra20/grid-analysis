@@ -100,7 +100,7 @@ export default memo(function LineScenarioHeatmap({ lines, scenarios, selectedId,
               cause ? CAUSE_LABEL[cause] : '',
             ].filter(Boolean).join('\n');
             return (
-              <td key={s.scenario.id} className={`ab-heat__cell ab-fill--${band.id} ab-ink--${band.id}${cause === 'preexisting' ? ' ab-cell--pre' : cause ? ' ab-cell--caused' : ''}`} title={tip}>
+              <td key={s.scenario.id} className={`ab-heat__cell ab-fill--${band.id} ab-ink--${band.id}${cause === 'preexisting' ? ' ab-cell--pre' : cause === 'caused' || cause === 'aggravated' ? ' ab-cell--caused' : ''}`} title={tip}>
                 {fmtNum(cell.value)}
               </td>
             );

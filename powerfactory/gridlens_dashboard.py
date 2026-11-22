@@ -309,7 +309,7 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
         columns, series, limits, metrics, equipment = [], [], [], {}, {}
         # Line and transformer loadings first: once they are read, every step without any of them is known as not
         # converged, and the remaining series are stored without values there too (no second read of a column).
-        is_branch = lambda c: STANDARD_METRICS.get(c[3], '') == 'loading' and c[2]['category'] in ('line', 'transformer')  # noqa: E731
+        is_branch = lambda c: STANDARD_METRICS.get(c[3], '') == 'loading' and c[2]['category'] in ('line', 'transformer')
         ordered = sorted(chosen.values(), key=lambda c: not is_branch(c))
         for offset, (_priority, column, entry, variable) in enumerate(ordered):
             unit = _unit(obj, column)

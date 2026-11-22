@@ -21,12 +21,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
-from app.simulation import across, network, redispatch, values  # noqa: E402
-from app.simulation.store import ScenarioStore  # noqa: E402
-from tests import large_dataset  # noqa: E402
-from tests.gridlens_fixture import PFObject  # noqa: E402
-from tests.large_dataset import Equipment, GRIDS, Model, YEAR_START  # noqa: E402
-import gridlens_runtime as gl  # noqa: E402  (on sys.path through tests.large_dataset)
+from app.simulation import across, network, redispatch, values
+from app.simulation.store import ScenarioStore
+from tests import large_dataset
+from tests.gridlens_fixture import PFObject
+from tests.large_dataset import Equipment, GRIDS, Model, YEAR_START
+import gridlens_runtime as gl
 
 PER_REGION = 149  # branches + as many busbars + two generators: 300 equipment per region
 VOLTAGES = (380, 220, 110)
@@ -176,7 +176,7 @@ def add_costs(store, model, timeline, sparse=False):
     hours=timeline['times']
     if not sparse and len(hours)*len(model.sources)*len(scenarios)>50_000:
         raise ValueError('Demo delivery would exceed the hourly import contract.')
-    iso=lambda t: datetime.fromtimestamp(t,timezone.utc).isoformat()  # noqa: E731
+    iso=lambda t: datetime.fromtimestamp(t,timezone.utc).isoformat()
     rows=[','.join(redispatch.FIELDS)]
     for si,(scenario,_runs) in enumerate(scenarios):
         windows=across._outage_context(store,scenario)[2]

@@ -120,7 +120,7 @@ def run_times(store, run_id, grid=None, kv=None, scope=FULL_SCOPE):
 
     def compute():
         if grid is not None or kv is not None or scope != FULL_SCOPE:
-            inside = lambda g, k: (grid is None or g == grid) and (kv is None or k == kv) and in_scope(g, k, scope)  # noqa: E731
+            inside = lambda g, k: (grid is None or g == grid) and (kv is None or k == kv) and in_scope(g, k, scope)
             members = _run_groups(store, run_id)
             grouped = _grouped_times(store, run_id, members, revision) if members else None
             if grouped is not None:
@@ -173,7 +173,7 @@ def _reduce(times, outage, reference, points):
     kept, out, ref = [], {f: [] for f in TIME_FIELDS}, {f: [] for f in TIME_FIELDS}
     for start in range(0, len(times), size):
         chunk = times[start:start + size]
-        severity = lambda t: (outage["rows"][t][1] + outage["rows"][t][4], outage["rows"][t][0] or float("-inf"))  # noqa: E731
+        severity = lambda t: (outage["rows"][t][1] + outage["rows"][t][4], outage["rows"][t][0] or float("-inf"))
         kept.append(max(chunk, key=severity))
         for k, field in enumerate(TIME_FIELDS):
             for target, data in ((out, outage), (ref, reference)):
@@ -204,7 +204,7 @@ def scenario_times(store, scenario_id, top=10, points=2000, start=None, end=None
     if len(times) > points:
         shown, out, ref, steps = _reduce(times, outage, reference, points)
     else:
-        columns = lambda data: {field: [data["rows"].get(t, (None,) * 5)[k] for t in times]  # noqa: E731
+        columns = lambda data: {field: [data["rows"].get(t, (None,) * 5)[k] for t in times]
                                 for k, field in enumerate(TIME_FIELDS)}
         shown, out, ref, steps = times, columns(outage), columns(reference), 1
     return {
@@ -424,7 +424,7 @@ def restore_package(store, scenario_id, t=None):
     case = db.execute("SELECT * FROM gl_cases WHERE assessment_id=? AND case_id=?",
                       (row["analysis_id"], case_id)).fetchone() if analysis is not None else None
     definition = json.loads(case["definition"]) if case else {}
-    describe = lambda ids: [  # noqa: E731
+    describe = lambda ids: [
         {k: outages[i].get(k) for k in ("id", "name", "path", "equipment_name", "equipment_paths", "start", "end")}
         if i in outages else {"id": i, "name": None, "path": None} for i in ids]
     limitations = ["The operation scenario of the study case is not recorded.",

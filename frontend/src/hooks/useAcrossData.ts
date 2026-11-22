@@ -89,8 +89,10 @@ export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelectio
     setFailures({});
     (async () => {
       try {
-        const { data: idx } = await api.get<AcrossIndex>('/across-scenarios/index', { params: analysisParams(analysis) });
+        const { data: listed } = await api.get<AcrossIndex>('/across-scenarios/index', { params: analysisParams(analysis) });
         if (!active) return;
+        // The index lists n-1-only scenarios too; they have no time-series values, so the across views leave them out.
+        const idx: AcrossIndex = { ...listed, scenarios: listed.scenarios.filter((scenario) => scenario.qds !== false) };
         setIndex(idx);
         setError('');
         const ids = idx.scenarios.map((scenario) => scenario.id);

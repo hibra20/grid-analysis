@@ -18,8 +18,8 @@ from tests.gridlens_fixture import App
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-import appconfig  # noqa: E402
-import dashboard_launcher as launcher  # noqa: E402
+import appconfig
+import dashboard_launcher as launcher
 
 spec = importlib.util.spec_from_file_location("start_assessment", ROOT / "powerfactory/start_assessment.py")
 starter = importlib.util.module_from_spec(spec)

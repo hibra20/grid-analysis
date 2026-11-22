@@ -17,7 +17,10 @@ def _scenarios(store, analysis):
     return [(r, across._runs(store.db, r['id'])) for r in across._scenario_rows(store.db, analysis)]
 
 
-def timeline(store, analysis=None, element=None, metric='loading', points=180, start=None, end=None, grid=None, kv=None, scope=FULL_SCOPE):
+def timeline(store, analysis=None, element=None, metric='loading', points=180, start=None, end=None, grid=None, kv=None, scope=FULL_SCOPE,
+             bucket_seconds=None):
+    """Per scenario the worst value per column of the common clock: `points` columns of equal step count, or, with
+    `bucket_seconds` (the dashboard's chosen resolution), one column per UTC bucket of that length."""
     analysis = across.resolve_analysis(store.db, analysis)
     scenarios = _scenarios(store, analysis)
     delivery = redispatch.latest(store.db, analysis)
@@ -58,9 +61,20 @@ def timeline(store, analysis=None, element=None, metric='loading', points=180, s
         clock.update(r[0] for r in store.db.execute('SELECT DISTINCT start_t FROM rd_hours WHERE import_id=?' + cost_range,
                                                      (delivery['id'], *bounds)))
     clock = sorted(clock)
-    size = max(1, -(-len(clock) // points))
-    columns = [{'start': clock[i], 'end': clock[min(i + size - 1, len(clock) - 1)]} for i in range(0, len(clock), size)]
-    position = {t: i // size for i, t in enumerate(clock)}
+    if bucket_seconds:
+        # A chosen resolution replaces the `points` reduction, as in the scenario profile: same buckets everywhere.
+        columns, position = [], {}
+        for t in clock:
+            if not columns or t // bucket_seconds != columns[-1]['start'] // bucket_seconds:
+                columns.append({'start': t, 'end': t, 'steps': 0})
+            columns[-1]['end'] = t
+            columns[-1]['steps'] += 1
+            position[t] = len(columns) - 1
+        size = max((c.pop('steps') for c in columns), default=1)
+    else:
+        size = max(1, -(-len(clock) // points))
+        columns = [{'start': clock[i], 'end': clock[min(i + size - 1, len(clock) - 1)]} for i in range(0, len(clock), size)]
+        position = {t: i // size for i, t in enumerate(clock)}
     result = []
     for row, runs, course in courses:
         cells = [None] * len(columns)
@@ -73,7 +87,7 @@ def timeline(store, analysis=None, element=None, metric='loading', points=180, s
                 cells[i] = {'t': t, 'value': value}
         result.append({'id': row['id'], 'name': row['name'], 'has_qds': 'OUTAGE' in runs, 'cells': cells})
     return {'analysis': analysis, 'times': clock, 'columns': columns, 'scenarios': result, 'metric': metric,
-            'interval_steps': size, 'element': element, 'delivery': delivery}
+            'interval_steps': size, 'bucket_seconds': bucket_seconds or None, 'element': element, 'delivery': delivery}
 
 
 def at_time(store, analysis, t, element=None, grid=None, kv=None, scope=FULL_SCOPE):

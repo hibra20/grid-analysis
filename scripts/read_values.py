@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
-from app.simulation.values import iter_samples  # noqa: E402
+from app.simulation.values import iter_samples
 
 
 def main():

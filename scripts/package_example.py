@@ -18,7 +18,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
-from app.simulation import values  # noqa: E402
+from app.simulation import values
 
 FOLDER = "ieee39-example"
 PORT = 8770  # loopback only; leaves 8765 to the dashboard of the installation

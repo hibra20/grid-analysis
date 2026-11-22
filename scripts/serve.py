@@ -17,7 +17,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "backend"))
-import appconfig  # noqa: E402
+import appconfig
 
 
 def main(argv=None):
@@ -54,6 +54,12 @@ def main(argv=None):
     logging.getLogger("outage-assessment").info(
         "Dashboard on %s:%s, database %s, %s", host, port, database, "read-only in the network" if production else "this PC only"
     )
+    if production:
+        # Network mode only locks the write functions; it adds no login, no HTTPS and no client allow-list.
+        logging.getLogger("outage-assessment").warning(
+            "Network mode: every client that reaches %s:%s can read all results. There is no user authentication and "
+            "no HTTPS; expose it only inside a trusted network segment, or use host 127.0.0.1.", host, port
+        )
     uvicorn.run("app.main:app", host=host, port=port, log_config=None, access_log=False)
 
 

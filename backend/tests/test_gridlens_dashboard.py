@@ -409,8 +409,15 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
         assert index['analysis'] == outcome['assessment_id']
         assert index['scenarios'][0]['case_id'] == 'C1'
         assert {r['kind'] for r in index['scenarios'][0]['sweeps']} == {'n-1', "(n-1)'"}
+        # The scenario catalogue lists the case with or without QDS and says which evaluations it has.
+        [listed] = client.get('/api/simulation/across-scenarios/index', params={'analysis': outcome['assessment_id']}).json()['scenarios']
+        assert listed['id'] == outcome['assessment_id'] + '-C1'
+        assert listed['qds'] is n0
+        assert listed['evaluations'] == (['qds'] if n0 else []) + ['n-1', "(n-1)'"]
         if not n0:
-            assert client.get('/api/simulation/across-scenarios/index', params={'analysis': outcome['assessment_id']}).json()['scenarios'] == []
+            assert listed['status'] is None and listed['quality'] == {'REF': None, 'OUTAGE': None}
+            # The time-series payload leaves it out: there are no QDS values to reduce.
+            assert client.get('/api/simulation/across-scenarios', params={'analysis': outcome['assessment_id']}).json()['scenarios'] == []
         assert client.get('/api/simulation/gridlens/sweeps', params={'analysis': 'another-calculation'}).json()['scenarios'] == []
         url = '/api/simulation/scenarios/{}-C1/n1-pairs'.format(outcome['assessment_id'])
         # (n-1)': 110 % after 'Monitored fault' at every study time; before it the QDS of C1 (90 %).

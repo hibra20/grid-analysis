@@ -77,6 +77,12 @@
 .nw-time-input { display:flex; flex-direction:column; gap:4px; font-size:9px; color:var(--grid-muted); }
 .nw-empty { padding:44px 20px; text-align:center; color:var(--grid-muted); font-size:12px; }
 .nw-error { color:var(--grid-danger); padding:12px; border:1px solid var(--grid-danger); border-radius:6px; }
+.ab-map__status { margin:6px 0; padding:8px 12px; font-size:11.5px; line-height:1.45; color:var(--grid-muted); background:transparent; border:1px solid var(--grid-border); border-radius:6px; }
+.ab-map__status p { margin:2px 0; }
+.ab-map__status strong { color:var(--grid-text); }
+.ab-map__status--warn { border-color:var(--grid-warning); background:var(--grid-warning-soft); }
+.ab-map__status-issues summary { cursor:pointer; color:var(--grid-warning); margin-top:4px; }
+.ab-map__status-issues ul { margin:2px 0 6px 18px; max-height:180px; overflow:auto; font-family:ui-monospace, monospace; font-size:10.5px; }
 .nw-demo-notice { margin:0; padding:8px 24px; font-size:11px; color:var(--grid-warning); background:var(--grid-warning-soft); border-bottom:1px solid var(--grid-border); }
 .nw-heat-accessible { margin-top:12px; font-size:11px; color:var(--grid-muted); }.nw-heat-accessible summary { cursor:pointer; }.nw-heat-accessible label { display:flex; gap:10px; align-items:center; margin-top:12px; }.nw-heat-times { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 .nw-import { width:min(680px,95vw); }
@@ -120,8 +126,6 @@
 .nw-context .scope-list, .nw-context .global-filter { font-size:12px; }
 .nw-map-context { padding:10px 20px; color:var(--grid-muted); font-size:12px; border-bottom:1px solid var(--grid-border); }
 .nw-map-context a { color:var(--grid-primary); text-decoration:underline; }
-.nw-map-help { padding:8px 20px 0; }
-.nw-map-help .ab-map__files { max-width:900px; }
 .nw-map-context strong { color:var(--grid-text); font-weight:600; }
 /* The calculation picker needs its 260 px; as a flex child with min-width 140 px it overlapped the scenario select. */
 .nw-context>div:has(> .min-w-\[260px\]) { min-width:260px; }

@@ -97,7 +97,7 @@ def _scenario_summary(store, row):
         "MAX(voltage_outside), COUNT(*) FROM pf_run_times WHERE run_id=?", (runs["OUTAGE"],)).fetchone()
     if not found[6]:  # imported before pf_run_times existed
         rows = list(timepoint.run_times(store, runs["OUTAGE"])["rows"].values())
-        pick = lambda k, f: f((r[k] for r in rows if r[k] is not None), default=None)  # noqa: E731
+        pick = lambda k, f: f((r[k] for r in rows if r[k] is not None), default=None)
         found = (pick(0, max), pick(1, max), sum(1 for r in rows if (r[1] or 0) > 0), pick(2, min), pick(3, max),
                  pick(4, max), len(rows))
     statuses = [r[0] for r in store.db.execute(
@@ -162,7 +162,7 @@ def compare_analyses(store, a, b):
                  for analysis in (a, b)]
         pairs = []
         for sa, sb in _pair(*sides):
-            delta = lambda field: (sb[field] - sa[field]  # noqa: E731
+            delta = lambda field: (sb[field] - sa[field]
                                    if sa and sb and sa[field] is not None and sb[field] is not None else None)
             pairs.append({
                 "equipment": (sa or sb)["equipment"],
@@ -201,7 +201,7 @@ def _bus_values(cells):
 def _match(items_a, items_b):
     """Pairs of (id in A, id in B): by id, the rest by type, grid and name (other project path, same equipment)."""
     pairs = [(i, i) for i in items_a if i in items_b]
-    key = lambda item: (item["type"], item["grid"], item["name"])  # noqa: E731
+    key = lambda item: (item["type"], item["grid"], item["name"])
     rest_b = {key(items_b[i]): i for i in items_b if i not in items_a}
     by_name = 0
     for i in items_a:
@@ -231,8 +231,8 @@ def _branch_row(item_a, item_b):
 
 def _bus_row(item_a, item_b):
     ca, cb = (item_a or {}).get("cell") or {}, (item_b or {}).get("cell") or {}
-    lo = lambda c: c["out"][0] if c.get("out") else None  # noqa: E731
-    hi = lambda c: c["out"][1] if c.get("out") else None  # noqa: E731
+    lo = lambda c: c["out"][0] if c.get("out") else None
+    hi = lambda c: c["out"][1] if c.get("out") else None
     state = ("only_b" if item_a is None else "only_a" if item_b is None
              else "outaged" if ca.get("outaged") or cb.get("outaged") else "value")
     deltas = [x for x in ((lo(cb) - lo(ca)) if lo(ca) is not None and lo(cb) is not None else None,

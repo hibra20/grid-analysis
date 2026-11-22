@@ -9,7 +9,7 @@ from urllib.request import urlopen
 from dashboard_launcher import ROOT, launch_dashboard
 
 sys.path.insert(0, str(ROOT / "backend"))
-from tests.qds_fixture import create_dummy_database, STEPS  # noqa: E402
+from tests.qds_fixture import create_dummy_database, STEPS
 
 
 def main():

@@ -134,19 +134,21 @@ def network_timeline(request: Request, analysis: str | None = Query(None, max_le
                      metric: str = Query('loading', pattern='^(loading|voltage|active_power|redispatch)$'),
                      points: int = Query(180, ge=12, le=500), start: int | None = None, end: int | None = None,
                      compact: bool = False, grid: str | None = Query(None, max_length=500), kv: float | None = None,
-                     xgrid: str | None = Query(None, max_length=20000), xkv: str | None = Query(None, max_length=2000), db=Depends(store)):
+                     xgrid: str | None = Query(None, max_length=20000), xkv: str | None = Query(None, max_length=2000),
+                     bucket_seconds: int | None = Query(None, ge=60, le=366 * 86400), db=Depends(store)):
     require_valid(inspect_database(db.path, analysis))
     if start is not None and end is not None and end < start:
         raise HTTPException(422, 'The range ends before it starts.')
     if metric == 'active_power' and element is None:
         raise HTTPException(422, 'Select a generator for active power.')
     def render():
-        result = network.timeline(db, analysis, element, metric, points, start, end, grid, kv, _scope(xgrid, xkv))
+        result = network.timeline(db, analysis, element, metric, points, start, end, grid, kv, _scope(xgrid, xkv), bucket_seconds)
         if compact:
             result["clock"] = data.compact_clock(result.pop("times"))
         return JSONResponse(result).body
 
-    key = ("timeline", database_revision(db.db), analysis, element, metric, points, start, end, compact, grid, kv, xgrid, xkv)
+    key = ("timeline", database_revision(db.db), analysis, element, metric, points, start, end, compact, grid, kv, xgrid, xkv,
+           bucket_seconds)
     return _encoded_resource(request, key, render, "application/json", _course_bytes)
 
 

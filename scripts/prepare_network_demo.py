@@ -16,9 +16,9 @@ from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
-from app.simulation import across, network, redispatch, timepoint, values  # noqa: E402
-from app.simulation.store import ScenarioStore  # noqa: E402
-from tests.ieee39 import GENERATOR_BUSES, HEIGHT, LINES, POSITIONS, SLACK, TRANSFORMERS, WIDTH, branch_name, bus_name, kv_of, map_svg  # noqa: E402
+from app.simulation import across, network, redispatch, timepoint, values
+from app.simulation.store import ScenarioStore
+from tests.ieee39 import GENERATOR_BUSES, HEIGHT, LINES, POSITIONS, SLACK, TRANSFORMERS, WIDTH, branch_name, bus_name, kv_of, map_svg
 
 
 def hourly_dispatch(scenario, t, loading, active):
@@ -61,7 +61,7 @@ def demo_map_svg():
     svg.set('viewBox', f'-40 -40 {WIDTH+80} {HEIGHT+120}')
     colours = {345: '#bd3544', 230: '#238653', 138: '#2468b4', 16.5: '#7851a9'}
     nodes = {node.get('id'): node for node in svg.iter()}
-    find = lambda name: nodes[name.replace(' ', '_')]  # noqa: E731
+    find = lambda name: nodes[name.replace(' ', '_')]
     for a, b in LINES:
         find(branch_name('line', a, b)).set('stroke', colours[kv_of(a)])
     for a, b in TRANSFORMERS:
@@ -101,7 +101,7 @@ def populate(store):
         for start, end in windows:
             clock.update(range(int(start) - 24 * 3600, int(end) // 3600 * 3600 + 25 * 3600, 3600))
     clock.intersection_update(timeline['times'])
-    iso = lambda n: datetime.fromtimestamp(n, timezone.utc).isoformat()  # noqa: E731
+    iso = lambda n: datetime.fromtimestamp(n, timezone.utc).isoformat()
     rows = [','.join(redispatch.FIELDS)]
     for si, (scenario, windows, course) in enumerate(contexts):
         for hour in sorted(clock):

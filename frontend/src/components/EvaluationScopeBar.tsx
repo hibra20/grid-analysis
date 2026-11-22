@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import api from '../api/client';
 import { analysisParams, useAnalysis } from '../hooks/useAnalysis';
@@ -80,7 +80,7 @@ export default function EvaluationScopeBar({ refreshKey, scenarioSelect = true }
   const selection = useScenarioSelection();
   const [grids, setGrids] = useState<{ key: string; items: GridInfo[] } | null>(null);
   const [levels, setLevels] = useState<{ key: string; items: { kv: number; elements: number }[] } | null>(null);
-  const [cases, setCases] = useState<{ key: string; items: { id: string; name: string }[] } | null>(null);
+  const [cases, setCases] = useState<{ key: string; items: { id: string; name: string; qds?: boolean }[] } | null>(null);
   const [n1Cases, setN1Cases] = useState<{ key: string; items: { id: string; name: string }[] } | null>(null);
   const key = `${analysis}|${refreshKey}`;
   useEffect(() => {
@@ -90,17 +90,24 @@ export default function EvaluationScopeBar({ refreshKey, scenarioSelect = true }
       .then((r) => setGrids({ key, items: Array.isArray(r.data) ? r.data : [] })).catch(() => undefined);
     api.get<{ kv: number; elements: number }[]>('/voltage-levels', { params, signal: controller.signal })
       .then((r) => setLevels({ key, items: Array.isArray(r.data) ? r.data : [] })).catch(() => undefined);
-    api.get<{ scenarios: { id: string; name: string }[] }>('/across-scenarios/index', { params, signal: controller.signal })
+    api.get<{ scenarios: { id: string; name: string; qds?: boolean }[] }>('/across-scenarios/index', { params, signal: controller.signal })
       .then((r) => setCases({ key, items: r.data.scenarios ?? [] })).catch(() => undefined);
-    // Scenarios with n-1 results only are not in the time-series index; the detail views (n-1) still need them.
+    // The index marks n-1-only scenarios (qds false); native n-1 cases without a scenario record come from the sweeps.
     gridlens.sweeps(analysis, controller.signal)
       .then((index) => setN1Cases({ key, items: index.scenarios.map((x) => ({ id: x.id, name: x.name })) })).catch(() => undefined);
     return () => controller.abort();
   }, [analysis, key]);
   const gridItems = grids?.key === key ? grids.items : null;
   const levelItems = levels?.key === key ? levels.items : null;
-  const caseItems = cases?.key === key ? cases.items : null;
-  const n1Only = n1Cases?.key === key && caseItems ? n1Cases.items.filter((x) => !caseItems.some((c) => c.id === x.id)) : [];
+  const listed = cases?.key === key ? cases.items : null;
+  // Cases with QDS values: the ones the time-series views, the case filter and the comparison work on.
+  const caseItems = useMemo(() => listed?.filter((c) => c.qds !== false) ?? null, [listed]);
+  const n1Only = useMemo(() => {
+    if (!listed) return [];
+    const own = listed.filter((c) => c.qds === false);
+    const swept = n1Cases?.key === key ? n1Cases.items.filter((x) => !listed.some((c) => c.id === x.id)) : [];
+    return [...own, ...swept];
+  }, [listed, n1Cases, key]);
   return (
     <>
       {scenarioSelect && <label className="global-filter"><span className="grid-form-label">Szenario · Übersicht &amp; Details</span><select className="grid-form-input" aria-label="Globales Szenario" value={selection.scenario ?? ''} onChange={e => selection.setScenario(e.target.value || null)}>

@@ -174,14 +174,14 @@ def test_a_large_scenario_sends_every_element_a_verdict_or_key_figure_depends_on
         assert cut["listing"]["lines"] == len(full["lines"]) and cut["listing"]["listed_lines"] == len(cut["lines"])
         assert len(cut["lines"]) < len(full["lines"])  # something was left out
         listed = {item["id"] for item in cut["lines"]}
-        value = lambda item: item["cell"]["value"] or 0  # noqa: E731
+        value = lambda item: item["cell"]["value"] or 0
         for item in full["lines"]:
             cell = item["cell"]
             if cell["outaged"] or value(item) >= 80 or (cell["window_base"] or 0) >= 80 or any(cell["hours_over"] or ()):
                 assert item["id"] in listed, item["name"]
         # The key figures come out the same: highest loading, largest change, branches above 100 %.
         assert max(map(value, cut["lines"])) == max(map(value, full["lines"]))
-        largest = lambda items: max(abs(i["cell"]["delta"] or 0) for i in items)  # noqa: E731
+        largest = lambda items: max(abs(i["cell"]["delta"] or 0) for i in items)
         assert largest(cut["lines"]) == largest(full["lines"])
         assert sum(value(i) > 100 for i in cut["lines"]) == sum(value(i) > 100 for i in full["lines"])
         outside = {b["id"] for b in full["buses"] if b["cell"]["out"] and not 0.97 <= b["cell"]["out"][0] <= b["cell"]["out"][1] <= 1.03}

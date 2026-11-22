@@ -256,33 +256,55 @@ def _outage_context(store, row):
     return ids, chosen, windows, equipment
 
 
+def _native_evaluations(db):
+    """{scenario id: kinds of native results (n-1, (n-1)')} of every analysis; empty without the native tables."""
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gl_results'").fetchone() is None:
+        return {}
+    kinds = {}
+    for scenario_id, kind in db.execute(
+            "SELECT DISTINCT assessment_id || '-' || case_id, kind FROM gl_results WHERE kind IN ('n-1', \"(n-1)'\")"):
+        kinds.setdefault(scenario_id, set()).add(kind)
+    # A fixed order, independent of how the rows were stored (a restored archive writes them anew).
+    return {scenario_id: [k for k in ("n-1", "(n-1)'") if k in found] for scenario_id, found in kinds.items()}
+
+
 def scenario_index(store, analysis=None):
-    """Scenarios of one analysis (default: the newest) with what they switch off. Reads no samples."""
+    """Every scenario of one analysis (default: the newest) with what they switch off and which evaluations exist.
+    Reads no samples.
+
+    A scenario without a REF and an OUTAGE run (n-1 only, no QDS) is listed as well, with `qds` false: the
+    time-series views leave it out, the scenario catalogue and the n-1 views offer it.
+    """
     db = store.db
     analysis = resolve_analysis(db, analysis)
     rows = _scenario_rows(db, analysis)
     catalog = _scenario_catalog(store, rows[0]["id"]) if rows else (store.catalog() or {})
     lodf_keys = {r["outage_key"] for r in db.execute("SELECT DISTINCT outage_key FROM pf_lodf")}
     undefined = {r["outage_key"]: r["reason"] for r in db.execute("SELECT outage_key, reason FROM pf_lodf_undefined")}
+    native = _native_evaluations(db)
     scenarios = []
     for row in rows:
         runs = _runs(db, row["id"])
-        if "REF" not in runs or "OUTAGE" not in runs:
-            continue
+        qds = "REF" in runs and "OUTAGE" in runs
         ids, chosen, _windows, equipment = _outage_context(store, row)
         names = sorted(equipment)
         outaged = [e[0] for e in db.execute(
             "SELECT id FROM analysis_elements WHERE run_id=? AND name IN ({})".format(",".join("?" * len(names))),
-            (runs["OUTAGE"], *names))] if names else []
+            (runs["OUTAGE"], *names))] if names and "OUTAGE" in runs else []
+        run_ids = [runs[kind] for kind in ("REF", "OUTAGE") if kind in runs]
         statuses = [r[0] for r in db.execute(
             "SELECT COALESCE(n.status, a.status) FROM analysis_runs a LEFT JOIN pf_run_notes n ON n.run_id = a.id "
-            "WHERE a.id IN (?, ?)", (runs["REF"], runs["OUTAGE"]))]
+            "WHERE a.id IN ({})".format(",".join("?" * len(run_ids))), run_ids)] if run_ids else []
         scenarios.append(
             {
                 "id": row["id"],
                 "name": row["name"],
-                # The worst calculation status of its REF and OUTAGE run.
-                "status": max(statuses, key=lambda status: RUN_STATUS_ORDER.get(status, len(RUN_STATUS_ORDER))),
+                # Which evaluations this scenario has: the QDS pair (REF and OUTAGE) and the native n-1 sweeps.
+                "qds": qds,
+                "evaluations": (["qds"] if qds else []) + native.get(row["id"], []),
+                # The worst calculation status of its REF and OUTAGE run (None without any QDS run).
+                "status": max(statuses, key=lambda status: RUN_STATUS_ORDER.get(status, len(RUN_STATUS_ORDER)))
+                if statuses else None,
                 "outages": [
                     {
                         "id": o["id"],
@@ -298,14 +320,14 @@ def scenario_index(store, analysis=None):
                 # why there is no LODF: not defined for this outage (and the reason), or None
                 "lodf_note": undefined.get(outage_key(ids)),
                 # How many time steps of each run converged (see app/simulation/quality.py).
-                "quality": {"REF": quality.run_quality(db, runs["REF"]), "OUTAGE": quality.run_quality(db, runs["OUTAGE"])},
+                "quality": {kind: quality.run_quality(db, runs[kind]) if kind in runs else None for kind in ("REF", "OUTAGE")},
             }
         )
     return {
         "analysis": analysis,
         "scenarios": scenarios,
         "period": catalog.get("period"),
-        "has_lodf": any(s["has_lodf"] for s in scenarios),
+        "has_lodf": any(s["has_lodf"] for s in scenarios if s["qds"]),
     }
 
 
@@ -599,7 +621,7 @@ def merge_cells(index, cells_by_scenario, limits=DEFAULT_LIMITS):
 def across_scenarios(store, limits=DEFAULT_LIMITS, analysis=None):
     """Everything at once for one analysis: the index plus the cells of every scenario."""
     index = scenario_index(store, analysis)
-    cells = {s["id"]: scenario_cells(store, s["id"], limits) for s in index["scenarios"]}
+    cells = {s["id"]: scenario_cells(store, s["id"], limits) for s in index["scenarios"] if s["qds"]}
     return merge_cells(index, cells, limits)
 
 

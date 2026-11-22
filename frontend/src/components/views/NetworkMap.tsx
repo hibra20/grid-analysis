@@ -27,6 +27,25 @@ interface MapMatch {
   ambiguous_layers: string[];
   repeated_layers: string[];
   elements_without_layer: { element_id: string; name: string; grid: string }[];
+  /** Figma IDs drawn more than once: visible, never assigned (absent from older servers). */
+  duplicate_layers?: string[];
+  mapping?: MappingReport;
+}
+type MappingIssues = {
+  malformed: { line: number }[];
+  unknown_figma: { line: number; figma_id: string }[];
+  unknown_element: { line: number; figma_id: string; element_id: string }[];
+  conflicting: { figma_id: string; lines: number[]; element_ids: string[] }[];
+  duplicate: { figma_id: string; lines: number[]; element_id: string }[];
+};
+/** Where the assignments come from: the optional `<map>.mapping.csv` and the links stored by the dashboard import. */
+interface MappingReport {
+  verifiable: boolean;
+  file: { file: string; state: 'absent' | 'read' | 'invalid'; error: string | null; lines: number; empty: number;
+    applied: number; unverified: number; issues: MappingIssues };
+  stored: number;
+  stored_unknown: string[];
+  overridden: { figma_id: string; stored: string; file: string }[];
 }
 /** GET /maps/{name}/values: columns in the order of `elements` (m: 0 loading, 1 voltage, null not in the run). */
 interface MapValues {
@@ -152,9 +171,12 @@ function criticalValue(values:MapValues,i:number):boolean {
  * asset view. Built for large maps: the drawing is inserted once, a new time only changes colours, and zooming and
  * panning update the SVG camera and visible equipment without rebuilding the React scene.
  */
-export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElementId, onElementsLoaded, mode='results', costs, costScale, dataRevision='', canImportMapping=false, filterMask=null, filterMode='hide' }: {
-  scenarioId: string;
-  t: number;
+export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElementId, onElementsLoaded, mode='results', costs, costScale, dataRevision='', canImportMapping=false, filterMask=null, filterMode='hide', noResultsReason }: {
+  /** The scenario and time whose results colour the map; null draws the map as a plain drawing (no QDS results). */
+  scenarioId: string | null;
+  t: number | null;
+  /** Why there are no results to show (scenarioId or t null); shown as a notice above the drawing. */
+  noResultsReason?: string;
   onPickAsset?: (elementId: string) => void;
   selectedElementId?: string | null;
   /** The matched elements (in the order of every value array) and the name of the shown map. */
@@ -239,9 +261,12 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     return () => controller.abort();
   }, [name, analysis, mapKey,recordTiming]);
 
+  // Without a scenario, a time or a single assigned layer there are no values to colour the drawing with.
+  const matchedCount = map?.key === mapKey ? map.match.counts.matched : null;
+  const hasResults = scenarioId !== null && t !== null;
   // The previous time's colours stay until the next time has arrived.
   useEffect(() => {
-    if (!name) return;
+    if (!name || scenarioId === null || t === null || matchedCount === 0) return;
     const controller = new AbortController();
     const started=performance.now();
     const previous = layout.current?.map === mapKey ? layout.current : null;
@@ -258,7 +283,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
       recordTiming({ valuesMs: performance.now() - started });
     }).catch(() => { if (!controller.signal.aborted) setError('The values of this time could not be loaded.'); });
     return () => controller.abort();
-  }, [name, scenarioId, t, mapKey,recordTiming]);
+  }, [name, scenarioId, t, mapKey, matchedCount, recordTiming]);
 
   const shownMap = map?.key === mapKey ? map : null;
   const elementIndex=useMemo(()=>new Map(shownMap?.match.elements.map((element,i)=>[element[0],i])??[]),[shownMap]);
@@ -564,7 +589,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     <summary className="ab-chip">Figma-Karte laden · Speicherort & Zuordnung</summary>
     <p>Aktiver Kartenordner: <code>{list?.folder??'wird geladen …'}</code></p>
     <MapFileSteps />
-    {name && map?.match.map === name && map.match.uuid_layers > 0 && <MapMapping key={`${name}|${analysis}`} name={name} analysis={analysis}
+    {name && map?.match.map === name && map.match.counts.layers > 0 && <MapMapping key={`${name}|${analysis}`} name={name} analysis={analysis}
       canImport={canImportMapping} onImported={()=>setMapRevision(n=>n+1)} />}
     <MapFileRequirements />
     <button type="button" className="ab-chip" onClick={()=>setMapRevision(n=>n+1)}>Karten neu laden</button>
@@ -586,9 +611,9 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
             {list.maps.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
           </select></label>
         )}
-        <span className="ab-sub">Linienfarben = Spannungsebene · Heatmap im Hintergrund</span>
-        <label className="ab-map__contrast">Heatmap-Kontrast <select className="ab-control" aria-label="Heatmap-Kontrast" value={contrast} onChange={e=>{setContrast(e.target.value);writeParam('contrast',e.target.value);}}><option value="strong">Stark</option><option value="normal">Dezent</option></select></label>
-        {mode==='results'?<><span className="ab-sub">Hintergrund Auslastung:</span>
+        <span className="ab-sub">{hasResults ? "Linienfarben = Spannungsebene · Heatmap im Hintergrund" : "Originalzeichnung ohne Ergebnisfarben"}</span>
+        {hasResults&&<label className="ab-map__contrast">Heatmap-Kontrast <select className="ab-control" aria-label="Heatmap-Kontrast" value={contrast} onChange={e=>{setContrast(e.target.value);writeParam('contrast',e.target.value);}}><option value="strong">Stark</option><option value="normal">Dezent</option></select></label>}
+        {!hasResults?null:mode==='results'?<><span className="ab-sub">Hintergrund Auslastung:</span>
         {[[colors.bands.ok, `< ${l.warning} %`], [colors.bands.high, `${l.warning}–${l.overload} %`], [colors.bands.light, `${l.overload}–${l.clear} %`],
           [colors.bands.clear, `${l.clear}–${l.severe} %`], [colors.bands.severe, `≥ ${l.severe} %`]].map(([color, text]) => (
           <span key={text} className="ab-map__key"><i style={{ background: color }} />{text}</span>
@@ -614,18 +639,19 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
         <small>Messung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen.</small>
       </details>}
       {mapFiles}
+      {m && <MapStatus match={m} hasResults={hasResults} noResultsReason={noResultsReason} />}
       {(error || drawing === 'invalid') && <div className="ab-empty" role="alert">{error || 'The map is not valid SVG.'}</div>}
       {!shownMap && !error && <div className="ab-empty" aria-busy>Loading network map …</div>}
       <div ref={frame} className="ab-map__frame" title="Wheel or pinch: zoom · drag: move · double-click: zoom in (Shift: out)"
         onPointerDown={onDown} onPointerMove={onMove} onPointerOver={event=>{if(!pointers.current.size)showTip(event);}} onPointerUp={onUp} onPointerCancel={onUp}
         onPointerLeave={() => showTip(null)} onDoubleClick={onDoubleClick}>
         <div ref={host} className="ab-map__canvas" />
-        {shownMap&&(values?.t!==t||values.scenario_id!==scenarioId)&&<div className="ab-map__pending" role="status">Stundenwerte werden aktualisiert …</div>}
-        <div ref={tip} className="ab-map__hover" hidden={hoveredIndex===null} role="region" aria-label="Stundenvergleich beim Hover" tabIndex={0}
+        {shownMap&&hasResults&&matchedCount!==0&&(values?.t!==t||values.scenario_id!==scenarioId)&&<div className="ab-map__pending" role="status">Stundenwerte werden aktualisiert …</div>}
+        <div ref={tip} className="ab-map__hover" hidden={hoveredIndex===null||!hasResults} role="region" aria-label="Stundenvergleich beim Hover" tabIndex={0}
           onPointerEnter={keepTip} onPointerLeave={hideTip} onFocus={keepTip} onBlur={hideTip}
           onPointerDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}
           onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closeTip();}}}>
-          {hoveredIndex!==null&&shownMap&&<MapEquipmentHover analysis={analysis} t={t} elementId={shownMap.match.elements[hoveredIndex][0]}
+          {hoveredIndex!==null&&shownMap&&scenarioId!==null&&t!==null&&<MapEquipmentHover analysis={analysis} t={t} elementId={shownMap.match.elements[hoveredIndex][0]}
             name={shownMap.match.elements[hoveredIndex][1]} scenarioId={scenarioId} revision={`${mapRevision}|${dataRevision}`} onTiming={profiling?recordHoverTiming:undefined}/>}
         </div>
       </div>
@@ -647,43 +673,68 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
   );
 }
 
+const ISSUE_TEXT: Record<keyof MappingIssues, string> = {
+  malformed: 'Zeilen ohne Figma-ID oder mit zu wenigen Spalten',
+  unknown_figma: 'Figma-IDs, die in der SVG nicht (oder doppelt) vorkommen',
+  unknown_element: 'element_ids, die die gewählte Berechnung nicht kennt',
+  conflicting: 'Figma-IDs mit widersprüchlichen Zielen (nicht übernommen)',
+  duplicate: 'Figma-IDs mehrfach mit gleichem Ziel (einmal übernommen)',
+};
+const issueLine = (kind: keyof MappingIssues, item: MappingIssues[keyof MappingIssues][number]): string => {
+  const i = item as Partial<{ line: number; lines: number[]; figma_id: string; element_id: string; element_ids: string[] }>;
+  const where = i.line !== undefined ? `Zeile ${i.line}` : `Zeilen ${i.lines?.join(', ')}`;
+  if (kind === 'malformed') return where;
+  if (kind === 'unknown_element') return `${where}: ${i.figma_id} → ${i.element_id}`;
+  if (kind === 'conflicting') return `${where}: ${i.figma_id} → ${i.element_ids?.join(' / ')}`;
+  if (kind === 'duplicate') return `${where}: ${i.figma_id} → ${i.element_id}`;
+  return `${where}: ${i.figma_id}`;
+};
+
+/**
+ * What the map can do right now, in three independent levels: drawing (always), assignment to PowerFactory
+ * elements (optional CSV or stored links) and results (QDS of the chosen case). A missing CSV is no error.
+ */
+function MapStatus({ match: m, hasResults, noResultsReason }: { match: MapMatch; hasResults: boolean; noResultsReason?: string }) {
+  const report = m.mapping;
+  const file = report?.file;
+  const issues = file ? (Object.keys(ISSUE_TEXT) as (keyof MappingIssues)[]).filter((kind) => file.issues[kind].length > 0) : [];
+  const duplicates = m.duplicate_layers ?? [];
+  const warn = issues.length > 0 || file?.state === 'invalid' || duplicates.length > 0 || (report?.overridden.length ?? 0) > 0;
+  const headline = m.counts.layers === 0
+    ? 'Karte geladen – die SVG enthält keine zuordenbaren Objekte (UUID-Gruppen oder Ebenen unter „Elements“).'
+    : m.counts.matched === 0 ? 'Karte geladen – keine PowerFactory-Zuordnung vorhanden.'
+    : `Karte geladen – ${m.counts.matched.toLocaleString('de-DE')} von ${m.counts.layers.toLocaleString('de-DE')} Betriebsmitteln zugeordnet.`;
+  const source = !file ? null
+    : file.state === 'absent' ? `Keine Zuordnungsdatei ${file.file} im Kartenordner (optional).`
+    : file.state === 'invalid' ? `Zuordnungsdatei ${file.file} nicht verwendet: ${file.error}`
+    : `Zuordnungsdatei ${file.file}: ${file.applied.toLocaleString('de-DE')} Zuordnungen übernommen${file.empty ? `, ${file.empty.toLocaleString('de-DE')} Zeilen ohne element_id` : ''}.`;
+  return <div className={`ab-map__status${warn ? ' ab-map__status--warn' : ''}`} role="status">
+    <p><strong>{headline}</strong></p>
+    {m.counts.matched === 0 && m.counts.layers > 0 && <p>Zoom und Verschieben funktionieren; Betriebsmittel sind nicht auswählbar und es gibt keine Messwerte oder Ergebnisfarben.</p>}
+    {source && <p>{source}{report && report.stored > 0 ? ` Gespeicherte Zuordnungen: ${report.stored.toLocaleString('de-DE')}.` : ''}</p>}
+    {report && !report.verifiable && <p>Keine PowerFactory-Berechnung geöffnet: Zuordnungen lassen sich nicht gegen den Betriebsmittelkatalog prüfen und werden deshalb nicht angewendet{file?.unverified ? ` (${file.unverified.toLocaleString('de-DE')} Zeilen warten auf Prüfung)` : ''}.</p>}
+    {m.counts.matched > 0 && !hasResults && <p>Keine Messwerte: {noResultsReason ?? 'Für diese Auswahl liegen keine QDS-Ergebnisse vor.'} Zugeordnete Betriebsmittel bleiben auswählbar.</p>}
+    {warn && <details className="ab-map__status-issues"><summary>Zuordnungsprobleme anzeigen</summary>
+      {file?.state === 'invalid' && <p>Die Datei wurde komplett ignoriert; es gelten die gespeicherten Zuordnungen.</p>}
+      {issues.map((kind) => <div key={kind}><p>{ISSUE_TEXT[kind]}: {file!.issues[kind].length.toLocaleString('de-DE')}</p>
+        <ul>{file!.issues[kind].map((item, i) => <li key={i}>{issueLine(kind, item)}</li>)}</ul></div>)}
+      {duplicates.length > 0 && <div><p>In der SVG doppelt vergebene Figma-IDs (sichtbar, nie zugeordnet): {duplicates.length}</p><ul>{duplicates.map((id) => <li key={id}>{id}</li>)}</ul></div>}
+      {report && report.overridden.length > 0 && <div><p>Gespeicherte Zuordnungen, die die Datei ersetzt: {report.overridden.length}</p>
+        <ul>{report.overridden.map((o) => <li key={o.figma_id}>{o.figma_id}: {o.stored} → {o.file}</li>)}</ul></div>}
+    </details>}
+  </div>;
+}
+
 function MapFileSteps() {
   return <>
     <ol><li>Netzplan in Figma als SVG mit „Include id attribute“ exportieren.</li>
       <li>Die SVG-Datei in diesen Ordner kopieren, zum Beispiel <code>nord.svg</code>. Mehrere Karten können nebeneinander liegen.</li>
       <li>„Karten neu laden“ klicken und oben die Karte auswählen. Der Server muss nicht neu gestartet werden.</li></ol>
+    <p>Die SVG allein genügt für die Anzeige. Optional macht <code>nord.mapping.csv</code> (Spalten <code>figma_id,element_id</code>, Komma oder Semikolon, UTF-8) neben <code>nord.svg</code> die zugeordneten Betriebsmittel auswählbar; die Datei wird bei „Karten neu laden“ ohne Neustart erkannt. Eine gültige Zeile der Datei hat Vorrang vor einer im Dashboard importierten Zuordnung.</p>
     <p>Für UUID-Karten trägt jede Objektgruppe ihre Figma-ID mit führendem Unterstrich. Bei älteren Karten stehen die PowerFactory-Namen unter „Elements“ oder „Generators“.</p>
   </>;
 }
 
 function MapFileRequirements() {
-  return <p>Zusätzlich zur SVG: Ergebnisdatenbank mit Stammdaten, Szenarien und Zeitreihen (bei Parquet-Speicherung auch der zugehörige <code>.values</code>-Ordner). Für Redispatch: Stunden-CSV mit Szenario-ID, Kraftwerk-ID, UTC-Intervall, MWh und €/MWh. Eine separate Zuordnungsdatei ist bei passenden SVG-Ebenennamen nicht nötig.</p>;
-}
-
-/**
- * The map file help while the map itself cannot be drawn (no QDS time series, no case, data still loading):
- * the same instructions and map folder as inside the map, so "Figma-Karte laden / Zuordnung" always has a target.
- * The UUID ↔ equipment mapping needs a drawn map and stays in the map's own panel.
- */
-export function MapFilesHelp({ reason }: { reason: string }) {
-  const [list, setList] = useState<{ folder: string; maps: MapInfo[] } | null>(null);
-  const [error, setError] = useState('');
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    api.get<{ folder: string; maps: MapInfo[] }>('/maps', { signal: controller.signal })
-      .then(response => { setList(response.data); setError(''); })
-      .catch(() => { if (!controller.signal.aborted) setError('Der Kartenordner konnte nicht gelesen werden. Bitte erneut laden.'); });
-    return () => controller.abort();
-  }, [revision]);
-  return <details id="map-files-panel" className="ab-map__files">
-    <summary className="ab-chip">Figma-Karte laden · Speicherort & Zuordnung</summary>
-    <p role="status">{reason}</p>
-    <p>Aktiver Kartenordner: <code>{list?.folder ?? 'wird geladen …'}</code>{list && <> · {list.maps.length ? `vorhandene Karten: ${list.maps.map(m => m.name).join(', ')}` : 'noch keine SVG-Karte im Ordner'}</>}</p>
-    <MapFileSteps />
-    <p>Die Zuordnung Figma-Objekt ↔ Betriebsmittel wird angezeigt, sobald eine Karte für einen Fall mit QDS-Zeitreihe gezeichnet ist.</p>
-    <MapFileRequirements />
-    <button type="button" className="ab-chip" onClick={() => setRevision(n => n + 1)}>Karten neu laden</button>
-    {error && <p role="alert">{error}</p>}
-  </details>;
+  return <p>Für Messwerte zusätzlich: Ergebnisdatenbank mit Stammdaten, Szenarien und Zeitreihen (bei Parquet-Speicherung auch der zugehörige <code>.values</code>-Ordner). Für Redispatch: Stunden-CSV mit Szenario-ID, Kraftwerk-ID, UTC-Intervall, MWh und €/MWh. Ältere Karten mit PowerFactory-Namen unter „Elements“ brauchen keine Zuordnungsdatei.</p>;
 }

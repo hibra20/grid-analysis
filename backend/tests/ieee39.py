@@ -245,7 +245,7 @@ class Ieee39(Model):
         k = self.fault_branch[fault]
         factors = self._lodf(self._off(moment, active))[k]
         flows = self.flows(moment, active)
-        oriented = lambda j: flows[j] if self.first[j] == self.ends[j][1] else -flows[j]  # noqa: E731  (x to y)
+        oriented = lambda j: flows[j] if self.first[j] == self.ends[j][1] else -flows[j]
         return 100 * abs(oriented(i) + factors[i] * oriented(k)) / self.rating[i]
 
     def n1_voltage(self, i, fault, moment, active, pre):

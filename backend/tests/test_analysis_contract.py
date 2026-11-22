@@ -15,14 +15,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'powerfactory'))
-import gridlens_dashboard as bridge  # noqa: E402
-import gridlens_runtime as gl  # noqa: E402
-from app.simulation import across, settings, states  # noqa: E402
-from app.simulation import gridlens_store as raw  # noqa: E402
-from app.simulation.store import LAYOUT_VERSION, ScenarioStore  # noqa: E402
-from tests import large_dataset  # noqa: E402
-from tests.gridlens_fixture import App, PlannedOutage  # noqa: E402
-from tests.test_gridlens_dashboard import Result  # noqa: E402
+import gridlens_dashboard as bridge
+import gridlens_runtime as gl
+from app.simulation import across, settings, states
+from app.simulation import gridlens_store as raw
+from app.simulation.store import LAYOUT_VERSION, ScenarioStore
+from tests import large_dataset
+from tests.gridlens_fixture import App, PlannedOutage
+from tests.test_gridlens_dashboard import Result
 
 
 def two_imports(path):

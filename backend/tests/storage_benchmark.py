@@ -192,7 +192,7 @@ def main(argv=None):
     print("|---|---|---|---|")
     for name, s in results["sqlite"]["queries"].items():
         d = results["duckdb"]["queries"][name]
-        cell = lambda q: f"{q['first_ms']:.1f} / {q['p50_ms']:.1f} / {q['p95_ms']:.1f} / {q['cpu_ms']:.0f}"  # noqa: E731
+        cell = lambda q: f"{q['first_ms']:.1f} / {q['p50_ms']:.1f} / {q['p95_ms']:.1f} / {q['cpu_ms']:.0f}"
         print(f"| {LABELS[name]} | {s['rows']:,} | {cell(s)} | {cell(d)} |")
     if args.json:
         args.json.write_text(json.dumps(results, indent=2), encoding="utf-8")

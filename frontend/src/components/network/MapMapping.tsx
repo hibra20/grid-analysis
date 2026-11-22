@@ -30,7 +30,8 @@ export default function MapMapping({name, analysis, canImport, onImported}: Prop
   };
   return <fieldset>
     <legend>Figma-Zuordnung</legend>
-    <p><a href={download + params} download={name + '-zuordnung.csv'}>Zuordnung als CSV laden</a>
+    <p>Als Datei <code>{name}.mapping.csv</code> neben <code>{name}.svg</code> im Kartenordner wird die Zuordnung automatisch gelesen (nach „Karten neu laden“). Gültige Zeilen der Datei haben Vorrang vor importierten Zuordnungen; leere element_id-Felder lassen sie unverändert.</p>
+    <p><a href={download + params} download={name + '.mapping.csv'}>Zuordnung als CSV laden (Vorlage)</a>
       {' · '}<a href={download + new URLSearchParams([...params, ['catalogue','true']])} download={name + '-betriebsmittel.csv'}>Betriebsmittelkatalog laden</a></p>
     {canImport && <label>Zuordnung importieren (CSV)
       <input type="file" accept=".csv,text/csv" disabled={busy} onChange={event=>{

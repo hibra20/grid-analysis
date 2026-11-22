@@ -132,6 +132,7 @@ flowchart LR
 flowchart LR
   figma["Figma<br/>Objektgruppen mit _UUID"] -->|"SVG-Export<br/>Include id attribute"| svg["maps/nord.svg<br/>im Kartenordner"]
   svg --> match["Abgleich<br/>GET /maps/nord/match"]
+  file["maps/nord.mapping.csv<br/>optional, hat Vorrang"] --> match
   csv["Zuordnungs-CSV<br/>figma_id, element_id"] -->|Import| links[("map_element_links")]
   links --> match
   catalog[("Katalog der Analyse")] --> match
@@ -140,6 +141,55 @@ flowchart LR
   map --> filter["Kartenfilter<br/>kV · Art · Netz · Figma-Gruppe · Name"]
   filter --> compare["Szenariovergleich<br/>der gefilterten Auswahl"]
 ```
+
+## Drei unabhängige Ebenen
+
+| Vorhanden | Karte | Interaktion | Messwerte |
+|---|---|---|---|
+| nur SVG | ja | Zoom, Verschieben, Gesamtnetz, Vollbild | nein |
+| SVG + gültige Zuordnung | ja | zugeordnete Betriebsmittel auswählbar | nur wenn QDS-Ergebnisse vorliegen |
+| SVG + Zuordnung + QDS | ja | vollständig für zugeordnete Betriebsmittel | ja |
+| Zuordnung teilweise | ja | nur zugeordnete Betriebsmittel | nur für zugeordnete |
+| Zuordnungsdatei fehlerhaft | ja | keine unsicheren Verknüpfungen | keine falschen Werte |
+
+Eine fehlende Zuordnungsdatei ist kein Fehler. Über der Karte steht der Zustand, etwa „Karte geladen – keine
+PowerFactory-Zuordnung vorhanden.“ oder „Karte geladen – 812 von 1.040 Betriebsmitteln zugeordnet.“, darunter
+die Herkunft der Zuordnungen und aufklappbar jede abgelehnte Zeile. Nicht zugeordnete Objekte bleiben normal
+sichtbar, sind nicht anklickbar und lösen keine Messwertabfrage aus.
+
+## Zuordnungsdatei im Kartenordner
+
+Lege neben `nord.svg` optional `nord.mapping.csv` ab. Das Dashboard erkennt die Datei am Namen, liest sie bei
+jedem Laden der Karte neu (**Karten neu laden**, kein Neustart) und verändert die SVG nicht.
+
+```text
+maps/
+├── nord.svg
+├── nord.mapping.csv
+├── sued.svg
+└── sued.mapping.csv
+```
+
+Format: UTF-8 (mit oder ohne BOM), Komma oder Semikolon, Kopfzeile mit `figma_id` und `element_id` in beliebiger
+Reihenfolge und Schreibweise; weitere Spalten werden ignoriert. Leere Zeilen werden übersprungen, eine Zeile ohne
+`element_id` trifft keine Aussage. Mehrere Figma-Objekte dürfen dieselbe `element_id` nennen.
+
+Jede Zeile wird gegen die SVG und den Betriebsmittelkatalog der gewählten Berechnung geprüft. Nicht übernommen und
+gemeldet werden: unbekannte oder in der SVG doppelt vergebene Figma-IDs, unbekannte `element_id`s, zu kurze Zeilen
+und Figma-IDs, die in mehreren Zeilen unterschiedliche Ziele haben (keine davon gilt). Wiederholte Zeilen mit
+gleichem Ziel gelten einmal und werden gemeldet. Ist die Datei insgesamt unlesbar (falsche Kopfzeile, kein UTF-8,
+defektes CSV), wird sie ganz ignoriert. Ohne geöffnete Berechnung lässt sich nichts prüfen; dann gilt keine
+Zuordnung. Es wird nie geraten.
+
+**Welche Zuordnung gilt (je Figma-Objekt, in dieser Reihenfolge):**
+
+1. eine gültige Zeile der Zuordnungsdatei `<karte>.mapping.csv`;
+2. sonst die im Dashboard importierte und in der Datenbank gespeicherte Zuordnung, sofern ihr Betriebsmittel zur
+   gewählten Berechnung gehört;
+3. sonst, nur bei älteren Karten, der PowerFactory-Name der Ebene unter `Elements`/`Generators`.
+
+Die Datei verändert die gespeicherten Zuordnungen nie: Wird sie entfernt oder ist sie fehlerhaft, gelten wieder die
+gespeicherten. Wo die Datei eine gespeicherte Zuordnung ersetzt, zeigt der Zuordnungsbericht beide Ziele.
 
 ## Zuordnung im Dashboard anlegen
 
@@ -153,7 +203,7 @@ flowchart LR
    _550e8400-e29b-41d4-a716-446655440000,2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881
    ```
 
-5. Wähle die Datei unter **Zuordnung importieren (CSV)**. Der lokale Import liest UTF-8 mit Komma oder Semikolon. Eine belegte Zeile setzt oder korrigiert genau eine Zuordnung. Leere Zielfelder und ausgelassene Zeilen behalten den gespeicherten Stand. Bei unbekannter Figma-ID, unbekannter Ziel-ID der gewählten Analyse oder doppelter Quell-ID verwirft das Dashboard den gesamten Import.
+5. Lege die Datei als `<karte>.mapping.csv` in den Kartenordner, oder wähle sie unter **Zuordnung importieren (CSV)**. Der Import liest dasselbe Format wie die Zuordnungsdatei. Eine belegte Zeile setzt oder korrigiert genau eine gespeicherte Zuordnung. Leere Zielfelder und ausgelassene Zeilen behalten den gespeicherten Stand. Bei jedem Fehler (unbekannte Figma-ID, unbekannte Ziel-ID der gewählten Analyse, doppelte oder widersprüchliche Quell-ID, zu kurze Zeile) verwirft das Dashboard den gesamten Import; gespeicherte Zuordnungen bleiben unverändert.
 6. Prüfe im Zuordnungsbericht die offenen Ebenen. Klicke anschließend die Leitung in der Karte an und vergleiche Namen, Netz und Stundenwert im Inspektor. Die CSV-Vorlage lässt sich jederzeit erneut mit den gespeicherten Verknüpfungen herunterladen.
 
 ## Was bleibt bei Änderungen erhalten?
@@ -167,4 +217,4 @@ flowchart LR
 | Projekt oder Objekt in PowerFactory umbenannt bzw. verschoben | Der aktuelle Export berechnet die interne `element_id` aus Projekt- und Objektpfad. Bei geändertem Schlüssel die neue Katalog-ID zuordnen. Eine native PowerFactory-GUID oder CGMES-mRID wird dabei nicht vorausgesetzt. |
 | Analyse als Archiv übertragen | Das Archiv enthält die Verknüpfungen zu den enthaltenen Betriebsmitteln. Die SVG-Datei separat mit demselben Namen in den Kartenordner am Ziel legen. |
 
-In SQLite gilt `PRIMARY KEY (map_id, figma_id)`. Für das Beispiel ist `map_id` gleich `nord`. Ältere Zeichnungen mit PowerFactory-Namen unter `Elements` und `Generators` unterstützen weiterhin den Namensabgleich. Für UUID-Objekte ist der Tabelleneintrag maßgeblich.
+In SQLite gilt `PRIMARY KEY (map_id, figma_id)`. Für das Beispiel ist `map_id` gleich `nord`. Ältere Zeichnungen mit PowerFactory-Namen unter `Elements` und `Generators` unterstützen weiterhin den Namensabgleich; eine ausdrückliche Zuordnung (Datei oder Tabelle) hat dort Vorrang vor dem Namen. Für UUID-Objekte gelten nur ausdrückliche Zuordnungen.

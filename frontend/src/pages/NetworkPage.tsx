@@ -26,7 +26,7 @@ import { applyGridThemeMode, storedThemeMode } from '../util/theme';
 import { downloadText, toCsv } from '../util/csv';
 import { costMagnitude } from '../util/mapHeat';
 import { useInView } from '../hooks/useInView';
-import NetworkMap, { MapFilesHelp } from '../components/views/NetworkMap';
+import NetworkMap from '../components/views/NetworkMap';
 import RedispatchImportDialog from '../components/network/RedispatchImportDialog';
 import MapFilterBar from '../components/network/MapFilterBar';
 import MapScenarioComparison from '../components/network/MapScenarioComparison';
@@ -92,8 +92,13 @@ export default function NetworkPage() {
   const { grid, kv, scope } = headerScope;
   const range = useTimeRange();
   const selection = useScenarioSelection();
-  const filterKey = JSON.stringify([analysis, grid, kv, scope.grids, scope.kvs, range.from, range.to]);
-  const timeBounds = useMemo(() => ({ ...(range.from === null ? {} : { start: range.from }), ...(range.to === null ? {} : { end: range.to }) }), [range.from, range.to]);
+  // The global resolution (minutes, 0 = automatic) sets the heat map columns, as it does for the profile charts.
+  const resolution = selection.resolution;
+  const filterKey = JSON.stringify([analysis, grid, kv, scope.grids, scope.kvs, range.from, range.to, resolution]);
+  const timeBounds = useMemo(() => ({
+    ...(range.from === null ? {} : { start: range.from }), ...(range.to === null ? {} : { end: range.to }),
+    ...(resolution ? { bucket_seconds: resolution * 60 } : {}),
+  }), [range.from, range.to, resolution]);
   const { canDisplay } = useDataValidation();
   const [revision, setRevision] = useState(0);
   const [base, setBase] = useState<{ key: string | null; data: NetworkTimeline } | null>(null);
@@ -202,12 +207,17 @@ export default function NetworkPage() {
     return lo>0 && Math.abs(times[lo-1]-chosenTime)<Math.abs(times[lo]-chosenTime) ? lo-1 : lo;
   },[times,chosenTime,scenario]);
   const t = timeIndex>=0 ? times[timeIndex] : null;
-  const mapDrawn = canDisplay && !!data && scenarios.length > 0 && t !== null && !!scenario?.has_qds;
-  const mapUnavailable = !canDisplay ? 'Die Karte wird nicht gezeichnet, weil die Ergebnisdaten die Validierung nicht bestanden haben (Bericht unten).'
-    : error ? 'Die Netzdaten konnten nicht geladen werden; die Kartenhilfe bleibt verfügbar.'
+  // The drawing needs neither results nor a Figma ↔ PowerFactory mapping; without them it is shown uncoloured, with a notice.
+  // Results exist for this page: valid data with at least one case. The map itself needs none of it.
+  const results = canDisplay && !!data && scenarios.length > 0;
+  const showInspector = results && !mapFocus && inspectorVisible;
+  const mapResults = results && t !== null && scenario?.has_qds ? scenario.id : null;
+  const noResultsReason = !canDisplay ? 'Keine gültige Ergebnisdatenbank geöffnet (Validierungsbericht unten).'
+    : error ? 'Die Netzdaten konnten nicht geladen werden.'
     : !data ? 'Netzdaten werden geladen …'
     : scenarios.length === 0 ? (data.scenarios.length ? 'Alle Fälle sind im Auswertungsfilter ausgeschlossen.' : 'Diese Berechnung enthält keine Szenarien.')
-    : 'Der gewählte Fall hat keine QDS-Zeitreihe; die Karte braucht stündliche Lastflusswerte.';
+    : !scenario?.has_qds ? 'Der gewählte Fall hat keine QDS-Zeitreihe (n-1-Ergebnisse bleiben im Dashboard verfügbar).'
+    : t === null ? 'Es liegen keine QDS-Zeitpunkte vor.' : undefined;
   const scopeSummary = [
     grid !== null ? `nur Grid ${grid}` : scope.grids.length ? `ohne ${scope.grids.length} Grid(s): ${scope.grids.join(', ')}` : 'alle Grids',
     kv !== null ? `nur ${kv} kV` : scope.kvs.length ? `ohne ${scope.kvs.join(', ')} kV` : null,
@@ -317,49 +327,49 @@ export default function NetworkPage() {
       <GridFilterContext.Provider value={headerScope}><EvaluationScopeBar refreshKey={revision} scenarioSelect={false} /></GridFilterContext.Provider>
     </div>
     <main className="nw-main">
-      <p className="nw-map-context">Aktive SVG-Karte: <strong>{mapName ?? (mapDrawn ? 'wird geladen …' : 'nicht gezeichnet')}</strong> · Grids in der Zeichnung: <strong>{drawnGrids.join(', ') || 'noch nicht zugeordnet'}</strong> · Auswertungsfilter: {scopeSummary}. <a href="#map-files-panel" onClick={() => { const panel = document.getElementById('map-files-panel'); if (panel instanceof HTMLDetailsElement) panel.open = true; }}>Figma-Karte laden / Zuordnung</a></p>
-      {!mapDrawn && <div className="nw-map-help"><MapFilesHelp reason={mapUnavailable} /></div>}
-      <ValidationGate refreshKey={revision}>
+      <p className="nw-map-context">Aktive SVG-Karte: <strong>{mapName ?? 'wird geladen …'}</strong> · Grids in der Zeichnung: <strong>{drawnGrids.join(', ') || 'noch nicht zugeordnet'}</strong> · Auswertungsfilter: {scopeSummary}. <a href="#map-files-panel" onClick={() => { const panel = document.getElementById('map-files-panel'); if (panel instanceof HTMLDetailsElement) panel.open = true; }}>Figma-Karte laden / Zuordnung</a></p>
+      {/* The map needs only its SVG: no database, mapping or QDS results. Results colour it when they exist. */}
       {current?.delivery?.source.startsWith('DEMO_')&&<p className="nw-demo-notice">Synthetische Demo: stündliche Redispatch-Planung mit ausgeglichener Hoch- und Abregelung. Der Lastfluss zeigt den Zustand vor Redispatch; keine realen Betriebs- oder Abrechnungsdaten.</p>}
+    <div className={`nw-stage${showInspector?'':' nw-stage--no-inspector'}`}>
+        <section className="nw-map-panel" aria-label="Große interaktive Netzkarte">
+          <div className="nw-panel-heading">{results?<div><span className="nw-eyebrow">{codeOf(scenario?.id)} · {scenario?.name}</span><h2>{t===null?'Keine QDS-Zeitpunkte':`${date(t)} UTC`}</h2></div>
+            :<div><span className="nw-eyebrow">Figma-Netzkarte</span><h2>Ohne Ergebnisse</h2></div>}
+            <span className="nw-state">{mapMode==='redispatch'?'Kosten je Kraftwerk und Stunde':'Leitungen: Auslastung · Sammelschienen: Spannung'}</span></div>
+          <MapFilterBar elements={mapElements} groups={mapGroups} filter={mapFilter} onChange={changeMapFilter} shown={filterShown} />
+          <Suspense fallback={empty}><NetworkMap canImportMapping={allowed} scenarioId={mapResults} t={mapResults === null ? null : t} noResultsReason={noResultsReason} onPickAsset={pickElement}
+            selectedElementId={element} onElementsLoaded={onMapLoaded} mode={mapMode} costs={costLabels} costScale={costScale} dataRevision={`${revision}|${data?.delivery?.id??''}`}
+            filterMask={filterMask} filterMode={mapFilter.mode}/></Suspense>
+          {results && data?.delivery && scenario && <RedispatchComparison revision={revision} scenarioId={scenario.id} filter={headerScope} />}
+        </section>
+        {showInspector&&<aside className="nw-inspector" aria-label="Betriebsmittel über alle Szenarien">
+          <div className="nw-inspector-title"><span className="nw-eyebrow">Betriebsmittel</span>{element&&<button className="nw-icon" aria-label="Auswahl aufheben" onClick={()=>pickElement(null)}><X size={14}/></button>}</div>
+          <SearchableDropdown className="nw-asset-select" label="Betriebsmittel auswählen"
+            placeholder="Auf der Karte auswählen" items={elementChoices} idOf={assetId} labelOf={assetName}
+            value={element} onChange={pickElement} emptyHint="Keine passenden Betriebsmittel" allowReset={false} />
+          <h2>{selectedName??'Netzüberblick'}</h2>
+          <p className="nw-muted">{current?.element ? `${current.element.grid} · ${number(current.element.nominal_kv)} kV` : 'Ein Klick zeigt die zeitgleichen Werte in allen Szenarien.'}</p>
+          <div className="nw-inspector-stats"><div><span>{selectedName?'Szenariowert':'Max. Auslastung · Gesamtnetz'}</span><strong>{number(selectedName?selectedHour?.value:selectedHour?.loading_max,3)} <small>{selectedName?currentUnit:'%'}</small></strong></div><div><span>{selectedName?'Referenz REF':'Grenzverletzungen · Gesamtnetz'}</span><strong>{number(selectedName?selectedHour?.ref:selectedHour?.loading_over,3)} <small>{selectedName?currentUnit:''}</small></strong></div></div>
+          <div className="nw-table-title"><h3>Alle Szenarien</h3><span>{t===null?'':`${date(t)} UTC`}</span></div>
+          {hourError?<p className="nw-error" role="alert">{hourError}</p>:!current?empty:<div className="nw-scenario-list">{current.scenarios.map(s=>{
+            const cost = generatorSelected ? current.plants.find(p=>p.scenario_id===s.id&&p.element_id===element)?.cost_eur : s.redispatch?.cost_eur;
+            const value = selectedName?s.value:s.loading_max;
+            return <button className="nw-scenario-row" key={s.id} aria-pressed={s.id===scenario?.id} onClick={()=>pickScenario(s.id)} title={s.name}>
+              <span className="nw-scenario-code">{codeOf(s.id)}</span><span className="nw-scenario-name">{s.name}<small>{s.outaged?'Abgeschaltet':!s.has_time?'Kein QDS-Wert zu diesem Zeitpunkt':`${number(value,selectedName?3:1)} ${selectedName?currentUnit:'%'}${!selectedName?' max.':''}`}</small></span>
+              <span className="nw-scenario-cost">{money(cost)}<small>{generatorSelected?'Kraftwerk':'bekannte Kosten'}</small></span>
+            </button>;
+          })}</div>}
+          <p className="nw-muted">— bedeutet nicht verfügbar. Bekannte Kosten sind Teilsummen; fehlende Kraftwerke werden nicht als 0 € gezählt.</p>
+        </aside>}
+      </div>
+      <ValidationGate refreshKey={revision}>
       {error && <p className="nw-error" role="alert">{error}</p>}
       {!data&&!error&&empty}
-      {data&&scenarios.length===0&&<div className="nw-empty">Keine Szenarien in dieser Analyse. Bitte eine andere Analyse auswählen.</div>}
-      {data&&scenarios.length>0&&<>
-        <div className={`nw-stage${mapFocus||!inspectorVisible?' nw-stage--no-inspector':''}`}>
-          <section className="nw-map-panel" aria-label="Große interaktive Netzkarte">
-            <div className="nw-panel-heading"><div><span className="nw-eyebrow">{codeOf(scenario?.id)} · {scenario?.name}</span><h2>{t===null?'Keine QDS-Zeitpunkte':`${date(t)} UTC`}</h2></div>
-              <span className="nw-state">{mapMode==='redispatch'?'Kosten je Kraftwerk und Stunde':'Leitungen: Auslastung · Sammelschienen: Spannung'}</span></div>
-            <MapFilterBar elements={mapElements} groups={mapGroups} filter={mapFilter} onChange={changeMapFilter} shown={filterShown} />
-            {t!==null&&scenario?.has_qds ? <Suspense fallback={empty}><NetworkMap canImportMapping={allowed} scenarioId={scenario.id} t={t} onPickAsset={pickElement}
-              selectedElementId={element} onElementsLoaded={onMapLoaded} mode={mapMode} costs={costLabels} costScale={costScale} dataRevision={`${revision}|${data.delivery?.id??''}`}
-              filterMask={filterMask} filterMode={mapFilter.mode}/></Suspense>
-              : <div className="nw-empty">Dieser Fall enthält keine QDS-Zeitreihe für die Karte. n-1-Ergebnisse bleiben im Dashboard verfügbar.</div>}
-            {data.delivery && scenario && <RedispatchComparison revision={revision} scenarioId={scenario.id} filter={headerScope} />}
-          </section>
-          {!mapFocus&&inspectorVisible&&<aside className="nw-inspector" aria-label="Betriebsmittel über alle Szenarien">
-            <div className="nw-inspector-title"><span className="nw-eyebrow">Betriebsmittel</span>{element&&<button className="nw-icon" aria-label="Auswahl aufheben" onClick={()=>pickElement(null)}><X size={14}/></button>}</div>
-            <SearchableDropdown className="nw-asset-select" label="Betriebsmittel auswählen"
-              placeholder="Auf der Karte auswählen" items={elementChoices} idOf={assetId} labelOf={assetName}
-              value={element} onChange={pickElement} emptyHint="Keine passenden Betriebsmittel" allowReset={false} />
-            <h2>{selectedName??'Netzüberblick'}</h2>
-            <p className="nw-muted">{current?.element ? `${current.element.grid} · ${number(current.element.nominal_kv)} kV` : 'Ein Klick zeigt die zeitgleichen Werte in allen Szenarien.'}</p>
-            <div className="nw-inspector-stats"><div><span>{selectedName?'Szenariowert':'Max. Auslastung · Gesamtnetz'}</span><strong>{number(selectedName?selectedHour?.value:selectedHour?.loading_max,3)} <small>{selectedName?currentUnit:'%'}</small></strong></div><div><span>{selectedName?'Referenz REF':'Grenzverletzungen · Gesamtnetz'}</span><strong>{number(selectedName?selectedHour?.ref:selectedHour?.loading_over,3)} <small>{selectedName?currentUnit:''}</small></strong></div></div>
-            <div className="nw-table-title"><h3>Alle Szenarien</h3><span>{t===null?'':`${date(t)} UTC`}</span></div>
-            {hourError?<p className="nw-error" role="alert">{hourError}</p>:!current?empty:<div className="nw-scenario-list">{current.scenarios.map(s=>{
-              const cost = generatorSelected ? current.plants.find(p=>p.scenario_id===s.id&&p.element_id===element)?.cost_eur : s.redispatch?.cost_eur;
-              const value = selectedName?s.value:s.loading_max;
-              return <button className="nw-scenario-row" key={s.id} aria-pressed={s.id===scenario?.id} onClick={()=>pickScenario(s.id)} title={s.name}>
-                <span className="nw-scenario-code">{codeOf(s.id)}</span><span className="nw-scenario-name">{s.name}<small>{s.outaged?'Abgeschaltet':!s.has_time?'Kein QDS-Wert zu diesem Zeitpunkt':`${number(value,selectedName?3:1)} ${selectedName?currentUnit:'%'}${!selectedName?' max.':''}`}</small></span>
-                <span className="nw-scenario-cost">{money(cost)}<small>{generatorSelected?'Kraftwerk':'bekannte Kosten'}</small></span>
-              </button>;
-            })}</div>}
-            <p className="nw-muted">— bedeutet nicht verfügbar. Bekannte Kosten sind Teilsummen; fehlende Kraftwerke werden nicht als 0 € gezählt.</p>
-          </aside>}
-        </div>
+      {data&&scenarios.length===0&&<div className="nw-empty">{noResultsReason}</div>}
+      {results&&<>
         {!mapFocus&&<><MapScenarioComparison map={mapName} elements={mapElements} mask={filterMask} filter={mapFilter} scenarios={scenarios}
           t={t} selectedScenario={scenario?.id??null} onPickScenario={pickScenario} onPickElement={pickElement} revision={String(revision)} />
         <section ref={heatRef} id="network-heatmap" className="nw-section" aria-label="Szenarien-Zeit-Heatmap">
-          <div className="nw-section-heading"><div><span className="nw-eyebrow">Szenario × Zeit</span><h2>Wo wird es kritisch?</h2><p>{elementHeat&&selectedName?selectedName:'Gesamtnetz, unabhängig vom Kartenfilter'} · {effectiveMetric==='voltage'?'Minimum':effectiveMetric==='redispatch'?'Betragsgrößte bekannte Stundenkosten':'Maximum'} je Zeitfenster. Klick öffnet Szenario und tatsächlichen Zeitpunkt.</p></div>
+          <div className="nw-section-heading"><div><span className="nw-eyebrow">Szenario × Zeit</span><h2>Wo wird es kritisch?</h2><p>{elementHeat&&selectedName?selectedName:'Gesamtnetz, unabhängig vom Kartenfilter'} · {effectiveMetric==='voltage'?'Minimum':effectiveMetric==='redispatch'?'Betragsgrößte bekannte Stundenkosten':'Maximum'} je {resolution ? `${resolution % 60 === 0 ? `${resolution / 60}-h` : `${resolution}-min`}-Fenster (UTC, globale Auflösung)` : 'Zeitfenster'}. Klick öffnet Szenario und tatsächlichen Zeitpunkt.</p></div>
             <div className="nw-actions"><label className="nw-checkbox"><input type="checkbox" checked={elementHeat} disabled={!element} onChange={e=>{
               setElementHeat(e.target.checked);
               if(heatMetric!=='redispatch')setHeatMetric(e.target.checked&&generatorSelected?'active_power':e.target.checked&&current?.element?.class_name==='ElmTerm'?'voltage':'loading');

@@ -25,7 +25,7 @@ def test_example_database_matches_the_documented_contract(tmp_path, monkeypatch)
 
     monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', str(path))
     with TestClient(app) as client:
-        get = lambda p, **params: client.get('/api/simulation' + p, params=params)  # noqa: E731
+        get = lambda p, **params: client.get('/api/simulation' + p, params=params)
         scenarios = get('/across-scenarios/index').json()['scenarios']
         assert [s['id'] for s in scenarios] == ['external-demo-1-C1']
         sid = scenarios[0]['id']

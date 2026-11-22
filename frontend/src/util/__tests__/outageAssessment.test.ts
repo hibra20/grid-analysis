@@ -11,7 +11,14 @@ import {
 } from '../outageAssessment.ts';
 import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine, AcrossScenario } from '../acrossScenarios.ts';
 
-const scenario: AcrossScenario = { id: 's', name: 'S', outages: [], outaged_element_ids: [], has_lodf: false };
+const quality = (notConverged: number | null, missing = 0) => ({
+  steps: 10, converged: notConverged === null ? null : 10 - notConverged, not_converged: notConverged, not_converged_times: [],
+  steps_with_missing: missing, step_seconds: 3600, first: 0, last: 9 * 3600,
+});
+// Fully converged REF and OUTAGE runs: the precondition of any positive verdict.
+const scenario: AcrossScenario = {
+  id: 's', name: 'S', outages: [], outaged_element_ids: [], has_lodf: false, quality: { REF: quality(0), OUTAGE: quality(0) },
+};
 const cell = (value: number | null, base: number | null, outaged = false): AcrossCell => ({
   outaged, value, window_base: base, delta: value === null || base === null ? null : value - base, lodf: null, hours_over: null,
 });
@@ -28,6 +35,22 @@ test('cause: new, aggravated and unchanged overloads are told apart', () => {
   assert.equal(causeOf(cell(104.5, 104)), 'preexisting');
   assert.equal(causeOf(cell(100, 60)), null); // exactly 100 % is not an overload
   assert.equal(causeOf(cell(130, 60, true)), null); // switched-off equipment has no verdict
+  assert.equal(causeOf(cell(120, null)), 'unknown'); // no REF value: overload stands, cause is not known
+  assert.equal(causeOf(cell(90, null)), null);
+});
+
+test('an overload without a REF value is never reported as caused by the outage nor as permissible', () => {
+  const a = assessScenario(scenario, [line('L1', cell(120, null)), line('L2', cell(50, 50))]);
+  assert.equal(a.verdict, 'unknown');
+  assert.equal(a.caused, 0);
+  assert.equal(a.unknownCause, 1);
+  assert.match(a.reasons[0], /cause unknown/);
+  // A proven caused overload elsewhere still decides the verdict.
+  assert.equal(assessScenario(scenario, [line('L1', cell(120, null)), line('L2', cell(110, 60))]).verdict, 'not-permissible');
+  const v = bus(null, [0.99, 1.02], [0.88, 1.02]);
+  v.cells.s = { outaged: false, ref: null, out: [0.88, 1.02], hours_outside: null } as AcrossBusCell;
+  assert.equal(voltageResult(v, v.cells.s).cause, 'unknown');
+  assert.equal(assessScenario(scenario, [line('L1', cell(50, 50))], [v]).verdict, 'unknown');
 });
 
 test('equipment kinds cover lines, transformers and everything else', () => {
@@ -112,15 +135,23 @@ test('cause counts tell outage-caused overloads from the load a branch already c
 });
 
 test('non-converged or incomplete results are never reported as permissible; real violations stay visible', () => {
-  const quality = (notConverged: number, missing = 0) => ({
-    steps: 10, converged: 10 - notConverged, not_converged: notConverged, not_converged_times: [], steps_with_missing: missing,
-    step_seconds: 3600, first: 0, last: 9 * 3600,
-  });
   const calm = [line('L1', cell(50, 50))];
   assert.equal(assessScenario({ ...scenario, quality: { REF: quality(0), OUTAGE: quality(0) } }, calm).verdict, 'permissible');
   assert.equal(assessScenario({ ...scenario, quality: { REF: quality(0), OUTAGE: quality(3) } }, calm).verdict, 'unknown');
   assert.equal(assessScenario({ ...scenario, quality: { REF: quality(0, 2), OUTAGE: quality(0) } }, calm).verdict, 'unknown');
   assert.equal(assessScenario({ ...scenario, status: 'not_converged' }, calm).verdict, 'unknown');
+  // Convergence not proven: no quality record, an older server, or a run without branch loading.
+  for (const unproven of [
+    { ...scenario, quality: undefined },
+    { ...scenario, quality: { REF: null, OUTAGE: quality(0) } },
+    { ...scenario, quality: { REF: quality(0), OUTAGE: quality(null) } },
+  ]) {
+    const a = assessScenario(unproven, calm);
+    assert.equal(a.verdict, 'unknown');
+    assert.equal(a.convergence, 'unassessable');
+    assert.ok(a.reasons.some((r) => r.includes('Convergence not proven')));
+  }
+  assert.equal(assessScenario({ ...scenario, quality: undefined }, [line('L1', cell(120, 60))]).verdict, 'not-permissible');
   // A violation caused by the outage is a finding on its own, whatever else is missing.
   const overloaded = assessScenario({ ...scenario, quality: { REF: quality(0), OUTAGE: quality(3) } }, [line('L1', cell(120, 60))]);
   assert.equal(overloaded.verdict, 'not-permissible');

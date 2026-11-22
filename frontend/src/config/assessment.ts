@@ -59,6 +59,6 @@ export const VERDICTS: Record<Verdict, { label: string; glyph: string; descripti
   unknown: {
     label: 'Not assessable',
     glyph: '?',
-    description: 'No result values for this scenario.',
+    description: 'No result values, a violation whose cause is unknown (no REF value), or convergence not proven.',
   },
 };

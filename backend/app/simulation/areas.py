@@ -165,7 +165,7 @@ def _summary(series):
     def stat(values, pick):
         found = _finite(values)
         return pick(found) if found else None
-    mean = lambda values: sum(values) / len(values)  # noqa: E731
+    mean = lambda values: sum(values) / len(values)
     return {
         "load_mean": stat(series["load"], mean), "load_peak": stat(series["load"], max),
         "generation_mean": stat(series["generation"], mean), "generation_peak": stat(series["generation"], max),

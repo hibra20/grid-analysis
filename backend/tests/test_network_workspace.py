@@ -33,7 +33,7 @@ def context(store):
 
 
 def delivery(scenario, plant, t, energy='2.5', price='80'):
-    iso = lambda n: datetime.fromtimestamp(n, timezone.utc).isoformat()  # noqa: E731
+    iso = lambda n: datetime.fromtimestamp(n, timezone.utc).isoformat()
     return ','.join(redispatch.FIELDS) + '\n' + ','.join((scenario, plant, iso(t), iso(t+3600), energy, price)) + '\n'
 
 
@@ -48,6 +48,20 @@ def test_heatmap_cells_keep_actual_peak_times_and_all_scenarios(store):
             actual = [(t,r[0]) for t,r in raw.items() if column['start'] <= t <= column['end'] and r[0] is not None]
             assert cell['value'] == max(v for _t,v in actual)
             assert raw[cell['t']][0] == cell['value']
+
+
+def test_heatmap_follows_the_chosen_resolution_in_utc_buckets(store):
+    day = 86400
+    result = network.timeline(store, bucket_seconds=day)
+    assert result['bucket_seconds'] == day and result['times'] == network.timeline(store)['times']
+    assert all(c['start'] // day == c['end'] // day for c in result['columns'])
+    assert [c['start'] // day for c in result['columns']] == sorted({t // day for t in result['times']})
+    for scenario in result['scenarios']:
+        _row, runs = timepoint._scenario(store, scenario['id'])
+        raw = timepoint.run_times(store, runs['OUTAGE'])['rows']
+        for column, cell in zip(result['columns'], scenario['cells']):
+            actual = [r[0] for t, r in raw.items() if column['start'] <= t <= column['end'] and r[0] is not None]
+            assert (cell and cell['value']) == (max(actual) if actual else None)
 
 
 def test_exact_hour_asset_and_generators_are_kept_separate_from_redispatch(store):

@@ -2,14 +2,21 @@
 
 ## Required files and Figma export
 
-Besides the SVG drawing, the dashboard needs the results database (`.sqlite3`) containing equipment master
+The SVG alone is enough to view the map: it is drawn without a results database, without an equipment mapping
+and without QDS results (zoom, pan, overview and full screen work; nothing is selectable or coloured). An
+optional `<map>.mapping.csv` next to the SVG makes assigned equipment selectable; with matching QDS results the
+measurements follow. The three levels are independent; see [Figma-Struktur und Zuordnung](FIGMA-ZUORDNUNG.md)
+for the CSV format and which assignment wins.
+
+For measurements, the dashboard needs the results database (`.sqlite3`) containing equipment master
 data, analyses and scenarios. For runs stored in Parquet, copy the corresponding `<database-stem>.values/`
 folder too, retaining its relative location next to the database. A complete analysis archive is the alternative
 supported transfer format. Redispatch additionally requires the hourly energy/price CSV described in
 [REDISPATCH.md](REDISPATCH.md). The SVG alone contains no simulation or cost results.
 
 For UUID-based maps, name each equipment group with its underscore-prefixed UUID, export the frame as SVG
-with **Include “id” attribute**, and link each group to an equipment ID using the database-backed CSV import.
+with **Include “id” attribute**, and link each group to an equipment ID with the optional mapping CSV in the map
+folder or the database-backed CSV import.
 The German guide covers the Figma hierarchy, CSV workflow and what happens after a rename.
 [Figma-Struktur und Zuordnung](FIGMA-ZUORDNUNG.md).
 

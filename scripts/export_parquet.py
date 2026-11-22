@@ -15,8 +15,8 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "backend"))
-import appconfig  # noqa: E402
-from app.archive.parquet import ArchiveError, export_analysis, import_analysis, verify_archive  # noqa: E402
+import appconfig
+from app.archive.parquet import ArchiveError, export_analysis, import_analysis, verify_archive
 
 
 def main(argv=None):
