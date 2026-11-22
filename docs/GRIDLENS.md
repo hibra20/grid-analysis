@@ -28,6 +28,12 @@ is optional. PowerFactory needs Python 3.12 or newer.
    summaries (`gl_n1_hourly`, `gl_n1_columns`: per column and study time the worst value and contingency, per
    column the extremes, limits and violating times) used by the asset view and the n-1 charts.
 
+**n-1 study times per batch** in Settings limits a single native sweep (default 2,000 study times).
+A longer case runs in multiple sweeps at the selected time resolution. PowerFactory keeps each batch as a
+numbered result object. The import commits the batches separately under one result per case and sweep type.
+If the import stops, committed batches are available with an incomplete status. The **Results** choice can
+reimport kept batches, and missing study times are reported.
+
 A cancelled case manager calculates nothing, opens no browser and stops the
 server it started. A failure keeps the cases already stored; the cases that
 are missing get status `IMPORT FAILED` with the reason, and the native results

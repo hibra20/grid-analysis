@@ -338,11 +338,12 @@ def test_reused_cases_keep_widget_series_and_kept_runs_do_not_recalculate(native
     assert app.qds.execute_calls == 2
 
 
-@pytest.mark.parametrize('n0', [True, False])
-def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkeypatch, n0):
+@pytest.mark.parametrize('n0,count,batch_size', [(True, 4, 2000), (False, 1, 2000), (True, 4, 2), (False, 2001, 2000)])
+def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkeypatch, n0, count, batch_size):
     app, path = native
     selected, other = app.outages
-    selected.starttime, selected.endtime = PERIOD_START, PERIOD_START + 3600
+    step = 900 if n0 else 3600
+    selected.starttime, selected.endtime = PERIOD_START, PERIOD_START + count * step
     switched = PFObject('Outaged line', 'ElmLne')
     selected.components = [switched]
     kept_fault = PFObject('Monitored fault', 'ComOutage', outserv=0)
@@ -381,13 +382,25 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
         config = gl.empty_case_config()
         config['assessments'] = (['n-0'] if n0 else []) + ['n-1', "(n-1)'"]
         config['cases'] = [{'id': 'C1', 'name': 'Native sweeps', 'outages': [record['key'] for record in records if record['name'] == 'Chosen']}]
+        config['settings'] = {'max_n1_times': batch_size}
         return config
     monkeypatch.setattr(gl, 'run_case_manager', gui)
+    committed = []
+    read_part = bridge._read_sweep_part
+
+    def observe_commit(db, obj, result_id, *args):
+        from sqlite3 import connect
+        with closing(connect(path)) as reader:
+            committed.append(reader.execute('SELECT COUNT(*) FROM gl_times WHERE result_id=?', (result_id,)).fetchone()[0])
+        return read_part(db, obj, result_id, *args)
+
+    monkeypatch.setattr(bridge, '_read_sweep_part', observe_commit)
     outcome = bridge.run_assessment(app, path)
-    expected_times = [PERIOD_START + index * 900 for index in range(4)] if n0 else [PERIOD_START]
+    expected_times = [PERIOD_START + index * step for index in range(count)]
+    batches = [expected_times[index:index + batch_size] for index in range(0, count, batch_size)]
     assert app.qds.execute_calls == (2 if n0 else 0)
-    assert ca.calls[0][0:2] == (0, expected_times)
-    assert ca.calls[1] == (1, expected_times, 0, 1)
+    assert ca.calls == [(0, batch, 0, 1) for batch in batches] + [(1, batch, 0, 1) for batch in batches]
+    assert committed == list(range(0, count, batch_size)) * 2
     assert (ca.isPlannedOutages, ca.startTime, ca.endTime, ca.stepSize, ca.stepUnit, ca.stepNumber) == (1, 0, 1, 1, 2, 1)
     assert [outage.outserv for outage in app.outages] == [0, 1]
     store = ScenarioStore(path)
@@ -395,6 +408,11 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
     assert {result['kind'] for result in details['results']} == ({'QDS'} if n0 else set()) | {'n-1', "(n-1)'"}
     assert len(store.overview()['scenarios']) == 1
     n1, prime = [next(result for result in details['results'] if result['kind'] == kind) for kind in ('n-1', "(n-1)'")]
+    for result in (n1, prime):
+        assert result['status'] == 'completed'
+        assert result['metadata']['calculated_times'] == expected_times
+        if count > batch_size:
+            assert result['metadata']['imported_batches'] == len(batches)
     assert len(raw.contingencies(store.db, n1['id'])) == len(raw.contingencies(store.db, prime['id'])) == 2
     cid = bridge.identifier(gl.object_key(off_fault))
     assert all(point['state'] == 'missing_row' for point in raw.series(store.db, prime['id'], 0, cid))
@@ -423,7 +441,7 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
         # (n-1)': 110 % after 'Monitored fault' at every study time; before it the QDS of C1 (90 %).
         [pair] = client.get(url).json()['pairs']
         assert (pair['contingency'], pair['post'], pair['pre'], pair['limit']) == ('Monitored fault', 110.0, 90.0 if n0 else None, 100.0)
-        assert pair['hours_over'] == 1 and pair['t'] in expected_times
+        assert pair['hours_over'] == count * step / 3600 and pair['t'] in expected_times
         # n-1 stays below the limit: no pair.
         assert client.get(url, params={'kind': 'n-1'}).json()['total_pairs'] == 0
         source = client.get('/api/simulation/gridlens/assessments/' + outcome['assessment_id']).json()
@@ -432,6 +450,22 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
         assert response.status_code == 200
         assert response.json()['rows'][0]['high'] == 110.0
         assert client.get('/api/simulation/gridlens/results/' + prime['id'] + '/extremes', params={'limit': 0}).status_code == 422
+
+    if n0 and count > batch_size:
+        def kept(records, config, period, *_args, **kwargs):
+            chosen = gl.CaseEditor(records, gui(records), period, kept=[outcome['native_run_id']])
+            chosen.set_evaluate_stamp(outcome['native_run_id'])
+            return dict(chosen.config, evaluate_stamp=outcome['native_run_id'])
+
+        monkeypatch.setattr(gl, 'run_case_manager', kept)
+        reopened = bridge.run_assessment(app, path)
+        assert len(ca.calls) == 2 * len(batches)
+        with closing(ScenarioStore(path)) as store:
+            reopened_results = raw.assessment(store.db, reopened['assessment_id'])['results']
+            reopened_sweeps = [result for result in reopened_results if result['kind'] != 'QDS']
+            assert len(reopened_sweeps) == 2
+            assert all(result['status'] == 'completed' and result['metadata']['calculated_times'] == expected_times
+                       for result in reopened_sweeps)
 
 
 

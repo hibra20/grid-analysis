@@ -474,45 +474,14 @@ class SweepSummary:
                       if value is not None]
             rows.append((self.result_id, slot, info['metric'], *info['low'], *info['high'], lower, upper,
                          max(beyond) if beyond else None, info['times'], info['violations']))
-        self.db.executemany('INSERT INTO gl_n1_columns VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', rows)
+        self.db.executemany('INSERT OR REPLACE INTO gl_n1_columns VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', rows)
 
 
-def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
-    from app.core.validation import report, require_valid
-    checked = report(value_files.database_of(db), assessment_id)
-    obj = sweep.get('kept')
-    if obj is None:
-        raise engine.OutageAssessmentError('No kept native ' + kind + ' result is available for raw import.')
-    metadata = {
-        'requested_times': sweep.get('window_times') or [],
-        'calculated_times': sweep.get('calculated_times') or [],
-        'recording_limits': sweep.get('recording_limits') or {},
-        'filtered_out': entry.get('filtered_out') or {},
-        'calculated_with': entry.get('calculated_with') or engine.n1_filter_text(),
-        'phase': None, 'phase_source': 'not exposed by the verified native result interface',
-        'implicit_cell_code': 3,
-    }
-    result_id = _native_result(db, assessment_id, case_id, kind, obj, 'completed', metadata=metadata)
-    elements_of = entry.get('elements_of') or {}
-    filtered = entry.get('filtered_out') or {}
-    known = set()
-
-    def contingency(path, name):
-        contingency_id = identifier(path)
-        if contingency_id not in known:
-            known.add(contingency_id)
-            db.execute('INSERT OR IGNORE INTO gl_contingencies VALUES(?,?,?,?,?)',
-                       (result_id, contingency_id, name, path, text_json(sorted(elements_of.get(path) or ()))))
-        return contingency_id
-
-    for path in elements_of:
-        if path not in filtered:
-            contingency(path, path.rsplit('\\', 1)[-1].removesuffix('.ComOutage'))
-    column_ids, cells = {}, []
-    unreadable = 0
-    unresolved = 0
-    moments = set()
-    summary = SweepSummary(db, result_id)
+def _read_sweep_part(db, obj, result_id, elements, checked, column_ids, moments, summary, contingency, filtered):
+    """Append one native result object and release each sub-result after reading it."""
+    from app.core.validation import require_valid
+    cells = []
+    unreadable = unresolved = 0
     for sub in engine._contents(obj, '*.ElmRes'):
         moment = engine.finite_number(engine.safe_attr(sub, 'cnttime'))
         if moment is None or moment != round(moment):
@@ -599,14 +568,81 @@ def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
             sub.Release()
     db.executemany('INSERT INTO gl_values VALUES(?,?,?,?,?,?,?)', cells)
     elements.flush()
-    summary.finish()
-    raw_store.build_n1_pairs(db, result_id)  # overload pairs once at import; the chart never scans raw cells
-    missing = sorted(set(metadata['requested_times']) - moments)
-    metadata.update(calculated_times=sorted(moments), missing_times=missing, unreadable_cells=unreadable, unresolved_rows=unresolved,
-                    n1_pairs=1)
-    reason = '{} contingency row(s) could not be identified; raw cells and diagnostics retained separately.'.format(unresolved) if unresolved else ''
-    db.execute('UPDATE gl_results SET metadata=?,status=?,reason=? WHERE id=?',
-               (text_json(metadata), 'incomplete' if missing or unreadable or unresolved else 'completed', reason, result_id))
+    return unreadable, unresolved
+
+
+def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
+    from app.core.validation import report
+    checked = report(value_files.database_of(db), assessment_id)
+    parts = sweep.get('parts') or [sweep]
+    objects = [part.get('kept') for part in parts]
+    if any(obj is None for obj in objects):
+        raise engine.OutageAssessmentError('No kept native ' + kind + ' result is available for raw import.')
+    metadata = {
+        'requested_times': sweep.get('window_times') or [],
+        'calculated_times': [],
+        'recording_limits': sweep.get('recording_limits') or {},
+        'filtered_out': entry.get('filtered_out') or {},
+        'calculated_with': entry.get('calculated_with') or engine.n1_filter_text(),
+        'phase': None, 'phase_source': 'not exposed by the verified native result interface',
+        'implicit_cell_code': 3,
+    }
+    if sweep.get('step_seconds') is not None:
+        metadata['step_seconds'] = sweep['step_seconds']
+    if 'parts' in sweep:
+        metadata['native_batches'] = [engine.object_name(obj) for obj in objects]
+    elements_of = entry.get('elements_of') or {}
+    filtered = entry.get('filtered_out') or {}
+    known = set()
+
+    def contingency(path, name):
+        contingency_id = identifier(path)
+        if contingency_id not in known:
+            known.add(contingency_id)
+            db.execute('INSERT OR IGNORE INTO gl_contingencies VALUES(?,?,?,?,?)',
+                       (result_id, contingency_id, name, path, text_json(sorted(elements_of.get(path) or ()))))
+        return contingency_id
+
+
+    column_ids, moments = {}, set()
+    wanted = set(metadata['requested_times'])
+    unreadable = unresolved = 0
+    for index, obj in enumerate(objects, 1):
+        with db:
+            if index == 1:
+                result_id = _native_result(db, assessment_id, case_id, kind, obj, 'incomplete', metadata=metadata)
+                summary = SweepSummary(db, result_id)
+                for path in elements_of:
+                    if path not in filtered:
+                        contingency(path, path.rsplit('\\', 1)[-1].removesuffix('.ComOutage'))
+            bad_cells, bad_rows = _read_sweep_part(db, obj, result_id, elements, checked, column_ids, moments,
+                                                   summary, contingency, filtered)
+            unreadable += bad_cells
+            unresolved += bad_rows
+            summary.finish()
+            missing = sorted(wanted - moments)
+            metadata.update(calculated_times=sorted(moments), missing_times=missing, unreadable_cells=unreadable,
+                            unresolved_rows=unresolved)
+            if 'parts' in sweep:
+                metadata['imported_batches'] = index
+            notes = []
+            if index < len(objects):
+                notes.append('Imported {} of {} native batches.'.format(index, len(objects)))
+            if missing:
+                notes.append('{} requested study time(s) missing.'.format(len(missing)))
+            if unreadable:
+                notes.append('{} unreadable contingency cell(s).'.format(unreadable))
+            if unresolved:
+                notes.append('{} contingency row(s) could not be identified; raw cells and diagnostics retained separately.'.format(unresolved))
+            if sweep.get('failure'):
+                notes.append(sweep['failure'])
+            db.execute('UPDATE gl_results SET metadata=?,reason=? WHERE id=?',
+                       (text_json(metadata), ' '.join(notes), result_id))
+    with db:
+        raw_store.build_n1_pairs(db, result_id)
+        metadata['n1_pairs'] = 1
+        db.execute('UPDATE gl_results SET metadata=?,status=? WHERE id=?',
+                   (text_json(metadata), 'incomplete' if notes else 'completed', result_id))
     return result_id
 
 
@@ -803,14 +839,14 @@ def _import_results(bundle, database, on_saved=None):
                     progress['scenarios'] += 1
         for case_id, side, kind in sweeps:
             entry = bundle['n1_runs'][case_id]
-            with db:
-                if side is None:
+            if side is None:
+                with db:
                     kind = entry.get('kind') or engine.N1_REFERENCE
                     _native_result(db, assessment_id, case_id, kind, None, 'not_calculated',
                                    entry.get('reason') or 'No native result')
-                else:
-                    logger.detail('Reading ' + kind + ' of case ' + case_id)
-                    _read_sweep(db, assessment_id, case_id, kind, entry[side], entry, elements)
+            else:
+                logger.detail('Reading ' + kind + ' of case ' + case_id)
+                _read_sweep(db, assessment_id, case_id, kind, entry[side], entry, elements)
             saved(kind + ' ' + case_id)
         with db:
             db.execute("UPDATE gl_assessments SET status='complete' WHERE id=?", (assessment_id,))

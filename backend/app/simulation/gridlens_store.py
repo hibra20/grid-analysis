@@ -293,13 +293,16 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
     the QDS. None when the scenario has no such sweep.
     """
     assessment, _sep, case = scenario_id.rpartition('-')
-    native = db.execute('SELECT id FROM gl_results WHERE assessment_id=? AND case_id=? AND kind=?',
+    native = db.execute("SELECT id, json_extract(metadata, '$.step_seconds'), json_extract(metadata, '$.n1_pairs') "
+                        "FROM gl_results WHERE assessment_id=? AND case_id=? AND kind=?",
                         (assessment, case, kind)).fetchone()
     if native is None:
         return None
-    identifier = native[0]
+    identifier, step_seconds, pairs_ready = native
     stamps = [r[0] for r in db.execute('SELECT t FROM gl_times WHERE result_id=? ORDER BY t', (identifier,))]
-    step = min((b - a for a, b in zip(stamps, stamps[1:])), default=3600) / 3600
+    if not isinstance(step_seconds, (int, float)) or step_seconds <= 0:
+        step_seconds = min((b - a for a, b in zip(stamps, stamps[1:])), default=3600)
+    step = step_seconds / 3600
     window, params = '', [identifier]
     if start is not None:
         window += ' AND v.t>=?'
@@ -307,8 +310,7 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
     if end is not None:
         window += ' AND v.t<=?'
         params.append(end)
-    stored = not window and db.execute(
-        "SELECT json_extract(metadata, '$.n1_pairs') FROM gl_results WHERE id=?", (identifier,)).fetchone()[0]
+    stored = not window and pairs_ready
     column_sql = ("SELECT c.column_id, c.element_id, c.name, c.path, e.nominal_kv, "
                   "CASE WHEN c.class_name IN ('ElmTr2', 'ElmTr3') THEN 'transformer' ELSE 'line' END FROM gl_columns c "
                   'LEFT JOIN gl_elements e ON e.assessment_id=? AND e.element_id=c.element_id WHERE c.result_id=?')

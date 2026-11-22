@@ -59,7 +59,7 @@ VOLTAGE_MIN = 0.95
 VOLTAGE_MAX = 1.05
 # Below this a node counts as de-energised at that time step, not as a value.
 ENERGIZED_MIN_PU = 0.1
-# Upper bound of n-1 study times per case: every study time calculates every contingency.
+# Upper bound of study times in one native contingency sweep. A case can span many sweeps.
 MAX_N1_TIMES = 2000
 # Time step of the n-1 study times when no quasi-dynamic simulation runs (n-1 only): the windows of the planned
 # outages are sampled every N1_STEP_MINUTES; with n-0 the n-1 study times are the QDS steps instead.
@@ -1401,8 +1401,8 @@ SETTINGS = (
                   'calculated cases, written to ComStatsim for the run and restored'),
     _setting('max_cases', 'Run', 'Planning cases, at most', 'cases', MAX_CASES, 'count',
              note='every case is one more QDS run over the complete period'),
-    _setting('max_n1_times', 'Run', 'n-1 study times per case, at most', 'study times', MAX_N1_TIMES, 'count',
-             applies="n-1, (n-1)'", note='every study time calculates every contingency'),
+    _setting('max_n1_times', 'Run', 'n-1 study times per batch', 'study times', MAX_N1_TIMES, 'count',
+             applies="n-1, (n-1)'", note='long cases are calculated in consecutive batches'),
     _setting('n1_step', 'Run', 'n-1 time step without n-0', 'min', N1_STEP_MINUTES, 'count',
              CATEGORY_CALCULATION, applies="n-1, (n-1)'",
              note='only when n-0 is not ticked: the n-1 time sweep samples the outage windows with this step; '
@@ -1939,15 +1939,12 @@ def n1_steps_label():
     return RUN_CONTEXT.get('n1_steps') or 'QDS steps'
 
 
-def n1_study_times(windows, grid, limit=None):
+def n1_study_times(windows, grid):
     """The QDS steps that lie in at least one window [begin, end), inside the QDS period; sorted.
 
-    A window that is not known (None) covers the whole QDS period, as for the
-    n-0 assessment. More than `limit` study times raise OutageAssessmentError: the
-    sweep would calculate every contingency at every one of them.
+    A window that is not known (None) covers the whole QDS period, as for n-0.
     """
     start, end, step = grid
-    limit = setting_value('max_n1_times') if limit is None else limit
     times = set()
     for begin, finish in windows:
         begin = start if begin is None else max(begin, start)
@@ -1956,11 +1953,6 @@ def n1_study_times(windows, grid, limit=None):
         moment = start + index * step
         while moment < finish and moment <= end + 1e-6:
             times.add(moment)
-            if len(times) > limit:
-                raise OutageAssessmentError(
-                    "The n-1 time sweep would need more than {} study times; every one calculates every "
-                    "contingency. Shorten the outage windows or the period of the {}.".format(
-                        limit, 'QDS' if n1_steps_label() == 'QDS steps' else 'n-1 time sweep'))
             index += 1
             moment = start + index * step
     return sorted(times)
@@ -7722,8 +7714,8 @@ SETTING_HELP = {
                   "in ComStatsim: the period of the QDS is used unchanged; outages outside it are not calculated.",
     'max_cases': "Most planning cases one run may hold. Every case is one more QDS run over the complete period, "
                  "so the run time grows with each case.",
-    'max_n1_times': "Most n-1 study times per case. Every study time calculates every contingency twice (n-1 and "
-                    "(n-1)'); a case with more study times is not evaluated and says so.",
+    'max_n1_times': "Study times per native n-1 sweep. Longer cases are split automatically. "
+                    "Each requested study time keeps the configured time resolution and contingency selection.",
     'n1_step': "Only for a run without n-0 (n-1 only, no quasi-dynamic simulation): the n-1 time sweep "
                "samples the windows of the planned outages of the calculated cases every this many minutes, from "
                "local midnight of the first window on. With n-0 the n-1 study times are the QDS steps inside the "
@@ -11598,7 +11590,7 @@ def mark_result_object(obj, case_id, fingerprint=''):
 
 def result_fingerprint(obj):
     """The fingerprint mark_result_object() wrote, or None."""
-    match = re.search(r'fingerprint (\S+)', object_description(obj))
+    match = re.search(r'fingerprint ([^\s;]+)', object_description(obj))
     return match.group(1) if match and match.group(1) != '-' else None
 
 
@@ -12382,23 +12374,25 @@ def step_setting(step):
     return int(round(step)), 0
 
 
-def sweep_period(times, step, limit=None):
+def sweep_period(times, step):
     """Every QDS step from the first to the last study time: what one sweep over a period calculates.
 
     Outage windows that lie apart make the period longer than the windows;
     the steps outside them are calculated but not assessed.
     """
-    limit = setting_value('max_n1_times') if limit is None else limit
-    first, last = min(times), max(times)
+    first, last = times[0], times[-1]
     count = int(round((last - first) / step)) + 1
-    if count > limit:
-        raise OutageAssessmentError(
-            "The n-1 time sweep from the first to the last study time of the outage windows covers {} {}, more "
-            "than {}; every one calculates every contingency.".format(count, n1_steps_label(), limit),
-            details=["Study times inside the windows: " + times_text(times)],
-            hint="Split the case into cases whose outage windows lie close together, or raise 'max n-1 study times' "
-                 "in Settings.")
     return [first + index * step for index in range(count)]
+
+
+def n1_time_batches(times, step, size):
+    """Bound the native period of each sweep, including any gaps inside that period."""
+    batches = []
+    for moment in times:
+        if not batches or round((moment - batches[-1][0]) / step) >= size:
+            batches.append([])
+        batches[-1].append(moment)
+    return batches
 
 
 def calculated_times(command):
@@ -12410,7 +12404,13 @@ def calculated_times(command):
 
 
 def _missing_times(wanted, found, tolerance=1.0):
-    return [moment for moment in wanted if not any(abs(moment - other) <= tolerance for other in found)]
+    available = sorted(found)
+    missing = []
+    for moment in wanted:
+        index = bisect.bisect_left(available, moment - tolerance)
+        if index == len(available) or available[index] > moment + tolerance:
+            missing.append(moment)
+    return missing
 
 
 def _same_times(found, wanted, tolerance=1.0):
@@ -12570,6 +12570,22 @@ def drop_contingencies(data, keys):
 
 def load_n1(found):
     """Phase 2: the n-1 results of a sweep, read from its kept copy (or as read at once); checks the study times."""
+    if 'parts' in found:
+        keys = ('times', 'elements', 'contingencies', 'categories', 'nominal_kv', 'grids', 'present', 'absent')
+        merged = {key: {} for key in keys}
+        count = 0
+        for part in found['parts']:
+            data = load_n1(part)
+            if merged['times'].keys() & data['times'].keys():
+                raise OutageAssessmentError('The n-1 batches contain duplicate study times.')
+            for key in keys:
+                merged[key].update(data[key])
+            count += data['calculated_count']
+        missing = _missing_times(found.get('window_times') or (), merged['times'])
+        if missing or found.get('failure'):
+            raise OutageAssessmentError(found.get('failure') or
+                                        'The n-1 batches lack {} requested study times.'.format(len(missing)))
+        return dict(merged, calculated_count=count, recording_limits=found['recording_limits'])
     if 'times' in found:
         data = found
     else:
@@ -12584,8 +12600,8 @@ def load_n1(found):
                 len(missing), len(wanted)), details=["Missing: " + times_text(missing),
                                                      "Held: " + times_text(data['times'])])
         # The steps between windows that lie apart were calculated with the period; only the windows are assessed.
-        data = dict(data, times={moment: values for moment, values in data['times'].items()
-                                 if not _missing_times([moment], wanted)})
+        between = set(_missing_times(data['times'], wanted))
+        data = dict(data, times={moment: values for moment, values in data['times'].items() if moment not in between})
     if not data['times']:
         raise OutageAssessmentError("the kept n-1 result holds no study time")
     RUN_STATS.count("n1_times", len(data['times']))
@@ -12624,13 +12640,62 @@ def _n1_reference_text(comparison):
     return '{} element(s) with a post-fault violation'.format(violated)
 
 
-def calculate_n1_case(command, plan, request, records, grid, excluded, prime, references, keep=None, label=None):
+def _combined_sweep(parts, times, step, failure=''):
+    return {
+        'parts': parts, 'kept': parts[0].get('kept'), 'window_times': times, 'step_seconds': step,
+        'recording_limits': parts[0].get('recording_limits') or {}, 'failure': failure,
+        'calculated_times': [moment for part in parts for moment in part.get('calculated_times', ())],
+    }
+
+
+def _run_n1_batches(command, batches, times, step, active, records, excluded, label, keep, logger):
+    if len(batches) == 1:
+        return dict(run_n1_sweep(command, times, step, active, records, excluded, label, keep), step_seconds=step)
+    parts, failure = [], ''
+    for index, batch in enumerate(batches, 1):
+        batch_label = '{} (batch {}/{})'.format(label, index, len(batches))
+        if logger is not None:
+            logger.write('CALCULATION', 'Calculating {}: {}.'.format(batch_label, times_text(batch, limit=2)), 4)
+        kept_batch = (keep[0], '{}_B{:05d}'.format(keep[1], index), keep[2]) if keep else None
+        try:
+            part = run_n1_sweep(command, batch, step, active, records, excluded, batch_label, kept_batch)
+        except StateRestoreError:
+            raise
+        except OutageAssessmentError as exc:
+            if not parts:
+                raise
+            failure = str(exc)
+            if logger is not None:
+                logger.write('CALCULATION', failure, 4, 'WARNING')
+                log_error_details(logger, exc, 'WARNING')
+            break
+        parts.append(part)
+    return _combined_sweep(parts, times, step, failure)
+
+
+def _copy_n1_reference(reference, keep, mark):
+    sources = reference.get('parts') or [reference]
+    copies = []
+    for index, part in enumerate(sources, 1):
+        name = keep[1] + '_N1'
+        if 'parts' in reference:
+            name += '_B{:05d}'.format(index)
+        source = part.get('kept')
+        copy = keep_copy(keep[0], source, name, mark + recording_text(
+            part.get('recording_limits') or {}) + '; ' + n1_filter_text())
+        copies.append(dict(part, kept=copy if copy is not None else source))
+    if 'parts' in reference:
+        return dict(reference, parts=copies, kept=copies[0]['kept'])
+    return copies[0]
+
+
+def calculate_n1_case(command, plan, request, records, grid, excluded, prime, references, keep=None, label=None, logger=None):
     """Phase 1 for one planning case: n-1 (fixed outages only) and, when `prime`, (n-1)' (with the case's outages).
 
     Both use the QDS steps inside the case's outage windows. `references`
     caches the n-1 sweep per set of study times, so cases with the same times
     share one reference calculation. `keep` = (study case, name prefix, stamp
-    text) keeps every result as a copy named <prefix>_N1 and <prefix>_N1P.
+    text) keeps every sweep as a copy. Multi-batch results have numbered copies.
     """
     label = label or 'case ' + plan['id']
     times = n1_study_times([plan['windows'][record['key']] for record in plan['members']], grid)
@@ -12638,25 +12703,25 @@ def calculate_n1_case(command, plan, request, records, grid, excluded, prime, re
         return {'status': 'NOT EVALUATED', 'reason': 'no {} lies inside the outage windows'.format(
             n1_steps_label()[:-1]), 'times': 0}
     mark = 'Outage Assessment {}; case {} {{}}; fingerprint {}'.format(PUBLISHER_VERSION, plan['id'], plan['fingerprint'])
+    step = grid[2]
+    batches = n1_time_batches(times, step, setting_value('max_n1_times'))
     background = {record['key'] for record in request['background']}
     key = tuple(times)
     reference = references.get(key)
     if reference is None:
-        reference = references[key] = run_n1_sweep(
-            command, times, grid[2], background, records, excluded, 'the n-1 reference of ' + label,
-            (keep[0], keep[1] + '_N1', mark.format('n-1')) if keep else None)
+        reference = references[key] = _run_n1_batches(
+            command, batches, times, step, background, records, excluded, 'the n-1 reference of ' + label,
+            (keep[0], keep[1] + '_N1', mark.format('n-1')) if keep else None, logger)
     elif keep and reference.get('kept') is not None:
-        copied = keep_copy(keep[0], reference['kept'], keep[1] + '_N1', mark.format('n-1') + recording_text(
-            reference.get('recording_limits') or {}) + '; ' + n1_filter_text())
-        reference = dict(reference, kept=copied) if copied is not None else reference
+        reference = _copy_n1_reference(reference, keep, mark.format('n-1'))
     entry = {'status': 'CALCULATED', 'times': len(times), 'reference': reference, 'scenario': None,
              'kind': N1_PRIME if prime else N1_REFERENCE,
              'qds_steps': int(round((grid[1] - grid[0]) / grid[2])) if grid[1] is not None else None}
     if prime:
         active = background | {record['key'] for record in plan['members']}
-        entry['scenario'] = run_n1_sweep(
-            command, times, grid[2], active, records, excluded, "the (n-1)' scenario of " + label,
-            (keep[0], keep[1] + '_N1P', mark.format("(n-1)'")) if keep else None)
+        entry['scenario'] = _run_n1_batches(
+            command, batches, times, step, active, records, excluded, "the (n-1)' scenario of " + label,
+            (keep[0], keep[1] + '_N1P', mark.format("(n-1)'")) if keep else None, logger)
     return entry
 
 
@@ -13188,7 +13253,7 @@ def calculate_n1(app, study_case, qds, request, records, ready, logger, study_ti
         started = time.monotonic()
         try:
             entry = calculate_n1_case(command, plan, request, records, grid, excluded, prime, references,
-                                      (study_case, result_objects.name_for(plan['id'])))
+                                      (study_case, result_objects.name_for(plan['id'])), logger=logger)
         except StateRestoreError:
             raise
         except OutageAssessmentError as exc:
@@ -13205,7 +13270,11 @@ def calculate_n1(app, study_case, qds, request, records, ready, logger, study_ti
                     logger.detail("{}: {}".format(kind, sweep['applied']), verbosity=LOG_DETAILED)
                     logger.detail("{}: time sweep read back before the run: {}".format(kind, sweep.get('settings', '-')), verbosity=LOG_DETAILED)
                     logger.detail("{}: study times calculated: {}".format(kind, times_text(sweep.get('calculated_times') or ())), verbosity=LOG_DETAILED)
-            logger.detail("Calculated at {} study time(s) in {:.1f}s.".format(entry['times'], time.monotonic() - started))
+            if any(sweep and sweep.get('failure') for sweep in (entry['reference'], entry['scenario'])):
+                logger.detail("Partial result for {} requested study time(s) in {:.1f}s.".format(
+                    entry['times'], time.monotonic() - started), "WARNING")
+            else:
+                logger.detail("Calculated at {} study time(s) in {:.1f}s.".format(entry['times'], time.monotonic() - started))
         else:
             logger.detail("n-1 not evaluated: {}".format(entry['reason']), "WARNING")
             log_error_details(logger, entry.pop('error', None), "WARNING")
@@ -13299,6 +13368,17 @@ def kept_stamps(study_case):
     return sorted(stamps, reverse=True)
 
 
+def _kept_n1_sweep(objects, name, times, step, fingerprint):
+    obj = objects.get(name)
+    if obj is not None:
+        return {'kept': obj, 'recording_limits': recording_limits_of(obj), 'window_times': times,
+                'step_seconds': step}
+    pattern = re.compile(re.escape(name) + r'_B\d+')
+    parts = [{'kept': objects[key], 'recording_limits': recording_limits_of(objects[key])}
+             for key in sorted(objects) if pattern.fullmatch(key) and result_fingerprint(objects[key]) == fingerprint]
+    return _combined_sweep(parts, times, step) if parts else None
+
+
 def kept_runs(study_case, stamp, request, ready, logger, grid=None, n0=True):
     """Phase 1 without a calculation: the runs and n-1 entries from the result objects of an earlier run.
 
@@ -13352,21 +13432,21 @@ def kept_runs(study_case, stamp, request, ready, logger, grid=None, n0=True):
             runs.append(dict(info, snapshot=obj, elapsed=0.0, result_object=object_name(obj),
                              run_note='evaluated from the kept result object of the run {}'.format(stamp)))
         if N1_REFERENCE in (request.get('assessments') or ()):
-            reference, scenario = objects.get(prefix + plan['id'] + '_N1'), objects.get(prefix + plan['id'] + '_N1P')
+            window_times = n1_study_times([plan['windows'][record['key']] for record in plan['members']],
+                                          grid) if grid else None
+            step = grid[2] if grid else None
+            name, fingerprint = prefix + plan['id'], plan['fingerprint']
+            reference = _kept_n1_sweep(objects, name + '_N1', window_times, step, fingerprint)
+            scenario = _kept_n1_sweep(objects, name + '_N1P', window_times, step, fingerprint) if prime else None
             if reference is None or (prime and scenario is None):
                 n1[plan['id']] = {'status': 'NOT EVALUATED', 'times': 0,
                                   'reason': "the run {} kept no {} result for this case".format(
                                       stamp, N1_REFERENCE if reference is None else N1_PRIME)}
             else:
-                window_times = n1_study_times([plan['windows'][record['key']] for record in plan['members']],
-                                              grid) if grid else None
                 n1[plan['id']] = {'status': 'CALCULATED', 'times': 0, 'elements_of': elements_of,
-                                  'filtered_out': filtered, 'calculated_with': n1_filter_of(reference),
+                                  'filtered_out': filtered, 'calculated_with': n1_filter_of(reference['kept']),
                                   'kind': N1_PRIME if prime else N1_REFERENCE,
-                                  'reference': {'kept': reference, 'recording_limits': recording_limits_of(reference),
-                                                'window_times': window_times},
-                                  'scenario': {'kept': scenario, 'recording_limits': recording_limits_of(scenario),
-                                               'window_times': window_times} if prime else None}
+                                  'reference': reference, 'scenario': scenario}
     return runs, n1
 
 
