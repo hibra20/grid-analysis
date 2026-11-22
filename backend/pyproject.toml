@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "nahriva-grid-analysis-backend"
+name = "grid-assessment-backend"
 version = "1.0.0"
 description = "Outage Assessment — PowerFactory planned-outage scenarios and simulation results"
 requires-python = ">=3.12"

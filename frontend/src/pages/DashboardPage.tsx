@@ -90,7 +90,7 @@ interface SelectedSeries {
   className?: string | null;
 }
 
-const APP_NAME = 'Outage Assessment';
+const APP_NAME = 'Grid Assessment';
 
 const CHART_HINTS = {
   timeseries: 'Complete simulation series of the selected measurements.',

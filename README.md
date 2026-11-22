@@ -1,4 +1,4 @@
-# Outage Assessment
+# Grid Assessment
 
 The PowerFactory script runs the Outage Assessment of GridLensAssessment (`main_qt.py` 8.2): its case manager
 selects cases and settings, its native QDS/n-1/(n-1)' pipeline calculates and keeps `ElmRes` results. Instead
