@@ -155,6 +155,8 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
     const text = query.toString();
     return text ? `?${text}` : '';
   })();
+  // The map also gets the section shown now, so its back link returns to it.
+  const mapHref = (() => { const query = new URLSearchParams(pageQuery); query.set('view', workspace); return `/network?${query}`; })();
   // Restore the locally persisted view once on mount, so a reload (or recovery after a dropped
   // connection) is lossless.
   const initialView = useMemo(() => loadLocalView(), []);
@@ -802,7 +804,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
         <div className="dashboard-topbar__actions">
           <nav className="page-nav" aria-label="Pages">
             {PAGES.map((p) => <a key={p.id} href={`${p.path}${pageQuery}`} aria-current={p.id === page ? 'page' : undefined} title={p.description}>{p.label}</a>)}
-            <a className="page-nav__map" href={`/network${pageQuery}`} title="Network map with its own map filter">Netzkarte ↗</a>
+            <a className="page-nav__map" href={mapHref} title="Network map with its own map filter">Netzkarte ↗</a>
           </nav>
           <div role="group" aria-label="Expand or collapse dashboard sections" className="flex items-center gap-1">
             <button type="button" className="ab-chip" onClick={() => setAllSectionsOpen(false)} title="Collapse all cards">Collapse</button>
@@ -819,7 +821,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
 
 
       <div className="dashboard-workbench">
-        <WorkspaceRail page={page} value={workspace} onChange={setWorkspace} mapHref={`/network${pageQuery}`} />
+        <WorkspaceRail page={page} value={workspace} onChange={setWorkspace} mapHref={mapHref} />
         <main className="workspace-main">
           <section className="analysis-context-bar" aria-label={page === 'evaluation' ? 'What the evaluation covers' : 'Calculation'}>
             <span className="grid-form-label">{page === 'evaluation'
@@ -996,7 +998,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
         </main>
       </div>
     </div>
-    <div className="map-entry"><NetworkMapOrb href={`/network${pageQuery}`} /></div>
+    <div className="map-entry"><NetworkMapOrb href={mapHref} /></div>
     <ChartTemplatePicker
       open={chartPickerOpen}
       onClose={() => setChartPickerOpen(false)}
