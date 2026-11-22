@@ -3,6 +3,8 @@ import * as echarts from 'echarts/core';
 import { BarChart, LineChart } from 'echarts/charts';
 import { DataZoomComponent, GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
+import { useScenarioSelection } from '../../hooks/useScenarioSelection';
+import { courseResolution } from '../../util/courseResolution';
 import { views, utc, type ScenarioTimes, type Snapshot, type ViewMetric } from '../../api/views';
 import ReactECharts from '../charts/ReactECharts';
 import { useChartTheme } from '../../hooks/useChartTheme';
@@ -90,17 +92,18 @@ export default memo(function TimePointView({ scenarioId, label, refreshKey, onPi
     return !visible;
   });
   const range = useTimeRange();
-  const courseKey = `${scenarioId}|${range.from}|${range.to}`;
+  const { resolution } = useScenarioSelection();
+  const courseKey = `${scenarioId}|${range.from}|${range.to}|${resolution}|${grid}|${kv}|${scopeKey}`;
   // The span the course chart is zoomed to, offered as the time range (then loaded at full resolution).
   const [zoom, setZoom] = useState<{ key: string; range: TimeRange } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    views.times(scenarioId, range, controller.signal)
-      .then((data) => { setTimes({ id: courseKey, data }); setError(''); })
+    views.times(scenarioId, range, controller.signal, { grid, kv, scope })
+      .then((data) => { setTimes({ id: courseKey, data: courseResolution(data, resolution) }); setError(''); })
       .catch(() => { if (!controller.signal.aborted) setError('The time course could not be loaded.'); });
     return () => controller.abort();
-  }, [courseKey, scenarioId, range, refreshKey]);
+  }, [courseKey, scenarioId, range, refreshKey, grid, kv, scope, resolution]);
 
   const data = times?.id === courseKey ? times.data : null;
   const zoomed = zoom?.key === courseKey ? zoom.range : null;

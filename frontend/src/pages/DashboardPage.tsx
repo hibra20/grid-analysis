@@ -23,6 +23,8 @@ import {
 const TimeseriesChart          = lazy(() => import('../components/charts/TimeseriesChart'));
 import ErrorBoundary from '../components/ErrorBoundary';
 import SearchableDropdown from '../components/SearchableDropdown';
+import { ValidationGate } from '../components/ValidationDetails';
+import { loadError } from '../util/loadError';
 import AnalysisPicker from '../components/AnalysisPicker';
 import ShareLink from '../components/ShareLink';
 import LimitsDialog from '../components/LimitsDialog';
@@ -45,16 +47,16 @@ import { logError } from '../debug/debugLog';
 import CinematicThemeSwitch from '../components/ui/cinematic-theme-switcher';
 import { applyGridThemeMode, storedThemeMode, type ThemeMode } from '../util/theme';
 import AnimatedButton from '../components/ui/AnimatedButton';
-import OutageManagement, { RunProgressNotes } from '../components/OutageManagement';
+import { RunProgressNotes } from '../components/OutageManagement';
 import { useOutageManagement } from '../hooks/useOutageManagement';
 import { CHART_TEMPLATES } from '../components/charts/chartTemplates';
 import { SectionCard } from '../components/across/shared';
 import AcrossScenarios from '../components/across/AcrossScenarios';
-import NativeAssessment from '../components/NativeAssessment';
 import DashboardSection from '../components/DashboardSection';
 import { useWorkspaceScroll } from '../hooks/useWorkspaceScroll';
 import DatabasePicker from '../components/DatabasePicker';
 import GeneratingLoader from '../components/ui/GeneratingLoader';
+import NetworkMapOrb from '../components/ui/NetworkMapOrb';
 import WorkspaceRail from '../components/WorkspaceRail';
 import { PAGES, isWorkspaceId, workspaceDefinition, workspacesOf, type DashboardPageId, type WorkspaceId } from '../util/workspaces';
 import EvaluationScopeBar from '../components/EvaluationScopeBar';
@@ -73,15 +75,7 @@ function ChartFallback({ height = 300 }: { height?: number }) {
 }
 
 function extractError(err: unknown): string {
-  if (err && typeof err === 'object' && 'response' in err) {
-    const axErr = err as { response?: { status?: number; data?: { detail?: string } }; config?: { url?: string } };
-    const status = axErr.response?.status ?? '?';
-    const detail = axErr.response?.data?.detail ?? '';
-    const url = axErr.config?.url ?? '';
-    return `${status} – ${detail || 'Unknown server error'} (${url})`;
-  }
-  if (err instanceof Error) return err.message;
-  return String(err);
+  return loadError(err).message;
 }
 
 interface SelectedSeries {
@@ -157,7 +151,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
   // Links between the pages keep the chosen calculation (and, on the evaluation page, its scope).
   const pageQuery = (() => {
     const query = new URLSearchParams();
-    for (const key of ['analysis', 'xgrid', 'xkv', 'xcase']) { const value = readParam(key); if (value) query.set(key, value); }
+    for (const key of ['analysis', 'scenario', 'reference', 'comparisons', 'from', 'to', 'resolution', 'grid', 'kv', 'xgrid', 'xkv', 'xcase']) { const value = readParam(key); if (value) query.set(key, value); }
     const text = query.toString();
     return text ? `?${text}` : '';
   })();
@@ -180,7 +174,9 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
   const [componentQuery, setComponentQuery] = useState('');
   // The chosen element, kept when a new search page no longer contains it.
   const [pinnedComponent, setPinnedComponent] = useState<GridComponent | null>(null);
-  const { grid, kv } = useGridFilter();
+  const headerFilter = useGridFilter();
+  const grid = page === 'charts' ? null : headerFilter.grid;
+  const kv = page === 'charts' ? null : headerFilter.kv;
   // The equipment dropdown offers only the equipment of the chosen grid.
   const gridComponents = useMemo(() => components.filter((c) => inGrid(c, grid) && atVoltage(c, kv)), [components, grid, kv]);
   const listedComponents = useMemo(
@@ -326,7 +322,9 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
 
   useEffect(() => {
     refreshFacilities();
-    return () => { facilityRequest.current++; };
+    // A request counter, not a DOM ref: bumping it on cleanup makes the pending answer stale.
+    const requests = facilityRequest;
+    return () => { requests.current++; };
   }, [refreshFacilities]);
 
 
@@ -682,8 +680,6 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
   // One poll of /outage-management feeds the progress notes (assessment) and the calculation context (scenarios).
   const outageOverview = useOutageManagement(resultsChanged);
   const progressNotes = useMemo(() => <RunProgressNotes {...outageOverview} />, [outageOverview]);
-  const calculationContext = useMemo(() => <OutageManagement {...outageOverview} />, [outageOverview]);
-  const sourceAssessment = useMemo(() => <NativeAssessment refreshKey={refreshNonce} />, [refreshNonce]);
 
   // The signal selection (run → equipment → measurement → add). Shown on the charts page and inside the "Add chart"
   // dialog, so a chart that needs time series can get them without closing the dialog.
@@ -851,9 +847,10 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
           </section>
 
           <div ref={tabScrollRef} className="flex-1 overflow-y-auto">
+            <ValidationGate refreshKey={refreshNonce}>
             {page === 'evaluation' && (
               <AcrossScenarios page="evaluation" refreshKey={refreshNonce} onWorkspaceChange={setWorkspace} progress={progressNotes}
-                sourceAssessment={sourceAssessment} context={calculationContext} />
+                calculation={outageOverview} />
             )}
             {page === 'charts' && progressNotes}
             {page === 'charts' && <DashboardSection workspace="charts" lazy>
@@ -994,10 +991,12 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
               </GridFilterContext.Provider>
             )}
 
+            </ValidationGate>
           </div>
         </main>
       </div>
     </div>
+    <div className="map-entry"><NetworkMapOrb href={`/network${pageQuery}`} /></div>
     <ChartTemplatePicker
       open={chartPickerOpen}
       onClose={() => setChartPickerOpen(false)}

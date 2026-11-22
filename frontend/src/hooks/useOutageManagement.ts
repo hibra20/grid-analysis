@@ -11,12 +11,12 @@ export type OutageOverview = { overview: Overview | null; error: string };
 /**
  * The calculation context of the results (model, study case, PowerFactory version, period) and the script's
  * progress, polled every 3 s. One poll feeds both views below: the progress notes (top of the assessment) and the
- * context card (scenario information).
+ * context card (assessment overview).
  */
 export function useOutageManagement(onResultsChanged: () => void): OutageOverview {
   const { analysis } = useAnalysis();
-  const [overview, setOverview] = useState<Overview | null>(null);
-  const [error, setError] = useState('');
+  const [snapshot, setSnapshot] = useState<{ analysis: string | null; overview: Overview } | null>(null);
+  const [failure, setFailure] = useState<{ analysis: string | null; message: string } | null>(null);
   const callback = useRef(onResultsChanged);
   // null until the first answer: that one is the starting point, not a change worth refreshing everything for.
   const scenarioIds = useRef<string | null>(null);
@@ -34,19 +34,22 @@ export function useOutageManagement(onResultsChanged: () => void): OutageOvervie
         const { data, headers } = await api.get<Overview>('/outage-management', { params: analysisParams(analysis) });
         if (!active) return;
         const tag = typeof headers.etag === 'string' ? headers.etag : null;
-        if (tag !== null && tag === shownTag.current) { setError(''); return; }
+        setFailure(null);
+        if (tag !== null && tag === shownTag.current) return;
         shownTag.current = tag;
-        setOverview(data); setError('');
+        setSnapshot({ analysis, overview: data });
         const ids = data.scenarios.map(s => s.id).join(',');
         const changed = scenarioIds.current !== null && ids !== scenarioIds.current;
         scenarioIds.current = ids;
         if (changed) callback.current();
-      } catch { if (active) setError('The results database could not be loaded.'); }
+      } catch { if (active) setFailure({ analysis, message: 'The results database could not be loaded.' }); }
     }
     void refresh();
     const timer = window.setInterval(() => { void refresh(); }, 3000);
     return () => { active = false; window.clearInterval(timer); };
   }, [analysis]);
+  const overview = snapshot?.analysis === analysis ? snapshot.overview : null;
+  const error = failure?.analysis === analysis ? failure.message : '';
   return useMemo(() => ({ overview, error }), [overview, error]);
 }
 

@@ -87,7 +87,8 @@ export function committedPrefix(
 }
 
 export function mergeCells(index: AcrossIndex, parts: Record<string, CellsPayload>, limits = DEFAULT_LIMITS): AcrossData {
-  const scenarios = index.scenarios.filter((scenario) => parts[scenario.id]);
+  const scenarios = index.scenarios.filter((scenario) => parts[scenario.id])
+    .map(scenario => ({ ...scenario, period_hours: parts[scenario.id].period_hours }));
   const lines = new Map<string, AcrossLine>();
   const buses = new Map<string, AcrossBus>();
   let periodHours = 0;

@@ -560,16 +560,13 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     if (area) zoomAt(event.clientX - area.left, event.clientY - area.top, event.shiftKey ? 1 / 2 : 2);
   };
 
-  const mapFiles=<details className="ab-map__files">
-    <summary>Karten hinzufügen / Speicherort</summary>
+  const mapFiles=<details id="map-files-panel" className="ab-map__files">
+    <summary className="ab-chip">Figma-Karte laden · Speicherort & Zuordnung</summary>
     <p>Aktiver Kartenordner: <code>{list?.folder??'wird geladen …'}</code></p>
-    <ol><li>Netzplan in Figma als SVG mit „Include id attribute“ exportieren.</li>
-      <li>Die SVG-Datei in diesen Ordner kopieren, zum Beispiel <code>nord.svg</code>. Mehrere Karten können nebeneinander liegen.</li>
-      <li>„Karten neu laden“ klicken und oben die Karte auswählen. Der Server muss nicht neu gestartet werden.</li></ol>
-    <p>Für UUID-Karten trägt jede Objektgruppe ihre Figma-ID mit führendem Unterstrich. Bei älteren Karten stehen die PowerFactory-Namen unter „Elements“ oder „Generators“.</p>
+    <MapFileSteps />
     {name && map?.match.map === name && map.match.uuid_layers > 0 && <MapMapping key={`${name}|${analysis}`} name={name} analysis={analysis}
       canImport={canImportMapping} onImported={()=>setMapRevision(n=>n+1)} />}
-    <p>Zusätzlich zur SVG: Ergebnisdatenbank mit Stammdaten, Szenarien und Zeitreihen (bei Parquet-Speicherung auch der zugehörige <code>.values</code>-Ordner). Für Redispatch: Stunden-CSV mit Szenario-ID, Kraftwerk-ID, UTC-Intervall, MWh und €/MWh. Eine separate Zuordnungsdatei ist bei passenden SVG-Ebenennamen nicht nötig.</p>
+    <MapFileRequirements />
     <button type="button" className="ab-chip" onClick={()=>setMapRevision(n=>n+1)}>Karten neu laden</button>
     {listError&&<p role="alert">{listError}</p>}
   </details>;
@@ -648,4 +645,45 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
       )}
     </div>
   );
+}
+
+function MapFileSteps() {
+  return <>
+    <ol><li>Netzplan in Figma als SVG mit „Include id attribute“ exportieren.</li>
+      <li>Die SVG-Datei in diesen Ordner kopieren, zum Beispiel <code>nord.svg</code>. Mehrere Karten können nebeneinander liegen.</li>
+      <li>„Karten neu laden“ klicken und oben die Karte auswählen. Der Server muss nicht neu gestartet werden.</li></ol>
+    <p>Für UUID-Karten trägt jede Objektgruppe ihre Figma-ID mit führendem Unterstrich. Bei älteren Karten stehen die PowerFactory-Namen unter „Elements“ oder „Generators“.</p>
+  </>;
+}
+
+function MapFileRequirements() {
+  return <p>Zusätzlich zur SVG: Ergebnisdatenbank mit Stammdaten, Szenarien und Zeitreihen (bei Parquet-Speicherung auch der zugehörige <code>.values</code>-Ordner). Für Redispatch: Stunden-CSV mit Szenario-ID, Kraftwerk-ID, UTC-Intervall, MWh und €/MWh. Eine separate Zuordnungsdatei ist bei passenden SVG-Ebenennamen nicht nötig.</p>;
+}
+
+/**
+ * The map file help while the map itself cannot be drawn (no QDS time series, no case, data still loading):
+ * the same instructions and map folder as inside the map, so "Figma-Karte laden / Zuordnung" always has a target.
+ * The UUID ↔ equipment mapping needs a drawn map and stays in the map's own panel.
+ */
+export function MapFilesHelp({ reason }: { reason: string }) {
+  const [list, setList] = useState<{ folder: string; maps: MapInfo[] } | null>(null);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get<{ folder: string; maps: MapInfo[] }>('/maps', { signal: controller.signal })
+      .then(response => { setList(response.data); setError(''); })
+      .catch(() => { if (!controller.signal.aborted) setError('Der Kartenordner konnte nicht gelesen werden. Bitte erneut laden.'); });
+    return () => controller.abort();
+  }, [revision]);
+  return <details id="map-files-panel" className="ab-map__files">
+    <summary className="ab-chip">Figma-Karte laden · Speicherort & Zuordnung</summary>
+    <p role="status">{reason}</p>
+    <p>Aktiver Kartenordner: <code>{list?.folder ?? 'wird geladen …'}</code>{list && <> · {list.maps.length ? `vorhandene Karten: ${list.maps.map(m => m.name).join(', ')}` : 'noch keine SVG-Karte im Ordner'}</>}</p>
+    <MapFileSteps />
+    <p>Die Zuordnung Figma-Objekt ↔ Betriebsmittel wird angezeigt, sobald eine Karte für einen Fall mit QDS-Zeitreihe gezeichnet ist.</p>
+    <MapFileRequirements />
+    <button type="button" className="ab-chip" onClick={() => setRevision(n => n + 1)}>Karten neu laden</button>
+    {error && <p role="alert">{error}</p>}
+  </details>;
 }

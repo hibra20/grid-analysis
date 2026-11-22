@@ -33,7 +33,7 @@ def check_version(db):
     if version < SCHEMA_VERSION:
         raise OutdatedDatabaseError(
             "This results database was written by an earlier version (schema {}) and is not read. "
-            "Delete it (stop-dashboard.cmd -DeleteDatabase) and run the assessment again.".format(version)
+            "Delete it (scripts/stop-dashboard.cmd -DeleteDatabase) and run the assessment again.".format(version)
         )
     raise OutdatedDatabaseError(
         "This results database was written by a newer version (schema {}). Update this installation.".format(version)

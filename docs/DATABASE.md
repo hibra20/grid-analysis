@@ -398,7 +398,7 @@ which usually has to be installed by IT; the Python route above writes a CSV for
 
 Copying the SQLite file while the dashboard runs is not safe (WAL). Use
 `sqlite3 outage-assessment.sqlite3 ".backup backup.sqlite3"`, or stop the dashboard first
-(`stop-dashboard.cmd`) and copy the file. **Copy the folder `outage-assessment.values` as well** (as
+(`scripts/stop-dashboard.cmd`) and copy the file. **Copy the folder `outage-assessment.values` as well** (as
 `backup.values` beside the copy): its files are never changed once written, so a plain copy is consistent.
 
 ## Rebuilding
@@ -407,7 +407,7 @@ The results can always be calculated again from PowerFactory, so the file is nev
 
 - A file written by an earlier schema version is refused with a clear message, by the PowerFactory
   script before it calculates anything and by the dashboard.
-- To start over: `stop-dashboard.cmd -DeleteDatabase` (stops the dashboard, then deletes the file after
+- To start over: `scripts/stop-dashboard.cmd -DeleteDatabase` (stops the dashboard, then deletes the file after
   a confirmation), then run `start_assessment.py` in PowerFactory. It creates a new, empty file.
 - When the schema changes, `SCHEMA_VERSION` in `backend/app/analysis/schema.py` is raised together
   with the schema file; views and bridge tables are versioned by `LAYOUT_VERSION` in

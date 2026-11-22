@@ -33,9 +33,9 @@
 .PARAMETER Force       Overwrite an existing configuration file
 
 .EXAMPLE
-  .\setup.ps1
+  .\scripts\setup.ps1
 .EXAMPLE
-  .\setup.ps1 -Autostart -Database D:\OutageAssessment\outages.sqlite3
+  .\scripts\setup.ps1 -Autostart -Database D:\OutageAssessment\outages.sqlite3
 #>
 [CmdletBinding()]
 param(
@@ -55,7 +55,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 
-$Root = $PSScriptRoot
+$Root = Split-Path -Parent $PSScriptRoot
 $Tools = Join-Path $Root '.tools'
 $IsWin = ($env:OS -eq 'Windows_NT')
 $TaskName = 'OutageAssessmentDashboard'

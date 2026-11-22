@@ -22,7 +22,7 @@ flowchart LR
 After cloning/copying the project, configure a ComPython external script pointing to
 `powerfactory/start_assessment.py` and execute it in the active study case. No separate setup command is
 required. A separate Windows Forms progress window works before PyQt is installed and stays responsive while
-`setup.ps1` runs in a child process. The bar advances after completed steps; an activity indicator remains active
+`scripts/setup.ps1` runs in a child process. The bar advances after completed steps; an activity indicator remains active
 during downloads/builds. The window shows recent output and reports failures with a log path.
 
 Backend readiness checks import the required packages in the backend interpreter and verify its Python
@@ -39,14 +39,14 @@ windows are blocked per project folder; after the active setup finishes, another
 ## Manual setup (optional)
 
 1. **Copy the project** (or unpack the release package) to the PC, for example to `C:\OutageAssessment`.
-   A release package is built with `.\setup.ps1 -Package` and already contains the finished frontend.
-2. **Python is optional:** `setup.ps1` uses Python 3.12+ if it finds it; otherwise it downloads the portable
+   A release package is built with `.\scripts\setup.ps1 -Package` and already contains the finished frontend.
+2. **Python is optional:** `scripts/setup.ps1` uses Python 3.12+ if it finds it; otherwise it downloads the portable
    `uv` into `.tools\` and lets it install Python for the current user.
-3. **Run the setup** by double-clicking `setup.cmd`, or in a normal PowerShell (not as administrator):
+3. **Run the setup** by double-clicking `scripts/setup.cmd`, or in a normal PowerShell (not as administrator):
 
    ```powershell
    cd C:\OutageAssessment
-   powershell -ExecutionPolicy Bypass -File setup.ps1 -Autostart -Database D:\OutageAssessment\outages.sqlite3
+   powershell -ExecutionPolicy Bypass -File scripts/setup.ps1 -Autostart -Database D:\OutageAssessment\outages.sqlite3
    ```
 
    The script creates the Python environment in `backend\.venv`, builds the frontend if `frontend\dist` is
@@ -72,8 +72,8 @@ needs no PowerFactory and leaves the installation untouched.
 1. On the development machine: `backend/.venv/bin/python scripts/package_example.py` builds
    `release/ieee39-example.zip` (about 40 s; the example is built fresh through the real import path: two analyses,
    base case and 6 % more load, 6 planned outages each, with the network map in the Figma export format).
-2. On the Windows PC: set up the release package as usual (`setup.cmd`), unpack the example ZIP into the installed
-   folder (`ieee39-example` next to `setup.cmd`) and double-click `ieee39-example\start-example.cmd`. It opens the
+2. On the Windows PC: set up the release package as usual (`scripts/setup.cmd`), unpack the example ZIP into the installed
+   folder (`ieee39-example` next to `scripts/`) and double-click `ieee39-example\start-example.cmd`. It opens the
    example on `http://127.0.0.1:8770` (this PC only, no firewall rule; the installation keeps 8765). Closing the
    window stops it.
 3. Work through the checklist in `ieee39-example\README.txt`:
@@ -139,20 +139,20 @@ subnet. The server then runs read-only (see "Security"). Never forward the port 
 | Backup | copying the database while the server runs is not safe (WAL). Better `sqlite3 results.sqlite3 ".backup backup.sqlite3"` or stop the server briefly; **also copy the folder `results.values`** (the raw values, read-only files) as `backup.values` |
 | Read the results elsewhere | read-only views for Excel, Power BI and Python: [DATABASE.md](DATABASE.md) |
 | Archive an analysis | once: `backend\.venv\Scripts\python.exe -m pip install ".\backend[archive]"` (pyarrow; offline from the wheelhouse). Then `backend\.venv\Scripts\python.exe scripts\export_parquet.py --out D:\archive` writes the newest complete analysis as read-only Parquet files with a checksummed manifest; `--verify D:\archive\<id>` checks one later. Reads the database only, safe while the server runs. Details: [STORAGE.md](STORAGE.md) |
-| Update | unpack the new release package over the folder (configuration and database stay), run `setup.ps1` again, restart the task. If the new version reports "written by an earlier version", delete the database with `stop-dashboard.cmd -DeleteDatabase` and calculate again (see [DATABASE.md](DATABASE.md)) |
-| Stop the dashboard, release the database | double-click `stop-dashboard.cmd`: stops the autostart task, a Windows service of the same name and every server process of this folder, then checks that the database is free. `-DisableAutostart` keeps the task from starting again at logon; `-DeleteDatabase` deletes the database afterwards (asks first); `-DryRun` only shows what it would stop |
-| Remove | `deploy\windows\uninstall.ps1` (removes the task; the database stays) |
+| Update | unpack the new release package over the folder (configuration and database stay), run `scripts/setup.ps1` again, restart the task. If the new version reports "written by an earlier version", delete the database with `scripts/stop-dashboard.cmd -DeleteDatabase` and calculate again (see [DATABASE.md](DATABASE.md)) |
+| Stop the dashboard, release the database | double-click `scripts/stop-dashboard.cmd`: stops the autostart task, a Windows service of the same name and every server process of this folder, then checks that the database is free. `-DisableAutostart` keeps the task from starting again at logon; `-DeleteDatabase` deletes the database afterwards (asks first); `-DryRun` only shows what it would stop |
+| Remove | `scripts\uninstall.ps1` (removes the task; the database stays) |
 
 ## Troubleshooting
 
 | Observation | Cause and remedy |
 |---|---|
 | PowerFactory error like "too many values to unpack", "has no attribute" or "cannot import" | files of different releases were mixed (typical after copying single files, or with two copies of the project on the PC). Replace the complete folders `powerfactory\`, `scripts\` and `backend\app\` with the ones of one release, for example with `git pull`; single files cannot be mixed |
-| Warning "Dashboard not started: Backend is missing" or "Frontend build is missing" | the calculation still runs; only the dashboard is skipped. The message names the missing file. `frontend\dist` is not in git: run `setup.ps1 -RebuildFrontend` in this copy of the project, or use the complete release package |
+| Warning "Dashboard not started: Backend is missing" or "Frontend build is missing" | the calculation still runs; only the dashboard is skipped. The message names the missing file. `frontend\dist` is not in git: run `scripts/setup.ps1 -RebuildFrontend` in this copy of the project, or use the complete release package |
 | Script reports "not writable" or "not enough free space" | check the database folder; at least 2 GB free |
 | Note "Port is in use" | another process uses the port; change `port` in the configuration |
 | Message "read-only" or 403 | intended in network mode: nobody can switch the database |
-| The database cannot be deleted or replaced | a dashboard server still has it open; run `stop-dashboard.cmd` (with autostart the task would otherwise start the server again) |
+| The database cannot be deleted or replaced | a dashboard server still has it open; run `scripts/stop-dashboard.cmd` (with autostart the task would otherwise start the server again) |
 | Server stops after logoff | without autostart the server started by the script is tied to the PowerFactory process; use `-Autostart` |
 
 ## Security

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { analysisParams, useAnalysis } from './useAnalysis';
 import api from '../api/client';
 import { cellsQuery, committedPrefix, mergeCells, scenarioGroups, type AcrossIndex, type CellsPayload } from '../util/acrossLoad';
+import { loadError } from '../util/loadError';
 import type { AcrossData } from '../util/acrossScenarios';
 import { applyScope, restrictToGrid, type EvaluationScope, type GridSelection } from '../util/grids';
 import { useGridFilter } from './useGridFilter';
@@ -54,6 +55,7 @@ export interface AcrossLoad {
   failed: number;
   loading: boolean;
   error: string;
+  failures: string[];
 }
 
 /**
@@ -69,6 +71,7 @@ export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelectio
   const [parts, setParts] = useState<Record<string, CellsPayload | null>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [failures, setFailures] = useState<Record<string, string>>({});
   const [peerTick, setPeerTick] = useState(0);
   const self = useRef({});
 
@@ -81,6 +84,9 @@ export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelectio
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setIndex(null);
+    setParts({});
+    setFailures({});
     (async () => {
       try {
         const { data: idx } = await api.get<AcrossIndex>('/across-scenarios/index', { params: analysisParams(analysis) });
@@ -110,14 +116,20 @@ export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelectio
             const group = groups[g];
             const results = await Promise.allSettled(fetchCells(group));
             if (!active) return;
-            results.forEach((result, k) => arrived(group[k], result.status === 'fulfilled' ? result.value : null));
+            results.forEach((result, k) => {
+              arrived(group[k], result.status === 'fulfilled' ? result.value : null);
+              if (result.status === 'rejected') {
+                const name = idx.scenarios.find(s => s.id === group[k])?.name ?? group[k];
+                setFailures(previous => ({ ...previous, [group[k]]: `${name}: ${loadError(result.reason).message}` }));
+              }
+            });
           }
         };
         await Promise.all(Array.from({ length: Math.min(CONCURRENCY, groups.length) }, worker));
         if (timer !== undefined) clearTimeout(timer);
         flush();
-      } catch {
-        if (active) setError('The evaluation across all scenarios could not be loaded.');
+      } catch (failure) {
+        if (active) setError(loadError(failure).message);
       } finally {
         if (active) setLoading(false);
       }
@@ -133,5 +145,5 @@ export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelectio
   const data = useMemo(() => (merged ? applyScope(restrictToGrid(merged, grid, kv), scope) : null), [merged, grid, kv, scope]);
   const total = index ? index.scenarios.filter((scenario) => !scope.cases.includes(scenario.id)).length : 0;
   const failed = index ? index.scenarios.filter((scenario) => parts[scenario.id] === null).length : 0;
-  return { data, total, shown: data?.scenarios.length ?? 0, failed, loading, error };
+  return { data, total, shown: data?.scenarios.length ?? 0, failed, loading, error, failures: Object.values(failures) };
 }

@@ -5,7 +5,7 @@
 Point an external **ComPython** in the active study case at
 `powerfactory/start_assessment.py`. Use a normal ComPython; no IntReport or
 report template is required. On Windows, the starter prepares missing backend packages and frontend
-builds automatically, with a separate progress window before loading Qt. Manual `setup.cmd` / `setup.ps1`
+builds automatically, with a separate progress window before loading Qt. Manual `scripts/setup.cmd` / `scripts/setup.ps1`
 is optional. PowerFactory needs Python 3.12 or newer.
 
 1. The starter starts the local dashboard server at once (or reuses the one
@@ -227,13 +227,13 @@ run stamp: this creates a new named import without repeating the PowerFactory ca
 For contingency results, the importer reads the row-axis object or resolves its stored index using `GetObj`.
 DIgSILENT explains the index/object distinction in its [ElmRes result-reading FAQ](https://www.digsilent.net/en/faq-reader-powerfactory/how-can-i-read-data-from-a-result-file-elmres-via-script.html).
 If no native contingency identity can be resolved, the import keeps the row's raw cells and diagnostic calls
-in `gl_unresolved_rows`, marks the result **incomplete**, and shows the reason in the source assessment panel.
+in `gl_unresolved_rows` and marks the result **incomplete** with the reason in the stored assessment.
 It does not guess an identity or turn missing coverage into zero or a successful n-1 verdict. The original
 n-1 source evaluator reports **NOT EVALUATED** in that case. Other imported results remain available.
 
 `GET /api/simulation/gridlens/results/{id}/unresolved-rows?offset=0&limit=100` returns paginated raw rows,
-including study time, native row index, diagnostic API calls and raw column values/codes. The panel links to
-this endpoint; the full archive preserves all rows. To recover from the former Step 6 import error, choose
+including study time, native row index, diagnostic API calls and raw column values/codes. The full archive
+preserves all rows. To recover from the former Step 6 import error, choose
 the kept run in **Results** and import it again using the updated script. No recalculation is required.
 
 After updating an existing installation, stop the old dashboard server once before starting the new backend.
@@ -242,12 +242,11 @@ The starter rebuilds a frontend whose source files are newer than its build auto
 
 ## Finding n-1 results and running a read-only diagnostic
 
-Select the intended calculation in **Analysis**. In **PowerFactory assessment**, each case lists its stored
-n-1 and (n-1)' results with expanded extrema tables. Overload-pair charts use the native sweep index
+Select the intended calculation and open **N-1 & Inselnetze** for the overload-pair charts. These use the native sweep index
 (`GET /api/simulation/gridlens/sweeps?analysis=<id>`) independently of QDS. Only imported sweep types are
 enabled: a calculation containing only n-1 selects n-1 automatically. The pair charts show overloads only;
 an empty pair chart does not mean that no results were imported. Sparse code-3 cells have no numeric value
-to plot; the extrema table and source import status show what is actually available.
+to plot. The stored assessment and the `/results/{id}/extremes` API provide the source import status and extrema.
 
 Storage: `gl_results` links result kind/status to calculation and case, `gl_contingencies` identifies faults,
 `gl_times` records study times, `gl_columns` describes recorded quantities, and `gl_values` holds sparse raw

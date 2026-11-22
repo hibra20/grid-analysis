@@ -116,3 +116,13 @@
 .nw-compare-table td.is-worst { color:var(--ab-severe, #c94f55); }
 .nw-compare-table tr[aria-selected=true] td { background:var(--grid-control-hover); }
 .nw-compare-table button.nw-sort { background:transparent; border:0; color:inherit; font:inherit; cursor:pointer; padding:0; }
+.nw-context { position:relative; z-index:30; }
+.nw-context .scope-list, .nw-context .global-filter { font-size:12px; }
+.nw-map-context { padding:10px 20px; color:var(--grid-muted); font-size:12px; border-bottom:1px solid var(--grid-border); }
+.nw-map-context a { color:var(--grid-primary); text-decoration:underline; }
+.nw-map-help { padding:8px 20px 0; }
+.nw-map-help .ab-map__files { max-width:900px; }
+.nw-map-context strong { color:var(--grid-text); font-weight:600; }
+/* The calculation picker needs its 260 px; as a flex child with min-width 140 px it overlapped the scenario select. */
+.nw-context>div:has(> .min-w-\[260px\]) { min-width:260px; }
+@media(max-width:760px) { .nw-context>div:has(> .min-w-\[260px\]) { min-width:0; flex-basis:100%; } }

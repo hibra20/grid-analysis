@@ -75,6 +75,8 @@ export interface AcrossScenario {
   outages: AcrossOutage[];
   outaged_element_ids: string[];
   has_lodf: boolean;
+  /** Duration of this scenario's stored simulation, added when its cells are loaded. */
+  period_hours?: number;
   /** Why this scenario has no LODF: the load flow has no solution without its equipment, or it cuts off branches. */
   lodf_note?: string | null;
   /** Worst calculation state of its REF and OUTAGE run: completed, incomplete, not_converged or failed. */
@@ -461,7 +463,6 @@ export const fmtPeriod = (hours: number): string =>
 
 export const SUMMARY_IDS = {
   kpis: 'across-kpis',
-  radar: 'across-radar',
   overview: 'across-overview',
   profile: 'across-profile',
   charts: 'across-charts',
@@ -471,8 +472,6 @@ export const SUMMARY_IDS = {
   details: 'across-details',
   timepoint: 'across-timepoint',
   asset: 'across-asset',
-  /** Load, generation and transit per area (needs active power recorded in PowerFactory). */
-  areas: 'across-areas',
 } as const;
 
 export interface SummarySection {
@@ -495,11 +494,9 @@ export function summarySections(
     { id: SUMMARY_IDS.details, label: 'Scenario details' },
     { id: SUMMARY_IDS.timepoint, label: 'Time point' },
     { id: SUMMARY_IDS.asset, label: 'Asset' },
-    { id: SUMMARY_IDS.areas, label: 'Areas' },
     ...(busCount > 0 ? [{ id: SUMMARY_IDS.voltage, label: 'Voltage', count: busCount }] : []),
     { id: SUMMARY_IDS.heatmap, label: 'Matrix', count: a.lines.length },
-    { id: SUMMARY_IDS.charts, label: 'Comparison', count: 4 },
-    { id: SUMMARY_IDS.radar, label: 'Radar' },
+    { id: SUMMARY_IDS.charts, label: 'Comparison', count: 3 },
     { id: SUMMARY_IDS.table, label: 'Detail table' },
   ];
 }

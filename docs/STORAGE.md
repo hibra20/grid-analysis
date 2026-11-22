@@ -121,7 +121,7 @@ SQLite 231 MB · Parquet archive 60 MB (export 3.3 s, 242 MB peak memory). Peak 
 
 ### Projection to the target size
 
-Target: 100,000 assets × 8,760 hourly steps × 3 variables = 2.6 billion values per QDS run (`dev.md`, section 5).
+Target: 100,000 assets × 8,760 hourly steps × 3 variables = 2.6 billion values per QDS run ([dev.md](dev.md), section 5).
 
 | | per run | 10 runs |
 |---|---|---|

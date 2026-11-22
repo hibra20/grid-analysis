@@ -4,11 +4,14 @@ import api from '../api/client';
 import { analysisParams, useAnalysis } from '../hooks/useAnalysis';
 import { useGridFilter } from '../hooks/useGridFilter';
 import { FULL_SCOPE, gridLabel, isNarrowed, type GridInfo } from '../util/grids';
+import { useScenarioSelection } from '../hooks/useScenarioSelection';
+import TimeRangeControl from './TimeRangeControl';
+import { gridlens } from '../api/gridlens';
 
 interface Option<T> { value: T; label: string; count?: number }
 
 /** A dropdown with one checkbox per option: everything ticked = nothing excluded; unticking excludes. */
-function ExcludeList<T extends string | number>({ label, noun, options, excluded, onChange, loading }: {
+export function ExcludeList<T extends string | number>({ label, noun, options, excluded, onChange, loading }: {
   label: string;
   noun: string;
   options: Option<T>[];
@@ -17,6 +20,7 @@ function ExcludeList<T extends string | number>({ label, noun, options, excluded
   loading: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -39,13 +43,15 @@ function ExcludeList<T extends string | number>({ label, noun, options, excluded
       </button>
       {open && (
         <div className="scope-list__panel" role="dialog" aria-label={label}>
+          <input type="search" className="ab-control" aria-label={`${label} suchen`} placeholder={`${label} suchen …`} value={query} onChange={e => setQuery(e.target.value)} />
+          <button type="button" className="ab-chip" onClick={() => { onChange([]); setQuery(''); }}>Zurücksetzen</button>
           <label className="scope-list__item scope-list__all">
             <input type="checkbox" checked={excluded.length === 0}
               onChange={() => onChange(excluded.length === 0 ? options.map((o) => o.value) : [])} />
             <span>All {noun}</span>
           </label>
           <div className="scope-list__items">
-            {options.map((o) => (
+            {options.filter(o => o.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map((o) => (
               <label key={String(o.value)} className="scope-list__item">
                 <input type="checkbox" checked={!excluded.includes(o.value)} onChange={() => toggle(o.value)} />
                 <span className="scope-list__label">{o.label}</span>
@@ -64,12 +70,18 @@ function ExcludeList<T extends string | number>({ label, noun, options, excluded
  * What the evaluation covers: grids, voltage levels and cases. Everything is evaluated unless unticked here;
  * excluded equipment and cases count nowhere (key figures, verdicts, violations, tables, charts of this page).
  */
-export default function EvaluationScopeBar({ refreshKey }: { refreshKey: number }) {
+export default function EvaluationScopeBar({ refreshKey, scenarioSelect = true }: {
+  refreshKey: number;
+  /** False where the page has its own scenario select bound to the same global choice (network map). */
+  scenarioSelect?: boolean;
+}) {
   const { analysis } = useAnalysis();
   const { scope, setScope } = useGridFilter();
+  const selection = useScenarioSelection();
   const [grids, setGrids] = useState<{ key: string; items: GridInfo[] } | null>(null);
   const [levels, setLevels] = useState<{ key: string; items: { kv: number; elements: number }[] } | null>(null);
   const [cases, setCases] = useState<{ key: string; items: { id: string; name: string }[] } | null>(null);
+  const [n1Cases, setN1Cases] = useState<{ key: string; items: { id: string; name: string }[] } | null>(null);
   const key = `${analysis}|${refreshKey}`;
   useEffect(() => {
     const controller = new AbortController();
@@ -80,13 +92,21 @@ export default function EvaluationScopeBar({ refreshKey }: { refreshKey: number 
       .then((r) => setLevels({ key, items: Array.isArray(r.data) ? r.data : [] })).catch(() => undefined);
     api.get<{ scenarios: { id: string; name: string }[] }>('/across-scenarios/index', { params, signal: controller.signal })
       .then((r) => setCases({ key, items: r.data.scenarios ?? [] })).catch(() => undefined);
+    // Scenarios with n-1 results only are not in the time-series index; the detail views (n-1) still need them.
+    gridlens.sweeps(analysis, controller.signal)
+      .then((index) => setN1Cases({ key, items: index.scenarios.map((x) => ({ id: x.id, name: x.name })) })).catch(() => undefined);
     return () => controller.abort();
   }, [analysis, key]);
   const gridItems = grids?.key === key ? grids.items : null;
   const levelItems = levels?.key === key ? levels.items : null;
   const caseItems = cases?.key === key ? cases.items : null;
+  const n1Only = n1Cases?.key === key && caseItems ? n1Cases.items.filter((x) => !caseItems.some((c) => c.id === x.id)) : [];
   return (
     <>
+      {scenarioSelect && <label className="global-filter"><span className="grid-form-label">Szenario · Übersicht &amp; Details</span><select className="grid-form-input" aria-label="Globales Szenario" value={selection.scenario ?? ''} onChange={e => selection.setScenario(e.target.value || null)}>
+        <option value="">Alle · Details automatisch</option>{(caseItems ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        {n1Only.length > 0 && <optgroup label="Nur n-1-Ergebnisse">{n1Only.map(c => <option key={c.id} value={c.id}>{c.name} · nur n-1</option>)}</optgroup>}
+      </select></label>}
       <ExcludeList label="Grids" noun="grids" loading={!gridItems} excluded={scope.grids}
         options={(gridItems ?? []).map((g) => ({ value: g.name, label: gridLabel(g.name), count: g.elements }))}
         onChange={(next) => setScope({ ...scope, grids: next })} />
@@ -96,6 +116,16 @@ export default function EvaluationScopeBar({ refreshKey }: { refreshKey: number 
       <ExcludeList label="Cases" noun="cases" loading={!caseItems} excluded={scope.cases}
         options={(caseItems ?? []).map((c, i) => ({ value: c.id, label: `S${String(i + 1).padStart(2, '0')} · ${c.name}` }))}
         onChange={(next) => setScope({ ...scope, cases: next })} />
+      <details className="global-filter__advanced"><summary className="ab-chip">Referenz, Vergleich & Zeit</summary><div className="global-filter__panel">
+        <label className="global-filter"><span className="grid-form-label">Referenz für Szenariovergleich</span><select className="grid-form-input" value={selection.reference ?? ''} onChange={e => selection.setReference(e.target.value || null)} aria-label="Referenzszenario"><option value="">Native REF je Fall</option>{(caseItems ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <ExcludeList label="Vergleichsszenarien" noun="Vergleichsfälle" loading={!caseItems}
+          options={(caseItems ?? []).map(c => ({ value: c.id, label: c.name }))}
+          excluded={selection.comparisons !== null ? (caseItems ?? []).filter(c => !selection.comparisons?.includes(c.id)).map(c => c.id) : []}
+          onChange={excluded => selection.setComparisons(excluded.length ? (caseItems ?? []).filter(c => !excluded.includes(c.id)).map(c => c.id) : null)} />
+        <TimeRangeControl />
+        <label className="global-filter"><span className="grid-form-label">Zielauflösung · Zeitverläufe</span><select className="grid-form-input" aria-label="Globale Zeitauflösung" value={selection.resolution} onChange={e => selection.setResolution(Number(e.target.value))}><option value={0}>Native / automatische Darstellung</option><option value={60}>1 Stunde</option><option value={240}>4 Stunden</option><option value={1440}>1 Tag</option></select></label>
+        <p className="ab-sub">Zeitraum und Auflösung steuern Zeitverläufe und Kontingenzabfragen. Gesamtbewertung und Kostenübersicht beziehen sich auf den gesamten gespeicherten Lauf. Die technische Bewertung behält die gespeicherte native REF. Custom Charts verwenden eigene Einstellungen.</p>
+      </div></details>
       {isNarrowed(scope) && (
         <div className="flex flex-col">
           <span aria-hidden className="mb-1 block h-4 text-xs">&nbsp;</span>

@@ -7,6 +7,8 @@ from threading import RLock
 from app.simulation import settings
 from app.analysis import schema
 from app.analysis.repository import AnalysisRepository
+from app.core.validation import DataValidationError, require_valid, report, issue, describe
+from app.core.errors import StorageUnavailableError
 
 _repositories = {}
 _lock = RLock()
@@ -24,11 +26,14 @@ def select_database(value):
     """Only attach an existing, compatible results file; never create a typo path."""
     path = Path(value).expanduser()
     if not path.is_absolute() or not path.is_file():
-        raise ValueError(
-            "Please enter the absolute path of an existing results database."
-        )
+        checked = report(str(path))
+        issue(checked, 'database.path', 'Absoluter Pfad einer vorhandenen SQLite-Ergebnisdatei', describe(value),
+              'Dateiname und absoluten Pfad korrigieren; die Datei zuerst auf diesen Rechner kopieren.', code='missing_file')
+        raise DataValidationError(checked)
     path = path.resolve()
     try:
+        from app.analysis.validation import inspect_database
+        require_valid(inspect_database(path, upgrade=True))
         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
             required = {
                 "schema_migrations",
@@ -67,11 +72,17 @@ def select_database(value):
         from app.simulation.store import ScenarioStore
 
         ScenarioStore(str(path)).close()
+        require_valid(inspect_database(path, all_analyses=True))
         with _lock:
             if str(path) not in _repositories:
                 _repositories[str(path)] = AnalysisRepository(str(path))
             settings.ANALYSIS_DB_PATH = str(path)
             settings.ANALYSIS_MODE = "sqlite"
+    except DataValidationError:
+        raise
+    except (PermissionError, sqlite3.OperationalError) as exc:
+        raise StorageUnavailableError('Die Ergebnisdatei ist nicht verfügbar. Dateiberechtigungen und laufende Schreibvorgänge prüfen.',
+                                      suggested_action='Zugriff auf die Datei erlauben und nach Abschluss des Schreibvorgangs erneut laden.') from exc
     except (sqlite3.Error, OSError, RuntimeError) as exc:
         raise ValueError(
             "The results database could not be opened: " + str(exc)

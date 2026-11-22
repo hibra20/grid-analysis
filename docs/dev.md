@@ -52,7 +52,7 @@ Lies vor jeder Planung diese Dateien: `README.md`, `docs/GRIDLENS.md`, `docs/DAT
   ein Port (Standard 8765, `127.0.0.1`). Kein Login; die API schreibt keine Ergebnisse (einzige
   Ausnahme: lokaler Wechsel der Datenbankdatei, gesperrt sobald der Server im Netz erreichbar ist).
 - Zusammenfassung: Key figures (KPIs), Bewertung je Szenario, Lastprofil, Szenariodetails, Spannungsmatrix,
-  Betriebsmittel×Szenario-Matrix, Vergleichs-Charts, Radar, Detailtabelle (virtualisiert), **n-1-Auswertung (Vorher → Nachher, Sankey)**
+  Betriebsmittel×Szenario-Matrix, Vergleichs-Charts, Detailtabelle (virtualisiert), **n-1-Auswertung (Vorher → Nachher, Sankey)**
   (je Leitung: Auslastung vor/nach n-1 und auslösender Ausfall).
 - „Added charts“: 20 Vorlagen in 5 Kategorien (Zeitreihen, Verteilung inkl. Boxplot/Dauerlinie,
   Grenzwerte, Korrelation inkl. 3D, Szenariobewertung), PNG-Export.
@@ -216,7 +216,7 @@ Geprüft in Phase 1 (2026-11-07) gegen den Code; Diagramme, Messwerte und Belege
 | **Analysen sauber getrennt** (Voraussetzung für alles Weitere) | **behoben (Phase 2):** jede Analyse für sich, Standard die neueste, Feld „Analysis“ im Kopf; jedes Szenario mit dem Katalog seines Imports | – |
 | Analyseverwaltung: suchen, filtern (Modell, Version, Projekt, Datum, Anwender), Status, Quelle PF/extern, Mehrfachauswahl | **vorhanden (Phase 3b):** Dialog „Compare“: Suche (Projekt, Studienfall, Lauf, Version, Datum), Statusfilter, Auswahl von zwei Analysen | Filter nach Anwender (erst wenn `created_by` befüllt ist) |
 | KPI-Übersicht reagiert auf Filter | vorhanden (Key figures) | um Spannungsebene/Zeitraum-Filter erweitern |
-| Szenario vs. Referenz, Deltas, Ranking | vorhanden (Matrix, Comparison, Radar, Detailtabelle); **Phase 3b:** Analyse A gegen B mit Vergleichbarkeitsprüfung (Projekt, Studienfall, Version, Zeitraum, Einstellungen, Elemente, Ausfallfenster), Szenariopaare nach ausgeschalteten Betriebsmitteln, je Paar alle Elemente mit A, B und B − A (seitenweise, Suche, CSV) | Vergleich eines Assets über mehrere Analysen |
+| Szenario vs. Referenz, Deltas, Ranking | vorhanden (Matrix, Comparison, Detailtabelle); **Phase 3b:** Analyse A gegen B mit Vergleichbarkeitsprüfung (Projekt, Studienfall, Version, Zeitraum, Einstellungen, Elemente, Ausfallfenster), Szenariopaare nach ausgeschalteten Betriebsmitteln, je Paar alle Elemente mit A, B und B − A (seitenweise, Suche, CSV) | Vergleich eines Assets über mehrere Analysen |
 | n-1-Auswertung | **umgebaut (2026-11-15):** Arbeitsbereich „n-1 review“ und „Add chart“: Vorher → Nachher je Paar „überlastete Leitung ← Ausfall“ und Sankey Ausfall → überlastete Leitungen; der Gantt ist entfernt | Zeitverlauf eines Paars per Klick, Spannung |
 | Zeitpunkt-Ansicht (Netzzustand zu t) | **vorhanden (Phase 3):** Zeitverlauf je Szenario gegen REF, kritische Zeitpunkte, alle Elemente zu t (seitenweise, CSV); Verdichtung `pf_run_times` beim Import | Zeitverlauf bei 15-min-Daten reduziert ausliefern |
 | Asset-Explorer | **vorhanden (Phase 3):** Stammdaten, Kennzahlen je Szenario, n-1 je Fall, Zeitreihe gegen REF, CSV | Vergleich eines Assets über mehrere Analysen |
@@ -224,7 +224,7 @@ Geprüft in Phase 1 (2026-11-07) gegen den Code; Diagramme, Messwerte und Belege
 | Bookmarks für Filter/Layouts | **vorhanden (Phase 3b):** benannte Bookmarks (Analyse gepinnt, Grid, Spannungsebene, Szenario), als Link und als Datei teilbar; die Adresszeile ist immer die aktuelle Ansicht | Abschnitt und Diagramm-Layout im Bookmark |
 | Diagramme konfigurierbar, PNG-Export | **vorhanden (Phase 3):** 20 Vorlagen, PNG für jedes Diagramm, CSV für Detailtabelle, Zeitpunkt und Asset, JSON für das Restore-Paket | CSV der Diagrammdaten in „Added charts“ |
 | Fehlende Werte sichtbar, Downsampling erhält Spitzen | **behoben (Phase 2):** Lücken mit Zustand, `MINMAX` als Standard, Zustandskatalog `/states` | Anzeige des Zustands im Tooltip (Phase 3) |
-| Last- und Erzeugungsanalyse | **vorhanden (2026-11-08):** Widget „Areas“ je Netzgebiet: Last, Erzeugung, Saldo, Flüsse zwischen Gebieten, Transit, Tages-Heatmap, Szenario gegen REF (`docs/AREAS.md`); nur wenn die Wirkleistung in ComStatsim aufgezeichnet ist, sonst „Cannot evaluate“ mit den fehlenden Variablen | Gruppierung nach PowerFactory-Areas/-Zonen; nach Erzeugungstyp |
+| Last- und Erzeugungsanalyse | **per API:** Last, Erzeugung, Saldo, Gebietsflüsse und Transit gegen REF bei aufgezeichneter Wirkleistung (`docs/AREAS.md`) | Gruppierung nach PowerFactory-Areas/-Zonen und Erzeugungstyp |
 | Grenzwerte konfigurierbar | **vorhanden (Phase 3b):** Dialog „Limits“ (Lastbänder, Spannungsband, Abstand, Reserve, Verschärfung), je Browser; Quelle im Dialog benannt | zentral für alle Nutzer (nur mit E1) |
 | Tabellen: Suche, Sortierung, Virtualisierung | **vorhanden (Phase 3b):** Virtualisierung; Betriebsmittelliste ab 2.000 Elementen mit Server-Suche; Netzzustand seitenweise; große Analysen listen relevante Elemente (bei 100.000: 65 MB → 10 MB je Szenario, Bewertungen exakt) | – |
 | Netzkarte | fehlt (bewusst entfernt) | nur nach E3 |

@@ -13,6 +13,7 @@ import {
   type AcrossKpis,
   type ScenarioStats,
 } from '../../util/acrossScenarios';
+import VerdictBadge from './VerdictBadge';
 
 interface Props {
   kpis: AcrossKpis;
@@ -52,32 +53,34 @@ export default memo(function AcrossKpis({ kpis, scenarios, assessments }: Props)
   const share = n > 0 ? Math.round((kpis.scenariosOverloaded / n) * 100) : 0;
   const max = kpis.maxLoading;
   const critical: ScenarioStats | null = kpis.criticalScenario;
+  const scenario = scenarios.length === 1 ? scenarios[0] : null;
+  const assessment = scenario ? assessments.get(scenario.scenario.id) : undefined;
 
   return (
-    <div className="ab-kpis" role="list" aria-label="Summary across all scenarios">
-      <div className="ab-kpi" title="Assessment of all scenarios according to the criteria in config/assessment.ts">
+    <div className="ab-kpis" role="group" aria-label={scenario ? `Summary for ${scenario.scenario.name}` : 'Summary across all scenarios'}>
+      <div className="ab-kpi">
         <div className="ab-kpi__label">Assessment</div>
-        <div className="ab-vcounts">
+        {assessment ? <div className="ab-vcounts"><VerdictBadge verdict={assessment.verdict} title={assessment.reasons.join('\n') || undefined} /></div> : <div className="ab-vcounts">
           {(['permissible', 'conditional', 'not-permissible'] as Verdict[]).map((v) => (
             <span key={v} className={`ab-vcount ab-verdict--${v}`} title={`${VERDICTS[v].label}: ${VERDICTS[v].description}`} style={{ '--v': `var(--ab-v-${v})` } as CSSProperties}>
               <span aria-hidden>{VERDICTS[v].glyph}</span> {counts[v]}
             </span>
           ))}
-        </div>
-        <div className="ab-kpi__sub">{n} scenarios{kpis.periodHours > 0 ? ` · Period ${fmtPeriod(kpis.periodHours)}` : ''}</div>
+        </div>}
+        <div className="ab-kpi__sub">{scenario ? `${scenario.code} · ${scenario.scenario.name}` : `${n} scenarios`}{kpis.periodHours > 0 ? ` · Period ${fmtPeriod(kpis.periodHours)}` : ''}</div>
       </div>
-      <Kpi
+      {!scenario && <Kpi
         label="Scenarios with overload"
         value={`${kpis.scenariosOverloaded} / ${n}`}
         tone={kpis.scenariosOverloaded > 0 ? 'light' : undefined}
         sub={`${share} % of the scenarios > 100 %`}
-      />
+      />}
       <Kpi
         label="Equipment > 100 %"
-        value={String(kpis.linesOverloaded)}
+        value={scenario?.total === 0 ? '–' : String(kpis.linesOverloaded)}
         tone={kpis.linesOverloaded > 0 ? 'light' : undefined}
-        sub={kpis.linesOverloaded > 0 ? `${kpis.linesRecurring} thereof in ≥ ${ANALYSIS.recurringMinScenarios} scenarios` : 'in no scenario'}
-        title="Lines above 100 % in at least one scenario; thereof recurring in several scenarios"
+        sub={scenario ? undefined : kpis.linesOverloaded > 0 ? `${kpis.linesRecurring} thereof in ≥ ${ANALYSIS.recurringMinScenarios} scenarios` : 'in no scenario'}
+        title={scenario ? 'Equipment above 100 % in this scenario' : 'Equipment above 100 % in at least one scenario'}
       />
       <Kpi
         label="Longest overload"
@@ -108,7 +111,7 @@ export default memo(function AcrossKpis({ kpis, scenarios, assessments }: Props)
         sub={kpis.maxLodf ? place(kpis.maxLodf.line, kpis.maxLodf.scenarioId) : lodfStatus(scenarios.map((s) => s.scenario))?.short ?? '–'}
         title={kpis.maxLodf ? place(kpis.maxLodf.line, kpis.maxLodf.scenarioId) : lodfStatus(scenarios.map((s) => s.scenario))?.text}
       />
-      <Kpi
+      {!scenario && <Kpi
         label="Most critical scenario"
         value={critical ? critical.code : '–'}
         tone={critical ? bandOf(critical.maxValue ?? 0).id : undefined}
@@ -116,7 +119,7 @@ export default memo(function AcrossKpis({ kpis, scenarios, assessments }: Props)
           ? `${critical.scenario.name} · ${critical.n100} Equipment > 100 %`
           : 'no overload'}
         title={critical?.scenario.name}
-      />
+      />}
     </div>
   );
 });

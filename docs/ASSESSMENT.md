@@ -41,16 +41,16 @@ The navigation and the page follow the path of an assessment:
 
 | Section | Question |
 |---|---|
-| Key figures | How many scenarios are permissible, conditional, not permissible? Where are the extremes? |
+| Assessment overview | What verdicts, extremes and calculation context apply to all included scenarios or the selected scenario? |
 | Assessment | Verdict per scenario with reasons, outage, timeline, distribution |
 | Profile, scenario details | When and for how long is the chosen scenario critical? |
 | Voltage | Which busbar leaves the band? |
 | Matrix | Which equipment is loaded how much in which scenario? |
-| Charts, radar | Comparison across all scenarios (loading, duration, change, LODF) |
+| Scenario comparison | Ranked loading, overload duration and loading change for the chosen comparison cases, with a configurable limit per plot |
 | Detail table | Every number, sortable |
 
 The **Grid** dropdown in the filter bar restricts the whole page to one PowerFactory grid (ElmNet),
-e.g. *D7 Grid*: the equipment dropdown, key figures, verdicts, profile, voltage, matrix, charts, radar,
+e.g. *D7 Grid*: the equipment dropdown, key figures, verdicts, profile, voltage, matrix, charts,
 detail table and the added scenario charts. The grid of an element comes from its stored PowerFactory
 path, so it works for databases written before the filter existed. The choice is remembered per browser.
 
@@ -66,10 +66,9 @@ header of every workspace; added time series are drawn under **Charts** (elsewhe
 
 | View | Grid | Voltage level |
 |---|---|---|
-| Assessment, matrix, comparison, radar, detail table, scenario charts of **Add chart** | yes | yes |
+| Assessment, matrix, comparison, detail table, scenario charts of **Add chart** | yes | yes |
 | Network at a time, network map (elements outside are greyed), loading profile | yes | yes |
 | n-1 review and n-1 charts | the overloaded branch lies there (the failing one may lie anywhere) | yes |
-| Areas | only that area and the flows touching it | does not apply (a balance sums every level; the widget says so) |
 | Compare A against B (elements) | yes | yes |
 | Equipment list of the header, asset view | yes | yes |
 
@@ -129,7 +128,7 @@ All equipment is assessed: lines and transformers by loading, busbars by voltage
 | Permissible | otherwise, with highest loading and reserve |
 
 The verdict is a decision aid according to these criteria, not an approval. The type filter
-(All / Lines / Transformers) only narrows matrix, charts, radar and table.
+(All / Lines / Transformers) only narrows the comparison plots, matrix and table.
 
 **Voltage:** the band is central, **0.90 to 1.10 p.u.**, and applies to all results stored in p.u.
 Results in kV are judged against the limits stored with them; without limits no violation is derived.
@@ -156,7 +155,7 @@ dictionary per value, and are sent without a second encoding pass: a year at 15 
 3. Per scenario two grouped SQL passes over the loading series (REF and OUTAGE) plus a few for voltage
    are enough. The result is cached in the server; saved scenarios never change, so a refresh only
    loads new scenarios.
-4. Sections below the assessment (profile, details, voltage, matrix, charts, radar, table) mount only
+4. Sections below the assessment (profile, details, voltage, matrix, charts, table) mount only
    when they come close to the viewport or the navigation jumps to them. Only then are their code and
    data loaded. `GET .../{id}/profile` reduces a time series to at most 300 points (maximum per
    bucket, peaks are kept).

@@ -206,6 +206,12 @@ export function assessScenario(
   if (caused + aggravated + voltageCaused > 0) verdict = 'not-permissible';
   else if (preexisting + pushed + lowReserve + voltagePre + voltageNear > 0) verdict = 'conditional';
   else verdict = 'permissible';
+  const incomplete = ['failed', 'not_converged', 'incomplete', 'partial'].includes(scenario.status ?? '')
+    || [scenario.quality?.REF, scenario.quality?.OUTAGE].some(q => q && ((q.not_converged ?? 0) > 0 || q.steps_with_missing > 0));
+  if (incomplete) {
+    reasons.push('Incomplete or non-converged results: recorded violations remain valid; technical clearance cannot be confirmed. See data quality.');
+    if (verdict === 'permissible') verdict = 'unknown';
+  }
   if (verdict === 'permissible' && worst) {
     reasons.push(`Highest loading ${pct(worst.value)} (${worst.name}), reserve ${UP_TO_ONE_DECIMAL.format(worst.reserve)} pp`);
   }

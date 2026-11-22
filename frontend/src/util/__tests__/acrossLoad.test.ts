@@ -20,6 +20,7 @@ test('merge assembles lines and busbars across scenarios; base is the largest RE
   assert.equal(data.lines[0].base, 70);
   assert.deepEqual(Object.keys(data.lines[0].cells), ['a', 'b', 'c']);
   assert.equal(data.period_hours, 48);
+  assert.deepEqual(data.scenarios.map(s => s.period_hours), [24, 48, 24]);
   assert.equal(data.buses[0].limits?.[1], 1.1);
   assert.equal(data.has_lodf, true);
 });

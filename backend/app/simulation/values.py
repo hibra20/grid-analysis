@@ -13,6 +13,7 @@ Writing (the bridge, inside PowerFactory) needs pyarrow; reading (the dashboard)
 """
 
 import hashlib
+import json
 import os
 import sqlite3
 import stat
@@ -65,6 +66,14 @@ def check_writer():
     _arrow()
 
 
+def value_schema(pa):
+    return pa.schema([
+        pa.field("series_id", pa.int64(), nullable=False),
+        pa.field("t", pa.int64(), nullable=False),
+        pa.field("value", pa.float64()),
+    ])
+
+
 class ValueWriter:
     """Streams the values of one run into its Parquet file while the bridge reads the series of the run.
 
@@ -80,11 +89,7 @@ class ValueWriter:
         self.name = f"{run_id}.parquet"
         self.target = self.base / self.name
         self.partial = self.base / (self.name + ".partial")
-        self.schema = self.pa.schema([
-            self.pa.field("series_id", self.pa.int64(), nullable=False),
-            self.pa.field("t", self.pa.int64(), nullable=False),
-            self.pa.field("value", self.pa.float64()),
-        ])
+        self.schema = value_schema(self.pa)
         self.writer = self.pq.ParquetWriter(self.partial, self.schema, compression=COMPRESSION, write_statistics=True)
         self.pending = []  # (series_id, values)
         self.rows = 0
@@ -205,6 +210,11 @@ def _row_type(names):
 # One shared DuckDB instance, with one cached schema per run file (at most 32). A schema holds immutable metadata
 # and a view on Parquet. Queries use independent cursors; eviction drops a schema after its active queries finish.
 _ENGINES = TTLCache(max_entries=32, ttl_seconds=3600)
+# Small selections (the generators of the map, one equipment) at one time: the row group of that week is decoded anyway,
+# so its whole block is kept and the next hours of the week (time slider, arrow keys) are answered from memory.
+# Keyed by the file's identity, so a replaced run file is never answered from an old block.
+_BLOCKS = TTLCache(max_entries=96, ttl_seconds=900)
+BLOCK_CACHE_IDS = 1000
 _INSTANCE_LOCK = threading.Lock()
 _INSTANCE = None
 _METADATA_COLUMNS = {
@@ -233,6 +243,31 @@ def _location(db, run_id):
     except sqlite3.OperationalError:  # a results file without the PowerFactory tables: values only in SQLite
         return None
     return row[0] if row else None
+
+
+def sqlite_in(column):
+    """`column IN (…)` over a JSON list bound as one parameter: no SQLite variable limit (32,766) for 30,000 ids."""
+    return column + " IN (SELECT value FROM json_each(?))"
+
+
+class IdList(tuple):
+    """Any number of ids bound as ONE parameter of :func:`query`; the SQL says ``column IN IDS`` (see :data:`IDS`).
+
+    :func:`query` turns it into the form of the engine that actually runs the query: a JSON list read by json_each
+    in SQLite, a list read by unnest in DuckDB. So neither SQLite's variable limit (32,766) nor a huge SQL text
+    applies to 30,000 ids. Must not be empty."""
+
+
+IDS = "__IDS__"
+
+
+def _bind_id_lists(sql, params, sqlite):
+    if not any(isinstance(p, IdList) for p in params):
+        return sql, params
+    if sql.count(IDS) != sum(isinstance(p, IdList) for p in params):
+        raise ValueError("every IdList parameter needs exactly one IDS marker in the SQL")
+    sql = sql.replace(IDS, "(SELECT value FROM json_each(?))" if sqlite else "(SELECT unnest(?))")
+    return sql, tuple((json.dumps(list(p)) if sqlite else list(p)) if isinstance(p, IdList) else p for p in params)
 
 
 def _instance():
@@ -306,7 +341,7 @@ def _query_cursor(db, run_id, sql, params, lock):
     with guard:
         path = _location(db, run_id) if run_id else None
         if path is None:
-            cursor = db.execute(sql, params)
+            cursor = db.execute(*_bind_id_lists(sql, tuple(params), True))
             try:
                 yield cursor, True
             finally:
@@ -316,6 +351,7 @@ def _query_cursor(db, run_id, sql, params, lock):
         digest = db.execute("SELECT sha256 FROM pf_run_values WHERE run_id=?", (run_id,)).fetchone()[0]
     engine = _engine(db, database, run_id, path, digest, lock)
     cursor = engine.cursor()
+    sql, params = _bind_id_lists(sql, tuple(params), False)
     try:
         cursor.execute(sql, list(params))
         yield cursor, False
@@ -339,6 +375,20 @@ def iter_query(db, run_id, sql, params=(), *, batch_size=16384, lock=None, named
 def query(db, run_id, sql, params=(), lock=None, *, named=True):
     """Query one run in SQLite or Parquet. `lock` guards only the shared SQLite connection, never DuckDB work."""
     return list(iter_query(db, run_id, sql, params, lock=lock, named=named))
+
+
+def query_arrow(db, run_id, sql, params=()):
+    """A query of a Parquet run as an Arrow table (DuckDB SQL); None when the run's values are in SQLite."""
+    path = _location(db, run_id) if run_id else None
+    if path is None:
+        return None
+    digest = db.execute("SELECT sha256 FROM pf_run_values WHERE run_id=?", (run_id,)).fetchone()[0]
+    cursor = _engine(db, database_of(db), run_id, path, digest).cursor()
+    try:
+        # A relation straight to Arrow: no extra copy of the rows through the DB-API result.
+        return cursor.sql(sql, params=list(params)).to_arrow_table()
+    finally:
+        cursor.close()
 
 
 def file_of(db, database, run_id):
@@ -393,6 +443,8 @@ def parquet_samples_at(file, t, ids):
     ids = list(ids)
     if not ids:
         return {}
+    if len(ids) <= BLOCK_CACHE_IDS:
+        return _block_samples(file, t, ids).get(t, {})
     # The range also lets Parquet skip row groups. This lookup needs no metadata
     # tables in DuckDB, even on the very first request of the run.
     low, high = min(ids), max(ids)
@@ -408,6 +460,26 @@ def parquet_samples_at(file, t, ids):
             "SELECT series_id, value FROM read_parquet(?) WHERE t=? AND series_id BETWEEN ? AND ? "
             "AND series_id IN (SELECT unnest(?))", [str(file), t, low, high, ids],
         ).fetchall())
+
+
+def _block_samples(file, t, ids):
+    """{t: {series_id: value}} of the requested series over the BLOCK_SECONDS block that holds t (cached)."""
+    ids = sorted(set(ids))
+    identity = os.stat(file)
+    block = t // BLOCK_SECONDS
+    key = (str(file), identity.st_ino, identity.st_mtime_ns, identity.st_size, block, hash(tuple(ids)), len(ids))
+
+    def read():
+        by_time = {}
+        with _instance().cursor() as cursor:
+            rows = cursor.execute(
+                "SELECT t, series_id, value FROM read_parquet(?) WHERE t BETWEEN ? AND ? AND series_id BETWEEN ? AND ? "
+                "AND series_id IN (SELECT unnest(?))",
+                [str(file), block * BLOCK_SECONDS, (block + 1) * BLOCK_SECONDS - 1, ids[0], ids[-1], ids]).fetchall()
+        for time_, sid, value in rows:
+            by_time.setdefault(time_, {})[sid] = value
+        return by_time
+    return _BLOCKS.get_or_compute(key, read)
 
 
 def element_values_at_runs(db, runs, metric, t, elements):

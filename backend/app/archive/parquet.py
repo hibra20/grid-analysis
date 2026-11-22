@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import sqlite3
+from app.core.validation import DataValidationError, reject_nonfinite_json
 import stat
 import tempfile
 from datetime import datetime, timezone
@@ -88,6 +89,16 @@ _VALUES_SQL = (
 
 class ArchiveError(Exception):
     """The analysis cannot be archived (unknown, still importing, or the target exists)."""
+
+
+class ArchiveValidationError(DataValidationError, ArchiveError):
+    """Retain the archive exception contract and expose structured diagnostics."""
+
+
+class ArchiveStructureError(ArchiveError):
+    def __init__(self, problems):
+        self.problems = problems
+        super().__init__('; '.join(problems))
 
 
 def _arrow():
@@ -251,19 +262,22 @@ def _remove(path):
 
 def _manifest(path):
     try:
-        manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+        manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"), parse_constant=reject_nonfinite_json)
     except FileNotFoundError:
         raise ArchiveError("manifest.json is missing (the archive is incomplete)") from None
     except (OSError, ValueError) as exc:
         raise ArchiveError("manifest.json is not readable JSON: " + str(exc)) from None
     if not isinstance(manifest, dict):
         raise ArchiveError("manifest.json must contain an object")
+    problems = []
     if manifest.get("format") != FORMAT or manifest.get("format_version") not in (1, FORMAT_VERSION):
-        raise ArchiveError("unknown archive format or version")
+        problems.append(f"manifest format: expected {FORMAT}, version 1 or {FORMAT_VERSION}; received {manifest.get('format')}, {manifest.get('format_version')}")
     if not isinstance(manifest.get("analysis_id"), str) or not manifest["analysis_id"]:
-        raise ArchiveError("manifest analysis_id is missing")
+        problems.append("manifest analysis_id is missing (expected non-empty text)")
     if not isinstance(manifest.get("files"), list) or not manifest["files"]:
-        raise ArchiveError("manifest files must be a non-empty list")
+        problems.append("manifest files must be a non-empty list")
+    if problems:
+        raise ArchiveStructureError(problems)
     return manifest
 
 
@@ -271,6 +285,8 @@ def verify_archive(path):
     """Validate structure and paths before reading any payload; then verify every checksum and schema."""
     pa, pq = _arrow()
     path = Path(path).resolve()
+    from app.simulation.store import ScenarioStore
+    reference = ScenarioStore(':memory:')
     try:
         manifest = _manifest(path)
         allowed = {table for _, table, _ in TABLES} | {"analysis_values"}
@@ -279,25 +295,31 @@ def verify_archive(path):
         problems = []
         for entry in manifest["files"]:
             if not isinstance(entry, dict):
-                raise ArchiveError("invalid manifest file entry")
+                problems.append("invalid manifest file entry: " + str(entry))
+                continue
             name = entry.get("path")
             if not isinstance(name, str) or not name.endswith(".parquet") or "\\" in name:
-                raise ArchiveError("invalid Parquet file path")
+                problems.append("invalid Parquet file path: " + str(name))
+                continue
             file = (path / name).resolve()
             if Path(name).is_absolute() or not file.is_relative_to(path) or file in listed:
-                raise ArchiveError("unsafe or duplicate archive path: " + name)
+                problems.append("unsafe or duplicate archive path: " + name)
+                continue
             if entry.get("table") not in allowed:
-                raise ArchiveError("unknown archive table")
+                problems.append("unknown archive table: " + str(entry.get('table')))
+                continue
             if entry["table"] != "analysis_values" and entry["table"] in tables:
-                raise ArchiveError("duplicate archive table")
+                problems.append("duplicate archive table: " + entry['table'])
+                continue
             if entry["table"] == 'analysis_values' and (not isinstance(entry.get('run_id'), str) or not entry['run_id']):
-                raise ArchiveError('invalid value-file run id')
+                problems.append('invalid value-file run id: ' + name)
             tables.add(entry["table"])
             listed.add(file)
             if not isinstance(entry.get("rows"), int) or entry["rows"] < 0:
-                raise ArchiveError("invalid row count")
+                problems.append("invalid row count: " + name)
             if not isinstance(entry.get("bytes"), int) or not isinstance(entry.get("sha256"), str):
-                raise ArchiveError("missing size or checksum")
+                problems.append("missing size or checksum: " + name)
+                continue
             if not file.is_file():
                 problems.append(f"{name} is missing")
                 continue
@@ -306,16 +328,32 @@ def verify_archive(path):
             elif _sha256(file) != entry["sha256"]:
                 problems.append(f"{name} was changed (checksum)")
             else:
-                with pq.ParquetFile(file) as parquet:
-                    if parquet.metadata.num_rows != entry["rows"]:
-                        problems.append(f"{name} has another row count than recorded")
-                    columns = [{"name": f.name, "type": str(f.type)} for f in parquet.schema_arrow]
-                    if columns != entry.get("columns"):
-                        problems.append(f"{name} schema differs from manifest")
+                try:
+                    with pq.ParquetFile(file) as parquet:
+                        if parquet.metadata.num_rows != entry.get("rows"):
+                            problems.append(f"{name} has another row count than recorded")
+                        columns = [{"name": f.name, "type": str(f.type)} for f in parquet.schema_arrow]
+                        if columns != entry.get("columns"):
+                            problems.append(f"{name} schema differs from manifest: expected {entry.get('columns')}; received {columns}")
+                        expected = _schema(pa, reference.db, entry['table'])
+                        if not parquet.schema_arrow.equals(expected, check_metadata=False):
+                            problems.append(f"{name}: expected backend schema {expected}; received {parquet.schema_arrow}")
+                except (pa.ArrowException, OSError) as exc:
+                    problems.append(f'{name}: {exc}')
         optional_v1 = {"pf_catalog", "pf_jobs", "pf_scenario_cells", "pf_lodf", "pf_lodf_undefined"}
         required = {table for _, table, _ in TABLES} - {"gl_evaluations", "gl_unresolved_rows", "rd_imports", "rd_hours", "rd_reference_hours", "map_element_links", "gl_n1_pairs"}
         source = manifest.get('source')
         layout = source.get('layout_version') if isinstance(source, dict) else None
+        from app.simulation.store import LAYOUT_VERSION
+        for field, actual, expected, valid in (
+            ('source.layout_version', layout, f'{OLDEST_LAYOUT}..{LAYOUT_VERSION}',
+             isinstance(layout, int) and OLDEST_LAYOUT <= layout <= LAYOUT_VERSION),
+            ('source.result_schema_version', source.get('result_schema_version') if isinstance(source, dict) else None,
+             [2, 3, RESULT_SCHEMA_VERSION], isinstance(source, dict) and source.get('result_schema_version') in (2, 3, RESULT_SCHEMA_VERSION)),
+            ('states_version', manifest.get('states_version'), [1, STATES_VERSION], manifest.get('states_version') in (1, STATES_VERSION)),
+        ):
+            if not valid:
+                problems.append(f'manifest.{field}: expected {expected}; received {actual}')
         if isinstance(layout, int) and layout >= 18:
             required |= {'rd_imports', 'rd_hours'}
         if isinstance(layout, int) and layout >= 20:
@@ -332,7 +370,9 @@ def verify_archive(path):
                         for p in path.rglob("*.parquet") if p.resolve() not in listed)
         return problems
     except (ArchiveError, OSError, ValueError, KeyError, TypeError, pa.ArrowException) as exc:
-        return [str(exc)]
+        return exc.problems if isinstance(exc, ArchiveStructureError) else [str(exc)]
+    finally:
+        reference.close()
 
 
 def import_analysis(archive, database, on_file=None):
@@ -352,7 +392,8 @@ def import_analysis(archive, database, on_file=None):
         raise ArchiveError("The restore destination or its values folder exists; choose a new database path.")
     problems = verify_archive(archive)
     if problems:
-        raise ArchiveError("Invalid archive: " + "; ".join(problems))
+        from app.core.validation import archive_error
+        raise ArchiveValidationError(archive_error(archive, problems).report)
     manifest = _manifest(archive)
     source = manifest.get("source", {})
     if not isinstance(source, dict):
@@ -454,6 +495,11 @@ def import_analysis(archive, database, on_file=None):
         db.commit()
         if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
             raise ArchiveError("Restored database failed its integrity check.")
+        from app.analysis.validation import inspect_database
+        from app.core.validation import require_valid
+        checked = dict(inspect_database(temporary, manifest['analysis_id']))
+        checked.update(source=str(archive), file=archive.name)
+        require_valid(checked)
         db.close()
         db = None
         # The destination lock coordinates a concurrent restore/import. Publish files first, SQLite last;
@@ -468,6 +514,8 @@ def import_analysis(archive, database, on_file=None):
             published_database = True
         return {"path": str(target.resolve()), "analysis_id": manifest["analysis_id"],
                 "context": manifest.get("context", {})}
+    except DataValidationError:
+        raise
     except (sqlite3.Error, OSError, ValueError, ImportBusy, pa.ArrowException) as exc:
         raise ArchiveError("Archive could not be restored: " + str(exc)) from exc
     finally:

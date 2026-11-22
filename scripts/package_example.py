@@ -2,7 +2,7 @@
 
     backend/.venv/bin/python scripts/package_example.py            -> release/ieee39-example.zip
 
-For a test on a Windows PC before the rollout: unpack the ZIP into the installed folder (next to setup.cmd) and
+For a test on a Windows PC before the rollout: unpack the ZIP into the installed folder (next to the scripts folder) and
 double-click ieee39-example\\start-example.cmd. The example is synthetic test data (backend/tests/ieee39.py) and is
 therefore not part of the release package; it is built fresh for every package (about 40 s), through the real
 import path, and stored as one checked database file without WAL files.
@@ -29,7 +29,7 @@ setlocal
 set "ROOT=%~dp0.."
 set "PY=%ROOT%\backend\.venv\Scripts\python.exe"
 if not exist "%PY%" (
-  echo The dashboard is not set up in %ROOT%. Run setup.cmd there first, then start this again.
+  echo The dashboard is not set up in %ROOT%. Run scripts\setup.cmd there first, then start this again.
   pause
   exit /b 1
 )
@@ -53,8 +53,8 @@ Content
   start-example.cmd    opens the example in the dashboard of this installation (http://127.0.0.1:{PORT})
 
 Use
-  1. Set up the release package as usual (setup.cmd). The example needs no PowerFactory.
-  2. Unpack this ZIP into the installed folder, so that ieee39-example sits next to setup.cmd.
+  1. Set up the release package as usual (scripts/setup.cmd). The example needs no PowerFactory.
+  2. Unpack this ZIP into the installed folder, so that ieee39-example sits next to the scripts folder.
   3. Double-click ieee39-example\\start-example.cmd. The browser opens after a few seconds.
      Port {PORT} on 127.0.0.1 only: no firewall rule, no administrator rights; the dashboard of the installation
      keeps port 8765. Close the window to stop the example.
@@ -134,7 +134,7 @@ def main():
     args = parser.parse_args()
     target = build(out_dir=args.out)
     print(f"Windows test package: {target} ({target.stat().st_size / 1e6:.1f} MB)")
-    print("On the Windows PC: unpack it next to setup.cmd and double-click ieee39-example\\start-example.cmd")
+    print("On the Windows PC: unpack it next to the scripts folder and double-click ieee39-example\\start-example.cmd")
     return 0
 
 

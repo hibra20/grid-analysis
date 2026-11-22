@@ -38,7 +38,8 @@ def test_unconverged_steps_are_counted_per_run(tmp_path):
         assert ref['converged'] == 72 and ref['not_converged'] == 0 and ref['not_converged_times'] == []
         assert case['not_converged'] == len(FAILED_HOURS) and case['converged'] == 72 - len(FAILED_HOURS)
         assert case['not_converged_times'] == [YEAR_START + h * 3600 for h in FAILED_HOURS]
-        assert case['steps_with_missing'] >= len(FAILED_HOURS)
+        # A step that did not converge is one state of the step: its values are not counted as missing cells as well.
+        assert case['steps_with_missing'] == 0
         assert case['step_seconds'] == 3600
         assert quality.run_quality(store.db, 'no such run') is None
     finally:

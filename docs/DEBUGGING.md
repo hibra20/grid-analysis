@@ -3,8 +3,8 @@
 `/api/health/ready` returns readiness and the actual database path.
 `/api/simulation/outage-management` shows catalog, jobs and saved scenarios.
 
-On the Mac use `./start-dashboard.command --db <file>`. The terminal shows the URL with the chosen
-port. A synthetic database for the browser smoke test is created with
+On the Mac use `./scripts/start-dashboard.command` (database chosen in the dashboard dialog) or
+`./scripts/start-dashboard.command --db <file>`. The terminal shows the URL with the chosen port. A synthetic database for the browser smoke test is created with
 `cd backend && .venv/bin/python -c "from tests.qds_fixture import create_dummy_database as c; print(c('/tmp/smoke.sqlite3'))"`.
 Missing measurements in the dashboard: choose equipment and measurement and click Add. The whole
 simulation is always read.

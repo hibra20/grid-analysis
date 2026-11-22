@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { SectionCard } from './across/shared';
 import { progressView } from '../util/progress';
 import { isSynthetic, provenancePeriod, resultContexts, runProblems } from '../util/resultProvenance';
@@ -31,16 +32,21 @@ export function RunProgressNotes({ overview }: OutageOverview) {
 }
 
 /** Where the results come from: model, study case, PowerFactory version, data source and period. */
-export default function OutageManagement({ overview, error }: OutageOverview) {
-  const catalog = overview?.catalog;
-  const contexts = resultContexts(overview?.scenarios ?? [], catalog ?? null);
+export function CalculationContext({ overview, error, scenarioIds }: OutageOverview & { scenarioIds: string[] }) {
+  const scenarios = useMemo(() => {
+    const ids = new Set(scenarioIds);
+    return overview?.scenarios.filter(scenario => ids.has(scenario.id)) ?? [];
+  }, [overview, scenarioIds]);
+  const catalog = !scenarioIds.length && !overview?.scenarios.length ? overview?.catalog ?? null : null;
+  const contexts = useMemo(() => resultContexts(scenarios, catalog), [scenarios, catalog]);
   const first = contexts[0]?.provenance;
   const summary = contexts.length
-    ? [`${overview?.scenarios.length ?? 0} scenarios`, first?.project, first?.study_case].filter(Boolean).join(' · ')
-    : 'No results yet';
+    ? [scenarios.length ? `${scenarios.length} ${scenarios.length === 1 ? 'scenario' : 'scenarios'}` : 'Current model', first?.project, first?.study_case].filter(Boolean).join(' · ')
+    : error || (overview ? 'No calculation context for this selection' : 'Loading calculation context …');
   return (
   <SectionCard title="Calculation context" defaultOpen={false} summary={summary}>
-    <p className="text-xs text-[var(--grid-muted)]">{contexts.length ? `${overview?.scenarios.length ?? 0} saved outage scenarios · ${overview?.scenarios.length ? 'Origin of the saved results' : 'Synchronised calculation context · no results yet'}` : 'No results yet. The PowerFactory script starts the calculation and this dashboard.'}</p>
+    {contexts.length === 0 && !error && <p className="ab-sub">{summary}</p>}
+    {catalog && <p className="ab-sub">Synchronised calculation context · no saved results</p>}
     {contexts.map(({ provenance: p, count, lastResult }, index) => {
       const synthetic = isSynthetic(p);
       const fields = [

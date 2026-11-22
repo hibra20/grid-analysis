@@ -9,6 +9,8 @@ import { useChartTheme } from '../../hooks/useChartTheme';
 import { escapeHtml, readAcrossColors, withAlpha } from '../../util/acrossColors';
 import { SUMMARY_IDS, fmtPct } from '../../util/acrossScenarios';
 import { SectionCard } from './shared';
+import { useTimeRange } from '../../hooks/useTimeRange';
+import { useScenarioSelection } from '../../hooks/useScenarioSelection';
 import { useGridFilter } from '../../hooks/useGridFilter';
 import { gridLabel } from '../../util/grids';
 import { scopeParams } from '../../util/grids';
@@ -20,6 +22,19 @@ interface Profile {
   times: string[];
   windows: [number, number][];
   series: { id: string; name: string; type: string; max: number; out: (number | null)[]; ref: (number | null)[] }[];
+  /** How the course was reduced (absent on older servers). */
+  reduction?: { aggregate: 'max'; samples: number; buckets: number; bucket_seconds: number | null; steps_per_bucket: number | null };
+}
+
+const span = (seconds: number) => seconds % 86400 === 0 ? `${seconds / 86400} d` : seconds % 3600 === 0 ? `${seconds / 3600} h` : `${Math.round(seconds / 60)} min`;
+
+/** One sentence on what a point of the profile is: the maximum of its bucket, never a mean. */
+function reductionNote(r: Profile['reduction']): string | null {
+  if (!r || r.samples === 0) return null;
+  const counts = `${r.samples.toLocaleString('en-GB')} time steps → ${r.buckets.toLocaleString('en-GB')} points`;
+  if (r.bucket_seconds) return `Each point is the highest loading within a ${span(r.bucket_seconds)} UTC bucket (${counts}); short peaks are kept, nothing is averaged.`;
+  if (!r.steps_per_bucket || r.steps_per_bucket <= 1) return `Every stored time step is shown (${counts}).`;
+  return `Each point is the highest loading of ${r.steps_per_bucket} consecutive time steps (${counts}); short peaks are kept, nothing is averaged. Choose a resolution under “Referenz, Vergleich & Zeit” for fixed UTC buckets.`;
 }
 
 /**
@@ -32,17 +47,19 @@ export default memo(function ScenarioProfile({ scenarioId, label, refreshKey }: 
   const colors = useMemo(() => readAcrossColors(theme.isLight), [theme.isLight]);
   const { grid, kv, scope } = useGridFilter();
   const [loaded, setLoaded] = useState<{ id: string; filter: string; profile: Profile } | null>(null);
-  const filter = `${grid}|${kv}|${JSON.stringify(scope)}`;
+  const range = useTimeRange();
+  const { resolution } = useScenarioSelection();
+  const filter = `${grid}|${kv}|${JSON.stringify(scope)}|${range.from}|${range.to}|${resolution}`;
   const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    const params = { top: 5, points: 300, ...(grid === null ? {} : { grid }), ...(kv === null ? {} : { kv }), ...scopeParams(scope) };
+    const params = { top: 5, points: 300, ...(range.from === null ? {} : { start: range.from }), ...(range.to === null ? {} : { end: range.to }), ...(resolution ? { bucket_seconds: resolution * 60 } : {}), ...(grid === null ? {} : { grid }), ...(kv === null ? {} : { kv }), ...scopeParams(scope) };
     api.get<Profile>(`/across-scenarios/${encodeURIComponent(scenarioId)}/profile`, { params })
       .then((response) => { if (active) { setLoaded({ id: scenarioId, filter, profile: response.data }); setFailed(null); } })
       .catch(() => { if (active) setFailed(scenarioId); });
     return () => { active = false; };
-  }, [scenarioId, refreshKey, grid, kv, scope, filter]);
+  }, [scenarioId, refreshKey, grid, kv, scope, filter, range, resolution]);
 
   const profile = loaded?.id === scenarioId && loaded.filter === filter ? loaded.profile : null;
   const option = useMemo(() => {
@@ -67,7 +84,8 @@ export default memo(function ScenarioProfile({ scenarioId, label, refreshKey }: 
             const ref = s.ref[index];
             return `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${palette[i % palette.length]}"></span> ${escapeHtml(s.name)}: <strong>${fmtPct(out)}</strong> <span style="opacity:.7">(REF ${fmtPct(ref)})</span>`;
           });
-          return `<strong>${when} UTC</strong><br/>${rows.join('<br/>')}`;
+          const reduced = (profile.reduction?.bucket_seconds ?? 0) > 3600 || (profile.reduction?.steps_per_bucket ?? 1) > 1;
+          return `<strong>${reduced ? 'Bucket from ' : ''}${when} UTC</strong>${reduced ? ' · maximum' : ''}<br/>${rows.join('<br/>')}`;
         },
       },
       grid: { left: 8, right: 48, top: 36, bottom: 64, containLabel: true },
@@ -130,6 +148,7 @@ export default memo(function ScenarioProfile({ scenarioId, label, refreshKey }: 
       {!profile && failed !== scenarioId && <div className="ab-empty" aria-busy>Loading profile …</div>}
       {profile && profile.series.length === 0 && <div className="ab-empty">There are no equipment profiles for this scenario.</div>}
       {legendOption && <ReactECharts ref={chart} echarts={echarts} option={legendOption} notMerge wheelZoomModifier="ctrl" style={{ height: 370 }} />}
+      {legendOption && reductionNote(profile?.reduction) && <p className="ab-sub">{reductionNote(profile?.reduction)}</p>}
     </SectionCard>
   );
 });

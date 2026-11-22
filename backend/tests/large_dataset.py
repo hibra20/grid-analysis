@@ -34,7 +34,7 @@ for folder in ('backend', 'powerfactory'):
 
 import gridlens_dashboard as bridge  # noqa: E402
 import gridlens_runtime as gl  # noqa: E402
-from tests.gridlens_fixture import App, PFObject, PlannedOutage  # noqa: E402
+from tests.gridlens_fixture import App, PFObject, PlannedOutage, VariableSelection  # noqa: E402
 
 YEAR_START = int(datetime(2025, 1, 1, tzinfo=timezone.utc).timestamp())
 GRIDS = ('North', 'Central', 'South')
@@ -115,11 +115,12 @@ class Model:
                 + [(n, 'm:u', 'p.u.', lambda t, a, i=i: self.voltage(i, t, a)) for i, n in enumerate(self.buses)])
 
 
-class QdsResult(PFObject):
+class QdsResult(VariableSelection, PFObject):
     """ElmRes of a QDS: a relative hour axis over the period the ComStatsim is set to when the copy is kept."""
 
     def __init__(self, model, qds):
         super().__init__('Quasi-Dynamic Simulation AC', 'ElmRes')
+        self.selection((('ElmLne', 'c:loading'), ('ElmTerm', 'm:u')))
         self.model, self.qds = model, qds
         self.columns = [(PFObject('Time', 'SetTime'), 'b:tnow', 'h', None)] + model.columns()
         self.start, self.rows, self.active = 0, 0, ()

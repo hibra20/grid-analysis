@@ -110,3 +110,19 @@ test('cause counts tell outage-caused overloads from the load a branch already c
   assert.deepEqual(causeCounts(l, ['a', 'b', 'c', 'd', 'e', 'missing']), { caused: 2, preexisting: 1 });
   assert.deepEqual(causeCounts(l, []), { caused: 0, preexisting: 0 });
 });
+
+test('non-converged or incomplete results are never reported as permissible; real violations stay visible', () => {
+  const quality = (notConverged: number, missing = 0) => ({
+    steps: 10, converged: 10 - notConverged, not_converged: notConverged, not_converged_times: [], steps_with_missing: missing,
+    step_seconds: 3600, first: 0, last: 9 * 3600,
+  });
+  const calm = [line('L1', cell(50, 50))];
+  assert.equal(assessScenario({ ...scenario, quality: { REF: quality(0), OUTAGE: quality(0) } }, calm).verdict, 'permissible');
+  assert.equal(assessScenario({ ...scenario, quality: { REF: quality(0), OUTAGE: quality(3) } }, calm).verdict, 'unknown');
+  assert.equal(assessScenario({ ...scenario, quality: { REF: quality(0, 2), OUTAGE: quality(0) } }, calm).verdict, 'unknown');
+  assert.equal(assessScenario({ ...scenario, status: 'not_converged' }, calm).verdict, 'unknown');
+  // A violation caused by the outage is a finding on its own, whatever else is missing.
+  const overloaded = assessScenario({ ...scenario, quality: { REF: quality(0), OUTAGE: quality(3) } }, [line('L1', cell(120, 60))]);
+  assert.equal(overloaded.verdict, 'not-permissible');
+  assert.ok(overloaded.reasons.some((r) => r.includes('non-converged')));
+});

@@ -26,7 +26,7 @@ def installation(tmp_path, monkeypatch):
     python.write_text('')
     (root / 'scripts').mkdir()
     (root / 'scripts/first_run.ps1').touch()
-    (root / 'setup.ps1').touch()
+    (root / 'scripts/setup.ps1').touch()
     monkeypatch.setattr(boot, 'WINDOWS', True)
     monkeypatch.setattr(boot, 'host_python', lambda: None)
     app = SimpleNamespace(messages=[])
@@ -148,11 +148,11 @@ def test_powershell_scripts_parse_and_progress_is_machine_readable(tmp_path):
     # Invoke only the extracted progress function; do not run installers or create the native Windows UI.
     code = '''param($Root, $ProgressFile)
 $ErrorActionPreference = 'Stop'
-foreach ($file in @('setup.ps1','scripts/first_run.ps1')) {
+foreach ($file in @('scripts/setup.ps1','scripts/first_run.ps1')) {
   $errors = $null; $tokens = $null
   $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $Root $file), [ref]$tokens, [ref]$errors)
   if ($errors) { throw ($errors | Out-String) }
-  if ($file -eq 'setup.ps1') {
+  if ($file -eq 'scripts/setup.ps1') {
     $function = $ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Write-SetupProgress'}, $true)
     Invoke-Expression $function.Extent.Text
   }
@@ -173,8 +173,8 @@ def test_setup_process_emits_completion_and_preserves_wrong_environment(tmp_path
     if not shell or sys.platform == 'win32':
         pytest.skip('POSIX fake interpreter harness needs pwsh')
     root = tmp_path / 'fresh clone'
-    root.mkdir()
-    shutil.copy(ROOT / 'setup.ps1', root / 'setup.ps1')
+    (root / 'scripts').mkdir(parents=True)
+    shutil.copy(ROOT / 'scripts/setup.ps1', root / 'scripts/setup.ps1')
     (root / 'frontend/dist').mkdir(parents=True)
     (root / 'frontend/dist/index.html').write_text('prebuilt release')
     (root / 'backend').mkdir()
@@ -205,7 +205,7 @@ else:
     harness = tmp_path / 'run-setup.ps1'
     harness.write_text('''param($Root, $Python, $PythonVersion, $ProgressFile)
 function Invoke-RestMethod { return @{ status = 'ready' } }
-& (Join-Path $Root 'setup.ps1') -Python $Python -PythonVersion $PythonVersion -ProgressFile $ProgressFile
+& (Join-Path $Root 'scripts/setup.ps1') -Python $Python -PythonVersion $PythonVersion -ProgressFile $ProgressFile
 exit $LASTEXITCODE
 ''')
     progress = root / 'progress.json'

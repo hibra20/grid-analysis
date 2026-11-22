@@ -12,7 +12,7 @@ permissible or not permissible, with the reasons.
 
 Everything runs on one PC, as a normal user: no administrator rights, no firewall rule, no
 service and no extra network port. The dashboard listens on `127.0.0.1` on one port (default 8765).
-One script sets everything up (`setup.cmd`), one script runs in PowerFactory (`powerfactory/start_assessment.py`).
+One script sets everything up (`scripts/setup.cmd`), one script runs in PowerFactory (`powerfactory/start_assessment.py`).
 
 ## Quick start (Windows, PowerFactory PC)
 
@@ -35,16 +35,16 @@ One script sets everything up (`setup.cmd`), one script runs in PowerFactory (`p
 Later starts reuse the installation. Incomplete or outdated frontend builds and missing backend packages trigger automatic repair.
 Setup failures display the reason and point to `.tools\setup.log`; run the script again after fixing the cause.
 An incompatible existing backend environment is preserved as `backend/.venv.backup-<id>` before replacement.
-`setup.cmd` / `setup.ps1` remain available for manual setup, offline installation and advanced options.
+`scripts/setup.cmd` / `scripts/setup.ps1` remain available for manual setup, offline installation and advanced options.
 
-Build a release package for other PCs with `.\setup.ps1 -Package`
-(`release\outage-assessment-<version>.zip`). More options: `Get-Help .\setup.ps1 -Detailed`.
+Build a release package for other PCs with `.\scripts\setup.ps1 -Package`
+(`release\outage-assessment-<version>.zip`). More options: `Get-Help .\scripts\setup.ps1 -Detailed`.
 
 The automatic setup matches PowerFactory's Python major/minor version. For manual setup, use
-`.\setup.ps1 -PythonVersion 3.12 -Python C:\path\to\python.exe` (replace 3.12 with PowerFactory's version).
+`.\scripts\setup.ps1 -PythonVersion 3.12 -Python C:\path\to\python.exe` (replace 3.12 with PowerFactory's version).
 Untick **n-0** to run n-1 without QDS: the **n-1 time step** in Settings samples the outage windows.
-The **PowerFactory assessment** panel shows the original 8.2 findings and contingency extremes; the dashboard
-analysis below uses its own adjustable criteria. Earlier imports have no stored original assessment.
+The imported PowerFactory findings and contingency extrema are available through the
+[GridLens API](docs/GRIDLENS.md). The dashboard assessment uses adjustable criteria.
 
 ## Try it on this computer
 
@@ -62,23 +62,35 @@ For a test on a Windows PC before the rollout, `backend/.venv/bin/python scripts
 Requirements: Node.js >= 22.13, npm and uv.
 
 ```bash
-./start-dashboard.command --db /path/to/results.sqlite3 --port 18017
+./scripts/start-dashboard.command                 # choose the database in the dashboard
+./scripts/start-dashboard.command --db /path/to/results.sqlite3 --port 18017
 ```
 
-Double-clicking `start-dashboard.command` asks for the path instead. The starter installs the
-dependencies, builds the frontend, checks the database (it never creates or overwrites it) and opens
-the browser. **Ctrl+C** stops the server.
+Double-clicking `scripts/start-dashboard.command` asks for nothing: it starts an empty, temporary session and
+opens the dashboard with its database dialog, where the results database is chosen and validated before it is
+used. With `--db` the given database is checked first and served directly; it can still be changed in the same
+dialog. The starter installs the dependencies, builds the frontend, never creates or overwrites a results
+database and opens the browser. **Ctrl+C** stops the server.
+
+Data model for other tools that write results: [BACKEND_DATA_CONTRACT.md](BACKEND_DATA_CONTRACT.md)
+(tables, required fields, units, validation, examples in [examples/data-contract/](examples/data-contract/)).
 
 ## What the dashboard shows
+
+Loading and imports validate the existing backend contract. Critical data errors explain the affected file,
+scenario, expected/actual structure and required correction; explicit gaps remain marked warnings. When validation
+finds issues, the report appears on loading and can be exported as JSON. Details and a valid loading example:
+[Data validation](docs/VALIDATION.md).
 
 **Netzkarte** opens a dedicated `/network` page: a large interactive SVG map, equipment results across every
 scenario at the same time, a scenario/time heatmap and UTC hour navigation. Generator costs use explicitly
 imported hourly Redispatch MWh × EUR/MWh; missing costs stay unavailable. Import contract and demo:
 [Redispatch](docs/REDISPATCH.md). `scripts/prepare_network_demo.py` creates a separate synthetic live-test dataset.
 
-The standard view is the **summary**: key figures, an assessment per scenario with reasons, the
-profile of the chosen scenario, busbar voltage, a matrix of all equipment (lines and transformers),
-comparison charts, a radar plot and a detail table. A navigation bar follows this reading order.
+**Assessment overview** shows key figures and calculation context for all included scenarios or one selected
+scenario. The detailed assessment shows the reasons for each verdict. **Scenario comparison** shows ranked
+loading, overload duration and loading change in stacked plots with a choice of 12, 25, 50 or 100 equipment items
+per plot. The comparison also offers an equipment matrix and detail table.
 
 - **Little text:** explanations are off. The **i** on a card opens its explanation; **Explanations**
   shows all of them.
@@ -88,7 +100,7 @@ comparison charts, a radar plot and a detail table. A navigation bar follows thi
   signals or of all scenarios come from **Add chart** (see [docs/ASSESSMENT.md](docs/ASSESSMENT.md)).
 - Thresholds and criteria are central in `frontend/src/config/`.
 - The page scrolls continuously; the left navigation highlights the visible section and jumps to it on click.
-- n-1 results load after **Load n-1 results**; equipment extremes stay hidden until **Show n-1 extremes**.
+- n-1 pair charts load after **Load n-1 results**.
 - The loading profile supports time/loading sliders, Ctrl + mouse wheel, dragging to pan and **Reset zoom**.
 - Light and dark themes; the database button in the header loads another results file (only when
   the server is not exposed to the network).
@@ -109,6 +121,19 @@ result variables come from the active `ComStatsim`; the script restores every Po
 variables `OA_DATABASE`, `OA_HOST` and `OA_PORT` take precedence. The PowerFactory script and the
 autostart use the same file, so both work on the same database.
 
+## Project structure
+
+- `backend/`: FastAPI application, database schema and backend tests.
+- `frontend/`: React application, unit tests and frontend-specific tools in `frontend/scripts/`.
+- `powerfactory/`: native PowerFactory entry points, runtime and import bridge.
+- `scripts/`: setup, start/stop, development, packaging and maintenance scripts. Windows development starts
+  with `scripts/start-app.cmd`; manual setup with `scripts/setup.cmd`.
+- `docs/`: technical documentation, [workflow](docs/ablauf.md), [development roadmap](docs/dev.md),
+  [open items](docs/TODOs.md) and recorded benchmarks.
+
+Commands below run from the project root unless stated otherwise. Local configuration stays in
+`outage-assessment.config.json`; generated data, environments and packages remain ignored in their existing locations.
+
 ## Development and checks
 
 ```bash
@@ -118,7 +143,7 @@ backend/.venv/bin/python scripts/smoke_production.py
 ```
 
 `azure-pipelines.yml` runs the same checks on Azure DevOps (Linux) and then builds the release ZIP on Windows
-(`setup.ps1 -Package`), sets it up on a clean folder and publishes it as the artifact `outage-assessment-release`.
+(`scripts/setup.ps1 -Package`), sets it up on a clean folder and publishes it as the artifact `outage-assessment-release`.
 
 Backend tests use a synthetic results database (`backend/tests/qds_fixture.py`) and a native API
 replacement for PowerFactory. To try the dashboard with a large amount of data without PowerFactory,
@@ -141,4 +166,4 @@ is part of that acceptance.
 More: [PowerFactory workflow and data](docs/GRIDLENS.md) · [Database](docs/DATABASE.md) ·
 [Deployment](docs/DEPLOYMENT.md) · [Storage and Parquet archive](docs/STORAGE.md) ·
 [Areas: load, generation, transit](docs/AREAS.md) ·
-[Performance review and restore benchmarks](docs/PERFORMANCE.md) · [Complete SQLite/Parquet export](docs/DATABASE.md#complete-access-across-sqlite-and-parquet-layout-15) · [Troubleshooting](backend/DEBUGGING.md).
+[Performance review and restore benchmarks](docs/PERFORMANCE.md) · [Complete SQLite/Parquet export](docs/DATABASE.md#complete-access-across-sqlite-and-parquet-layout-15) · [Troubleshooting](docs/DEBUGGING.md).

@@ -607,7 +607,7 @@ class _NoProfile(Exception):
     """An unknown scenario: answered with None and never cached, it may be saved later."""
 
 
-def scenario_profile(store, scenario_id, top=5, points=240, grid=None, kv=None, scope=FULL_SCOPE):
+def scenario_profile(store, scenario_id, top=5, points=240, grid=None, kv=None, scope=FULL_SCOPE, start=None, end=None, bucket_seconds=None):
     """Loading over time of the most critical branches of one scenario (of one grid and nominal voltage, when
     `grid` / `kv` are given), cached.
 
@@ -615,18 +615,18 @@ def scenario_profile(store, scenario_id, top=5, points=240, grid=None, kv=None, 
     most `points` buckets by their maximum, so short peaks are never averaged away.
     """
     def compute():
-        result = _scenario_profile(store, scenario_id, top, points, grid, kv, scope)
+        result = _scenario_profile(store, scenario_id, top, points, grid, kv, scope, start, end, bucket_seconds)
         if result is None:
             raise _NoProfile()
         return result
 
     try:
-        return _PROFILE_CACHE.get_or_compute((getattr(store, "path", None), scenario_id, top, points, grid, kv, scope), compute)
+        return _PROFILE_CACHE.get_or_compute((getattr(store, "path", None), scenario_id, top, points, grid, kv, scope, start, end, bucket_seconds), compute)
     except _NoProfile:
         return None
 
 
-def _scenario_profile(store, scenario_id, top, points, grid, kv=None, scope=FULL_SCOPE):
+def _scenario_profile(store, scenario_id, top, points, grid, kv=None, scope=FULL_SCOPE, start=None, end=None, bucket_seconds=None):
     db = store.db
     row = db.execute("SELECT * FROM pf_scenarios WHERE id=?", (scenario_id,)).fetchone()
     if row is None:
@@ -649,7 +649,21 @@ def _scenario_profile(store, scenario_id, top, points, grid, kv=None, scope=FULL
         and (grid is None or grid_name(e["path"]) == grid) and (kv is None or e["nominal_kv"] == kv)
         and in_scope(grid_name(e["path"]), e["nominal_kv"], scope)
     }
-    peaks = _extremes(db, runs["OUTAGE"], windows)
+    ranking_windows = windows
+    bounds, bound_params = '', []
+    if start is not None:
+        bounds += ' AND v.t>=?'
+        bound_params.append(start)
+    if end is not None:
+        bounds += ' AND v.t<=?'
+        bound_params.append(end)
+    if start is not None or end is not None:
+        ranking_windows = [(max(lo, start if start is not None else lo), min(hi, end if end is not None else hi))
+                           for lo, hi in (windows or [(-62135596800, 253402300799)])]
+        ranking_windows = [(lo, hi) for lo, hi in ranking_windows if lo <= hi]
+        if not ranking_windows:
+            return {"scenario_id": scenario_id, "times": [], "windows": windows, "series": []}
+    peaks = _extremes(db, runs["OUTAGE"], ranking_windows)
     ranked = sorted((i for i in peaks if i in elements), key=lambda i: peaks[i], reverse=True)[: max(1, top)]
     if not ranked:
         return {"scenario_id": scenario_id, "times": [], "windows": windows, "series": []}
@@ -661,13 +675,23 @@ def _scenario_profile(store, scenario_id, top, points, grid, kv=None, scope=FULL
         for r in values.query(
             db, runs["OUTAGE"],
             "SELECT v.t FROM analysis_series se JOIN analysis_values v ON v.series_id = se.id "
-            "WHERE se.run_id=? AND se.metric_id=? AND se.element_id=? ORDER BY v.t",
-            (runs["OUTAGE"], LOADING, ranked[0]),
+            "WHERE se.run_id=? AND se.metric_id=? AND se.element_id=?" + bounds + " ORDER BY v.t",
+            (runs["OUTAGE"], LOADING, ranked[0], *bound_params),
         )
     ]
     size = max(1, -(-len(stamps) // max(points, 1)))
     times = [stamps[i] for i in range(0, len(stamps), size)]
     bucket_of = {t: i // size for i, t in enumerate(stamps)}
+    if bucket_seconds and stamps:
+        # A chosen resolution (UTC buckets of bucket_seconds) replaces the `points` reduction; no point cap applies.
+        groups = {}
+        times, bucket_of = [], {}
+        for t in stamps:
+            bucket = t // bucket_seconds
+            if bucket not in groups:
+                groups[bucket] = len(times)
+                times.append(t)
+            bucket_of[t] = groups[bucket]
 
     def reduced(run_id):
         """{element: [maximum per bucket, None where a bucket has no value]}"""
@@ -675,8 +699,8 @@ def _scenario_profile(store, scenario_id, top, points, grid, kv=None, scope=FULL
         for element_id, t, value in values.query(
             db, run_id,
             "SELECT se.element_id, v.t, v.value FROM analysis_series se JOIN analysis_values v ON v.series_id = se.id "
-            "WHERE se.run_id=? AND se.metric_id=? AND se.element_id IN (" + marks + ") AND v.value IS NOT NULL",
-            (run_id, LOADING, *ranked),
+            "WHERE se.run_id=? AND se.metric_id=? AND se.element_id IN (" + marks + ") AND v.value IS NOT NULL" + bounds,
+            (run_id, LOADING, *ranked, *bound_params),
         ):
             bucket = bucket_of.get(t)
             if bucket is None:
@@ -700,4 +724,8 @@ def _scenario_profile(store, scenario_id, top, points, grid, kv=None, scope=FULL
         }
         for i in ranked
     ]
-    return {"scenario_id": scenario_id, "times": [_iso(t) for t in times], "windows": windows, "series": series}
+    # How the course was reduced, so the chart can say it: the maximum per bucket, never a mean.
+    reduction = {"aggregate": "max", "samples": len(stamps), "buckets": len(times),
+                 "bucket_seconds": bucket_seconds or None, "steps_per_bucket": None if bucket_seconds else size}
+    return {"scenario_id": scenario_id, "times": [_iso(t) for t in times], "windows": windows, "series": series,
+            "reduction": reduction}

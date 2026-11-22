@@ -154,13 +154,18 @@ def for_hour(db, delivery, t):
         'SELECT * FROM rd_hours WHERE import_id=? AND start_t=?', (delivery['id'], hour))}
 
 
-def comparison(db, scenarios, refs, delivery):
-    """One pass over supplied costs. Only identical UTC hour and generator keys contribute to a delta."""
+def comparison(db, scenarios, refs, delivery, allowed=None):
+    """One pass over supplied costs. Only identical UTC hour and generator keys contribute to a delta.
+
+    ``allowed`` (a set of element ids, or None for the whole network) restricts scenario and REF costs alike to the
+    generators inside the chosen grid/voltage-level scope; amounts stay exact Decimals."""
     rows = []
     with localcontext() as context:
         context.prec = 64
         totals, counts = {}, {}
-        for run, cost in db.execute("SELECT run_id,cost_eur FROM rd_reference_hours WHERE import_id=?", (delivery['id'],)):
+        for run, cost, plant in db.execute("SELECT run_id,cost_eur,element_id FROM rd_reference_hours WHERE import_id=?", (delivery['id'],)):
+            if allowed is not None and plant not in allowed:
+                continue
             totals[run] = totals.get(run, Decimal(0)) + Decimal(cost)
             counts[run] = counts.get(run, 0) + 1
         for scenario in scenarios:
@@ -171,13 +176,15 @@ def comparison(db, scenarios, refs, delivery):
             n = matched = 0
             if run in totals:
                 samples = db.execute(
-                    "SELECT s.cost_eur,r.cost_eur FROM rd_hours s LEFT JOIN rd_reference_hours r "
+                    "SELECT s.cost_eur,r.cost_eur,s.element_id FROM rd_hours s LEFT JOIN rd_reference_hours r "
                     "ON r.import_id=s.import_id AND r.run_id=? AND r.element_id=s.element_id AND r.start_t=s.start_t "
                     "WHERE s.import_id=? AND s.scenario_id=?", (run, delivery['id'], sid))
             else:
-                samples = db.execute("SELECT cost_eur,NULL FROM rd_hours WHERE import_id=? AND scenario_id=?",
+                samples = db.execute("SELECT cost_eur,NULL,element_id FROM rd_hours WHERE import_id=? AND scenario_id=?",
                                      (delivery['id'], sid))
-            for cost, baseline in samples:
+            for cost, baseline, plant in samples:
+                if allowed is not None and plant not in allowed:
+                    continue
                 amount = Decimal(cost)
                 total += amount
                 n += 1

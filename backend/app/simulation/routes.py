@@ -16,6 +16,8 @@ from app.core.cache import TTLCache
 from app.analysis.bootstrap import get_repository, select_database
 from app.simulation import across, areas, gridlens_store, compare, data, grids, inventory, maps, network, redispatch, settings, states, timepoint
 from app.simulation.store import ScenarioStore, catalog_signature, database_revision, now
+from app.analysis.validation import inspect_database
+from app.core.validation import DataValidationError, require_valid
 
 router = APIRouter(prefix="/api/simulation", tags=["PowerFactory scenarios"])
 
@@ -36,6 +38,8 @@ def change_database(body: DatabaseRequest):
         raise HTTPException(403, "Switching the database is disabled in this mode.")
     try:
         return {"path": select_database(body.path.strip())}
+    except DataValidationError:
+        raise
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -88,6 +92,8 @@ def import_archive(body: ImportRequest):
         result = import_analysis(body.archive, body.database)
         select_database(result["path"])
         return result
+    except DataValidationError:
+        raise
     except (ArchiveError, OSError, ValueError) as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -98,6 +104,17 @@ def store():
         yield connection
     finally:
         connection.close()
+
+
+@router.get('/validation')
+def validation_report(analysis: str | None = Query(None, max_length=200)):
+    return inspect_database(settings.ANALYSIS_DB_PATH, analysis)
+
+
+@router.post('/validation/bundle')
+def validate_import_bundle(body: dict, filename: str = Query('RunBundle.json', max_length=4096)):
+    from app.analysis.validation import validate_bundle
+    return validate_bundle(body, filename, with_report=True)[1]
 
 
 @router.get("/database/contents")
@@ -116,26 +133,30 @@ def state_catalogue():
 def network_timeline(request: Request, analysis: str | None = Query(None, max_length=200), element: str | None = Query(None, max_length=200),
                      metric: str = Query('loading', pattern='^(loading|voltage|active_power|redispatch)$'),
                      points: int = Query(180, ge=12, le=500), start: int | None = None, end: int | None = None,
-                     compact: bool = False, db=Depends(store)):
+                     compact: bool = False, grid: str | None = Query(None, max_length=500), kv: float | None = None,
+                     xgrid: str | None = Query(None, max_length=20000), xkv: str | None = Query(None, max_length=2000), db=Depends(store)):
+    require_valid(inspect_database(db.path, analysis))
     if start is not None and end is not None and end < start:
         raise HTTPException(422, 'The range ends before it starts.')
     if metric == 'active_power' and element is None:
         raise HTTPException(422, 'Select a generator for active power.')
     def render():
-        result = network.timeline(db, analysis, element, metric, points, start, end)
+        result = network.timeline(db, analysis, element, metric, points, start, end, grid, kv, _scope(xgrid, xkv))
         if compact:
             result["clock"] = data.compact_clock(result.pop("times"))
         return JSONResponse(result).body
 
-    key = ("timeline", database_revision(db.db), analysis, element, metric, points, start, end, compact)
+    key = ("timeline", database_revision(db.db), analysis, element, metric, points, start, end, compact, grid, kv, xgrid, xkv)
     return _encoded_resource(request, key, render, "application/json", _course_bytes)
 
 
 @router.get('/network/at-time')
 def network_at_time(t: int, analysis: str | None = Query(None, max_length=200),
                     element: str | None = Query(None, max_length=200), grid: str | None = Query(None, max_length=200),
-                    kv: float | None = None, db=Depends(store)):
-    return JSONResponse(network.at_time(db, analysis, t, element, grid, kv))
+                    kv: float | None = None, xgrid: str | None = Query(None, max_length=20000),
+                    xkv: str | None = Query(None, max_length=2000), db=Depends(store)):
+    require_valid(inspect_database(db.path, analysis))
+    return JSONResponse(network.at_time(db, analysis, t, element, grid, kv, _scope(xgrid, xkv)))
 
 
 @router.get('/network/equipment-at-time')
@@ -148,16 +169,23 @@ def network_equipment_at_time(t: int, element: str = Query(..., min_length=1, ma
 
 
 @router.get('/redispatch/comparison')
-def redispatch_comparison(request: Request, analysis: str | None = Query(None, max_length=200), db=Depends(store)):
+def redispatch_comparison(request: Request, analysis: str | None = Query(None, max_length=200),
+                          grid: str | None = Query(None, max_length=200), kv: float | None = None,
+                          xgrid: str | None = Query(None, max_length=20000), xkv: str | None = Query(None, max_length=2000),
+                          db=Depends(store)):
+    """Scenario vs REF redispatch cost over the whole delivery. With grid/kv/xgrid/xkv only generators inside that
+    scope count (scenario and REF alike); without them the whole network."""
     analysis = across.resolve_analysis(db.db, analysis)
     delivery = redispatch.latest(db.db, analysis)
+    scope = _scope(xgrid, xkv)
     if delivery is None:
-        return JSONResponse({"delivery": None, "scenarios": []})
+        return JSONResponse({"delivery": None, "scenarios": [], "scoped": False})
     def render():
         scenarios = across._scenario_rows(db.db, analysis)
-        rows = redispatch.comparison(db.db, scenarios, redispatch.reference_runs(db.db, analysis), delivery)
-        return JSONResponse({"delivery": delivery, "scenarios": rows}).body
-    key = ("redispatch-costs", database_revision(db.db), analysis, delivery["id"])
+        allowed = network.scoped_elements(db.db, analysis, grid, kv, scope)
+        rows = redispatch.comparison(db.db, scenarios, redispatch.reference_runs(db.db, analysis), delivery, allowed)
+        return JSONResponse({"delivery": delivery, "scenarios": rows, "scoped": allowed is not None}).body
+    key = ("redispatch-costs", database_revision(db.db), analysis, delivery["id"], grid, kv, xgrid, xkv)
     return _encoded_resource(request, key, render, "application/json", _course_bytes)
 
 
@@ -268,6 +296,7 @@ def analysis_list(db=Depends(store)):
 @router.get("/across-scenarios/index")
 def across_index(analysis: str | None = Query(None, max_length=200), db=Depends(store)):
     """Scenarios and what they switch off; reads no samples, so it answers at once on any database size."""
+    require_valid(inspect_database(db.path, analysis))
     return across.scenario_index(db, analysis)
 
 
@@ -286,6 +315,10 @@ class Relevance(BaseModel):
     def response(self, request, store, ids, limits, *, batch):
         band = (self.band_lower, self.band_upper)
         ids = tuple(dict.fromkeys(ids))
+        marks = ','.join('?' for _ in ids)
+        owners = store.db.execute(f'SELECT DISTINCT analysis_id FROM pf_scenarios WHERE id IN ({marks})', ids)
+        for (owner,) in owners:
+            require_valid(inspect_database(store.path, owner or across.UNASSIGNED))
         # Browsers advertise gzip as a plain token. Leave other encodings/quality
         # preferences to the application's normal compression middleware.
         compress = _accepts_gzip(request)
@@ -376,9 +409,14 @@ def scenario_profile(
     kv: float | None = None,
     xgrid: str | None = Query(None, max_length=20000),
     xkv: str | None = Query(None, max_length=2000),
+    start: int | None = None,
+    end: int | None = None,
+    bucket_seconds: int | None = Query(None, ge=1),
     db=Depends(store),
 ):
-    result = across.scenario_profile(db, scenario_id, top, points, grid, kv, _scope(xgrid, xkv))
+    if start is not None and end is not None and end < start:
+        raise HTTPException(422, 'The range ends before it starts.')
+    result = across.scenario_profile(db, scenario_id, top, points, grid, kv, _scope(xgrid, xkv), start, end, bucket_seconds)
     if result is None:
         raise HTTPException(404, "Scenario not found.")
     return JSONResponse(result)
@@ -544,18 +582,20 @@ def compare_scenarios(
 def scenario_times(request: Request, scenario_id: str, top: int = Query(10, ge=1, le=100), points: int = Query(2000, ge=10, le=50000),
                    start: int | None = Query(None, description="Range start, epoch seconds (inclusive)"),
                    end: int | None = Query(None, description="Range end, epoch seconds (inclusive)"),
+                   grid: str | None = Query(None, max_length=500), kv: float | None = None,
+                   xgrid: str | None = Query(None, max_length=20000), xkv: str | None = Query(None, max_length=2000),
                    db=Depends(store)):
     """Per time the extremes and violation counts of REF and the scenario (reduced to `points` worst-per-interval
     values when longer), and its most critical times at full resolution; `start`/`end` cut it to a time range."""
     if start is not None and end is not None and end < start:
         raise HTTPException(422, "The range ends before it starts.")
     def render():
-        result = timepoint.scenario_times(db, scenario_id, top, points, start, end)
+        result = timepoint.scenario_times(db, scenario_id, top, points, start, end, grid, kv, _scope(xgrid, xkv))
         if result is None:
             raise HTTPException(404, "Scenario not found.")
         return JSONResponse(result).body
 
-    key = ("course", database_revision(db.db), scenario_id, top, points, start, end)
+    key = ("course", database_revision(db.db), scenario_id, top, points, start, end, grid, kv, xgrid, xkv)
     return _encoded_resource(request, key, render, "application/json", _course_bytes)
 
 

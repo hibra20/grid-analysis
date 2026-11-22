@@ -41,16 +41,104 @@ LOADING_BINS = (0, 20, 40, 60, 80, 90, 100, 110, 120)
 VOLTAGE_BINS = (0.85, 0.9, 0.925, 0.95, 0.975, 1.0, 1.025, 1.05, 1.075, 1.1, 1.15)
 
 
-def run_times(store, run_id):
-    """{t: (loading_max, loading_over, voltage_min, voltage_max, voltage_outside)} of one run and where it came from."""
+# The figures of _FALLBACK_SQL per time AND per (grid, nominal voltage) group of a Parquet run, in one raw scan. Any
+# grid/voltage scope is then the combination of its groups (maximum of maxima, sum of counts), so ticking grids on
+# and off never scans the raw values again. Mapping element -> group: two zipped lists; the small tables are joined
+# per series first, so the raw values pass a single join.
+_GROUPED_SQL = """
+    WITH s AS (
+        SELECT se.id AS sid, m.g AS g, l.lower AS lower, l.upper AS upper,
+               CASE WHEN se.metric_id = 'loading' AND e.type IN ('line', 'transformer') THEN 1
+                    WHEN se.metric_id = 'voltage' AND e.type = 'bus' THEN 2 ELSE 0 END AS kind
+        FROM analysis_series se
+        JOIN analysis_elements e ON e.run_id = se.run_id AND e.id = se.element_id
+        JOIN (SELECT unnest(?) AS id, unnest(?) AS g) m ON m.id = e.id
+        LEFT JOIN pf_element_limits l ON l.run_id = se.run_id AND l.element_id = se.element_id AND l.metric_id = se.metric_id
+        WHERE se.run_id = ? AND se.metric_id IN ('loading', 'voltage'))
+    SELECT v.t AS t, s.g AS g,
+           MAX(CASE WHEN s.kind = 1 THEN v.value END) AS loading_max,
+           CAST(SUM(CASE WHEN s.kind = 1 AND v.value > s.upper THEN 1 ELSE 0 END) AS BIGINT) AS loading_over,
+           MIN(CASE WHEN s.kind = 2 THEN v.value END) AS voltage_min,
+           MAX(CASE WHEN s.kind = 2 THEN v.value END) AS voltage_max,
+           CAST(SUM(CASE WHEN s.kind = 2 AND (v.value < s.lower OR v.value > s.upper) THEN 1 ELSE 0 END) AS BIGINT) AS voltage_outside
+    FROM analysis_values v JOIN s ON s.sid = v.series_id
+    GROUP BY v.t, s.g
+"""
+# Keyed by the database revision, so an entry never outlives its data; kept until newer entries evict it.
+_GROUPED_CACHE = TTLCache(max_entries=32, ttl_seconds=float('inf'))
+
+
+def _run_groups(store, run_id):
+    """[(element id, grid, nominal kV)] of every element of the run (nominal voltage from the analysis' master data)."""
+    owner = store.db.execute('SELECT assessment_id FROM gl_results WHERE analysis_run_id=? LIMIT 1', (run_id,)).fetchone()
+    if owner is None:
+        owner = store.db.execute('SELECT s.analysis_id FROM pf_scenarios s JOIN pf_scenario_runs sr ON sr.scenario_id=s.id WHERE sr.run_id=? LIMIT 1', (run_id,)).fetchone()
+    return [(r['id'], grid_name(r['path']), r['nominal_kv']) for r in store.db.execute(
+        'SELECT e.id,e.path,g.nominal_kv FROM analysis_elements e LEFT JOIN gl_elements g '
+        'ON g.element_id=e.id AND g.assessment_id=? WHERE e.run_id=?', (owner[0] if owner else None, run_id))]
+
+
+def _grouped_times(store, run_id, elements, revision):
+    """(groups, Arrow table t/g/figures) of a Parquet run, or None for a run whose values are in SQLite."""
     def compute():
+        groups = sorted({(g, k) for _id, g, k in elements}, key=lambda x: (x[0] or '', x[1] is None, x[1] or 0))
+        index = {group: i for i, group in enumerate(groups)}
+        table = values.query_arrow(store.db, run_id, _GROUPED_SQL,
+                                   ([e[0] for e in elements], [index[(e[1], e[2])] for e in elements], run_id))
+        return None if table is None else (groups, table)
+    return _GROUPED_CACHE.get_or_compute((revision, run_id), compute)
+
+
+def warm_groups(store, run_id):
+    """Prepare the per-group figures of a run (background warm-up), so the first grid scope answers at once."""
+    members = _run_groups(store, run_id)
+    if members:
+        _grouped_times(store, run_id, members, database_revision(store.db))
+
+
+def _combine_groups(groups, table, keep):
+    """{t: figures} of the chosen groups: exactly what _FALLBACK_SQL returns for their elements."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    chosen = [i for i, group in enumerate(groups) if keep(*group)]
+    if not chosen:
+        return {}
+    part = table.filter(pc.is_in(table['g'], value_set=pa.array(chosen, table['g'].type)))
+    summed = part.group_by('t').aggregate([('loading_max', 'max'), ('loading_over', 'sum'), ('voltage_min', 'min'),
+                                           ('voltage_max', 'max'), ('voltage_outside', 'sum')]).sort_by('t')
+    columns = [summed[name].to_pylist() for name in ('t', 'loading_max_max', 'loading_over_sum', 'voltage_min_min',
+                                                       'voltage_max_max', 'voltage_outside_sum')]
+    return {row[0]: tuple(row[1:]) for row in zip(*columns)}
+
+
+def run_times(store, run_id, grid=None, kv=None, scope=FULL_SCOPE):
+    """{t: (loading_max, loading_over, voltage_min, voltage_max, voltage_outside)} of one run and where it came from.
+
+    With grid/kv/scope the figures cover only the equipment inside that scope. For a Parquet run they are combined
+    from its per-group figures (one raw scan per run, then any scope without scanning again)."""
+    revision = database_revision(store.db)
+
+    def compute():
+        if grid is not None or kv is not None or scope != FULL_SCOPE:
+            inside = lambda g, k: (grid is None or g == grid) and (kv is None or k == kv) and in_scope(g, k, scope)  # noqa: E731
+            members = _run_groups(store, run_id)
+            grouped = _grouped_times(store, run_id, members, revision) if members else None
+            if grouped is not None:
+                return {'source': 'computed', 'rows': _combine_groups(*grouped, inside)}
+            # Values in SQLite (runs imported before the Parquet layout): filter the elements directly.
+            elements = [element for element, g, k in members if inside(g, k)]
+            if not elements:
+                return {'source': 'computed', 'rows': {}}
+            sql = _FALLBACK_SQL.replace('GROUP BY v.t', 'AND e.id IN ' + values.IDS + ' GROUP BY v.t')
+            rows = values.query(store.db, run_id, sql, (run_id, values.IdList(elements)))
+            return {'source': 'computed', 'rows': {r[0]: tuple(r[1:]) for r in rows}}
         rows = store.db.execute(
             "SELECT t, " + ", ".join(TIME_FIELDS) + " FROM pf_run_times WHERE run_id=? ORDER BY t", (run_id,)).fetchall()
         if rows:
             return {"source": "import", "rows": {r[0]: tuple(r[1:]) for r in rows}}
         rows = values.query(store.db, run_id, _FALLBACK_SQL, (run_id,))
         return {"source": "computed", "rows": {r[0]: tuple(r[1:]) for r in rows}}
-    return _TIMES_CACHE.get_or_compute((database_revision(store.db), run_id), compute)
+    return _TIMES_CACHE.get_or_compute((revision, run_id, grid, kv, scope), compute)
 
 
 def loading_at_hour(store, run_id, t):
@@ -94,7 +182,7 @@ def _reduce(times, outage, reference, points):
     return kept, out, ref, size
 
 
-def scenario_times(store, scenario_id, top=10, points=2000, start=None, end=None):
+def scenario_times(store, scenario_id, top=10, points=2000, start=None, end=None, grid=None, kv=None, scope=FULL_SCOPE):
     """Per time the extremes and violation counts of REF and OUTAGE, and the most critical times of the OUTAGE run.
 
     `start`/`end` (epoch seconds, inclusive) cut the course to a time range: the reduction and the critical times then
@@ -105,8 +193,8 @@ def scenario_times(store, scenario_id, top=10, points=2000, start=None, end=None
     row, runs = _scenario(store, scenario_id)
     if row is None:
         return None
-    outage = run_times(store, runs["OUTAGE"])
-    reference = run_times(store, runs["REF"]) if "REF" in runs else {"source": None, "rows": {}}
+    outage = run_times(store, runs["OUTAGE"], grid, kv, scope)
+    reference = run_times(store, runs["REF"], grid, kv, scope) if "REF" in runs else {"source": None, "rows": {}}
     every = sorted(outage["rows"])
     times = [t for t in every if (start is None or t >= start) and (end is None or t <= end)]
     _ids, _chosen, windows, _equipment = across._outage_context(store, row)

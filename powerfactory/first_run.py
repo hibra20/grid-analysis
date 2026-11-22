@@ -80,7 +80,7 @@ def ensure_installation(app, root, python=None):
     app.PrintPlain('[Outage Assessment] ' + message)
     if not WINDOWS:
         raise RuntimeError(message + ' Die automatische PowerFactory-Einrichtung ist für Windows vorgesehen. '
-                           'Auf diesem System setup.ps1 bzw. start-dashboard.command ausführen.')
+                           'Auf diesem System scripts/setup.ps1 bzw. scripts/start-dashboard.command ausführen.')
     if sys.version_info[:2] < (3, 12):
         raise RuntimeError('Das Dashboard benötigt Python 3.12 oder neuer. Bitte zuerst diese Python-Version '
                            'in PowerFactory auswählen und das Skript erneut starten.')
@@ -88,7 +88,7 @@ def ensure_installation(app, root, python=None):
         raise RuntimeError('Die automatische Einrichtung verwendet backend\\.venv. '
                            'DASHBOARD_PYTHON auf None setzen oder die eigene Umgebung vollständig einrichten.')
     script = root / 'scripts/first_run.ps1'
-    if not script.is_file() or not (root / 'setup.ps1').is_file():
+    if not script.is_file() or not (root / 'scripts/setup.ps1').is_file():
         raise RuntimeError('Einrichtungsdateien fehlen. Bitte das vollständige Projekt klonen bzw. kopieren.')
     command = ['powershell.exe', '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', str(script),
                '-PythonVersion', '{}.{}'.format(*sys.version_info[:2])]

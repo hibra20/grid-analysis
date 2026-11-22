@@ -1,0 +1,239 @@
+ÜBERGABE AN CLAUDE – Stand 22.11.2026
+=====================================
+
+Projekt: /Users/hadi/Desktop/nahriva_works/nahriva-grid-analysis
+Sprache der Kommunikation: Deutsch.
+
+WICHTIG: Die aktuelle Navigationserweiterung ist NICHT fertig und noch NICHT
+vollständig verifiziert. Dateien sind gespeichert, aber nicht gestagt/committet.
+Auf diesem Arbeitsstand weiterarbeiten, keine neue Anwendung erstellen.
+Der Wechsel erfolgt wegen des Nutzungslimits, nicht wegen einer Fertigstellung.
+
+1. Arbeitsregeln und Schutz vorhandener Daten
+--------------------------------------------
+- Bestehende Anwendung, Design, Funktionen, Modelle und Schnittstellen erhalten.
+- So viel wie nötig, so wenig wie möglich; keine neue Engine oder Netzkarte.
+- Kein git reset, clean, checkout --, force push oder anderer destruktiver Git-Befehl.
+- Nicht voraussetzen, dass untracked Dateien überflüssig sind. .claude/ und
+  docs/FIGMA-ZUORDNUNG.md waren bereits vor unseren Änderungen vorhanden.
+- Ignorierte lokale Daten, backend/data (mehrere GB), release und output erhalten.
+- Viele D-Markierungen im Git-Status sind Verschiebungen nach scripts/ oder docs/,
+  keine versehentliche Löschung. Keine automatischen Reverts vornehmen.
+- Keine neuen Dependencies oder Lockfile-Änderungen durch diese Arbeit vorgesehen.
+- Keine Subagenten ohne ausdrücklichen Auftrag oder entsprechende Projektregel.
+- Vor weiterer Arbeit vorhandene AGENTS.md/CLAUDE.md und Projektregeln prüfen.
+
+2. Gesamter Benutzerauftrag
+---------------------------
+A) Projektstruktur pragmatisch aufräumen: zusammengehörige Skripte nach scripts/,
+   Dokumentation nach docs/, nur nachweislich ungenutzte Dateien entfernen,
+   Referenzen aktualisieren, lokale Daten und Git-Historie bewahren.
+B) Daten beim Laden/Import gegen das echte Backend-Schema validieren: alle Fehler
+   gesammelt; Datei/Analyse/Szenario/Netzmodell; fehlende und ungültige Felder,
+   erwartete/vorhandene Struktur, konkrete Lösung. Numerische loading_percent-
+   Eingaben fachlich korrekt dem tatsächlichen Schema zuordnen. Kritische Fehler
+   vs Warnungen, exportierbarer Bericht, unmittelbare Anzeige und Datenqualität,
+   Datenfehler getrennt von Netzwerk/API/Serverfehlern. Teilweise gültige Ergebnisse
+   kennzeichnen; fehlend/nicht konvergiert niemals als technisch unauffällig zeigen.
+C) Bestehende Navigation weiterentwickeln: dauerhaft schmale Icon-Leiste, daneben
+   Overlay bei Hover/Fokus/Klick, dritte Ebene, aktive Gruppen/Seiten, Animationen,
+   Tastatur/Mobil. Kein Referenzbild verfügbar, daher beschriebenes Verhalten nutzen.
+   Gruppen:
+   - Übersicht: Overview
+   - Szenarien & Netzkonfiguration: Szenariokatalog, Freischaltungsanalyse
+   - Technische Netzanalysen: Auslastungsanalyse, Spannungsanalyse, N-1 & Inselnetze
+   - Wirtschaftlichkeit: Redispatch-Analyse
+   - Daten & Werkzeuge: Datenqualität inkl. konvergierte Stunden je Szenario
+   - Custom Charts
+   Alle bisherigen Analysen, Diagramme, Tabellen, Suche, Vergleiche, Details,
+   Reporting und mehrere unabhängige Custom Charts erhalten.
+   Globale Filter: Netzmodell, Szenario, Referenz, mehrere Vergleichsszenarien,
+   Zeitraum, Auflösung, Grids (Suche/Mehrfachauswahl/Reset), nicht auf Custom Charts.
+   Auf etwa 30.000 Assets achten.
+D) Figma-Symbol unten rechts mit Theme-Anpassung als Zugang zur EXISTIERENDEN
+   Karte; Laden/Zuordnung und tatsächlich verwendetes Grid verständlich zeigen.
+   Keine neue interaktive Karte und keine Berechnungsengine implementieren.
+E) Vollständige versionierbare BACKEND_DATA_CONTRACT.md mit echten Tabellen,
+   Spalten, Pflichtfeldern, Beziehungen, N-0/N-1/Freischaltung, Einheiten/Zeiten,
+   Validierung, Schema-Version, Beispielen und Integrationsanleitung. Fehlende
+   Strukturen ausdrücklich als Vorschlag kennzeichnen, keine bestehenden erfinden.
+F) scripts/start-dashboard.command soll keinen absoluten Datenbankpfad abfragen;
+   Datenbankauswahl im Dashboard.
+
+3. Vor dem aktuellen Navigationsauftrag bereits umgesetzt und geprüft
+-------------------------------------------------------------------
+Projektbereinigung:
+- Setup/Start/Stop-Dateien aus Root nach scripts/, Windows-uninstall ebenfalls.
+- dev.md, ablauf.md, TODOs.md und backend/DEBUGGING.md nach docs/.
+- Referenzen, Packaging und Pipeline angepasst.
+- Ungenutzte Excel-Screenshots, LazySection und redundante backend/.gitignore entfernt.
+
+Validierung:
+- backend/app/core/validation.py: strukturierte Berichte/DataValidationError.
+- backend/app/analysis/validation.py: SQLite/Metadaten/Referenzen/native QDS/N1-
+  Zellen, Parquet-Schema/Checksumme/Sidecars; begrenzte Caches.
+- RunBundle echte Typ-/Zeit-/Referenzprüfung, numerische Werte strikt.
+- Import/Archiv/Datenbankauswahl validieren vor Übernahme; ungültige konfigurierte
+  Datenbank verhindert nicht den App-Start, damit Bericht angezeigt werden kann.
+- Native PF-Fehler werden strukturiert gespeichert.
+- GET /api/simulation/validation?analysis=...
+- POST /api/simulation/validation/bundle?filename=... ist NUR Validierung, kein Import.
+- Frontend DataValidationProvider, ValidationDetails, loadError, ValidationGate
+  mit React Activity, sofortige Fehler und Berichtsexport, ResultQuality integriert.
+- docs/VALIDATION.md beschreibt diese Funktion.
+- Damalige Prüfung: 240 Backend-Tests bestanden; danach zusätzlicher nativer
+  Zelltest einzeln bestanden. 97 Frontend-Tests, Typecheck/Lint/Build und Smoke
+  sowie isolierte Browserflows bestanden. Das ist KEIN Abschlussnachweis für die
+  inzwischen geänderte Navigation/Filter/Starter!
+
+4. Aktueller unfertiger Implementierungsstand
+-------------------------------------------
+Navigation/UI:
+- frontend/src/util/workspaces.ts enthält zentrale Gruppen/Workspace-IDs und
+  workspaceHref mit Query-Erhalt. Assets jetzt Auswertungsseite statt Charts.
+- WorkspaceRail.tsx neu: Icon-Rail, Hover/Fokus/Klick-Flyout, verschachtelte Links,
+  Escape/Arrows/Blur/Outside-Pointer, aktive Links. Browserprüfung steht aus.
+- index.css ergänzt Overlay/Mobil/Theme/Fokus/Reduced-Motion-Regeln. Frühere CSS-
+  Regeln existieren noch, auf unerwünschte Überschreibungen prüfen.
+- AcrossScenarios verteilt vorhandene Komponenten auf Szenarien, Freischaltung,
+  Auslastung, Spannung, Kontingenzen, Redispatch, Qualität, Netz, Assets, Vergleich.
+- N-1-Seite verwendet bestehende N1PairsChart-Ansichten und Importdiagnostik.
+  Keine echte Insel-Engine vorhanden; Nichtkonvergenz beweist keine Insel.
+- DashboardPage erhält Figma/Map-Orb unten rechts, bestehende /network-Route.
+- CompareDialog exportiert ElementComparison zusätzlich zur bisherigen Nutzung.
+- outageAssessment setzt bei unvollständigen/nicht konvergierten Daten ein sonst
+  positives Urteil auf unknown; echte kritische Befunde bleiben sichtbar.
+
+Globale Filter:
+- Neuer ScenarioSelectionProvider + useScenarioSelection für scenario/reference/
+  comparisons/resolution, URL-Synchronisierung; comparisons null=alle, []=keine.
+- EvaluationScopeBar: Grid-/Listen-Suche und Reset, globale Szenarioauswahl,
+  Referenz/Mehrfachvergleich/Zeitraum/Auflösung im erweiterten Panel.
+- Custom Charts erhalten NO_GLOBAL_FILTER und bleiben unabhängig.
+- TimePointView nutzt gefilterte Zeitschritte und courseResolution.ts (Extrema
+  pro UTC-Bucket; Null von 0 unterscheiden).
+- ScenarioProfile verwendet globale Zeitgrenzen/Auflösung.
+
+Backend-Filter (bestehende Defaults beibehalten, keine Schemaänderung hierfür):
+- across.scenario_profile: optionale start/end/bucket_seconds, Cache erweitert,
+  Ranking/Serien auf Zeitraum begrenzt, Maxima in Buckets, ca. 50.000-Punkte-Limit.
+- timepoint.run_times/scenario_times: optionale grid/kv/scope. Ungefiltert alter
+  schneller Summary-Pfad, gefiltert Rohdaten/Elementzuordnung, Cache revisionsbasiert.
+- network.timeline/at_time: Grid/kv/Exclusion-Scope auf Loading/Voltage/Plants und
+  Redispatch-Zeitreihe; Kosten bleiben Decimal. Routes/API-Clients ergänzt.
+- Redispatch-Gesamtkostenvergleich ist weiterhin Gesamtlieferzeit/Gesamtnetz!
+  UI weist darauf hin, aber Benutzer wollte Grid-Wirkung auf zuordenbare Analysen;
+  optionalen Scope für /redispatch/comparison noch sinnvoll fertigstellen.
+
+NetworkPage:
+- nutzt globalen Filterkontext für Daten-/Cache-Keys und lokale SVG-Maske zusätzlich.
+- globale Leiste ergänzt, aktives SVG/Grid und Link zur bestehenden Zuordnungshilfe.
+- NetworkMap.tsx: vorhandenes Dateien-/Zuordnungspanel mit id=map-files-panel und
+  klarerem Titel; Renderer/Importfunktionen bestehen weiter.
+
+Starter:
+- start-dashboard.command fragt keinen Pfad mehr ab, reicht Argumente weiter.
+- run_dashboard.py: --db optional, ohne --db frische temporäre leere SQLite,
+  eigener Serverprozess, Browser mit ?openDatabase=1, Auswahl im existierenden Dialog.
+- DatabasePicker öffnet für dieses Flag den Datenbankmodus und entfernt URL-Flag.
+- Mit --db bleibt geprüfte Auswahl möglich. Noch kein kompletter Integrationstest.
+
+Dokumentation/Beispiele:
+- Root BACKEND_DATA_CONTRACT.md erstellt (Doku1.0.0; tatsächliche Schema-Versionen
+  aus Code; komplette generierte Tabelle/Spalten/Views-Sektion). Wahrheitsprüfung offen.
+- scripts/export_data_contract.py erzeugt docs/data-contract/schema.sql,
+  run-bundle.schema.json, versions.json aus echter In-Memory-ScenarioStore/Pydantic.
+- examples/data-contract/: n0-run.json, outage-run.json, n1-rows.json, redispatch.csv,
+  README.md, create_database.py (synthetische lokale Beispieldatenbank).
+- N1-JSON ist ausdrücklich Adapter-Beispiel für echte Tabellen, kein erfundener
+  vorhandener Upload-Endpunkt. loading_percent ist KEIN bestehendes Modellfeld;
+  Backend erwartet metric=loading/value=numerisch/unit=%.
+- Keine expliziten Insel-Topologie-Felder existieren; vorgeschlagene Erweiterung
+  in Doku ist nicht implementiert und darf nicht als vorhanden dargestellt werden.
+
+5. Konkrete bekannte offene Punkte – zuerst bearbeiten
+-----------------------------------------------------
+1) NetworkPage: EvaluationScopeBar liegt innerhalb des alten
+   GridFilterContext.Provider value={NO_GLOBAL_FILTER}. Deshalb dort globale
+   Controls möglicherweise wirkungslos! Header mit tatsächlichem headerScope
+   versorgen oder Provider passend begrenzen. Innere Kartenlogik berücksichtigen.
+2) Neue ESLint-Hook-Warnungen beheben: ScenarioSelectionProvider.current instabil;
+   NetworkPage Effekte fehlen grid/kv/scope/timeBounds; restoreView fehlt neues
+   setScenarioId. timeBounds sinnvoll memoizen/innerhalb Effekt berechnen.
+3) Sidebar: Schließen derzeit sofortiges Unmount, nur Öffnen animiert. Fokus nach
+   Navigation/ESC, Hover-Pin-Verhalten, dritte Ebene und Touch/Mobil prüfen.
+   Karte selbst hat noch nicht dieselbe permanente Rail; sinnvoll integrieren.
+4) N1-only-Daten: globale Szenariooptionen stammen aus across-scenarios/index,
+   das reine N1-Szenarien überspringt. Bestehende N1-Charts haben eigene Auswahl.
+5) NetworkPage Heat-/Plant-Ansichten auf konsistente ausgeschlossene Szenarien
+   prüfen; globales resolution noch nicht auf sämtliche Netzansichten angewendet.
+6) Redispatch-Zusammenfassung scoped ergänzen (optional grid/kv/xgrid/xkv), passende
+   Generator-IDs filtern, Decimal beibehalten. Keine falsche Filterwirkung behaupten.
+7) Figma-Hilfe-Link kann bei fehlendem QDS/Szenario auf nicht gerendertes Panel
+   zeigen. Hilfe auch im Leerzustand zugänglich machen, aktives Grid klar zeigen.
+8) Profil-/Zeitreihen-Aggregation fachlich erklären (Maxima/Minima statt Mittelwerte,
+   echte effektive Auflösung/Limits), 30k-IN-Parametergrenze in SQLite beachten.
+9) Beispielgenerator hatte zuerst NOT NULL gl_n1_columns.violations verletzt.
+   violations wurde inzwischen ergänzt. Zweiter Lauf erzeugte
+   /tmp/oa-contract-example-handoff.sqlite3, sein Abschluss ist NICHT bestätigt.
+   BEKANNTER FEHLER noch vorhanden: create_database.py Zeile ca.62 verwendet
+   QDS-Referenz case_id='__REF__', aber powerfactory/gridlens_runtime.py
+   REFERENCE_CASE_ID = "REF" (am Übergabepunkt erneut überprüft). Korrigieren und
+   Beispiel auf NEUEM /tmp-Pfad bauen; echte vorhandene DB nicht überschreiben.
+   Danach N1-vorher/nachher, Zeiten/Referenzen und Redispatch-Delta150 EUR prüfen.
+10) Readme/Deployment/alte Starter-Anleitung an Auswahl im Dashboard anpassen,
+    Datenvertrag verlinken, generierten Schemaabschnitt auf Reproduzierbarkeit prüfen.
+11) Bei allen umgruppierten Ansichten auf Funktionsverlust, doppelte IDs, alte URLs,
+    Auswahlzustand/Undo und Compare-null-vs-leer prüfen.
+
+6. Tests und tatsächliche letzte Befunde
+--------------------------------------
+- Nach ersten Navigationsänderungen Typecheck bestanden.
+- Typecheck + Lint später exit0 mit 6 Warnungen (1 alte DashboardPage-Cleanup-
+  Warnung, neue oben beschrieben). Letzter zusätzlicher Typecheck-Abschluss nicht
+  sicher dokumentiert; erneut regulär prüfen.
+- Backend: ruff und gezielte Tests test_across_scenarios, test_evaluation_scope,
+  test_network_workspace, test_timepoint, test_validation: 70 bestanden in47.51s,
+  eine bekannte Starlette-Deprecation. Neue Parameter noch ohne spezifische Tests.
+- Am Übergabepunkt git diff --check erneut bestanden.
+- Kein vollständiges npm test/build, kein Backend-Gesamtlauf und keine tatsächliche
+  Browserprüfung seit der Navigationsüberarbeitung!
+- Sinnvolle neue Tests: Bucketing Null/0/Extrema; nichtkonvergiert nie permissible;
+  Profil-Zeit-/Grid-Scope; Netz-/Kosten-Scope; Starter ohne DB-Auswahlprompt;
+  Beispieldatenbank/Schema; Navigation/Query-Erhalt.
+
+Kommandos (jeweils im genannten Arbeitsverzeichnis, keine lokalen Daten löschen):
+  backend/: .venv/bin/ruff check app tests ../scripts ../powerfactory
+  backend/: .venv/bin/python -m pytest -q
+  frontend/: npm run check
+  root/: backend/.venv/bin/python scripts/export_data_contract.py
+  root/: backend/.venv/bin/python examples/data-contract/create_database.py --out /tmp/NEUER-NAME.sqlite3
+  root/: git diff --check
+Ruff im backend-Verzeichnis starten, damit die richtige Projektkonfiguration greift.
+Vollständige Tests mit localhost-Servern können Sandbox-Freigabe benötigen.
+
+7. Browser/Umgebung/weitere Hinweise
+----------------------------------
+- Benutzer hat @Browser angefordert. CUA-Inventar funktionierte zuletzt, Browser-
+  Host jedoch nicht verfügbar. Keine aktuelle App-Browserprüfung damit möglich.
+- Vorherige Validierung wurde erfolgreich mit isoliertem Playwright-CLI geprüft.
+  Wrapper: /Users/hadi/.codex/skills/playwright/scripts/playwright_cli.sh
+  Nicht ausführbar: über bash starten. Temporärer npm-Cache:
+  NPM_CONFIG_CACHE=/tmp/oa-validation-npm-cache
+  Beispiel: bash <wrapper> -s=oa-data-validation ...
+- Keine von uns bewusst weiterlaufenden Browser/Devserver am Übergabepunkt;
+  nur eigene Prozesse prüfen/beenden, keine fremden Sessions schließen.
+- UI-Skill 21st wurde verwendet, npx init erstellte .21st/DESIGN.md/design.json
+  (noch wenig Inhalt). Externe Suche mit --context auto wurde von automatischer
+  Freigabe wegen möglicher Repository-Kontextübertragung ABGELEHNT. Keine Umgehung
+  oder erneute Übertragung; mit lokalen Komponenten weiterarbeiten.
+- Keine neue Figma-Datei/Engine/Karte erstellt, keine Veröffentlichung/Deployment.
+
+8. Abschlussziel für die Fortsetzung
+----------------------------------
+Alle offenen Punkte pragmatisch fertigstellen, vollständige relevante Prüfungen
+ausführen, echtes Browserverhalten inkl. Hover/Fokus/Klick/Mobil, Datenbankauswahl,
+Figma-Hilfe und Filter mit synthetischen Daten prüfen. Tests ehrlich berichten.
+Dem Benutzer abschließend kurz tatsächliche Änderungen, Dokumentationspfad und
+verbleibende Einschränkungen nennen. Nicht aufgrund dieser Übergabe behaupten,
+dass die Navigationserweiterung schon fertig oder fehlerfrei ist.

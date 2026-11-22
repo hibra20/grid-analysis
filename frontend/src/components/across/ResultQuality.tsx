@@ -45,7 +45,7 @@ export default memo(function ResultQuality({ scenarios, codeOf }: { scenarios: A
     </SectionCard>;
   }
   const statement = summary.tone === 'ok'
-    ? `All ${count.format(summary.steps)} ${unit} of ${summary.judged} runs converged. The results are complete.`
+    ? `All ${count.format(summary.steps)} ${unit} of ${summary.judged} runs converged.`
     : summary.tone === 'warning'
       ? `${count.format(summary.notConverged)} of ${count.format(summary.steps)} ${unit} did not converge (${share.format(summary.notConverged / summary.steps)}) in ${summary.affectedRuns} of ${summary.judged} runs. These ${unit} have no results; they count neither as OK nor as violation.`
       : 'Convergence cannot be judged: the runs record no line or transformer loading.';

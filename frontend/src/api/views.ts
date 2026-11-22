@@ -129,8 +129,8 @@ export const views = {
     };
     return (await api.get<N1Pairs>(`/scenarios/${encodeURIComponent(scenarioId)}/n1-pairs`, { params, signal })).data;
   },
-  async times(scenarioId: string, range: TimeRange, signal?: AbortSignal) {
-    const params = { ...(range.from === null ? {} : { start: range.from }), ...(range.to === null ? {} : { end: range.to }) };
+  async times(scenarioId: string, range: TimeRange, signal?: AbortSignal, filter?: { grid: string | null; kv: number | null; scope: EvaluationScope }) {
+    const params = { ...(range.from === null ? {} : { start: range.from }), ...(range.to === null ? {} : { end: range.to }), ...(filter ? { points: 50000, grid: filter.grid ?? undefined, kv: filter.kv ?? undefined, ...scopeParams(filter.scope) } : {}) };
     return (await api.get<ScenarioTimes>(`/scenarios/${encodeURIComponent(scenarioId)}/times`, { params, signal })).data;
   },
   async snapshot(scenarioId: string, t: number, metric: ViewMetric, page: { limit: number; offset: number },

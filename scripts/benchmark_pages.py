@@ -62,6 +62,14 @@ def main():
         # Network map page
         'map: timeline (year)': lambda: get('network/timeline', {'metric': 'loading', 'compact': 'true'}),
         'map: hour, all scenarios': lambda: get('network/at-time', {'analysis': analysis, 't': t}),
+        # Global filters (grid scope, time range, resolution) on the evaluation and map pages
+        'evaluation: time course without North': lambda: get(f'scenarios/{first}/times', {'xgrid': xgrid}),
+        'evaluation: profile, daily, one month': lambda: get(f'across-scenarios/{first}/profile', {
+            'top': 5, 'points': 300, 'bucket_seconds': 86400, 'start': t - 15 * 86400, 'end': t + 15 * 86400}),
+        'evaluation: redispatch comparison': lambda: get('redispatch/comparison'),
+        'evaluation: redispatch comparison without North': lambda: get('redispatch/comparison', {'xgrid': xgrid}),
+        'map: timeline without North': lambda: get('network/timeline', {'metric': 'loading', 'compact': 'true', 'xgrid': xgrid}),
+        'map: hour without North': lambda: get('network/at-time', {'analysis': analysis, 't': t, 'xgrid': xgrid}),
     }
     if map_name:
         requests['map: values of one hour'] = lambda: get(f'maps/{map_name}/values', {'scenario': first, 't': t, 'display': 'true'})

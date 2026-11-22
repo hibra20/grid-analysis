@@ -130,8 +130,11 @@ class Elements:
         return None, None
 
 
-def _column(db, result_id, column_id, entry, variable, unit):
+def _column(db, result_id, column_id, entry, variable, unit, checked=None):
     metric = STANDARD_METRICS.get(variable, variable.replace(':', '_'))
+    if checked is not None:
+        from app.analysis.validation import validate_unit
+        validate_unit(checked, f'gl_columns[{result_id},{column_id}].unit', metric, unit, result_id, entry.get('area'))
     db.execute('INSERT OR IGNORE INTO gl_columns VALUES(?,?,?,?,?,?,?,?,?)',
                (result_id, column_id, entry['id'], entry['name'], entry['key'], entry['class'], variable, metric, unit))
     return metric
@@ -218,6 +221,21 @@ def _values(result, column, rows):
     return engine.read_column(result, column, rows)
 
 
+# PowerFactory's per-step convergence flag of a QDS result (not 0: the load flow of that step did not converge).
+NONCONVERGED_VARIABLE = 'b:noconv'
+
+
+def _nonconverged_rows(result, column, rows):
+    """Rows the result flags as not converged, as in main_qt.py read_qds: b:noconv set and not 0."""
+    if column is None:
+        return bytearray(rows)
+    flagged = bytearray(rows)
+    for row, value in enumerate(_values(result, column, rows)):
+        if value is not None and value != 0:
+            flagged[row] = 1
+    return flagged
+
+
 # Per time of a QDS run: extremes and violations (pf_run_times), aggregated in groups of series with pyarrow.
 RunTimes = prepared.RunTimes
 ScenarioStats = prepared.RunStats
@@ -235,19 +253,31 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
     metadata = {'provenance': run.get('run_note') or 'CALCULATED', 'fingerprint': engine.result_fingerprint(obj)}
     result_id = _native_result(db, assessment_id, case_id, 'QDS', obj, 'completed',
                                metadata=metadata, analysis_run_id=analysis_id)
+    from app.core.validation import report, issue, require_valid
+    from app.analysis.validation import validate_unit
+    checked = report(database, assessment_id)
     writer = None
     obj.Load()
     try:
-        time_column, timestamps, encoding = _qds_axis(obj, catalog['run_period'])
+        try:
+            time_column, timestamps, encoding = _qds_axis(obj, catalog['run_period'])
+        except engine.OutageAssessmentError as exc:
+            issue(checked, 'QDS.timestamp', 'Eindeutige, streng steigende UTC-Zeitachse im berechneten Zeitraum', str(exc),
+                  'Zeiteinheit, Zeitachse und Berechnungszeitraum des nativen ElmRes korrigieren.',
+                  code='invalid_time', scenario=run.get('name') or case_id, model=catalog['project'])
+            require_valid(checked)
         count = int(obj.GetNumberOfColumns())
         db.execute('INSERT INTO analysis_runs VALUES(?,?,?,?,?,?)', (
             analysis_id, run.get('name') or case_id, catalog['project'], catalog['study_case'], 'PowerFactory / GridLens', 'completed'))
         db.executemany('INSERT INTO gl_times VALUES(?,?)', zip(repeat(result_id), timestamps))
         chosen = {}
+        noconv_column = None
         for column in range(count):
             if column == time_column:
                 continue
             owner, variable = obj.GetObject(column), str(obj.GetVariable(column))
+            if variable == NONCONVERGED_VARIABLE and noconv_column is None:
+                noconv_column = column
             if owner is None or variable.startswith('b:'):
                 continue
             entry = elements.get(owner)
@@ -261,17 +291,30 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
         elements.flush()
         if not chosen:
             raise engine.OutageAssessmentError('The QDS result has no in-scope numeric series.')
-        incomplete = False
         writer = value_files.ValueWriter(database, analysis_id)
+        import pyarrow.compute as pc
+        pa = writer.pa
+        # Steps PowerFactory flags as not converged: kept on the time axis, but every value of the step is stored as
+        # missing, so no figure, verdict, chart or map uses numbers of a failed load flow (main_qt.py does the same).
+        flagged = _nonconverged_rows(obj, noconv_column, len(timestamps))
+        skip = pa.array([bool(x) for x in flagged], pa.bool_()) if any(flagged) else None
+        no_value = pa.scalar(None, pa.float64())
+        branch_valued, branches = None, 0
+        gaps = []
         per_time = RunTimes(len(timestamps))
         per_area = areas.AreaTimes(len(timestamps))
         per_scenario = ScenarioStats(timestamps, window_sets)
         # The transaction already owns SQLite's write lock. Reserve ids once, then insert metadata in batches.
         next_id = db.execute('SELECT COALESCE(MAX(id),0)+1 FROM analysis_series').fetchone()[0]
         columns, series, limits, metrics, equipment = [], [], [], {}, {}
-        for offset, (_priority, column, entry, variable) in enumerate(chosen.values()):
+        # Line and transformer loadings first: once they are read, every step without any of them is known as not
+        # converged, and the remaining series are stored without values there too (no second read of a column).
+        is_branch = lambda c: STANDARD_METRICS.get(c[3], '') == 'loading' and c[2]['category'] in ('line', 'transformer')  # noqa: E731
+        ordered = sorted(chosen.values(), key=lambda c: not is_branch(c))
+        for offset, (_priority, column, entry, variable) in enumerate(ordered):
             unit = _unit(obj, column)
             metric = STANDARD_METRICS.get(variable, variable.replace(':', '_'))
+            validate_unit(checked, f'QDS.columns[{column}].unit', metric, unit, run.get('name') or case_id, catalog['project'])
             columns.append((result_id, column, entry['id'], entry['name'], entry['key'], entry['class'], variable, metric, unit))
             equipment.setdefault(entry['id'], (analysis_id, entry['id'], entry['name'], entry['class'], entry['category'], entry['key']))
             lower, upper = elements.limits(entry, metric)
@@ -280,36 +323,71 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
                 limits.append((analysis_id, entry['id'], metric, lower, upper))
             series_id = next_id + offset
             series.append((series_id, analysis_id, metric, entry['id']))
+        require_valid(checked)
         db.executemany('INSERT INTO gl_columns VALUES(?,?,?,?,?,?,?,?,?)', columns)
         db.executemany('INSERT INTO analysis_elements VALUES(?,?,?,?,?,?)', equipment.values())
         db.executemany('INSERT INTO analysis_metrics VALUES(?,?,?,?,?,?)', metrics.values())
         db.executemany('INSERT INTO pf_element_limits VALUES(?,?,?,?,?)', limits)
         db.executemany('INSERT INTO analysis_series VALUES(?,?,?,?)', series)
         metadata_rows = {'analysis_series': series, 'analysis_elements': equipment.values(), 'pf_element_limits': limits}
-        for row, (_priority, column, entry, variable) in zip(series, chosen.values()):
+        masked = False
+        for row, (_priority, column, entry, variable) in zip(series, ordered):
             series_id, _run, metric, _element = row
+            if not masked and not is_branch((_priority, column, entry, variable)):
+                masked = True
+                if branches and branch_valued is not None and branch_valued.false_count:
+                    unvalued = pc.invert(branch_valued)
+                    skip = unvalued if skip is None else pc.or_(skip, unvalued)
             lower, upper = elements.limits(entry, metric)
             native_values = _values(obj, column, len(timestamps))
-            arrow = writer.pa.array(native_values, writer.pa.float64())
+            arrow = pa.array(native_values, pa.float64())
+            if skip is not None:
+                arrow = pc.if_else(skip, no_value, arrow)
+                if metric == areas.METRIC:
+                    native_values = arrow.to_pylist()
+            if not masked:
+                valid = pc.is_valid(arrow)
+                branch_valued = valid if branch_valued is None else pc.or_(branch_valued, valid)
+                branches += 1
             writer.add(series_id, timestamps, arrow)
             per_time.add(metric, entry['category'], arrow, lower, upper)
             per_scenario.add(entry['id'], metric, arrow, lower, upper)
             if metric == areas.METRIC:
                 per_area.add(entry['category'], entry['area'], native_values, entry.get('ends'))
             if arrow.null_count:
+                gaps.append((column, pc.indices_nonzero(pc.is_null(arrow))))
+        # Not converged: flagged by PowerFactory, or no line/transformer has a loading value (the criterion of
+        # app/simulation/quality.py). Their missing values are one state of the step, not missing cells.
+        failed = bytearray(flagged)
+        if branches and branch_valued is not None:
+            for row in pc.indices_nonzero(pc.invert(branch_valued)).to_pylist():
+                failed[row] = 1
+        not_converged = [t for t, bad in zip(timestamps, failed) if bad]
+        incomplete = False
+        for column, rows in gaps:
+            cells = [(result_id, timestamps[row], '', column, None, None, 'invalid_or_missing')
+                     for row in rows.to_pylist() if not failed[row]]
+            if cells:
                 incomplete = True
-                db.executemany('INSERT INTO gl_values VALUES(?,?,?,?,?,?,?)',
-                               ((result_id, t, '', column, None, None, 'invalid_or_missing')
-                                for t, value in zip(timestamps, native_values) if value is None))
+                db.executemany('INSERT INTO gl_values VALUES(?,?,?,?,?,?,?)', cells)
         per_time.store(db, analysis_id, timestamps)
         per_area.store(db, analysis_id, timestamps)
         db.execute('INSERT INTO pf_run_values VALUES(?,?,?,?,?,?)', (analysis_id, *writer.close(db, metadata_rows)))
-        metadata.update(time_encoding=encoding, time_unit='epoch_seconds_utc', rows=len(timestamps), columns=len(chosen))
-        status = 'incomplete' if incomplete else 'completed'
+        metadata.update(time_encoding=encoding, time_unit='epoch_seconds_utc', rows=len(timestamps), columns=len(chosen),
+                        nonconverged_flag=noconv_column is not None, not_converged_times=not_converged)
+        status = 'incomplete' if incomplete or not_converged else 'completed'
         db.execute('UPDATE gl_results SET metadata=?,status=? WHERE id=?', (text_json(metadata), status, result_id))
-        db.execute('UPDATE analysis_runs SET status=? WHERE id=?', (status, analysis_id))
+        run_status = 'not_converged' if not_converged else status
+        db.execute('UPDATE analysis_runs SET status=? WHERE id=?', (run_status, analysis_id))
+        notes = []
+        if not_converged:
+            notes.append('{} of {} time steps did not converge{}; their values are kept as missing and are neither shown '
+                         'nor evaluated.'.format(len(not_converged), len(timestamps),
+                                                 ' (b:noconv)' if any(flagged) else ' (no branch loading value)'))
         if incomplete:
-            db.execute('INSERT INTO pf_run_notes VALUES(?,?,?)', (analysis_id, status, 'One or more native QDS values are invalid or missing.'))
+            notes.append('One or more native QDS values are invalid or missing.')
+        if notes:
+            db.execute('INSERT INTO pf_run_notes VALUES(?,?,?)', (analysis_id, run_status, ' '.join(notes)))
     except BaseException:
         if writer is not None:
             writer.abort()  # the run's transaction rolls back; its file must not stay behind
@@ -400,6 +478,8 @@ class SweepSummary:
 
 
 def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
+    from app.core.validation import report, require_valid
+    checked = report(value_files.database_of(db), assessment_id)
     obj = sweep.get('kept')
     if obj is None:
         raise engine.OutageAssessmentError('No kept native ' + kind + ' result is available for raw import.')
@@ -456,9 +536,10 @@ def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
                 key = element['key'], variable
                 if key not in column_ids:
                     column_ids[key] = len(column_ids)
-                    metric = _column(db, result_id, column_ids[key], element, variable, _unit(sub, column))
+                    metric = _column(db, result_id, column_ids[key], element, variable, _unit(sub, column), checked)
                     summary.column(column_ids[key], metric, *elements.limits(element, metric))
                 columns.append((column, column_ids[key]))
+            require_valid(checked)
             db.executemany('INSERT INTO gl_time_columns VALUES(?,?,?)', ((result_id, moment, slot) for _c, slot in columns))
             rows = int(sub.GetNumberOfRows())
             faults, seen_faults = [], set()
@@ -559,6 +640,38 @@ def _save_scenario(db, assessment_id, plan, loaded, reused, catalog):
 
 
 def import_results(bundle, database, on_saved=None):
+    from app.core.validation import describe, issue, report, require_valid
+    checked = report(database)
+    for field, kind in (('request', dict), ('runs', list), ('n1_runs', dict)):
+        value = bundle.get(field) if isinstance(bundle, dict) else None
+        if not isinstance(value, kind):
+            issue(checked, field, kind.__name__, describe(value), 'Vollständiges natives Ergebnis-Bundle übergeben.', code='missing_field')
+    if isinstance(bundle, dict) and isinstance(bundle.get('request'), dict):
+        for field, kind in (('run_id', str), ('settings_snapshot', dict), ('records', list), ('cases', list), ('background', list)):
+            value = bundle['request'].get(field)
+            if not isinstance(value, kind) or (field == 'run_id' and not value):
+                issue(checked, 'request.' + field, kind.__name__, describe(value), 'Fehlende oder fehlerhafte Import-Metadaten ergänzen.', code='missing_field')
+        for collection, fields in (('cases', ('id', 'name', 'members', 'windows', 'fingerprint', 'states')),
+                                   ('records', ('key', 'name', 'window'))):
+            entries = bundle['request'].get(collection)
+            for i, entry in enumerate(entries if isinstance(entries, list) else []):
+                for field in fields:
+                    if not isinstance(entry, dict) or field not in entry:
+                        issue(checked, f'request.{collection}.{i}.{field}', 'Pflichtfeld des nativen Importvertrags', 'missing',
+                              'Die vollständigen Fall- und Ausfalldefinitionen exportieren.', code='missing_field')
+                if isinstance(entry, dict):
+                    for field in ('id', 'key', 'name'):
+                        if field in fields and field in entry and (not isinstance(entry[field], str) or not entry[field]):
+                            issue(checked, f'request.{collection}.{i}.{field}', 'Nichtleerer Text', describe(entry[field]),
+                                  'Kennungen und Namen als nichtleeren Text übergeben.', code='invalid_type')
+        for i, run in enumerate(bundle.get('runs', []) if isinstance(bundle.get('runs'), list) else []):
+            if not isinstance(run, dict) or not isinstance(run.get('id'), str) or not run['id']:
+                issue(checked, f'runs.{i}.id', 'Kennung des Simulationslaufs als Text', describe(run),
+                      'Die Kennung jedes Simulationslaufs ergänzen.', code='missing_field')
+    for field in ('app', 'logger', 'study_case', 'qds'):
+        if not isinstance(bundle, dict) or field not in bundle:
+            issue(checked, field, 'Nativer Importkontext', 'missing', 'Den Import über den vorhandenen PowerFactory-Fallmanager starten.', code='missing_field')
+    require_valid(checked)
     with imports.serialized(database):
         return _import_results(bundle, database, on_saved)
 
@@ -705,11 +818,13 @@ def _import_results(bundle, database, on_saved=None):
         return {'assessment_id': assessment_id, 'native_run_id': request['run_id'], 'database': str(database),
                 'cases': len(plans), 'qds_results': len(loaded)}
     except BaseException as exc:
+        from app.core.validation import DataValidationError, report_json
+        diagnostic = report_json(exc.report) if isinstance(exc, DataValidationError) else 'Import stopped: ' + str(exc)[:500]
         # What is committed stays visible; the cases without a stored run say why they are missing.
         try:
             with db:
                 db.executemany('UPDATE gl_cases SET status=?,reason=? WHERE assessment_id=? AND case_id=?',
-                               (('IMPORT FAILED', 'Import stopped: ' + str(exc)[:500], assessment_id, case_id)
+                               (('IMPORT FAILED', diagnostic, assessment_id, case_id)
                                 for case_id in plans if case_id not in loaded))
                 db.execute("UPDATE gl_assessments SET status='failed' WHERE id=?", (assessment_id,))
             imports.recover(db, database)

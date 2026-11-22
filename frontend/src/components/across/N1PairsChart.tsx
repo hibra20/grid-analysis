@@ -43,7 +43,11 @@ function tip(p: N1Pair, sweep: Sweep, before: string) {
  * overload, the width the hours above the limit (or the highest loading). Reads the recorded n-1 cells of the
  * scenario's sweep; the time range of the toolbar applies.
  */
-export default function N1PairsChart({ kind, config = { sourceKeys: [] } }: { kind: Kind; config?: DynamicChartConfig }) {
+export default function N1PairsChart({ kind, config = { sourceKeys: [] }, preferred = null }: {
+  kind: Kind; config?: DynamicChartConfig;
+  /** The globally chosen scenario: shown first until the chart's own picker chooses another one. */
+  preferred?: string | null;
+}) {
   const showDumbbell = kind === 'n1BeforeAfter';
   const showSankey = kind === 'n1Flow';
   const theme = useChartTheme();
@@ -84,7 +88,7 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] } }: { ki
   }, [currentIndex, config.scenarioIds]);
   const [picked, setPicked] = useState<string | null>(null);
   const [pickedSweep, setSweep] = useState<Sweep | null>(null);
-  const scenarioItem = scenarios.find((s) => s.id === picked) ?? scenarios[0];
+  const scenarioItem = scenarios.find((s) => s.id === picked) ?? scenarios.find((s) => s.id === preferred) ?? scenarios[0];
   const available = scenarioItem?.sweeps ?? [];
   const sweep: Sweep = pickedSweep && available.some((s) => s.kind === pickedSweep) ? pickedSweep
     : available.some((s) => s.kind === "(n-1)'") ? "(n-1)'" : 'n-1';

@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "run": {
+    "id": "out-1",
+    "name": "Maintenance Line B",
+    "project": "External demo",
+    "study_case": "External study",
+    "source": "ExternalTool example",
+    "status": "completed"
+  },
+  "elements": [
+    {
+      "id": "line-a",
+      "name": "Line A",
+      "type": "line",
+      "className": "ElmLne",
+      "path": "ExternalDemo.IntPrj/Grid A.ElmNet/Line A.ElmLne"
+    },
+    {
+      "id": "line-b",
+      "name": "Line B",
+      "type": "line",
+      "className": "ElmLne",
+      "path": "ExternalDemo.IntPrj/Grid A.ElmNet/Line B.ElmLne"
+    },
+    {
+      "id": "bus-a",
+      "name": "Bus A",
+      "type": "bus",
+      "className": "ElmTerm",
+      "path": "ExternalDemo.IntPrj/Grid A.ElmNet/Bus A.ElmTerm"
+    },
+    {
+      "id": "gen-a",
+      "name": "Generator A",
+      "type": "generator",
+      "className": "ElmSym",
+      "path": "ExternalDemo.IntPrj/Grid A.ElmNet/Generator A.ElmSym"
+    }
+  ],
+  "metrics": [
+    {
+      "id": "loading",
+      "name": "Loading",
+      "unit": "%",
+      "upper": 100
+    },
+    {
+      "id": "voltage",
+      "name": "Voltage",
+      "unit": "p.u.",
+      "lower": 0.9,
+      "upper": 1.1
+    },
+    {
+      "id": "active_power",
+      "name": "Active power",
+      "unit": "MW"
+    }
+  ],
+  "samples": [
+    {
+      "timestamp": "2026-01-01T00:00:00Z",
+      "element_id": "line-a",
+      "metric_id": "loading",
+      "value": 108,
+      "status": "ok"
+    },
+    {
+      "timestamp": "2026-01-01T01:00:00Z",
+      "element_id": "line-a",
+      "metric_id": "loading",
+      "value": 110,
+      "status": "ok"
+    },
+    {
+      "timestamp": "2026-01-01T00:00:00Z",
+      "element_id": "line-b",
+      "metric_id": "loading",
+      "value": 0,
+      "status": "ok"
+    },
+    {
+      "timestamp": "2026-01-01T01:00:00Z",
+      "element_id": "line-b",
+      "metric_id": "loading",
+      "value": 0,
+      "status": "ok"
+    },
+    {
+      "timestamp": "2026-01-01T00:00:00Z",
+      "element_id": "bus-a",
+      "metric_id": "voltage",
+      "value": 1.08,
+      "status": "ok"
+    },
+    {
+      "timestamp": "2026-01-01T01:00:00Z",
+      "element_id": "bus-a",
+      "metric_id": "voltage",
+      "value": 1.09,
+      "status": "ok"
+    },
+    {
+      "timestamp": "2026-01-01T00:00:00Z",
+      "element_id": "gen-a",
+      "metric_id": "active_power",
+      "value": 55,
+      "status": "ok"
+    },
+    {
+      "timestamp": "2026-01-01T01:00:00Z",
+      "element_id": "gen-a",
+      "metric_id": "active_power",
+      "value": 58,
+      "status": "ok"
+    }
+  ]
+}

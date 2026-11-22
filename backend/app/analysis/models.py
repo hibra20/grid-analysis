@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from typing import Literal
+from typing import Annotated
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -55,8 +56,15 @@ class Sample(StrictModel):
     timestamp: datetime
     element_id: str
     metric_id: str
-    value: FiniteFloat | None
+    value: Annotated[FiniteFloat, Field(strict=True)] | None
     status: Literal["ok", "warning", "failed"] = "ok"
+
+    @field_validator("timestamp", mode="before")
+    @classmethod
+    def timestamp_type(cls, value):
+        if not isinstance(value, (str, datetime)):
+            raise ValueError("Use an ISO-8601 timestamp with a timezone offset")
+        return value
 
     @field_validator("timestamp")
     @classmethod
@@ -77,14 +85,25 @@ class RunBundle(StrictModel):
     def references(self):
         elements = {e.id for e in self.elements}
         metrics = {m.id for m in self.metrics}
-        if len(elements) != len(self.elements) or len(metrics) != len(self.metrics):
-            raise ValueError("Duplicate element or metric ID")
+        errors = []
+        def invalid(location, value, message):
+            errors.append({"type": "value_error", "loc": location, "input": value, "ctx": {"error": ValueError(message)}})
+        for field, items in (("elements", self.elements), ("metrics", self.metrics)):
+            ids = set()
+            for i, item in enumerate(items):
+                if item.id in ids:
+                    invalid((field, i, 'id'), item.id, 'Duplicate ID')
+                ids.add(item.id)
         seen = set()
-        for sample in self.samples:
-            if sample.element_id not in elements or sample.metric_id not in metrics:
-                raise ValueError("Unknown sample element_id or metric_id")
+        for i, sample in enumerate(self.samples):
+            for field, known in (('element_id', elements), ('metric_id', metrics)):
+                if getattr(sample, field) not in known:
+                    invalid(('samples', i, field), getattr(sample, field), 'Unknown sample reference')
             key = (sample.element_id, sample.metric_id, sample.timestamp)
             if key in seen:
-                raise ValueError("Duplicate sample key")
+                invalid(('samples', i), sample.model_dump(), 'Duplicate sample key')
             seen.add(key)
+        if errors:
+            from pydantic import ValidationError
+            raise ValidationError.from_exception_data(self.__class__.__name__, errors)
         return self

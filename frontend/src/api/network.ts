@@ -1,3 +1,4 @@
+import { scopeParams, type EvaluationScope } from '../util/grids';
 import api from './client';
 import { expandClock, type SimulationClock } from './simulationClock';
 
@@ -33,14 +34,14 @@ export interface EquipmentHour {
     metrics: EquipmentMetric[]; redispatch: { energy_mwh: number; price_eur_per_mwh: number; cost_eur: number } | null }[];
 }
 export const networkApi = {
-  async timeline(params: { analysis: string | null; element?: string; metric: NetworkMetric; start?: number; end?: number }, signal: AbortSignal) {
+  async timeline(params: { analysis: string | null; element?: string; metric: NetworkMetric; start?: number; end?: number; grid?: string | null; kv?: number | null; scope?: EvaluationScope }, signal: AbortSignal) {
     const { data } = await api.get<NetworkTimeline & { clock?: SimulationClock }>('/network/timeline', {
-      params: { ...params, compact: true }, signal,
+      params: { ...params, scope: undefined, ...(params.scope ? scopeParams(params.scope) : {}), compact: true }, signal,
     });
     return data.clock ? { ...data, times: expandClock(data.clock) } : data;
   },
-  async hour(params: { analysis: string | null; t: number; element?: string; grid: string | null; kv: number | null }, signal: AbortSignal) {
-    return (await api.get<NetworkHour>('/network/at-time', { params, signal })).data;
+  async hour(params: { analysis: string | null; t: number; element?: string; grid: string | null; kv: number | null; scope?: EvaluationScope }, signal: AbortSignal) {
+    return (await api.get<NetworkHour>('/network/at-time', { params: { ...params, scope: undefined, ...(params.scope ? scopeParams(params.scope) : {}) }, signal })).data;
   },
   async equipmentHour(params: { analysis: string | null; t: number; element: string }, signal: AbortSignal) {
     return (await api.get<EquipmentHour>('/network/equipment-at-time', { params, signal })).data;

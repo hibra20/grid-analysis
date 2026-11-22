@@ -48,6 +48,12 @@ class InvalidRequestError(DashboardError):
     http_status = 400
 
 
+class StorageUnavailableError(DashboardError):
+    """An inaccessible or busy source is an operational failure, not an invalid measurement."""
+    error_code = "STORAGE_UNAVAILABLE"
+    http_status = 503
+
+
 class RawRangeTooLargeError(DashboardError):
     """Raised when an unpaginated raw request would exceed the point cap.
 

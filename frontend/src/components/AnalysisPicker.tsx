@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api from '../api/client';
 import SearchableDropdown from './SearchableDropdown';
 import { UNASSIGNED, useAnalysis, type AnalysisInfo } from '../hooks/useAnalysis';
+import { loadError } from '../util/loadError';
 
 const when = (iso: string | null) => {
   if (!iso) return '';
@@ -24,24 +25,26 @@ export default function AnalysisPicker({ refreshKey, label = 'Calculation', plac
   const { analysis, setAnalysis } = useAnalysis();
   const [analyses, setAnalyses] = useState<AnalysisInfo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setError('');
     api.get<{ analyses: AnalysisInfo[] }>('/analyses')
-      .then((response) => { if (active) setAnalyses(Array.isArray(response.data?.analyses) ? response.data.analyses : []); })
-      .catch(() => { if (active) setAnalyses([]); })
+      .then((response) => {
+        if (!Array.isArray(response.data?.analyses)) throw new Error('API-Fehler: Die Analyseliste hat eine unerwartete Struktur.');
+        if (active) setAnalyses(response.data.analyses);
+      })
+      .catch(failure => { if (active) { setAnalyses([]); setError(loadError(failure).message); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [refreshKey]);
 
-  // A chosen analysis that is no longer in the file (another database was opened) falls back to the newest.
-  useEffect(() => {
-    if (!loading && analysis !== null && !analyses.some((a) => a.id === analysis)) setAnalysis(null);
-  }, [loading, analysis, analyses, setAnalysis]);
+  // Keep an explicit missing selection: validation explains it instead of silently showing another analysis.
 
   return (
-    <SearchableDropdown
+    <div><SearchableDropdown
       label={label}
       items={analyses}
       idOf={(a) => a.id}
@@ -53,6 +56,6 @@ export default function AnalysisPicker({ refreshKey, label = 'Calculation', plac
       loading={loading}
       loadingLabel="Loading analyses"
       className="min-w-[260px]"
-    />
+    />{error && <p role="alert" className="ab-sub">{error}</p>}</div>
   );
 }

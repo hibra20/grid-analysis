@@ -291,3 +291,31 @@ def test_streaming_upload_accepts_a_full_year_across_six_scenarios_and_ref(store
         result = client.get('/api/simulation/redispatch/comparison', params={'analysis': analysis}).json()
         assert len(result['scenarios']) == 6
         assert all(r['delta_eur'] == '8760' and r['matched_rows'] == 8760 for r in result['scenarios'])
+
+
+def test_redispatch_comparison_scope_counts_only_generators_inside_it(store, monkeypatch):
+    from app.main import app
+
+    analysis, scenario, _, t = context(store)
+    plants = store.db.execute("SELECT element_id,grid,nominal_kv FROM gl_elements WHERE assessment_id=? "
+                              "AND class_name='ElmSym' ORDER BY element_id", (analysis,)).fetchall()
+    inside, outside = plants[0], next(p for p in plants if p['nominal_kv'] != plants[0]['nominal_kv'] or p['grid'] != plants[0]['grid'])
+    rows = [delivery(scenario, inside['element_id'], t, '1', '100'), delivery('REF', inside['element_id'], t, '1', '40'),
+            delivery(scenario, outside['element_id'], t, '1', '7'), delivery('REF', outside['element_id'], t, '1', '3')]
+    source = rows[0] + ''.join(r.splitlines()[1] + '\n' for r in rows[1:])
+    redispatch.import_csv(store, analysis, 'scoped.csv', 'planned', source)
+    monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', store.path)
+    with TestClient(app) as client:
+        path = '/api/simulation/redispatch/comparison'
+        whole = client.get(path, params={'analysis': analysis}).json()
+        own = next(r for r in whole['scenarios'] if r['id'] == scenario)
+        assert whole['scoped'] is False and Decimal(own['delta_eur']) == Decimal(107 - 43)
+        if inside['nominal_kv'] != outside['nominal_kv']:
+            params = {'analysis': analysis, 'kv': inside['nominal_kv']}
+        else:
+            params = {'analysis': analysis, 'grid': inside['grid']}
+        scoped = client.get(path, params=params).json()
+        own = next(r for r in scoped['scenarios'] if r['id'] == scenario)
+        # Scenario and REF are restricted alike, so the delta is that of the generator inside the scope only.
+        assert scoped['scoped'] is True and Decimal(own['delta_eur']) == Decimal(60)
+        assert own['scenario_rows'] == 1 and own['ref_rows'] == 1 and own['matched_rows'] == 1

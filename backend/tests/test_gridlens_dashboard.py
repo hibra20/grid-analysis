@@ -615,3 +615,73 @@ def test_n1_index_does_not_need_qds_or_read_measurement_cells(native, monkeypatc
             return sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and table in ('gl_values', 'analysis_values') else sqlite3.SQLITE_OK
         store.db.set_authorizer(authorize)
         assert raw.sweep_index(store.db, first['assessment_id'])['analysis'] == first['assessment_id']
+
+
+def test_default_variables_and_parallel_computation_are_set_for_the_run_and_restored(native):
+    """As main_qt.py: missing default variables are added to the bound result object and parallel computation is
+    switched on before the QDS runs; both are put back in the restore step."""
+    app, path = native
+    app.qds.iEnableParal = 0
+    seen = []
+    execute = app.qds.Execute
+
+    def recording_execute():
+        selected = {(m.classnm, v) for m in app.original_result.monitors for v in m.vars}
+        seen.append((app.qds.iEnableParal, selected))
+        return execute()
+
+    app.qds.Execute = recording_execute
+    bridge.run_assessment(app, path)
+    assert seen and all(parallel == 1 for parallel, _ in seen)
+    assert all(set(gl.DEFAULT_VARIABLES) <= selected for _, selected in seen)
+    assert app.qds.iEnableParal == 0
+    # Only the variable sets Outage Assessment added are removed; the user's own selection stays.
+    assert {(m.classnm, tuple(m.vars)) for m in app.original_result.monitors} == {
+        ('ElmLne', ('c:loading',)), ('ElmTerm', ('m:u',))}
+
+
+class UnconvergedResult(Result):
+    """A QDS result whose step 4 PowerFactory flags as not converged (b:noconv) although it still holds numbers,
+    and whose step 6 holds only NaN (a failed load flow without the flag)."""
+
+    def __init__(self, rows=301, qds=None):
+        super().__init__(rows, qds)
+        self.variables = self.variables + ('b:noconv',)
+        self.objects = self.objects + (self.time,)
+        self.units = self.units + ('',)
+
+    def _fill(self, rows):
+        nan = float('nan')
+        loading = [nan if row == 6 else 95.0 if row == 4 else 90.0 for row in range(rows)]
+        voltage = [nan if row == 6 else 1.0 for row in range(rows)]
+        flag = [1.0 if row == 4 else 0.0 for row in range(rows)]
+        self.columns = ([index / 4 for index in range(rows)], loading, voltage, [0.0] * rows, flag)
+
+
+def test_unconverged_steps_are_kept_on_the_axis_but_never_shown_or_evaluated(native):
+    from app.simulation import quality, values
+    app, path = native
+    app.qds.results = app.original_result = UnconvergedResult(qds=app.qds)
+    bridge.run_assessment(app, path)
+    store = ScenarioStore(path)
+    try:
+        runs = store.db.execute("SELECT a.id, a.status, n.note FROM analysis_runs a JOIN pf_run_notes n ON n.run_id=a.id").fetchall()
+        assert len(runs) == 2 and all(status == 'not_converged' and 'did not converge' in note for _id, status, note in runs)
+        for run_id, _status, _note in runs:
+            times = [t for (t,) in store.db.execute('SELECT t FROM pf_run_times WHERE run_id=? ORDER BY t', (run_id,))]
+            assert len(times) == 301  # the steps stay on the time axis ...
+            failed = [times[4], times[6]]
+            rows = values.query(store.db, run_id, 'SELECT v.t, v.value FROM analysis_series s JOIN analysis_values v '
+                                'ON v.series_id=s.id WHERE s.run_id=? ORDER BY v.t', (run_id,))
+            assert all(value is None for t, value in rows if t in failed)  # ... without any value, flagged or NaN
+            assert all(value is not None for t, value in rows if t not in failed)
+            figures = dict(store.db.execute('SELECT t, loading_max FROM pf_run_times WHERE run_id=?', (run_id,)))
+            assert figures[times[4]] is None and figures[times[6]] is None and figures[times[5]] == 90.0
+            checked = quality.run_quality(store.db, run_id)
+            assert checked['not_converged'] == 2 and checked['not_converged_times'] == failed
+            # A failed step is one state of the step, not thousands of missing cells.
+            assert checked['steps_with_missing'] == 0
+        metadata = json.loads(store.db.execute("SELECT metadata FROM gl_results WHERE kind='QDS' LIMIT 1").fetchone()[0])
+        assert metadata['nonconverged_flag'] is True and len(metadata['not_converged_times']) == 2
+    finally:
+        store.close()

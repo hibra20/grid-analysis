@@ -51,6 +51,7 @@ interface Props {
   lines: LineStats[];
   scenarios: ScenarioStats[];
   periodHours: number;
+  top: number;
 }
 
 function useAcrossTheme() {
@@ -431,17 +432,17 @@ export function LodfBarsChart({ lines, scenarios, hasLodf }: { lines: LineStats[
   );
 }
 
-export default memo(function AcrossCharts({ lines, scenarios, periodHours }: Props) {
+export default memo(function AcrossCharts({ lines, scenarios, periodHours, top }: Props) {
   return (
     <div className="ab-charts">
       <SectionCard title="Highest loading per equipment" hint="Base (REF) → maximum over all scenarios on the loading bands. The most conspicuous equipment. Zoom with the sliders or Ctrl + mouse wheel; drag to move.">
-        <LoadingRangeChart lines={lines} scenarios={scenarios} />
+        <LoadingRangeChart lines={lines} scenarios={scenarios} top={top} />
       </SectionCard>
       <SectionCard title="Overload duration (overload rate)" hint="Time above 100 % in the worst scenario, relative to the simulation period.">
-        <OverloadTimeChart lines={lines} scenarios={scenarios} periodHours={periodHours} />
+        <OverloadTimeChart lines={lines} scenarios={scenarios} periodHours={periodHours} top={top} />
       </SectionCard>
       <SectionCard title="Change of loading" hint="Largest change against REF in the same outage window in percentage points (pp): relief on the left, additional load on the right.">
-        <DeltaChart lines={lines} scenarios={scenarios} />
+        <DeltaChart lines={lines} scenarios={scenarios} top={top} />
       </SectionCard>
       {/* LODF charts are added on demand through "Add chart" (across-lodf, across-lodf-bars). */}
     </div>

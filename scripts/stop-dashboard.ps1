@@ -6,7 +6,7 @@
 .DESCRIPTION
   1. Stops the autostart task 'OutageAssessmentDashboard' (it would otherwise start the server again).
      With -DisableAutostart the task is also disabled until it is enabled again (Task Scheduler or
-     setup.ps1 -Autostart).
+     scripts/setup.ps1 -Autostart).
   2. Stops a Windows service of that name, if one was set up by IT.
   3. Finds the server processes of this project: the one recorded in <database>.dashboard.json
      (started by the PowerFactory script), the one listening on the dashboard port, and every Python
@@ -26,9 +26,9 @@
 .PARAMETER DryRun            Only show what would be stopped; change nothing
 
 .EXAMPLE
-  .\stop-dashboard.ps1
+  .\scripts\stop-dashboard.ps1
 .EXAMPLE
-  .\stop-dashboard.ps1 -DeleteDatabase
+  .\scripts\stop-dashboard.ps1 -DeleteDatabase
 #>
 [CmdletBinding()]
 param(
@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Root = $PSScriptRoot
+$Root = Split-Path -Parent $PSScriptRoot
 $TaskName = 'OutageAssessmentDashboard'
 $script:Failures = 0
 

@@ -2,13 +2,22 @@
 
 from decimal import Decimal, localcontext
 from app.simulation import across, timepoint, values, redispatch
+from app.simulation.grids import FULL_SCOPE, in_scope
+
+
+def scoped_elements(db, analysis, grid=None, kv=None, scope=FULL_SCOPE):
+    """Element ids of the analysis inside the chosen grid/voltage level/evaluation scope; None when nothing is filtered."""
+    if grid is None and kv is None and scope == FULL_SCOPE:
+        return None
+    return {r['element_id'] for r in db.execute('SELECT element_id,grid,nominal_kv FROM gl_elements WHERE assessment_id=?', (analysis,))
+            if (grid is None or r['grid'] == grid) and (kv is None or r['nominal_kv'] == kv) and in_scope(r['grid'], r['nominal_kv'], scope)}
 
 
 def _scenarios(store, analysis):
     return [(r, across._runs(store.db, r['id'])) for r in across._scenario_rows(store.db, analysis)]
 
 
-def timeline(store, analysis=None, element=None, metric='loading', points=180, start=None, end=None):
+def timeline(store, analysis=None, element=None, metric='loading', points=180, start=None, end=None, grid=None, kv=None, scope=FULL_SCOPE):
     analysis = across.resolve_analysis(store.db, analysis)
     scenarios = _scenarios(store, analysis)
     delivery = redispatch.latest(store.db, analysis)
@@ -18,6 +27,7 @@ def timeline(store, analysis=None, element=None, metric='loading', points=180, s
         if bound is not None:
             cost_range += ' AND start_t' + operator + '?'
             bounds.append(bound)
+    allowed = scoped_elements(store.db, analysis, grid, kv, scope)
     courses, clock = [], set()
     for row, runs in scenarios:
         course = {}
@@ -25,28 +35,20 @@ def timeline(store, analysis=None, element=None, metric='loading', points=180, s
             if delivery:
                 clause = ' AND element_id=?' if element else ''
                 params = (delivery['id'], row['id'], element) if element else (delivery['id'], row['id'])
-                sql = 'SELECT start_t,cost_eur FROM rd_hours WHERE import_id=? AND scenario_id=?' + clause + cost_range
+                sql = 'SELECT start_t,cost_eur,element_id FROM rd_hours WHERE import_id=? AND scenario_id=?' + clause + cost_range
                 with localcontext() as context:
                     context.prec = 64
-                    for hour, cost in store.db.execute(sql, (*params, *bounds)):
+                    for hour, cost, plant in store.db.execute(sql, (*params, *bounds)):
+                        if allowed is not None and plant not in allowed:
+                            continue
                         course[hour] = course.get(hour, 0) + Decimal(cost)
                 course = {t: float(v) for t,v in course.items()}
         elif 'OUTAGE' in runs:
-            if element:
+            if element and (allowed is None or element in allowed):
                 course = dict(values.series_window(store.db, runs['OUTAGE'], element, metric, start, end))
-            else:
-                run = runs['OUTAGE']
-                field = 'loading_max' if metric == 'loading' else 'voltage_min'
-                predicates, params = ['run_id=?'], [run]
-                for op, bound in (('>=', start), ('<=', end)):
-                    if bound is not None:
-                        predicates.append('t' + op + '?')
-                        params.append(bound)
-                course = dict(store.db.execute('SELECT t,' + field + ' FROM pf_run_times WHERE '
-                                               + ' AND '.join(predicates) + ' ORDER BY t', params))
-                if not course and not store.db.execute('SELECT 1 FROM pf_run_times WHERE run_id=? LIMIT 1', (run,)).fetchone():
-                    k = timepoint.TIME_FIELDS.index(field)
-                    course = {t: r[k] for t, r in timepoint.run_times(store, run)['rows'].items()}
+            elif not element:
+                k = timepoint.TIME_FIELDS.index('loading_max' if metric == 'loading' else 'voltage_min')
+                course = {t: r[k] for t, r in timepoint.run_times(store, runs['OUTAGE'], grid, kv, scope)['rows'].items()}
         if start is not None or end is not None:
             course = {t: v for t, v in course.items() if (start is None or t >= start) and (end is None or t <= end)}
         clock.update(course)
@@ -74,7 +76,7 @@ def timeline(store, analysis=None, element=None, metric='loading', points=180, s
             'interval_steps': size, 'element': element, 'delivery': delivery}
 
 
-def at_time(store, analysis, t, element=None, grid=None, kv=None):
+def at_time(store, analysis, t, element=None, grid=None, kv=None, scope=FULL_SCOPE):
     analysis = across.resolve_analysis(store.db, analysis)
     scenarios = _scenarios(store, analysis)
     delivery = redispatch.latest(store.db, analysis)
@@ -82,7 +84,7 @@ def at_time(store, analysis, t, element=None, grid=None, kv=None):
     plants = [dict(r) for r in store.db.execute(
         "SELECT element_id,name,class_name,grid,nominal_kv FROM gl_elements WHERE assessment_id=? "
         "AND class_name IN ('ElmSym','ElmGenstat','ElmPvsys') ORDER BY name", (analysis,))
-        if (grid is None or r['grid'] == grid) and (kv is None or r['nominal_kv'] == kv)]
+        if (grid is None or r['grid'] == grid) and (kv is None or r['nominal_kv'] == kv) and in_scope(r['grid'], r['nominal_kv'], scope)]
     selected = store.db.execute('SELECT * FROM gl_elements WHERE assessment_id=? AND element_id=?', (analysis, element)).fetchone() if element else None
     plant_ids = [plant["element_id"] for plant in plants]
     # The generation of every scenario at this hour, read from all run files in parallel (one file per run).
@@ -93,7 +95,11 @@ def at_time(store, analysis, t, element=None, grid=None, kv=None):
         entry = {'id': row['id'], 'name': row['name'], 'ref_run_id': runs.get('REF'), 'loading_max': None, 'loading_over': None, 'value': None, 'ref': None,
                  'metric': None, 'outaged': False, 'has_time': False}
         if 'OUTAGE' in runs:
-            hour = timepoint.loading_at_hour(store, runs['OUTAGE'], t)
+            if grid is not None or kv is not None or scope != FULL_SCOPE:
+                filtered = timepoint.run_times(store, runs['OUTAGE'], grid, kv, scope)['rows'].get(t)
+                hour = filtered[:2] if filtered is not None else None
+            else:
+                hour = timepoint.loading_at_hour(store, runs['OUTAGE'], t)
             entry['has_time'] = hour is not None
             if hour is not None:
                 entry['loading_max'], entry['loading_over'] = hour

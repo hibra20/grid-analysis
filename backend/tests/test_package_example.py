@@ -43,7 +43,7 @@ def test_the_package_holds_one_checked_database_the_map_and_windows_files(built,
         readme = archive.read("ieee39-example/README.txt").decode()
         archive.extractall(tmp_path)
     assert "\r\n" in start and "\n" not in start.replace("\r\n", "")  # Windows line ends
-    assert "--host 127.0.0.1 --port 8770" in start and "setup.cmd" in start
+    assert "--host 127.0.0.1 --port 8770" in start and r"scripts\setup.cmd" in start
     assert "[ ]" in readme and "8770" in readme
     copy = sqlite3.connect(tmp_path / "ieee39-example/ieee39.sqlite3")
     try:

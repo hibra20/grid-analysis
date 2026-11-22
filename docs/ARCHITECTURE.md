@@ -3,7 +3,7 @@
 Snapshot of 2026-11-07 (phases 2 and 3). This predates raw Parquet storage and layout 15; see
 [DATABASE.md](DATABASE.md), [STORAGE.md](STORAGE.md) and [PERFORMANCE.md](PERFORMANCE.md) for the current
 SQLite/Parquet contract, shared DuckDB instance, complete export, serialized imports and restore path. Planned
-extensions are in `dev.md`.
+extensions are in [dev.md](dev.md).
 
 ## Components
 
@@ -96,7 +96,7 @@ sequenceDiagram
 |---|---|
 | Analysis field | `GET /analyses`; the choice is passed as `?analysis=` to index, evaluation and run list |
 | Outage management, progress banner | `GET /outage-management` every 3 s (ETag, 304 when unchanged) |
-| Key figures, assessment, voltage, matrix, comparison, radar, detail table | `GET /across-scenarios/index`, then `GET /across-scenarios/cells?ids=…` in growing groups |
+| Key figures, assessment, voltage, matrix, comparison, detail table | `GET /across-scenarios/index`, then `GET /across-scenarios/cells?ids=…` in growing groups |
 | Loading profile | `GET /across-scenarios/{id}/profile` |
 | Calculation-status filter (`?status=complete\|problems`) | none: the scenario index carries the worst run status of every scenario |
 | Time range (`?from=…&to=…`, UTC) | passed as `start`/`end` to the time course and the asset time series |

@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import api from '../../api/client';
 import type { Delivery } from '../../api/network';
 import { useAnalysis } from '../../hooks/useAnalysis';
+import { useGridFilter, type GridFilter } from '../../hooks/useGridFilter';
+import { scopeParams } from '../../util/grids';
 
 type Amount = `${number}` | null;
 interface CostRow {
@@ -9,26 +11,31 @@ interface CostRow {
   matched_scenario_eur: Amount; matched_ref_eur: Amount;
   scenario_rows: number; ref_rows: number; matched_rows: number;
 }
-interface Comparison { delivery: Delivery | null; scenarios: CostRow[] }
+interface Comparison { delivery: Delivery | null; scenarios: CostRow[]; scoped?: boolean }
 const euro = (locale: string, signed = false) => new Intl.NumberFormat(locale, {
   style: 'currency', currency: 'EUR', signDisplay: signed ? 'exceptZero' : 'auto',
 });
 const formats = { en: [euro('en-GB'), euro('en-GB', true)], de: [euro('de-DE'), euro('de-DE', true)] };
 const kinds: Record<string, string> = { planned: 'geplant', delivered: 'geliefert', requested: 'angefordert' };
 
-export default function RedispatchComparison({ revision, scenarioId, visibleIds }: {
+export default function RedispatchComparison({ revision, scenarioId, visibleIds, filter }: {
   revision: number; scenarioId?: string; visibleIds?: ReadonlySet<string>;
+  /** The grid/voltage-level scope; defaults to the dashboard filter of the surrounding page. */
+  filter?: Pick<GridFilter, 'grid' | 'kv' | 'scope'>;
 }) {
   const { analysis } = useAnalysis();
-  const key = JSON.stringify([analysis, revision]);
+  const context = useGridFilter();
+  const { grid, kv, scope } = filter ?? context;
+  const params = useMemo(() => ({ analysis, grid, kv, ...scopeParams(scope) }), [analysis, grid, kv, scope]);
+  const key = JSON.stringify([revision, params]);
   const [result, setResult] = useState<{ key: string; data?: Comparison } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    api.get<Comparison>('/redispatch/comparison', { params: { analysis }, signal: controller.signal })
+    api.get<Comparison>('/redispatch/comparison', { params, signal: controller.signal })
       .then(({ data }) => { if (!controller.signal.aborted) setResult({ key, data }); })
       .catch(() => { if (!controller.signal.aborted) setResult({ key }); });
     return () => controller.abort();
-  }, [key, analysis]);
+  }, [key, params]);
 
   const map = scenarioId !== undefined;
   if (result?.key !== key) return null;
@@ -40,7 +47,9 @@ export default function RedispatchComparison({ revision, scenarioId, visibleIds 
   const [amount, delta] = formats[map ? 'de' : 'en'];
   return <section className="across-card rd-comparison">
     <h3>{map ? 'Redispatch-Kosten gegenüber REF' : 'Redispatch costs compared with REF'}</h3>
-    <p>{delivery.source} · {map ? kinds[delivery.quantity_kind] : delivery.quantity_kind} · {map ? 'Gesamtnetz, gesamter Lieferzeitraum' : 'Whole network, entire delivery period'}</p>
+    <p>{delivery.source} · {map ? kinds[delivery.quantity_kind] : delivery.quantity_kind} · {result.data.scoped
+      ? (map ? 'nur Kraftwerke im Grid-/Spannungsfilter, gesamter Lieferzeitraum' : 'Only generators inside the grid/voltage filter, entire delivery period')
+      : (map ? 'Gesamtnetz, gesamter Lieferzeitraum' : 'Whole network, entire delivery period')}</p>
     <div className="ab-scroll"><table className="ab-table"><thead><tr>
       <th>{map ? 'Szenario' : 'Scenario'}</th><th>{map ? 'Bekannte Kosten' : 'Known cost'}</th><th>{map ? 'Szenario¹' : 'Scenario¹'}</th><th>REF¹</th>
       <th>{map ? 'Δ zu REF¹' : 'Δ vs REF¹'}</th><th>{map ? 'Kraftwerksstunden¹' : 'Generator-hours¹'}</th>

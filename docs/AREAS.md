@@ -1,21 +1,20 @@
 # Areas: load, generation and transit
 
-The widget **Areas** shows per area (grid, `ElmNet`) of a scenario run, against REF:
+The endpoint `GET /api/simulation/scenarios/{scenario_id}/areas` returns active power per grid
+(`ElmNet`) for a scenario run and its REF:
 
-| Question | View |
+| Question | Data |
 |---|---|
-| Which area consumes, which feeds in? | table (mean and peak load, generation, net balance) and the balance chart: generation above zero, load below, net as a line (export positive, import negative), outage windows shaded |
-| Where does the power flow? | flow graph: one node per area (size: mean load, green exports, red imports), arrows with the mean flow between areas; tooltip: strongest flow and the share of time in that direction |
+| Which area consumes, which feeds in? | mean and peak load, generation and net balance, with exports positive and imports negative |
+| Where does the power flow? | mean and peak flow between areas and the share of time in the reported direction |
 | Which area only passes power on? | transit per area over time: the smaller of import and export at each time |
-| When is an area under pressure? | heat map area × day of the mean net balance; tooltip with lowest, highest and the highest load of the day |
-| What does a planned outage change? | peak import of the scenario against REF in the table |
-
-The time range of the toolbar applies to all of it; CSV exports the table, every chart exports PNG.
+| When is an area under pressure? | daily mean, minimum and maximum net balance and peak load |
+| What does a planned outage change? | peak import for the scenario and its REF |
 
 ## What PowerFactory has to record
 
-The dashboard evaluates what the engineer chose in **ComStatsim → Result Variables**. With these variables the
-analysis is possible; without them the widget says *Cannot evaluate* and lists what is missing:
+The API evaluates the variables selected in **ComStatsim → Result Variables**. The response's capability field
+identifies any missing inputs:
 
 | For | Variable |
 |---|---|
@@ -26,7 +25,7 @@ analysis is possible; without them the widget says *Cannot evaluate* and lists w
 An area is the grid of an element. A branch connects the grids of its two terminals (`bus1`/`bus2`, `bushv`/`buslv`),
 which the bridge reads at import (`gl_branch_ends`); a branch whose terminals lie in two grids carries the flow
 between them. Elements outside the recorded variables simply do not count; a value PowerFactory did not deliver is
-counted as missing for that time (shown in the table), never as 0.
+counted as missing for that time.
 
 ## How it stays fast
 
@@ -38,7 +37,7 @@ these tables existed say so and need to be calculated again.
 ## Signs and limits
 
 - Signs as PowerFactory reports them: loads positive when consuming, generators and external grids positive when
-  feeding in, a branch positive from its first terminal into the branch (assumption A9 in `dev.md`, to verify on a
+  feeding in, a branch positive from its first terminal into the branch (assumption A9 in [dev.md](dev.md), to verify on a
   real run).
 - Net balance = generation − load. It equals the flows over the tie branches only without losses; with real
   results the difference is the losses of the area.

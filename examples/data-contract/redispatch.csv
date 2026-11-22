@@ -1,0 +1,3 @@
+scenario_id,element_id,start_utc,end_utc,energy_mwh,price_eur_per_mwh
+external-demo-1-C1,gen-a,2026-01-01T00:00:00Z,2026-01-01T01:00:00Z,2.5,100
+REF:ref-1,gen-a,2026-01-01T00:00:00Z,2026-01-01T01:00:00Z,1,100

@@ -1,5 +1,5 @@
 -- Results schema, version 2 (compact). Applied once per database file by app/analysis/schema.py.
--- A file written by version 1 is not converted: delete it and calculate again (stop-dashboard.cmd -DeleteDatabase).
+-- A file written by version 1 is not converted: delete it and calculate again (scripts/stop-dashboard.cmd -DeleteDatabase).
 -- The layout is described in docs/DATABASE.md.
 CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY);
 

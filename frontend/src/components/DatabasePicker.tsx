@@ -5,9 +5,14 @@ import { clearLocalView, loadLocalView, saveLocalView, type SavedView } from '..
 import { readOverrides, saveOverrides, sanitize } from '../config/overrides';
 import { useAnalysis } from '../hooks/useAnalysis';
 import AnimatedButton from './ui/AnimatedButton';
+import ValidationDetails from './ValidationDetails';
+import { loadError, type ValidationReport } from '../util/loadError';
+import { useDataValidation } from '../hooks/useDataValidation';
 import DatabaseContents, { type DatabaseInventory } from './DatabaseContents';
 
 export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number }) {
+  const { rememberFailure } = useDataValidation();
+  const [validation, setValidation] = useState<ValidationReport | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const { analysis, setAnalysis } = useAnalysis();
   const [contents, setContents] = useState<DatabaseInventory | null>(null);
@@ -37,11 +42,12 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
     contentsRequest.current = controller;
     setContentsLoading(true);
     setError('');
+    setValidation(null);
     try {
       const response = await api.get<DatabaseInventory>('/database/contents', { signal: controller.signal });
       if (!controller.signal.aborted) { setContents(response.data); setPath(response.data.path); }
-    } catch {
-      if (!controller.signal.aborted) setError('The database contents could not be loaded.');
+    } catch (failure) {
+      if (!controller.signal.aborted) setError(loadError(failure).message);
     } finally {
       if (!controller.signal.aborted) setContentsLoading(false);
     }
@@ -56,16 +62,28 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
     setMode('contents');
     setContents(null);
     setError('');
+    setValidation(null);
     setMessage('');
     dialog.current?.showModal();
     void loadContents();
   }
+
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('openDatabase') !== '1') return;
+    setMode('database');
+    setPath('');
+    dialog.current?.showModal();
+    query.delete('openDatabase');
+    window.history.replaceState(null, '', window.location.pathname + (query.size ? `?${query}` : ''));
+  }, []);
 
   async function select(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (mode === 'contents') return;
     setBusy(true);
     setError('');
+    setValidation(null);
     try {
       if (mode === 'export') {
         const result = await api.post<{ path: string }>('/archives/export', {
@@ -98,8 +116,9 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
       // A full reload also discards component state and any old shared-view URL.
       window.location.assign(window.location.pathname + query);
     } catch (failure) {
-      const detail = (failure as { response?: { data?: { detail?: unknown } } }).response?.data?.detail;
-      setError(typeof detail === 'string' ? detail : 'The operation could not be completed.');
+      const explained = loadError(failure);
+      setError(explained.message);
+      if (explained.report) { setValidation(explained.report); rememberFailure(explained.report); }
       setBusy(false);
     }
   }
@@ -121,7 +140,7 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
         <div className="flex flex-wrap gap-2">
           {(['contents', ...(allowed ? ['database', 'export', 'import'] as const : [])] as const).map(value => <button key={value} type="button"
             className="grid-form-input" aria-pressed={mode === value} disabled={busy || (value !== 'database' && value !== 'contents' && !parquet)}
-            onClick={() => { setMode(value); setError(''); setMessage(''); }}>
+            onClick={() => { setMode(value); setError(''); setValidation(null); setMessage(''); }}>
             {value === 'contents' ? 'Contents' : value === 'database' ? 'Open SQLite' : value === 'export' ? 'Save Parquet' : 'Reopen Parquet'}
           </button>)}
         </div>
@@ -152,6 +171,7 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
         }} />}
         {message && <p role="status" className="text-sm">{message}</p>}
         {busy && mode !== 'database' && <p role="status" className="text-sm">Streaming and validating data. Large analyses may take several minutes.</p>}
+        {validation && <ValidationDetails report={validation} />}
         {error && <p role="alert" className="text-sm text-[var(--grid-danger)]">{error}</p>}
         <div className="flex justify-end gap-2">
           <AnimatedButton variant="secondary" disabled={busy} onClick={() => dialog.current?.close()}>{mode === 'contents' ? 'Close' : 'Cancel'}</AnimatedButton>

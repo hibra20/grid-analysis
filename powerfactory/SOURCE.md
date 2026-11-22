@@ -12,6 +12,21 @@ Result size limits are removed (user decision 2026-11-21: every result is needed
 no longer exist; `check_run_budget` only counts. The dashboard import streams one column at a time and is not
 bounded by memory.
 
+Taken over from the current `main_qt.py` (SHA-256 `089e8598e78afbba…`, user request 2026-11-22: "exactly as in
+main_qt.py"), unchanged: `DEFAULT_VARIABLES`, `PARALLEL_OPTION`, `enable_parallel_computation`,
+`selected_variables`, `class_wide_selection`, `_add_default_monitor`, `_delete_monitors`,
+`ensure_default_variables`, `_pairs_text` and `restore_default_variables`, called at the same places as there:
+before the first QDS the bound result object gets the default variables it does not select yet (one class-wide
+IntMon per class: ElmLne/ElmTr2/ElmTr3 `c:loading`, ElmTerm `m:u`) and the ComStatsim option 'Parallel
+computation' (`iEnableParal`) is switched on; step 5 removes the added variable sets again and the QDS guard puts
+the option back with the QDS period. The rest of the newer source was not merged into this copy.
+
+Not converged time steps are excluded by the dashboard import (`gridlens_dashboard._read_qds`), as `main_qt.py`
+read_qds excludes them from its evaluation: steps PowerFactory flags with `b:noconv` != 0, and steps without any
+line/transformer loading value (NaN-filled load flows), stay on the time axis but every value of the step is stored
+as missing. They are never shown as numbers nor used in figures, verdicts, profiles or maps; the run gets status
+`not_converged` with a note, and the result metadata lists `not_converged_times`.
+
 The dashboard handoff changes `execute_outage_assessment` in three places:
 
 1. Optional `result_consumer` and `assessment_consumer` callbacks select dashboard mode and bypass IntReport.

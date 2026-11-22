@@ -1,0 +1,52 @@
+{
+  "description": "SQL-row adapter fixture, not an existing HTTP N-1 import format",
+  "analysis_id": "external-demo-1",
+  "case_id": "C1",
+  "scenario_id": "external-demo-1-C1",
+  "results": [
+    {
+      "id": "n1-reference",
+      "kind": "n-1",
+      "contingency": {
+        "id": "trip-line-b",
+        "name": "Trip Line B",
+        "path": "ExternalDemo.IntPrj/Grid A.ElmNet/Line B.ElmLne",
+        "equipment": [
+          "ExternalDemo.IntPrj/Grid A.ElmNet/Line B.ElmLne"
+        ]
+      },
+      "values": [
+        {
+          "t": 1767225600,
+          "loading": 115.0
+        },
+        {
+          "t": 1767229200,
+          "loading": 118.0
+        }
+      ]
+    },
+    {
+      "id": "n1-outage",
+      "kind": "(n-1)'",
+      "contingency": {
+        "id": "trip-gen-a",
+        "name": "Trip Generator A",
+        "path": "ExternalDemo.IntPrj/Grid A.ElmNet/Generator A.ElmSym",
+        "equipment": [
+          "ExternalDemo.IntPrj/Grid A.ElmNet/Generator A.ElmSym"
+        ]
+      },
+      "values": [
+        {
+          "t": 1767225600,
+          "loading": 125.0
+        },
+        {
+          "t": 1767229200,
+          "loading": 130.0
+        }
+      ]
+    }
+  ]
+}

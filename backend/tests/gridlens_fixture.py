@@ -18,6 +18,38 @@ class PFObject:
     def GetContents(self, *_args):
         return []
 
+class IntMon(PFObject):
+    """A variable set of a result object: class-wide (classnm, no obj_id) as 'Add default variables' creates them."""
+
+    def __init__(self, owner, name, classnm="", variables=()):
+        super().__init__(name, "IntMon", classnm=classnm, obj_id=None, vars=list(variables))
+        self.owner = owner
+
+    def AddVar(self, variable):
+        self.vars.append(variable)
+
+    def Delete(self):
+        self.owner.monitors.remove(self)
+        return 0
+
+
+class VariableSelection:
+    """The IntMon objects of a result object; Outage Assessment adds the missing default variables before the QDS."""
+
+    def selection(self, pairs):
+        self.monitors = [IntMon(self, kind, kind, [variable]) for kind, variable in pairs]
+
+    def GetContents(self, pattern="*", *_recursive):
+        return list(self.monitors) if pattern in ("*", "*.IntMon") else []
+
+    def CreateObject(self, kind, name):
+        if kind != "IntMon":
+            return None
+        monitor = IntMon(self, name)
+        self.monitors.append(monitor)
+        return monitor
+
+
 OUTAGE_START = 1388530800
 
 OUTAGE_END = 1388617199
@@ -37,9 +69,10 @@ class PlannedOutage(PFObject):
         self.priority = 1
         self.components = list(equipment or ())
 
-class ElmRes(PFObject):
+class ElmRes(VariableSelection, PFObject):
     def __init__(self, name="Configured QDS Result"):
         super().__init__(name, "ElmRes")
+        self.selection((("ElmLne", "c:loading"), ("ElmTerm", "m:u")))
         self.deleted = False
         self.time = PFObject("Time", "SetTime")
         self.line = PFObject("Line A", "ElmLne", outserv=0, uknom=110)

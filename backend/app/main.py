@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 import threading
 import uuid
+import sqlite3
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -12,8 +13,12 @@ from app.analysis.bootstrap import initialize_analysis, get_repository, close_re
 from app.simulation.routes import router as simulation_router
 from app.simulation.gridlens_routes import router as gridlens_router
 from app.simulation.store import ScenarioStore
-from app.simulation import across, grids, settings, timepoint
+from app.simulation import across, grids, network, settings, timepoint
 from app.core.errors import DashboardError
+from app.core.validation import report, schema_errors
+from app.analysis.validation import inspect_database
+from fastapi.exceptions import RequestValidationError
+from pydantic import TypeAdapter
 
 
 def _warm_caches(path):
@@ -27,6 +32,15 @@ def _warm_caches(path):
             analysis = across.resolve_analysis(store.db, None)
             if analysis and analysis != across.UNASSIGNED:
                 timepoint.voltage_levels(store.db, analysis)
+            # The data validation every route checks first (a raw scan of every run file): started here, the first
+            # request waits only for the rest of it, and requests arriving meanwhile share this one check.
+            inspect_database(path)
+            if analysis and analysis != across.UNASSIGNED:
+                inspect_database(path, analysis)
+                # Per grid/voltage-level figures of every run: one raw scan each, then any grid scope of the time
+                # courses, the map timeline and the hour view is combined from them without scanning again.
+                for run_id in dict.fromkeys(r for _row, runs in network._scenarios(store, analysis) for r in runs.values()):
+                    timepoint.warm_groups(store, run_id)
         finally:
             store.close()
     except Exception:  # never let warming affect the server
@@ -35,8 +49,11 @@ def _warm_caches(path):
 
 @asynccontextmanager
 async def lifespan(app):
-    initialize_analysis()
-    if settings.ANALYSIS_MODE == "sqlite":
+    existing = Path(settings.ANALYSIS_DB_PATH).is_file()
+    usable = not existing or not inspect_database(settings.ANALYSIS_DB_PATH, upgrade=True)['errors']
+    if usable:
+        initialize_analysis()
+    if usable and settings.ANALYSIS_MODE == "sqlite":
         store = ScenarioStore(settings.ANALYSIS_DB_PATH)
         store.close()
         threading.Thread(target=_warm_caches, args=(settings.ANALYSIS_DB_PATH,), name="warm-caches", daemon=True).start()
@@ -85,6 +102,26 @@ async def domain_error(request: Request, exc: DashboardError):
     )
 
 
+@app.exception_handler(RequestValidationError)
+async def request_validation_error(request: Request, exc: RequestValidationError):
+    result = report(request.url.path)
+    field = getattr(request.scope.get('route'), 'body_field', None)
+    schema = TypeAdapter(field.field_info.annotation).json_schema() if field else {}
+    schema_errors(result, exc.errors(), {'properties': {'body': schema}, '$defs': schema.get('$defs', {})})
+    return JSONResponse(status_code=422, content={
+        'detail': 'Die API-Anfrage entspricht nicht dem Backend-Schema.', 'error_code': 'REQUEST_VALIDATION_FAILED',
+        'details': {'validation': result},
+    })
+
+
+@app.exception_handler(sqlite3.DatabaseError)
+async def database_failure(request: Request, exc: sqlite3.DatabaseError):
+    return JSONResponse(status_code=503, content={
+        'detail': 'Die Datenbank ist derzeit nicht verfügbar. Zugriff, Dateiberechtigungen und laufende Schreibvorgänge prüfen.',
+        'error_code': 'DATABASE_UNAVAILABLE',
+    })
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
@@ -92,6 +129,11 @@ def health():
 
 @app.get("/api/health/ready")
 def ready():
+    structural = inspect_database(settings.ANALYSIS_DB_PATH, upgrade=True)
+    if structural['errors']:
+        # The server is available to explain invalid data; it must not prevent the launcher opening that explanation.
+        return {'status': 'ready', 'analysis': 'invalid', 'validation': structural,
+                'mode': settings.ANALYSIS_MODE, 'database_path': settings.ANALYSIS_DB_PATH}
     get_repository()._all("SELECT 1")
     return {"status": "ready", "analysis": "ready", "mode": settings.ANALYSIS_MODE, "database_path": settings.ANALYSIS_DB_PATH}
 

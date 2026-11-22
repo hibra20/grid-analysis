@@ -50,6 +50,8 @@ class AnalysisRepository:
 
     def import_bundle(self, bundle: RunBundle):
         """Atomic append-only import: a duplicate run is an error, never an overwrite."""
+        from app.analysis.validation import validate_bundle
+        bundle = validate_bundle(bundle.model_dump() if isinstance(bundle, RunBundle) else bundle, str(self.db.execute('PRAGMA database_list').fetchone()[2]) or 'RunBundle')
         with self._lock, self.db:
             r = bundle.run
             self.db.execute(

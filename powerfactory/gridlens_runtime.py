@@ -11240,6 +11240,174 @@ def monitor_text(elmres, limit=6):
         len(found), text, " and {} more".format(len(found) - limit) if len(found) > limit else "")
 
 
+# The default variables of the quasi-dynamic simulation, as PowerFactory's "Add default variables" sets them:
+# one class-wide variable set (IntMon) per class. Outage Assessment adds those the result object does not select yet
+# in every run (Hadi, 20 Nov 2026: "create always"), and removes them again afterwards.
+DEFAULT_VARIABLES = (('ElmLne', 'c:loading'), ('ElmTr2', 'c:loading'), ('ElmTr3', 'c:loading'), ('ElmTerm', 'm:u'))
+DEFAULT_MONITOR_PREFIX = SNAPSHOT_PREFIX + 'default_'
+
+
+# ComStatsim option 'Parallel computation' (attribute iEnableParal, probe 20 Nov 2026); off by default. Outage
+# Assessment switches it on for the run and puts it back with the other QDS settings in step 5.
+PARALLEL_OPTION = 'iEnableParal'
+
+
+def enable_parallel_computation(guard, qds, logger):
+    """Switch the parallel computation of the QDS on for the run (restored through `guard`); a warning when the
+    ComStatsim has no such option or does not take the value."""
+    found, value = _read_setting(qds, PARALLEL_OPTION)
+    if not found:
+        logger.write("CALCULATION", "The ComStatsim has no option 'Parallel computation' [{}]; the QDS runs as "
+                     "set.".format(PARALLEL_OPTION), 4, "WARNING")
+        return False
+    if finite_number(value) == 1.0:
+        logger.write("CALCULATION", "Parallel computation [{}] is already on.".format(PARALLEL_OPTION), 4,
+                     verbosity=LOG_DETAILED)
+        return True
+    if not guard.set(qds, PARALLEL_OPTION, 1, "Parallel computation [{}]".format(PARALLEL_OPTION)):
+        logger.write("CALCULATION", "Parallel computation [{}] could not be switched on; the QDS runs without "
+                     "it.".format(PARALLEL_OPTION), 4, "WARNING")
+        return False
+    logger.write("CALCULATION", "Switched parallel computation [{}] on for this run (it was {}); put back "
+                 "afterwards.".format(PARALLEL_OPTION, _format_setting_value(value)), 4)
+    return True
+
+
+def selected_variables(result):
+    """The variables the variable selection (IntMon) of a result object names; None when it cannot be read."""
+    if result is None or not callable(safe_attr(result, 'GetContents')):
+        return None
+    selected = set()
+    for monitor in _contents(result, '*.IntMon'):
+        variables = safe_attr(monitor, 'vars')
+        if not isinstance(variables, (list, tuple)):
+            return None
+        selected.update(str(variable).strip() for variable in variables)
+    return selected
+
+
+def class_wide_selection(result):
+    """{(class, variable)} the class-wide variable sets (IntMon without an object) of a result object select; None
+    when the selection cannot be read. A set for one object does not record the other objects of its class."""
+    if result is None or not callable(safe_attr(result, 'GetContents')):
+        return None
+    pairs = set()
+    for monitor in _contents(result, '*.IntMon'):
+        variables = safe_attr(monitor, 'vars')
+        if not isinstance(variables, (list, tuple)):
+            return None
+        kind = str(safe_attr(monitor, 'classnm') or '').strip()
+        if kind and safe_attr(monitor, 'obj_id') is None:
+            pairs.update((kind, str(variable).strip()) for variable in variables)
+    return pairs
+
+
+def _add_default_monitor(result, kind, variable):
+    """One class-wide IntMon in `result` that records `variable` of every object of class `kind`; None if refused."""
+    try:
+        monitor = result.CreateObject('IntMon', DEFAULT_MONITOR_PREFIX + kind)
+    except Exception:
+        return None
+    if class_name(monitor) != 'IntMon':
+        return None
+    setattr_ok = True
+    try:
+        monitor.classnm = kind
+    except Exception:
+        setattr_ok = False
+    adder = safe_attr(monitor, 'AddVar')
+    try:
+        if callable(adder):
+            adder(variable)
+        else:
+            monitor.vars = [variable]
+    except Exception:
+        setattr_ok = False
+    if not setattr_ok:
+        _delete_monitors([monitor])
+    return monitor if setattr_ok else None
+
+
+def _delete_monitors(monitors):
+    """Delete the IntMon Outage Assessment added; the names of those that could not be deleted."""
+    left = []
+    for monitor in monitors:
+        try:
+            monitor.Delete()
+        except Exception:
+            left.append(object_name(monitor))
+    return left
+
+
+def ensure_default_variables(result, logger):
+    """Before the first QDS: the bound result object records every default variable. Returns the IntMon added.
+
+    PowerFactory records into the bound result object exactly its variable selection (its IntMon objects); without
+    one it records only its own status columns (b:noconv, b:number). In every run Outage Assessment adds the default
+    variables (DEFAULT_VARIABLES, one class-wide IntMon per class) the selection does not hold yet, reads the
+    selection back, and restore_default_variables removes them again after the run. Nothing is added when no result
+    object is bound (PowerFactory then binds its own with its default selection) or when the selection cannot be
+    read; the check after the first run (check_recording) stays in place for those. When the missing variables
+    cannot be added, the run goes on with a warning if the selection already records loading or voltage, and stops
+    before any calculation if it records neither.
+    """
+    present = class_wide_selection(result)
+    if present is None:
+        return []
+    missing = [(kind, variable) for kind, variable in DEFAULT_VARIABLES if (kind, variable) not in present]
+    if not missing:
+        logger.write("CALCULATION", "The result object '{}' of the quasi-dynamic simulation already records every "
+                     "default variable ({}).".format(object_name(result), _pairs_text(DEFAULT_VARIABLES)), 4,
+                     verbosity=LOG_DETAILED)
+        return []
+    added = []
+    for kind, variable in missing:
+        monitor = _add_default_monitor(result, kind, variable)
+        if monitor is None:
+            break
+        added.append(monitor)
+    now = class_wide_selection(result) or set()
+    if len(added) == len(missing) and all(pair in now for pair in DEFAULT_VARIABLES):
+        logger.write("CALCULATION", "Added the default variables the result object '{}' did not select yet, for this "
+                     "run: {}{}. They are removed again afterwards.".format(
+                         object_name(result), _pairs_text(missing),
+                         "" if len(missing) == len(DEFAULT_VARIABLES) else "; already selected: " + _pairs_text(
+                             [pair for pair in DEFAULT_VARIABLES if pair not in missing])), 4)
+        return added
+    if (selected_variables(result) or set()) & ASSESSED_VARIABLES:
+        logger.write("CALCULATION", "Not every default variable could be added to the result object '{}' ({} missing: "
+                     "{}); the run goes on with what it selects: {}.".format(
+                         object_name(result), len(missing) - len(added), _pairs_text(missing[len(added):]),
+                         monitor_text(result)), 4, "WARNING")
+        return added
+    left = _delete_monitors(added)
+    raise RecordingError(
+        "The result object '{}' of the quasi-dynamic simulation selects none of the variables Outage Assessment "
+        "assesses ({}), and Outage Assessment could not add the default variables to it. No calculation was "
+        "started.".format(object_name(result), ", ".join(sorted(ASSESSED_VARIABLES))),
+        details=["Bound result object: " + object_key(result), "Its variable selection: " + monitor_text(result)]
+        + (["Added variable sets that could not be removed: " + ", ".join(left)] if left else []),
+        hint="The result object may lie where the script has no write access. Open ComStatsim > Result Variables, "
+             "press 'Add default variables', then run Outage Assessment again.")
+
+
+def _pairs_text(pairs):
+    """'ElmLne c:loading, ElmTerm m:u'."""
+    return ", ".join("{} {}".format(kind, variable) for kind, variable in pairs)
+
+
+def restore_default_variables(monitors, logger):
+    """Remove the default variables ensure_default_variables added; [problem] when one stays."""
+    if not monitors:
+        return []
+    left = _delete_monitors(monitors)
+    if left:
+        return ["the default variables added for the run could not be removed from the result object ({})".format(
+            ", ".join(left))]
+    logger.write("RESTORE", "Removed the default variables added to the QDS result object for this run.", 5,
+                 verbosity=LOG_DETAILED)
+    return []
+
 def recorded_variables(elmres):
     """{variable: columns} a result object holds, or None when it cannot be loaded."""
     try:
@@ -13378,6 +13546,7 @@ def execute_outage_assessment(app, result_consumer=None):
     ready = [plan for plan in request["cases"] if plan["status"] == PLAN_READY]
     logger.step(4, "Calculation (phase 1): every run into its kept result object")
     qds_guard = StateGuard()
+    default_monitors = []
     span = None
     runs = []
     n1_runs = {}
@@ -13406,6 +13575,8 @@ def execute_outage_assessment(app, result_consumer=None):
                 n1_runs = calculate_n1(app, study_case, qds, request, records, ready, logger, study_time_state,
                                        result_objects, grid=n1_grid)
         else:
+            default_monitors = ensure_default_variables(original_result, logger)
+            enable_parallel_computation(qds_guard, qds, logger)
             span = set_qds_span(qds_guard, qds, ready, logger)
             request["qds_run_period"] = (
                 "QDS period {}, set for the run from the first planned outage of the calculated cases to one QDS "
@@ -13460,6 +13631,8 @@ def execute_outage_assessment(app, result_consumer=None):
         restoring = time.monotonic()
         logger.write("RESTORE", "Restoring the original PowerFactory state.", 5, verbosity=LOG_DETAILED)
         state_errors.extend(_restore_study_time(study_time_state, logger))
+        if default_monitors:
+            state_errors.extend(restore_default_variables(default_monitors, logger))
         if qds is not None:
             state_errors.extend(
                 _restore_planned_outage_option(qds, original_option, logger))
@@ -13467,7 +13640,8 @@ def execute_outage_assessment(app, result_consumer=None):
             _log_results_binding(qds, original_result, logger)
         _log_kept_results(result_objects, logger)
         RUN_CONTEXT['restore'] = ("NOT fully restored: " + "; ".join(state_errors)) if state_errors else (
-            "restored and verified (Study Case time, 'Planned Outages' option, QDS period, every value Outage Assessment wrote)")
+            "restored and verified (Study Case time, default variables, 'Planned Outages' option, QDS period and "
+            "parallel computation, every value Outage Assessment wrote)")
         RUN_STATS.add("restore PowerFactory state", time.monotonic() - restoring)
     if state_errors:
         raise OutageAssessmentError(

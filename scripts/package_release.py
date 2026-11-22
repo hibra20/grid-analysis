@@ -3,8 +3,8 @@
     python scripts/package_release.py                  -> release/outage-assessment-<version>.zip
     python scripts/package_release.py --wheelhouse     -> additionally release/wheelhouse (Windows packages for offline PCs)
 
-`setup.ps1 -Package` builds the frontend and then this ZIP in one go. The PowerFactory PC then needs only
-Python 3.12+ (or internet access, so that setup.ps1 can fetch it) and, unless a wheelhouse is used, internet
+`scripts/setup.ps1 -Package` builds the frontend and then this ZIP in one go. The PowerFactory PC then needs only
+Python 3.12+ (or internet access, so that scripts/setup.ps1 can fetch it) and, unless a wheelhouse is used, internet
 access during the setup.
 """
 
@@ -26,11 +26,11 @@ INCLUDE = [
     "scripts/dashboard_launcher.py",
     "scripts/serve.py",
     "scripts/first_run.ps1",
-    "deploy",
-    "setup.ps1",
-    "setup.cmd",
-    "stop-dashboard.ps1",
-    "stop-dashboard.cmd",
+    "scripts/uninstall.ps1",
+    "scripts/setup.ps1",
+    "scripts/setup.cmd",
+    "scripts/stop-dashboard.ps1",
+    "scripts/stop-dashboard.cmd",
     "docs",
     "README.md",
     "outage-assessment.config.example.json",

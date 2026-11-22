@@ -325,7 +325,7 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
             'ORDER BY post DESC, over_n DESC, contingency_id, column_id LIMIT ?', (identifier, limit)).fetchall()
         wanted = sorted({r[1] for r in shown})
         columns = {r[0]: r[1:] for r in db.execute(
-            column_sql + ' AND c.column_id IN ({})'.format(','.join('?' * len(wanted))), (assessment, identifier, *wanted))}
+            column_sql + ' AND ' + values.sqlite_in('c.column_id'), (assessment, identifier, json.dumps(wanted)))} if wanted else {}
     else:
         found = (db.execute('SELECT contingency_id, column_id, post, t, over_n, upper FROM gl_n1_pairs WHERE result_id=?',
                             (identifier,)).fetchall() if stored
@@ -350,9 +350,8 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
         before = {(row[0], row[1]): row[2] for row in values.query(
             db, pre[0],
             'SELECT se.element_id, v.t, v.value FROM analysis_series se JOIN analysis_values v ON v.series_id=se.id '
-            "WHERE se.run_id=? AND se.metric_id='loading' AND se.element_id IN ({}) AND v.t IN ({})".format(
-                ','.join('?' * len(elements)), ','.join('?' * len(times))),
-            (pre[0], *elements, *times))}
+            f"WHERE se.run_id=? AND se.metric_id='loading' AND se.element_id IN {values.IDS} AND v.t IN {values.IDS}",
+            (pre[0], values.IdList(elements), values.IdList(times)))}
     pairs = []
     for contingency, column, post, t, over, upper in shown:
         element_id, name, path, nominal_kv, element_type = columns[column]

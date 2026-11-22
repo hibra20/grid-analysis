@@ -12,6 +12,8 @@ export default function AnalysisProvider({ children }: { children: ReactNode }) 
   const setAnalysis = useCallback((value: string | null) => {
     setAnalysisState(value);
     writeParam('analysis', value);
+    writeParam('reference', null);
+    writeParam('comparisons', null);
     writeParam('scenario', null); // a scenario belongs to one analysis
   }, []);
   const value = useMemo(() => ({ analysis, setAnalysis }), [analysis, setAnalysis]);

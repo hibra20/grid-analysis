@@ -314,7 +314,9 @@ def test_release_package_contains_what_the_powerfactory_pc_needs_and_no_secrets(
         "frontend/dist/index.html": "<html>", "frontend/node_modules/a.js": "x",
         "powerfactory/start_assessment.py": "x", "powerfactory/assessment.config.json": '{"token":"secret"}',
         "scripts/serve.py": "x", "scripts/dashboard_launcher.py": "x", "scripts/appconfig.py": "x",
-        "setup.ps1": "x", "setup.cmd": "x", "deploy/windows/uninstall.ps1": "x", "docs/ASSESSMENT.md": "x", "README.md": "x",
+        "scripts/setup.ps1": "x", "scripts/setup.cmd": "x", "scripts/first_run.ps1": "x",
+        "scripts/stop-dashboard.ps1": "x", "scripts/stop-dashboard.cmd": "x", "scripts/uninstall.ps1": "x",
+        "docs/ASSESSMENT.md": "x", "docs/DEBUGGING.md": "x", "README.md": "x",
         "outage-assessment.config.json": '{"database":"x"}', "outage-assessment.config.example.json": "{}",
     }.items():
         path = root / relative
@@ -325,7 +327,9 @@ def test_release_package_contains_what_the_powerfactory_pc_needs_and_no_secrets(
     names = set(zipfile.ZipFile(archive).namelist())
     base = "outage-assessment/"
     for needed in ("backend/app/main.py", "frontend/dist/index.html", "powerfactory/start_assessment.py", "scripts/serve.py",
-                   "setup.ps1", "setup.cmd", "deploy/windows/uninstall.ps1", "docs/ASSESSMENT.md", "outage-assessment.config.example.json"):
+                   "scripts/setup.ps1", "scripts/setup.cmd", "scripts/first_run.ps1", "scripts/stop-dashboard.ps1",
+                   "scripts/stop-dashboard.cmd", "scripts/uninstall.ps1", "docs/ASSESSMENT.md", "docs/DEBUGGING.md",
+                   "outage-assessment.config.example.json"):
         assert base + needed in names, needed
     leaked = [n for n in names if n.endswith((".sqlite3", ".pyc")) or "/.venv/" in n or "node_modules" in n
               or n.endswith("assessment.config.json")]

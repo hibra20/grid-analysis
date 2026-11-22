@@ -58,7 +58,7 @@ try {
   $out = Join-Path $Tools 'first-run.stdout.log'
   $err = Join-Path $Tools 'first-run.stderr.log'
   # Windows paths cannot contain double quotes. Quote each path explicitly; never invoke through a shell string.
-  $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $Root 'setup.ps1')`"",
+  $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $Root 'scripts/setup.ps1')`"",
                  '-PythonVersion', $PythonVersion, '-ProgressFile', "`"$progress`"")
   if ($RebuildFrontend) { $arguments += '-RebuildFrontend' }
   if ($Python) { $arguments += @('-Python', "`"$Python`"") }

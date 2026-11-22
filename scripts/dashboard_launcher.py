@@ -25,13 +25,13 @@ def validate_installation(root=ROOT, python=None):
     interpreter = Path(python) if python else dashboard_python(root)
     if not interpreter.is_file():
         raise RuntimeError(
-            f"Backend is missing: {interpreter} does not exist. Run setup.ps1 (Windows) or start-dashboard.command (macOS) first."
+            f"Backend is missing: {interpreter} does not exist. Run scripts/setup.ps1 (Windows) or scripts/start-dashboard.command (macOS) first."
         )
     build = root / "frontend/dist/index.html"
     if not build.is_file():
         raise RuntimeError(
             f"Frontend build is missing: {build} does not exist (frontend/dist is not part of git). "
-            "Run setup.ps1 -RebuildFrontend, or copy the frontend\\dist folder from a working copy of this project."
+            "Run scripts/setup.ps1 -RebuildFrontend, or copy the frontend\\dist folder from a working copy of this project."
         )
     return interpreter
 

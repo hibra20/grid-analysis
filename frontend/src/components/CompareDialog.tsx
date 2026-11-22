@@ -228,7 +228,7 @@ function AnalysisResult({ data, pair, onPair }: { data: AnalysisComparison; pair
 const value = (v: ElementDelta['a'], metric: 'loading' | 'voltage') =>
   Array.isArray(v) ? `${num(v[0], 3)} … ${num(v[1], 3)}` : num(v, metric === 'loading' ? 1 : 3, metric === 'loading' ? ' %' : '');
 
-function ElementComparison({ a, b }: { a: string; b: string }) {
+export function ElementComparison({ a, b }: { a: string; b: string }) {
   const [metric, setMetric] = useState<'loading' | 'voltage'>('loading');
   const { grid, kv, scope } = useGridFilter();  // the evaluation's filters
   const scopeKey = JSON.stringify(scope);
