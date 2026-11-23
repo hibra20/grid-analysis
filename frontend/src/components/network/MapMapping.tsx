@@ -19,7 +19,7 @@ export default function MapMapping({name, analysis, canImport, onImported}: Prop
     setBusy(true);
     try {
       const {data} = await api.post<{assigned:number}>(route + '/mapping', {content: await file.text()}, {params});
-      setMessage(`${data.assigned} Zuordnungen übernommen.`);
+      setMessage(`${data.assigned} Zuordnungen in ${name}.mapping.csv übernommen.`);
       onImported();
     } catch (error) {
       const detail = (error as {response?:{data?:{detail?:unknown}}}).response?.data?.detail;
@@ -30,10 +30,10 @@ export default function MapMapping({name, analysis, canImport, onImported}: Prop
   };
   return <fieldset>
     <legend>Figma-Zuordnung</legend>
-    <p>Als Datei <code>{name}.mapping.csv</code> neben <code>{name}.svg</code> im Kartenordner wird die Zuordnung automatisch gelesen (nach „Karten neu laden“). Gültige Zeilen der Datei haben Vorrang vor importierten Zuordnungen; leere element_id-Felder lassen sie unverändert.</p>
+    <p>Nur die Datei <code>{name}.mapping.csv</code> neben <code>{name}.svg</code> im Kartenordner ordnet zu (gelesen bei „Karten neu laden“). Die Vorlage enthält die geltenden Zuordnungen und, zum Prüfen, Vorschläge aus früheren Importen und passenden Ebenennamen; wirksam werden sie erst, wenn die Datei gespeichert ist.</p>
     <p><a href={download + params} download={name + '.mapping.csv'}>Zuordnung als CSV laden (Vorlage)</a>
       {' · '}<a href={download + new URLSearchParams([...params, ['catalogue','true']])} download={name + '-betriebsmittel.csv'}>Betriebsmittelkatalog laden</a></p>
-    {canImport && <label>Zuordnung importieren (CSV)
+    {canImport && <label>CSV prüfen und in {name}.mapping.csv übernehmen
       <input type="file" accept=".csv,text/csv" disabled={busy} onChange={event=>{
         const file=event.currentTarget.files?.[0];
         event.currentTarget.value='';

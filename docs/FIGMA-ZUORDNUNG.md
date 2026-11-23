@@ -97,7 +97,7 @@ flowchart LR
   frame --> fcat
   frame --> rest["Grenzen · Legende · trafo · loose elements"]
 
-  line & sub & div & gg & dr & fr -.-> links[("map_element_links<br/>(map_id, figma_id) → element_id")]
+  line & sub & div & gg & dr & fr -.-> links["maps/nord.mapping.csv<br/>figma_id → element_id"]
   links --> cat[("Katalog der Analyse<br/>element_id · Name · Netz · kV · Klasse")]
   cat --> values[("Stundenwerte je Szenario")]
 
@@ -132,9 +132,8 @@ flowchart LR
 flowchart LR
   figma["Figma<br/>Objektgruppen mit _UUID"] -->|"SVG-Export<br/>Include id attribute"| svg["maps/nord.svg<br/>im Kartenordner"]
   svg --> match["Abgleich<br/>GET /maps/nord/match"]
-  file["maps/nord.mapping.csv<br/>optional, hat Vorrang"] --> match
-  csv["Zuordnungs-CSV<br/>figma_id, element_id"] -->|Import| links[("map_element_links")]
-  links --> match
+  file["maps/nord.mapping.csv<br/>einzige Quelle der Zuordnung"] --> match
+  csv["Upload im Dashboard<br/>figma_id, element_id"] -->|"geprüft, zusammengeführt"| file
   catalog[("Katalog der Analyse")] --> match
   match --> map["Netzkarte"]
   hours[("Stundenwerte<br/>GET /maps/nord/values")] --> map
@@ -181,21 +180,18 @@ gleichem Ziel gelten einmal und werden gemeldet. Ist die Datei insgesamt unlesba
 defektes CSV), wird sie ganz ignoriert. Ohne geöffnete Berechnung lässt sich nichts prüfen; dann gilt keine
 Zuordnung. Es wird nie geraten.
 
-**Welche Zuordnung gilt (je Figma-Objekt, in dieser Reihenfolge):**
-
-1. eine gültige Zeile der Zuordnungsdatei `<karte>.mapping.csv`;
-2. sonst die im Dashboard importierte und in der Datenbank gespeicherte Zuordnung, sofern ihr Betriebsmittel zur
-   gewählten Berechnung gehört;
-3. sonst, nur bei älteren Karten, der PowerFactory-Name der Ebene unter `Elements`/`Generators`.
-
-Die Datei verändert die gespeicherten Zuordnungen nie: Wird sie entfernt oder ist sie fehlerhaft, gelten wieder die
-gespeicherten. Wo die Datei eine gespeicherte Zuordnung ersetzt, zeigt der Zuordnungsbericht beide Ziele.
+**Welche Zuordnung gilt:** ausschließlich die gültigen Zeilen von `<karte>.mapping.csv` (Festlegung vom
+22.11.2026). Ohne diese Datei ist kein Objekt anklickbar und es werden keine Messwerte abgefragt, auch nicht bei
+älteren Karten, deren Ebenennamen PowerFactory-Namen sind, und auch nicht für Zuordnungen, die frühere Versionen des
+Dashboards in der Datenbank (`map_element_links`) gespeichert haben. Beides erscheint nur noch als Vorschlag in der
+CSV-Vorlage; wirksam wird es erst, wenn die Vorlage geprüft und als `<karte>.mapping.csv` gespeichert ist. Ist die
+Datei unlesbar, gilt keine Zuordnung, bis sie korrigiert ist.
 
 ## Zuordnung im Dashboard anlegen
 
 1. Exportiere den gesamten Kartenframe aus Figma als SVG mit **Include “id” attribute**. Lege etwa `nord.svg` im aktiven Kartenordner ab. Den Ordner findest du unter **Netzkarte → Karten hinzufügen / Speicherort**.
 2. Wähle die gewünschte Analyse und Karte. Klicke nach einem neuen Export auf **Karten neu laden**. Bei einer UUID-Karte erscheint unter **Karten hinzufügen / Speicherort → Figma-Zuordnung** die CSV-Vorlage.
-3. Lade **Zuordnung als CSV** und **Betriebsmittelkatalog**. Die Vorlage enthält die UUIDs deiner Zeichnung und vorhandene Zuordnungen. Im Katalog findest du die `element_id` zusammen mit Name, Netz, Klasse und PowerFactory-Pfad. Nutze Netz und Pfad zur Unterscheidung gleichnamiger Leitungen.
+3. Lade **Zuordnung als CSV (Vorlage)** und **Betriebsmittelkatalog**. Die Vorlage enthält alle Objekt-IDs deiner Zeichnung, die geltenden Zuordnungen und, zum Prüfen, Vorschläge aus früheren Importen sowie aus Ebenennamen, die genau ein Betriebsmittel benennen. Im Katalog findest du die `element_id` zusammen mit Name, Netz, Klasse und PowerFactory-Pfad. Nutze Netz und Pfad zur Unterscheidung gleichnamiger Leitungen.
 4. Kopiere die passende `element_id` in die Zeile der Figma-ID. Beispiel mit einer fiktiven Katalog-ID:
 
    ```csv
@@ -203,8 +199,8 @@ gespeicherten. Wo die Datei eine gespeicherte Zuordnung ersetzt, zeigt der Zuord
    _550e8400-e29b-41d4-a716-446655440000,2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881
    ```
 
-5. Lege die Datei als `<karte>.mapping.csv` in den Kartenordner, oder wähle sie unter **Zuordnung importieren (CSV)**. Der Import liest dasselbe Format wie die Zuordnungsdatei. Eine belegte Zeile setzt oder korrigiert genau eine gespeicherte Zuordnung. Leere Zielfelder und ausgelassene Zeilen behalten den gespeicherten Stand. Bei jedem Fehler (unbekannte Figma-ID, unbekannte Ziel-ID der gewählten Analyse, doppelte oder widersprüchliche Quell-ID, zu kurze Zeile) verwirft das Dashboard den gesamten Import; gespeicherte Zuordnungen bleiben unverändert.
-6. Prüfe im Zuordnungsbericht die offenen Ebenen. Klicke anschließend die Leitung in der Karte an und vergleiche Namen, Netz und Stundenwert im Inspektor. Die CSV-Vorlage lässt sich jederzeit erneut mit den gespeicherten Verknüpfungen herunterladen.
+5. Lege die Datei als `<karte>.mapping.csv` in den Kartenordner, oder wähle sie unter **CSV prüfen und in `<karte>.mapping.csv` übernehmen** (nur im lokalen Betrieb). Der Upload wird vollständig geprüft und dann in die Datei übernommen: Eine belegte Zeile setzt oder korrigiert genau eine Zuordnung, leere Zielfelder und ausgelassene Zeilen behalten den Stand der Datei. Bei jedem Fehler (unbekannte Figma-ID, unbekannte Ziel-ID der gewählten Analyse, doppelte oder widersprüchliche Quell-ID, zu kurze Zeile) verwirft das Dashboard den gesamten Upload. Eine vorhandene Datei mit Fehlern wird nie überschrieben; die Datei wird atomar ersetzt.
+6. Prüfe im Zuordnungsbericht die offenen Ebenen. Klicke anschließend die Leitung in der Karte an und vergleiche Namen, Netz und Stundenwert im Inspektor. Die CSV-Vorlage lässt sich jederzeit erneut mit den geltenden Zuordnungen herunterladen.
 
 ## Was bleibt bei Änderungen erhalten?
 
@@ -212,9 +208,9 @@ gespeicherten. Wo die Datei eine gespeicherte Zuordnung ersetzt, zeigt der Zuord
 |---|---|
 | Neue Stunde, neues Szenario oder neue Analyse in derselben Datenbank | Dieselbe Zuordnung gilt, sobald die Ziel-ID im Katalog der gewählten Analyse vorkommt. |
 | Neuer SVG-Export mit gleichem Dateinamen und gleicher Objekt-ID | Die Zuordnung bleibt erhalten, auch bei geänderter Geometrie, Beschriftung oder LK-Gruppe. |
-| Umbenennung von `nord.svg` in `sued.svg` | Der Dateiname ohne `.svg` ist die Kartenkennung. Für den neuen Namen lässt sich die bisherige Zuordnungs-CSV erneut importieren. |
+| Umbenennung von `nord.svg` in `sued.svg` | Der Dateiname ohne `.svg` ist die Kartenkennung. `nord.mapping.csv` ebenfalls in `sued.mapping.csv` umbenennen. |
 | Objekt in Figma mit neuer UUID angelegt | Die neue UUID erscheint als offene Zeile in der Vorlage. |
 | Projekt oder Objekt in PowerFactory umbenannt bzw. verschoben | Der aktuelle Export berechnet die interne `element_id` aus Projekt- und Objektpfad. Bei geändertem Schlüssel die neue Katalog-ID zuordnen. Eine native PowerFactory-GUID oder CGMES-mRID wird dabei nicht vorausgesetzt. |
-| Analyse als Archiv übertragen | Das Archiv enthält die Verknüpfungen zu den enthaltenen Betriebsmitteln. Die SVG-Datei separat mit demselben Namen in den Kartenordner am Ziel legen. |
+| Analyse als Archiv übertragen | SVG und `<karte>.mapping.csv` separat mit denselben Namen in den Kartenordner am Ziel legen. |
 
-In SQLite gilt `PRIMARY KEY (map_id, figma_id)`. Für das Beispiel ist `map_id` gleich `nord`. Ältere Zeichnungen mit PowerFactory-Namen unter `Elements` und `Generators` unterstützen weiterhin den Namensabgleich; eine ausdrückliche Zuordnung (Datei oder Tabelle) hat dort Vorrang vor dem Namen. Für UUID-Objekte gelten nur ausdrückliche Zuordnungen.
+Bei älteren Zeichnungen mit Ebenen unter `Elements` und `Generators` ist der Ebenenname die `figma_id` der CSV. Die Tabelle `map_element_links` früherer Versionen bleibt unverändert in der Datenbank und dient nur noch als Vorschlagsquelle der Vorlage.

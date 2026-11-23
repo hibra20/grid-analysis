@@ -14,6 +14,7 @@ import json
 import math
 import uuid
 from array import array
+from collections import Counter
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from itertools import repeat
@@ -481,7 +482,7 @@ def _read_sweep_part(db, obj, result_id, elements, checked, column_ids, moments,
     """Append one native result object and release each sub-result after reading it."""
     from app.core.validation import require_valid
     cells = []
-    unreadable = unresolved = 0
+    unreadable = unresolved = duplicate_rows = 0
     for sub in engine._contents(obj, '*.ElmRes'):
         moment = engine.finite_number(engine.safe_attr(sub, 'cnttime'))
         if moment is None or moment != round(moment):
@@ -511,33 +512,39 @@ def _read_sweep_part(db, obj, result_id, elements, checked, column_ids, moments,
             require_valid(checked)
             db.executemany('INSERT INTO gl_time_columns VALUES(?,?,?)', ((result_id, moment, slot) for _c, slot in columns))
             rows = int(sub.GetNumberOfRows())
-            faults, seen_faults = [], set()
+            identities = []
             for row in range(rows):
                 outage, diagnostic = engine.contingency_row_object(sub, row)
-                if outage is None:
-                    # Preserve raw cells without inventing a contingency or pretending that coverage is complete.
-                    raw_cells = []
-                    for column, slot in columns:
-                        try:
-                            code, value = engine._status_pair(sub.GetValue(row, column))
-                        except Exception:
-                            code, value = None, None
-                        number = engine.finite_number(value) if code == 0 else None
-                        state = 'value' if number is not None else 'not_recorded' if code == 3 else 'invalid' if code == 0 else 'read_error'
-                        raw_cells.append({'column_id': slot, 'code': code, 'value': number, 'state': state})
-                    db.execute('INSERT INTO gl_unresolved_rows VALUES(?,?,?,?,?)',
-                               (result_id, moment, row, text_json(diagnostic), text_json(raw_cells)))
-                    unresolved += 1
+                path = engine.object_key(outage) if outage is not None else None
+                identities.append((outage, path, diagnostic))
+            counts = Counter(path for _outage, path, _diagnostic in identities if path is not None)
+            faults = []
+            for row, (outage, path, diagnostic) in enumerate(identities):
+                if path in filtered:
                     faults.append(None)
                     continue
-                path = engine.object_key(outage)
-                fault = None if path in filtered else contingency(path, engine.object_name(outage))
-                if fault is not None and fault in seen_faults:
-                    raise engine.OutageAssessmentError('Duplicate contingency identity in {} at study time {}, row {}: {}'.format(
-                        engine.object_key(sub), moment, row, path))
-                faults.append(fault)
-                if fault is not None:
-                    seen_faults.add(fault)
+                if path is not None and counts[path] == 1:
+                    faults.append(contingency(path, engine.object_name(outage)))
+                    continue
+                # A repeated identity is ambiguous even for its first row. Keep every original row beside the
+                # assigned values; only uniquely identified rows may feed the extrema and overload pairs.
+                if path is not None:
+                    diagnostic.append({'reason': 'Duplicate contingency identity', 'contingency_path': path,
+                                       'rows_with_identity': counts[path]})
+                    duplicate_rows += 1
+                raw_cells = []
+                for column, slot in columns:
+                    try:
+                        code, value = engine._status_pair(sub.GetValue(row, column))
+                    except Exception:
+                        code, value = None, None
+                    number = engine.finite_number(value) if code == 0 else None
+                    state = 'value' if number is not None else 'not_recorded' if code == 3 else 'invalid' if code == 0 else 'read_error'
+                    raw_cells.append({'column_id': slot, 'code': code, 'value': number, 'state': state})
+                db.execute('INSERT INTO gl_unresolved_rows VALUES(?,?,?,?,?)',
+                           (result_id, moment, row, text_json(diagnostic), text_json(raw_cells)))
+                unresolved += 1
+                faults.append(None)
             db.executemany('INSERT INTO gl_pairs VALUES(?,?,?)',
                            ((result_id, moment, fault) for fault in faults if fault is not None))
             for column, slot in columns:
@@ -568,7 +575,7 @@ def _read_sweep_part(db, obj, result_id, elements, checked, column_ids, moments,
             sub.Release()
     db.executemany('INSERT INTO gl_values VALUES(?,?,?,?,?,?,?)', cells)
     elements.flush()
-    return unreadable, unresolved
+    return unreadable, unresolved, duplicate_rows
 
 
 def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
@@ -606,7 +613,7 @@ def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
 
     column_ids, moments = {}, set()
     wanted = set(metadata['requested_times'])
-    unreadable = unresolved = 0
+    unreadable = unresolved = duplicate_rows = 0
     for index, obj in enumerate(objects, 1):
         with db:
             if index == 1:
@@ -615,14 +622,15 @@ def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
                 for path in elements_of:
                     if path not in filtered:
                         contingency(path, path.rsplit('\\', 1)[-1].removesuffix('.ComOutage'))
-            bad_cells, bad_rows = _read_sweep_part(db, obj, result_id, elements, checked, column_ids, moments,
-                                                   summary, contingency, filtered)
+            bad_cells, bad_rows, repeated_rows = _read_sweep_part(
+                db, obj, result_id, elements, checked, column_ids, moments, summary, contingency, filtered)
             unreadable += bad_cells
             unresolved += bad_rows
+            duplicate_rows += repeated_rows
             summary.finish()
             missing = sorted(wanted - moments)
             metadata.update(calculated_times=sorted(moments), missing_times=missing, unreadable_cells=unreadable,
-                            unresolved_rows=unresolved)
+                            unresolved_rows=unresolved, duplicate_contingency_rows=duplicate_rows)
             if 'parts' in sweep:
                 metadata['imported_batches'] = index
             notes = []
@@ -632,8 +640,12 @@ def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
                 notes.append('{} requested study time(s) missing.'.format(len(missing)))
             if unreadable:
                 notes.append('{} unreadable contingency cell(s).'.format(unreadable))
+            if duplicate_rows:
+                notes.append('{} rows share a contingency identity at the same study time.'.format(duplicate_rows))
+            if unresolved > duplicate_rows:
+                notes.append('{} contingency row(s) could not be identified.'.format(unresolved - duplicate_rows))
             if unresolved:
-                notes.append('{} contingency row(s) could not be identified; raw cells and diagnostics retained separately.'.format(unresolved))
+                notes.append('Raw cells and diagnostics retained separately.')
             if sweep.get('failure'):
                 notes.append(sweep['failure'])
             db.execute('UPDATE gl_results SET metadata=?,reason=? WHERE id=?',

@@ -589,6 +589,52 @@ def test_calculation_name_validation_accepts_older_configs_and_rejects_invalid_n
     assert not gl.validate_case_config(config)
 
 
+def test_duplicate_contingency_rows_preserve_both_values_and_only_skip_the_colliding_time(native, monkeypatch):
+    app, path = native
+    repeated = PFObject('Repeated fault', 'ComOutage')
+    same_identity = PFObject('Repeated fault', 'ComOutage')
+    other = PFObject('Separate fault', 'ComOutage')
+    later = PERIOD_START + 900
+    sweep = Sweep([
+        Sub(PERIOD_START, [repeated, other, same_identity], [(0, 145.0), (0, 110.0), (0, 155.0)]),
+        Sub(later, [repeated, other], [(0, 120.0), (0, 112.0)]),
+    ])
+    original = gl.run_case_manager
+
+    def gui(*args, **kwargs):
+        config = original(*args, **kwargs)
+        config['assessments'] = ['n-0', gl.N1_REFERENCE]
+        return config
+
+    monkeypatch.setattr(gl, 'run_case_manager', gui)
+    monkeypatch.setattr(gl, 'calculate_n1', lambda *args, **kwargs: {
+        'C1': {'status': 'CALCULATED', 'kind': gl.N1_REFERENCE, 'scenario': None,
+               'reference': {'kept': sweep, 'window_times': [PERIOD_START, later]}}})
+    outcome = bridge.run_assessment(app, path)
+    with closing(ScenarioStore(path)) as store:
+        detail = raw.assessment(store.db, outcome['assessment_id'])
+        assert detail['status'] == 'complete'
+        result = next(row for row in detail['results'] if row['kind'] == 'n-1')
+        assert result['status'] == 'incomplete'
+        assert result['metadata']['unresolved_rows'] == result['metadata']['duplicate_contingency_rows'] == 2
+        assert result['metadata']['calculated_times'] == [PERIOD_START, later]
+        assert '2 rows share a contingency identity' in result['reason']
+        rows = store.db.execute(
+            'SELECT t,row_index,diagnostic,cells FROM gl_unresolved_rows WHERE result_id=? ORDER BY row_index',
+            (result['id'],),
+        ).fetchall()
+        assert [(t, index, json.loads(cells)[0]['value']) for t, index, _, cells in rows] == [
+            (PERIOD_START, 0, 145.0), (PERIOD_START, 2, 155.0),
+        ]
+        assert all(json.loads(diagnostic)[-1]['rows_with_identity'] == 2 for _, _, diagnostic, _ in rows)
+        assert all(json.loads(diagnostic)[-1]['contingency_path'] == gl.object_key(repeated)
+                   for _, _, diagnostic, _ in rows)
+        pairs = raw.n1_pairs(store.db, outcome['assessment_id'] + '-C1', kind='n-1')['pairs']
+        assert {pair['contingency']: (pair['post'], pair['hours_over']) for pair in pairs} == {
+            'Repeated fault': (120.0, 0.25), 'Separate fault': (112.0, 0.5),
+        }
+
+
 def test_identity_resolution_rejects_monitored_equipment_and_retains_diagnostics():
     owner = PFObject('Line A', 'ElmLne')
     axis = type('Axis', (), {'GetObjectValue': lambda *args: (0, owner),
@@ -720,6 +766,7 @@ def test_unconverged_steps_are_kept_on_the_axis_but_never_shown_or_evaluated(nat
             assert figures[times[4]] is None and figures[times[6]] is None and figures[times[5]] == 90.0
             checked = quality.run_quality(store.db, run_id)
             assert checked['not_converged'] == 2 and checked['not_converged_times'] == failed
+            assert checked['convergence_source'] == 'solver'  # PowerFactory's own flag was read
             # A failed step is one state of the step, not thousands of missing cells.
             assert checked['steps_with_missing'] == 0
         metadata = json.loads(store.db.execute("SELECT metadata FROM gl_results WHERE kind='QDS' LIMIT 1").fetchone()[0])

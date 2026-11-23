@@ -24,8 +24,6 @@ interface MapMatch {
   layers: Record<string, number>;
   counts: { layers: number; matched: number; elements: number; elements_without_layer: number };
   unmatched_layers: string[];
-  ambiguous_layers: string[];
-  repeated_layers: string[];
   elements_without_layer: { element_id: string; name: string; grid: string }[];
   /** Figma IDs drawn more than once: visible, never assigned (absent from older servers). */
   duplicate_layers?: string[];
@@ -41,11 +39,12 @@ type MappingIssues = {
 /** Where the assignments come from: the optional `<map>.mapping.csv` and the links stored by the dashboard import. */
 interface MappingReport {
   verifiable: boolean;
+  /** False when the results database could not be opened (absent from older servers). */
+  database?: boolean;
   file: { file: string; state: 'absent' | 'read' | 'invalid'; error: string | null; lines: number; empty: number;
     applied: number; unverified: number; issues: MappingIssues };
+  /** Links of earlier dashboard imports in the database: no longer applied, offered in the template. */
   stored: number;
-  stored_unknown: string[];
-  overridden: { figma_id: string; stored: string; file: string }[];
 }
 /** GET /maps/{name}/values: columns in the order of `elements` (m: 0 loading, 1 voltage, null not in the run). */
 interface MapValues {
@@ -655,14 +654,12 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
             name={shownMap.match.elements[hoveredIndex][1]} scenarioId={scenarioId} revision={`${mapRevision}|${dataRevision}`} onTiming={profiling?recordHoverTiming:undefined}/>}
         </div>
       </div>
-      {m && (m.unmatched_layers.length > 0 || m.ambiguous_layers.length > 0 || m.counts.elements_without_layer > 0 || m.repeated_layers.length > 0) && (
+      {m && (m.counts.matched > 0 && (m.unmatched_layers.length > 0 || m.counts.elements_without_layer > 0)) && (
         <details className="ab-map__report">
           <summary className="ab-sub">
             {m.counts.matched} of {m.counts.layers} layers matched · {m.counts.elements_without_layer} elements of the analysis without a layer
           </summary>
           {m.unmatched_layers.length > 0 && <p className="ab-sub">Layers without element: {m.unmatched_layers.slice(0,200).join(', ')}{m.unmatched_layers.length>200?' …':''}</p>}
-          {m.ambiguous_layers.length > 0 && <p className="ab-sub">Names in several grids (name the layer “grid name”): {m.ambiguous_layers.join(', ')}</p>}
-          {m.repeated_layers.length > 0 && <p className="ab-sub">Repeated layer names: {m.repeated_layers.join(', ')}</p>}
           {m.elements_without_layer.length > 0 && (
             <p className="ab-sub">Elements without layer: {m.elements_without_layer.map((e) => `${e.name} (${e.grid})`).join(', ')}
               {m.counts.elements_without_layer > m.elements_without_layer.length ? ' …' : ''}</p>
@@ -699,7 +696,7 @@ function MapStatus({ match: m, hasResults, noResultsReason }: { match: MapMatch;
   const file = report?.file;
   const issues = file ? (Object.keys(ISSUE_TEXT) as (keyof MappingIssues)[]).filter((kind) => file.issues[kind].length > 0) : [];
   const duplicates = m.duplicate_layers ?? [];
-  const warn = issues.length > 0 || file?.state === 'invalid' || duplicates.length > 0 || (report?.overridden.length ?? 0) > 0;
+  const warn = issues.length > 0 || file?.state === 'invalid' || duplicates.length > 0;
   const headline = m.counts.layers === 0
     ? 'Karte geladen – die SVG enthält keine zuordenbaren Objekte (UUID-Gruppen oder Ebenen unter „Elements“).'
     : m.counts.matched === 0 ? 'Karte geladen – keine PowerFactory-Zuordnung vorhanden.'
@@ -711,16 +708,16 @@ function MapStatus({ match: m, hasResults, noResultsReason }: { match: MapMatch;
   return <div className={`ab-map__status${warn ? ' ab-map__status--warn' : ''}`} role="status">
     <p><strong>{headline}</strong></p>
     {m.counts.matched === 0 && m.counts.layers > 0 && <p>Zoom und Verschieben funktionieren; Betriebsmittel sind nicht auswählbar und es gibt keine Messwerte oder Ergebnisfarben.</p>}
-    {source && <p>{source}{report && report.stored > 0 ? ` Gespeicherte Zuordnungen: ${report.stored.toLocaleString('de-DE')}.` : ''}</p>}
+    {source && <p>{source}</p>}
+    {report && report.stored > 0 && <p>{report.stored.toLocaleString('de-DE')} frühere Dashboard-Zuordnungen sind nicht mehr wirksam; sie stehen als Vorschlag in der CSV-Vorlage („Figma-Karte laden · Speicherort & Zuordnung“).</p>}
+    {report?.database === false && <p>Die Ergebnisdatenbank ist nicht erreichbar; die Karte wird allein aus der SVG gezeichnet.</p>}
     {report && !report.verifiable && <p>Keine PowerFactory-Berechnung geöffnet: Zuordnungen lassen sich nicht gegen den Betriebsmittelkatalog prüfen und werden deshalb nicht angewendet{file?.unverified ? ` (${file.unverified.toLocaleString('de-DE')} Zeilen warten auf Prüfung)` : ''}.</p>}
     {m.counts.matched > 0 && !hasResults && <p>Keine Messwerte: {noResultsReason ?? 'Für diese Auswahl liegen keine QDS-Ergebnisse vor.'} Zugeordnete Betriebsmittel bleiben auswählbar.</p>}
     {warn && <details className="ab-map__status-issues"><summary>Zuordnungsprobleme anzeigen</summary>
-      {file?.state === 'invalid' && <p>Die Datei wurde komplett ignoriert; es gelten die gespeicherten Zuordnungen.</p>}
+      {file?.state === 'invalid' && <p>Die Datei wurde komplett ignoriert; kein Objekt ist zugeordnet.</p>}
       {issues.map((kind) => <div key={kind}><p>{ISSUE_TEXT[kind]}: {file!.issues[kind].length.toLocaleString('de-DE')}</p>
         <ul>{file!.issues[kind].map((item, i) => <li key={i}>{issueLine(kind, item)}</li>)}</ul></div>)}
       {duplicates.length > 0 && <div><p>In der SVG doppelt vergebene Figma-IDs (sichtbar, nie zugeordnet): {duplicates.length}</p><ul>{duplicates.map((id) => <li key={id}>{id}</li>)}</ul></div>}
-      {report && report.overridden.length > 0 && <div><p>Gespeicherte Zuordnungen, die die Datei ersetzt: {report.overridden.length}</p>
-        <ul>{report.overridden.map((o) => <li key={o.figma_id}>{o.figma_id}: {o.stored} → {o.file}</li>)}</ul></div>}
     </details>}
   </div>;
 }
@@ -730,11 +727,11 @@ function MapFileSteps() {
     <ol><li>Netzplan in Figma als SVG mit „Include id attribute“ exportieren.</li>
       <li>Die SVG-Datei in diesen Ordner kopieren, zum Beispiel <code>nord.svg</code>. Mehrere Karten können nebeneinander liegen.</li>
       <li>„Karten neu laden“ klicken und oben die Karte auswählen. Der Server muss nicht neu gestartet werden.</li></ol>
-    <p>Die SVG allein genügt für die Anzeige. Optional macht <code>nord.mapping.csv</code> (Spalten <code>figma_id,element_id</code>, Komma oder Semikolon, UTF-8) neben <code>nord.svg</code> die zugeordneten Betriebsmittel auswählbar; die Datei wird bei „Karten neu laden“ ohne Neustart erkannt. Eine gültige Zeile der Datei hat Vorrang vor einer im Dashboard importierten Zuordnung.</p>
-    <p>Für UUID-Karten trägt jede Objektgruppe ihre Figma-ID mit führendem Unterstrich. Bei älteren Karten stehen die PowerFactory-Namen unter „Elements“ oder „Generators“.</p>
+    <p>Die SVG allein genügt für die Anzeige. Nur <code>nord.mapping.csv</code> (Spalten <code>figma_id,element_id</code>, Komma oder Semikolon, UTF-8) neben <code>nord.svg</code> macht Betriebsmittel auswählbar und liefert Messwerte; die Datei wird bei „Karten neu laden“ ohne Neustart erkannt.</p>
+    <p>Für UUID-Karten trägt jede Objektgruppe ihre Figma-ID mit führendem Unterstrich. Bei älteren Karten stehen die Ebenen unter „Elements“ oder „Generators“; ihre Ebenennamen sind dann die <code>figma_id</code>.</p>
   </>;
 }
 
 function MapFileRequirements() {
-  return <p>Für Messwerte zusätzlich: Ergebnisdatenbank mit Stammdaten, Szenarien und Zeitreihen (bei Parquet-Speicherung auch der zugehörige <code>.values</code>-Ordner). Für Redispatch: Stunden-CSV mit Szenario-ID, Kraftwerk-ID, UTC-Intervall, MWh und €/MWh. Ältere Karten mit PowerFactory-Namen unter „Elements“ brauchen keine Zuordnungsdatei.</p>;
+  return <p>Für Messwerte zusätzlich: Ergebnisdatenbank mit Stammdaten, Szenarien und Zeitreihen (bei Parquet-Speicherung auch der zugehörige <code>.values</code>-Ordner). Für Redispatch: Stunden-CSV mit Szenario-ID, Kraftwerk-ID, UTC-Intervall, MWh und €/MWh. Die CSV-Vorlage schlägt für ältere Karten passende PowerFactory-Namen vor; wirksam werden sie erst als gespeicherte Datei.</p>;
 }

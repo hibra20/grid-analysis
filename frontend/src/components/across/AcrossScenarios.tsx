@@ -184,10 +184,11 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
   }, [selected, scenarioCodes, loaded, scope.cases, scenarioList]);
   const costScenarioIds = useMemo(() => new Set(full?.scenarios.map(s => s.scenario.id)), [full]);
   const selectedScenario = full?.scenarios.find((s) => s.scenario.id === selectedId) ?? null;
-  // A scenario chosen globally that has only n-1 results (no REF/OUTAGE time series) is not in `full`; the n-1 views
-  // still show it rather than silently falling back to the most critical time-series case.
-  const n1ScenarioId = selected && !full?.scenarios.some((s) => s.scenario.id === selected) ? selected : selectedId;
-  const n1Config = useMemo(() => ({ sourceKeys: [], scenarioIds: n1ScenarioId ? [n1ScenarioId] : [] }), [n1ScenarioId]);
+  const n1Excluded = useMemo(() => status === 'all' ? scope.cases : [
+    ...scope.cases,
+    ...byStatus(loaded?.scenarios ?? [], status === 'complete' ? 'problems' : 'complete').map(s => s.id),
+  ], [scope.cases, status, loaded]);
+  const n1Selection = { preferred: selected, excludedScenarioIds: n1Excluded, refreshKey };
 
   if (error && !data || !analysis || !full || full.scenarios.length === 0) {
     const message = error && !data ? error : loading ? 'Loading evaluation …' : loaded && status !== 'all'
@@ -200,7 +201,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
           <CalculationContext {...calculation} scenarioIds={contextIds} />
         </SectionCard>}
       </>}
-      {meta.id === 'contingencies' && <Suspense fallback={<p>Kontingenzen werden geladen …</p>}><N1PairsChart kind="n1BeforeAfter" preferred={selected} /><N1PairsChart kind="n1Flow" preferred={selected} /></Suspense>}
+      {meta.id === 'contingencies' && <Suspense fallback={<p>Kontingenzen werden geladen …</p>}><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>}
       {loaded && status !== 'all' && <button type="button" className="ab-chip" onClick={() => setStatus('all')}>Show all scenarios</button>}
     </DashboardSection>)}</>;
   }
@@ -357,7 +358,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
         {shows('contingencies') && <DashboardSection workspace="contingencies" lazy>
           <p className="ab-sub">Inselnetz- und Berechnungsbefunde stammen aus den importierten Ergebnissen. Nichtkonvergenz allein ist kein Nachweis einer Inselbildung.</p>
           <div className="ab-scroll"><table className="ab-table"><caption>Berechnungs- und Inselnetzhinweise je Szenario</caption><thead><tr><th>Szenario</th><th>Berechnungsstatus</th><th>Importierter Hinweis</th></tr></thead><tbody>{scenarioList.map(s => <tr key={s.id}><td>{codeOf(s.id)} · {s.name}</td><td>{s.status ?? 'nicht aufgezeichnet'}</td><td>{s.lodf_note || 'Kein gesonderter Inselnetzhinweis gespeichert'}</td></tr>)}</tbody></table></div>
-          <Suspense fallback={<p>N-1-Ergebnisse werden geladen …</p>}><N1PairsChart kind="n1BeforeAfter" config={n1Config} /><N1PairsChart kind="n1Flow" config={n1Config} /></Suspense>
+          <Suspense fallback={<p>N-1-Ergebnisse werden geladen …</p>}><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>
         </DashboardSection>}
         {shows('redispatch') && <DashboardSection workspace="redispatch" lazy>
           <RedispatchComparison revision={refreshKey} visibleIds={costScenarioIds} />

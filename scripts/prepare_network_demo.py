@@ -17,6 +17,7 @@ from xml.etree import ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
 from app.simulation import across, network, redispatch, timepoint, values
+from app.simulation import maps as maps_module
 from app.simulation.store import ScenarioStore
 from tests.ieee39 import GENERATOR_BUSES, HEIGHT, LINES, POSITIONS, SLACK, TRANSFORMERS, WIDTH, branch_name, bus_name, kv_of, map_svg
 
@@ -117,6 +118,7 @@ def populate(store):
     maps = Path(store.path).parent / 'maps'
     maps.mkdir(exist_ok=True)
     (maps / 'ieee39.svg').write_text(demo_map_svg(), encoding='utf-8')
+    maps_module.write_name_mapping(store.db, maps / 'ieee39.svg', analysis)  # only the CSV assigns map objects
     return {'database': str(store.path), 't': t, 'scenario': selected, 'element': plants[0],
             'rows': len(rows)-1, 'hours': len(clock)}
 

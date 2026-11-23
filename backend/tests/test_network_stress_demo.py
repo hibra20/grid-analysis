@@ -22,6 +22,11 @@ def generated(tmp_path_factory):
     large_dataset.build(path,model=model)
     (path.parent/'maps').mkdir()
     (path.parent/'maps'/'stress.svg').write_text(demo.svg_of(model))
+    store=ScenarioStore(path)
+    try:
+        maps.write_name_mapping(store.db,path.parent/'maps'/'stress.svg')  # as the demo script does
+    finally:
+        store.close()
     return path,model
 
 

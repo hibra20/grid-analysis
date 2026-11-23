@@ -1,6 +1,7 @@
 """Local PowerFactory scenario dashboard; original DashB presentation."""
 
 from contextlib import asynccontextmanager
+import logging
 from pathlib import Path
 import threading
 import uuid
@@ -51,12 +52,19 @@ def _warm_caches(path):
 async def lifespan(app):
     existing = Path(settings.ANALYSIS_DB_PATH).is_file()
     usable = not existing or not inspect_database(settings.ANALYSIS_DB_PATH, upgrade=True)['errors']
-    if usable:
-        initialize_analysis()
-    if usable and settings.ANALYSIS_MODE == "sqlite":
-        store = ScenarioStore(settings.ANALYSIS_DB_PATH)
-        store.close()
-        threading.Thread(target=_warm_caches, args=(settings.ANALYSIS_DB_PATH,), name="warm-caches", daemon=True).start()
+    try:
+        if usable:
+            initialize_analysis()
+        if usable and settings.ANALYSIS_MODE == "sqlite":
+            store = ScenarioStore(settings.ANALYSIS_DB_PATH)
+            store.close()
+            threading.Thread(target=_warm_caches, args=(settings.ANALYSIS_DB_PATH,), name="warm-caches", daemon=True).start()
+    except (OSError, sqlite3.Error) as error:
+        # An unreachable results database must not stop the server: the network map is drawn from its SVG alone,
+        # and every view that needs the database reports the problem itself.
+        logging.getLogger("outage-assessment").warning(
+            "Results database %s is not available (%s); the network map still works from its SVG.",
+            settings.ANALYSIS_DB_PATH, error)
     try:
         yield
     finally:

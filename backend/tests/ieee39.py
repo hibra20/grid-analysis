@@ -17,6 +17,8 @@ import math
 import time
 from pathlib import Path
 
+from app.simulation import maps
+from app.simulation.store import ScenarioStore
 from tests import large_dataset
 from tests.gridlens_fixture import PFObject, PlannedOutage
 from tests.large_dataset import YEAR_START, Equipment, Model
@@ -334,6 +336,12 @@ def build(path, map_path=None, runs=RUNS):
     if map_path:
         map_path.parent.mkdir(parents=True, exist_ok=True)
         map_path.write_text(map_svg(), encoding="utf-8")
+        # Only the mapping CSV assigns map objects: write it from the layer names, which are the element names here.
+        store = ScenarioStore(str(path))
+        try:
+            maps.write_name_mapping(store.db, map_path)
+        finally:
+            store.close()
     return outcome
 
 

@@ -4,6 +4,8 @@ import importlib.util
 import gzip
 import hashlib
 import json
+from pathlib import Path
+import sqlite3
 import uuid
 import tempfile
 from functools import partial
@@ -14,6 +16,7 @@ from pydantic_core import from_json
 from pydantic import BaseModel, Field, ConfigDict
 from app.core.cache import TTLCache
 from app.analysis.bootstrap import get_repository, select_database
+from app.analysis.schema import OutdatedDatabaseError
 from app.simulation import across, areas, gridlens_store, compare, data, grids, inventory, maps, network, redispatch, settings, states, timepoint
 from app.simulation.store import ScenarioStore, catalog_signature, database_revision, now
 from app.analysis.validation import inspect_database
@@ -64,7 +67,6 @@ def archive_access():
 
 @router.post("/archives/export")
 def export_archive(body: ExportRequest):
-    from pathlib import Path
     from app.archive.parquet import export_analysis, ArchiveError
     archive_access()
     if not Path(body.directory).expanduser().is_absolute():
@@ -104,6 +106,21 @@ def store():
         yield connection
     finally:
         connection.close()
+
+
+def optional_store():
+    """The results database for views that work without one (the network map): None when the file does not exist
+    or cannot be opened. Unlike `store`, it never creates a database."""
+    path = Path(settings.ANALYSIS_DB_PATH)
+    try:
+        connection = ScenarioStore(settings.ANALYSIS_DB_PATH) if path.is_file() else None
+    except (OSError, sqlite3.Error, OutdatedDatabaseError):
+        connection = None
+    try:
+        yield connection
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 @router.get('/validation')
@@ -488,11 +505,14 @@ def network_map(request: Request, name: str):
 
 
 @router.get("/maps/{name}/match")
-def network_map_match(request: Request, name: str, analysis: str | None = Query(None, max_length=200), db=Depends(store)):
-    """Which map layer shows which element of the analysis (default: the newest), and what is left over."""
+def network_map_match(request: Request, name: str, analysis: str | None = Query(None, max_length=200),
+                      db=Depends(optional_store)):
+    """Which map layer shows which element of the analysis (default: the newest), and what is left over. Works without
+    a results database: the drawing's objects are then listed, none assigned."""
+    connection = db.db if db is not None else None
     try:
-        revision = maps.match_revision(db.db, name, analysis)
-        return _map_resource(request, revision, lambda: JSONResponse(maps.match(db.db, name, revision=revision)).body,
+        revision = maps.match_revision(connection, name, analysis)
+        return _map_resource(request, revision, lambda: JSONResponse(maps.match(connection, name, revision=revision)).body,
                              "application/json")
     except FileNotFoundError:
         raise HTTPException(404, "Map not found.") from None
@@ -539,6 +559,8 @@ def network_map_values(name: str, scenario: str = Query(..., max_length=200), t:
     """The numbers of every map element at time t (compact columns in the order of the match's `elements`)."""
     try:
         result = maps.values(db, name, scenario, t, display=display, known_layout=known_layout)
+    except maps.NoTimeSeries:
+        raise HTTPException(409, "This scenario has no QDS time series (n-1 only); the map has no values for it.") from None
     except FileNotFoundError:
         raise HTTPException(404, "Map not found.") from None
     except ValueError as error:

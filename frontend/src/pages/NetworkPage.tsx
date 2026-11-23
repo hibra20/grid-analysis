@@ -366,7 +366,7 @@ export default function NetworkPage() {
       {!data&&!error&&empty}
       {data&&scenarios.length===0&&<div className="nw-empty">{noResultsReason}</div>}
       {results&&<>
-        {!mapFocus&&<><MapScenarioComparison map={mapName} elements={mapElements} mask={filterMask} filter={mapFilter} scenarios={scenarios}
+        {!mapFocus&&<><MapScenarioComparison map={mapName} elements={mapElements} mask={filterMask} filter={mapFilter} scenarios={scenarios} codeOf={codeOf}
           t={t} selectedScenario={scenario?.id??null} onPickScenario={pickScenario} onPickElement={pickElement} revision={String(revision)} />
         <section ref={heatRef} id="network-heatmap" className="nw-section" aria-label="Szenarien-Zeit-Heatmap">
           <div className="nw-section-heading"><div><span className="nw-eyebrow">Szenario × Zeit</span><h2>Wo wird es kritisch?</h2><p>{elementHeat&&selectedName?selectedName:'Gesamtnetz, unabhängig vom Kartenfilter'} · {effectiveMetric==='voltage'?'Minimum':effectiveMetric==='redispatch'?'Betragsgrößte bekannte Stundenkosten':'Maximum'} je {resolution ? `${resolution % 60 === 0 ? `${resolution / 60}-h` : `${resolution}-min`}-Fenster (UTC, globale Auflösung)` : 'Zeitfenster'}. Klick öffnet Szenario und tatsächlichen Zeitpunkt.</p></div>

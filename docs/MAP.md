@@ -5,8 +5,9 @@
 The SVG alone is enough to view the map: it is drawn without a results database, without an equipment mapping
 and without QDS results (zoom, pan, overview and full screen work; nothing is selectable or coloured). An
 optional `<map>.mapping.csv` next to the SVG makes assigned equipment selectable; with matching QDS results the
-measurements follow. The three levels are independent; see [Figma-Struktur und Zuordnung](FIGMA-ZUORDNUNG.md)
-for the CSV format and which assignment wins.
+measurements follow. The three levels are independent. Only that CSV assigns map objects: legacy layer names and
+links stored by earlier dashboard imports are offered as suggestions in the template, never applied. See
+[Figma-Struktur und Zuordnung](FIGMA-ZUORDNUNG.md) for the format and checks.
 
 For measurements, the dashboard needs the results database (`.sqlite3`) containing equipment master
 data, analyses and scenarios. For runs stored in Parquet, copy the corresponding `<database-stem>.values/`
@@ -15,13 +16,13 @@ supported transfer format. Redispatch additionally requires the hourly energy/pr
 [REDISPATCH.md](REDISPATCH.md). The SVG alone contains no simulation or cost results.
 
 For UUID-based maps, name each equipment group with its underscore-prefixed UUID, export the frame as SVG
-with **Include “id” attribute**, and link each group to an equipment ID with the optional mapping CSV in the map
-folder or the database-backed CSV import.
+with **Include “id” attribute**, and link each group to an equipment ID in `<map>.mapping.csv` in the map folder
+(written by hand or by the checked upload in the dashboard).
 The German guide covers the Figma hierarchy, CSV workflow and what happens after a rename.
 [Figma-Struktur und Zuordnung](FIGMA-ZUORDNUNG.md).
 
-Legacy drawings can use one named child per item under **Elements** or **Generators**. Their layer IDs match
-PowerFactory names, qualified grid/name or full paths. Keep the original voltage colours in either drawing format.
+Legacy drawings can use one named child per item under **Elements** or **Generators**; their layer IDs are the
+`figma_id` of the mapping CSV, and the template suggests the element whose name, grid/name or path they match. Keep the original voltage colours in either drawing format.
 See [Figma's export documentation](https://help.figma.com/hc/en-us/articles/13402894554519-Export-formats-and-settings-for-static-designs).
 
 ## Hover comparison and emphasis

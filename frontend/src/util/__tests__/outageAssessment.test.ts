@@ -13,7 +13,7 @@ import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine, AcrossScenario }
 
 const quality = (notConverged: number | null, missing = 0) => ({
   steps: 10, converged: notConverged === null ? null : 10 - notConverged, not_converged: notConverged, not_converged_times: [],
-  steps_with_missing: missing, step_seconds: 3600, first: 0, last: 9 * 3600,
+  steps_with_missing: missing, step_seconds: 3600, first: 0, last: 9 * 3600, convergence_source: 'solver' as const,
 });
 // Fully converged REF and OUTAGE runs: the precondition of any positive verdict.
 const scenario: AcrossScenario = {
@@ -127,6 +127,17 @@ test('verdict: little thermal reserve left by the outage is conditional, but onl
   assert.equal(assessScenario(scenario, [line('L1', cell(97, 96))]).verdict, 'permissible');
 });
 
+test('high load without a REF value is reported as known load of unknown origin, not as an outage effect', () => {
+  const high = assessScenario(scenario, [line('L1', cell(97, null))]);
+  assert.deepEqual([high.lowReserve, high.pushedIntoWarning, high.highLoadUnknownCause], [0, 0, 1]);
+  assert.equal(high.verdict, 'unknown');
+  assert.match(high.reasons[0], /effect of the outage unknown/);
+  assert.equal(assessScenario(scenario, [line('L1', cell(85, null))]).highLoadUnknownCause, 1);
+  // A proven outage effect elsewhere still makes the scenario conditional.
+  assert.equal(assessScenario(scenario, [line('L1', cell(97, null)), line('L2', cell(97, 60))]).verdict, 'conditional');
+  assert.equal(assessScenario(scenario, [line('L1', cell(60, null))]).verdict, 'permissible');
+});
+
 test('cause counts tell outage-caused overloads from the load a branch already carried', () => {
   const l = line('L', cell(0, 0));
   l.cells = { a: cell(105, 90), b: cell(118, 104), c: cell(104.5, 104), d: cell(60, 60), e: cell(null, null, true) };
@@ -156,4 +167,18 @@ test('non-converged or incomplete results are never reported as permissible; rea
   const overloaded = assessScenario({ ...scenario, quality: { REF: quality(0), OUTAGE: quality(3) } }, [line('L1', cell(120, 60))]);
   assert.equal(overloaded.verdict, 'not-permissible');
   assert.ok(overloaded.reasons.some((r) => r.includes('non-converged')));
+});
+
+test('without PowerFactory\'s convergence flag a calm scenario is not assessable; violations still count', () => {
+  const derived = { ...quality(0), convergence_source: 'derived' as const };
+  const unflagged = { ...scenario, quality: { REF: quality(0), OUTAGE: derived } };
+  const a = assessScenario(unflagged, [line('L1', cell(50, 50))]);
+  assert.equal(a.verdict, 'unknown');
+  assert.equal(a.convergence, 'unassessable');
+  assert.ok(a.reasons.some((r) => r.includes('not confirmed by PowerFactory')));
+  // Older servers send no source at all: not proven either.
+  const old = { ...quality(0), convergence_source: undefined };
+  assert.equal(assessScenario({ ...scenario, quality: { REF: old, OUTAGE: old } }, [line('L1', cell(50, 50))]).verdict, 'unknown');
+  assert.equal(assessScenario(unflagged, [line('L1', cell(120, 60))]).verdict, 'not-permissible');
+  assert.equal(assessScenario(scenario, [line('L1', cell(50, 50))]).verdict, 'permissible');
 });

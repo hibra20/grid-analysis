@@ -73,20 +73,25 @@ export function causeOf(cell: AcrossCell | undefined): Cause | null {
 
 // -- Convergence -------------------------------------------------------------------
 
-/** 'unassessable': no quality record, or a run without branch loading, so convergence is not proven. */
+/**
+ * 'unassessable': convergence is not proven: no quality record, a run without branch loading, or no PowerFactory
+ * convergence flag (b:noconv) recorded, so only the presence of loading values speaks for it.
+ */
 export type Convergence = 'converged' | 'not-converged' | 'unassessable';
 
 const FAILED_STATUSES = ['failed', 'not_converged', 'incomplete', 'partial'];
 
 /**
  * Whether the REF and OUTAGE runs of a scenario are proven to have converged at every time step without missing
- * values. Only 'converged' allows a positive verdict.
+ * values, by PowerFactory's own convergence flag (user decision 2026-11-22). Only 'converged' allows a positive
+ * verdict; a figure derived from loading values alone is a plausibility check, not proof.
  */
 export function convergenceOf(scenario: AcrossScenario): Convergence {
   if (FAILED_STATUSES.includes(scenario.status ?? '')) return 'not-converged';
   const runs = [scenario.quality?.REF, scenario.quality?.OUTAGE];
   if (runs.some((q) => q && ((q.not_converged ?? 0) > 0 || q.steps_with_missing > 0))) return 'not-converged';
   if (runs.some((q) => !q || q.not_converged === null || q.not_converged === undefined)) return 'unassessable';
+  if (runs.some((q) => q?.convergence_source !== 'solver')) return 'unassessable';
   return 'converged';
 }
 
@@ -145,6 +150,9 @@ export interface Assessment {
   pushedIntoWarning: number;
   /** In-service branches left with less thermal reserve than ASSESSMENT.thermalReservePp because of the outage. */
   lowReserve: number;
+  /** In-service branches at or above the warning range (not overloaded) without a REF value: the load is known, whether
+   *  the outage raised it is not. Kept apart from pushedIntoWarning and lowReserve, which are proven outage effects. */
+  highLoadUnknownCause: number;
   voltageViolations: number;
   voltageNear: number;
   /** Most loaded branch in service and the reserve to 100 % (pp, negative when overloaded). */
@@ -168,6 +176,7 @@ export function assessScenario(
   let unknownCause = 0;
   let pushed = 0;
   let lowReserve = 0;
+  let highLoadUnknown = 0;
   let lowReserveWorst: { name: string; value: number } | null = null;
   let evaluated = 0;
   let worst: Assessment['worst'] = null;
@@ -186,13 +195,15 @@ export function assessScenario(
     else if (cause === 'unknown') unknownCause += 1;
     else {
       const limit = LOADING_LIMITS.overload - ASSESSMENT.thermalReservePp;
-      if (cell.value >= limit && (cell.window_base === null || cell.window_base < limit)) {
+      if (cell.value >= LOADING_LIMITS.warning && cell.window_base === null) {
+        // High load is a fact; without REF nothing shows that the outage caused or raised it.
+        highLoadUnknown += 1;
+      } else if (cell.value >= limit && cell.window_base !== null && cell.window_base < limit) {
         lowReserve += 1;
         if (lowReserveWorst === null || cell.value > lowReserveWorst.value) lowReserveWorst = { name: line.name, value: cell.value };
-      } else if (
-        cell.value >= LOADING_LIMITS.warning &&
-        (cell.window_base === null || cell.window_base < LOADING_LIMITS.warning)
-      ) pushed += 1;
+      } else if (cell.value >= LOADING_LIMITS.warning && cell.window_base !== null && cell.window_base < LOADING_LIMITS.warning) {
+        pushed += 1;
+      }
     }
     if ((cause === 'caused' || cause === 'aggravated') && (worstCaused === null || cell.value > worstCaused.value)) {
       worstCaused = { name: line.name, value: cell.value };
@@ -222,7 +233,7 @@ export function assessScenario(
 
   const convergence = convergenceOf(scenario);
   if (evaluated === 0 && voltageEvaluated === 0) {
-    return { verdict: 'unknown', reasons: [], caused, aggravated, preexisting, unknownCause: 0, convergence, pushedIntoWarning: pushed, lowReserve, voltageViolations: 0, voltageNear: 0, worst };
+    return { verdict: 'unknown', reasons: [], caused, aggravated, preexisting, unknownCause: 0, convergence, pushedIntoWarning: pushed, lowReserve, highLoadUnknownCause: 0, voltageViolations: 0, voltageNear: 0, worst };
   }
 
   const reasons: string[] = [];
@@ -234,6 +245,7 @@ export function assessScenario(
   if (preexisting > 0) reasons.push(`Pre-existing load above 100 % unchanged: ${preexisting}`);
   if (voltagePre > 0) reasons.push(`Voltage violation already in REF: ${voltagePre}`);
   if (lowReserve > 0) reasons.push(`${plural(lowReserve, 'equipment item', 'equipment items')} with reserve < ${ASSESSMENT.thermalReservePp} pp${lowReserveWorst ? ` (max. ${lowReserveWorst.name} ${pct(lowReserveWorst.value)})` : ''}`);
+  if (highLoadUnknown > 0) reasons.push(`${plural(highLoadUnknown, 'equipment item', 'equipment items')} at ≥ ${LOADING_LIMITS.warning} % with the outage; effect of the outage unknown (no REF value)`);
   if (pushed > 0) reasons.push(`${plural(pushed, 'equipment item', 'equipment items')} pushed into the warning range (≥ 80 %)`);
   if (voltageNear > 0) reasons.push(`Voltage near the limit: ${plural(voltageNear, 'busbar', 'busbars')}`);
 
@@ -243,10 +255,15 @@ export function assessScenario(
   else verdict = 'permissible';
   // A violation of unknown cause is real but cannot be attributed: the outage cannot be cleared, nor judged as causing it.
   if (verdict !== 'not-permissible' && unknownCause + voltageUnknown > 0) verdict = 'unknown';
+  // Known high load of unknown origin: neither cleared (permissible) nor attributed to the outage (conditional).
+  if (verdict === 'permissible' && highLoadUnknown > 0) verdict = 'unknown';
   if (convergence === 'not-converged') {
     reasons.push('Incomplete or non-converged results: recorded violations remain valid; technical clearance cannot be confirmed. See data quality.');
   } else if (convergence === 'unassessable') {
-    reasons.push('Convergence not proven (no quality record for REF or OUTAGE): recorded violations remain valid; technical clearance cannot be confirmed.');
+    const recorded = [scenario.quality?.REF, scenario.quality?.OUTAGE].every((q) => q && q.not_converged !== null && q.not_converged !== undefined);
+    reasons.push(recorded
+      ? 'Convergence not confirmed by PowerFactory (no b:noconv flag recorded for REF or OUTAGE; derived from loading values only): recorded violations remain valid; technical clearance cannot be confirmed.'
+      : 'Convergence not proven (no quality record for REF or OUTAGE): recorded violations remain valid; technical clearance cannot be confirmed.');
   }
   if (convergence !== 'converged' && verdict === 'permissible') verdict = 'unknown';
   if (verdict === 'permissible' && worst) {
@@ -254,7 +271,7 @@ export function assessScenario(
   }
   return {
     verdict, reasons, caused, aggravated, preexisting, unknownCause: unknownCause + voltageUnknown, convergence,
-    pushedIntoWarning: pushed, lowReserve, voltageViolations: voltageCaused + voltagePre + voltageUnknown, voltageNear, worst,
+    pushedIntoWarning: pushed, lowReserve, highLoadUnknownCause: highLoadUnknown, voltageViolations: voltageCaused + voltagePre + voltageUnknown, voltageNear, worst,
   };
 }
 

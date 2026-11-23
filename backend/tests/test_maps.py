@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.simulation import maps, settings, timepoint
+from app.simulation import across, maps, settings, timepoint
 from app.simulation.store import ScenarioStore
 from tests import ieee39, large_dataset
 
@@ -23,7 +23,17 @@ def database(tmp_path_factory):
     large_dataset.build(path, branches=6, cases=1, contingencies=0, window=24)
     (path.parent / "maps").mkdir()
     (path.parent / "maps" / "plant.svg").write_text(SVG, encoding="utf-8")
+    _name_csv(path, path.parent / "maps" / "plant.svg")
     return path
+
+
+def _name_csv(database, svg_path):
+    """The mapping CSV of a test map from its layer names (only the CSV assigns map objects)."""
+    store = ScenarioStore(str(database))
+    try:
+        return maps.write_name_mapping(store.db, svg_path)
+    finally:
+        store.close()
 
 
 @pytest.fixture
@@ -42,18 +52,26 @@ def test_the_example_map_has_one_layer_per_element_of_the_example_network():
     assert len(layers) == 34 + 12 + 39 + 10
 
 
-def test_layers_match_by_name_or_grid_and_name_and_leftovers_are_reported(database, monkeypatch):
+def test_legacy_layers_are_assigned_only_by_the_csv_and_names_are_template_suggestions(database, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "ANALYSIS_DB_PATH", str(database))
+    monkeypatch.setenv("OA_MAP_DIR", str(tmp_path))
+    (tmp_path / "plant.svg").write_text(SVG)
     store = ScenarioStore(str(database))
     try:
-        result = maps.match(store.db, "plant")
         names = dict(store.db.execute("SELECT element_id, name FROM gl_elements").fetchall())
+        analysis = across.resolve_analysis(store.db)
+        # Without the CSV nothing is assigned, although the layer names match PowerFactory names.
+        assert maps.match(store.db, "plant")["counts"]["matched"] == 0
+        template = dict(list(maps.mapping_rows(store.db, "plant", analysis))[1:])
+        assert {layer: names.get(target) for layer, target in template.items()} == {
+            "Line_L0": "Line L0", "Line_L0_2": "Line L0", "North_Busbar_B0": "Busbar B0", "Old_line_removed": None}
+        assert maps.write_name_mapping(store.db, tmp_path / "plant.svg") == 3
+        result = maps.match(store.db, "plant")
     finally:
         store.close()
     assert {layer: names[result["elements"][i][0]] for layer, i in result["layers"].items()} == {
         "Line_L0": "Line L0", "Line_L0_2": "Line L0", "North_Busbar_B0": "Busbar B0"}
-    assert result["repeated_layers"] == ["Line_L0_2"]  # Figma numbers a repeated layer name
-    assert result["unmatched_layers"] == ["Old_line_removed"]  # drawing outside "Elements" is not counted
+    assert result["unmatched_layers"] == ["Old_line_removed"]
     assert result["counts"] == {"layers": 4, "matched": 3, "elements": len(names),
                                 "elements_without_layer": len(names) - 2}
 
@@ -141,6 +159,7 @@ def test_display_reuses_only_the_current_map_layout(api, database, tmp_path, mon
     monkeypatch.setenv("OA_MAP_DIR", str(tmp_path))
     file = tmp_path / "plant.svg"
     file.write_text(SVG)
+    _name_csv(database, file)
     store = ScenarioStore(database)
     try:
         scenario = store.db.execute("SELECT id FROM pf_scenarios LIMIT 1").fetchone()[0]
@@ -162,6 +181,7 @@ def test_display_reuses_only_the_current_map_layout(api, database, tmp_path, mon
         assert next_hour == {**{k: v for k, v in fetch(t).items() if k not in ("r", "m", "lo", "up")},
                              "layout": first["layout"]}
     assert next_hour["v"] == [None, None]
+    # The busbar's object disappears from the drawing: its CSV line no longer applies, the layout changes.
     file.write_text(SVG.replace("North_Busbar_B0", "no_match"))
     updated = fetch(times[0], display=True, known_layout=first["layout"])
     assert updated["layout"] != first["layout"]
@@ -323,7 +343,7 @@ def test_mapping_csv_is_found_by_name_checked_and_applied_without_restart(databa
     assert _match(database, "nord", analysis)["mapping"]["file"]["error"] == "Die Datei ist nicht UTF-8-kodiert."
 
 
-def test_mapping_csv_wins_over_stored_links_per_object_and_reports_it(api, database, tmp_path, monkeypatch):
+def test_only_the_csv_assigns_and_the_dashboard_import_writes_it(api, database, tmp_path, monkeypatch):
     monkeypatch.setenv("OA_MAP_DIR", str(tmp_path))
     monkeypatch.setattr(settings, "ALLOW_DB_SWITCH", True)
     (tmp_path / "sued.svg").write_text(UUID_SVG)
@@ -331,20 +351,38 @@ def test_mapping_csv_wins_over_stored_links_per_object_and_reports_it(api, datab
     line, bus = ids["Line L0"], ids["Busbar B0"]
     url = "/api/simulation/maps/sued"
     params = {"analysis": analysis}
-    imported = api.post(url + "/mapping", params=params, json={"content": f"figma_id,element_id\n{U[0]},{line}\n{U[1]},{line}\n"})
-    assert imported.json() == {"assigned": 2}
-    # A faulty import is rejected as a whole and leaves the stored links intact.
+    csv_file = tmp_path / "sued.mapping.csv"
+    # A link stored by an earlier version of the import is not applied; the template offers it for review.
+    store = ScenarioStore(str(database))
+    try:
+        store.db.execute("INSERT INTO map_element_links(map_id, figma_id, element_id) VALUES('sued', ?, ?)", (U[5], bus))
+        store.db.commit()
+    finally:
+        store.close()
+    legacy = api.get(url + "/match", params=params).json()
+    assert legacy["counts"]["matched"] == 0 and legacy["mapping"]["stored"] == 1
+    assert f"{U[5]},{bus}" in api.get(url + "/mapping.csv", params=params).text
+
+    # The import writes the CSV next to the SVG.
     assert api.post(url + "/mapping", params=params,
-                    json={"content": f"figma_id,element_id\n{U[0]},{bus}\n{U[1]},missing\n"}).status_code == 422
-    (tmp_path / "sued.mapping.csv").write_text(f"figma_id,element_id\n{U[1]},{bus}\n{U[2]},{bus}\n{U[0]},\n")
+                    json={"content": f"figma_id,element_id\n{U[0]},{line}\n{U[1]},{line}\n"}).json() == {"assigned": 2}
+    assert csv_file.read_bytes() == f"figma_id,element_id\r\n{U[0]},{line}\r\n{U[1]},{line}\r\n".encode()
+    # A second import merges; an empty element_id keeps the current assignment.
+    assert api.post(url + "/mapping", params=params,
+                    json={"content": f"figma_id;element_id\n{U[1]};{bus}\n{U[2]};{bus}\n{U[0]};\n"}).json() == {"assigned": 2}
     result = api.get(url + "/match", params=params).json()
-    assigned = {layer: result["elements"][i][0] for layer, i in result["layers"].items()}
-    # U0: no statement in the file, stored link stays; U1: the file wins; U2: only in the file.
-    assert assigned == {U[0]: line, U[1]: bus, U[2]: bus}
-    assert result["mapping"]["overridden"] == [{"figma_id": U[1], "stored": line, "file": bus}]
-    assert result["mapping"]["stored"] == 2
-    template = api.get(url + "/mapping.csv", params=params).text
-    assert f"{U[1]},{bus}" in template and f"{U[0]},{line}" in template and f"{U[5]}," in template
+    assert {layer: result["elements"][i][0] for layer, i in result["layers"].items()} == {U[0]: line, U[1]: bus, U[2]: bus}
+    before = csv_file.read_bytes()
+    # A faulty import is rejected as a whole and leaves the file untouched.
+    assert api.post(url + "/mapping", params=params,
+                    json={"content": f"figma_id,element_id\n{U[3]},{bus}\n{U[4]},missing\n"}).status_code == 422
+    assert csv_file.read_bytes() == before
+    # A file with errors is never overwritten by an import.
+    csv_file.write_text(f"figma_id,element_id\n{U[0]},{line}\n{U[0]},{bus}\n")
+    refused = api.post(url + "/mapping", params=params, json={"content": f"figma_id,element_id\n{U[3]},{bus}\n"})
+    assert refused.status_code == 422 and "enthält Fehler" in refused.json()["detail"]
+    assert csv_file.read_text() == f"figma_id,element_id\n{U[0]},{line}\n{U[0]},{bus}\n"
+    assert not list(tmp_path.glob(".*.tmp"))
 
 
 def test_objects_drawn_twice_stay_visible_but_are_never_assigned(database, tmp_path, monkeypatch):
@@ -375,3 +413,55 @@ def test_large_maps_with_a_mapping_csv_stay_complete(database, tmp_path, monkeyp
     assert time.perf_counter() - started < 10
     assert result["counts"]["layers"] == 30_000 and result["counts"]["matched"] == 20_000
     assert len(result["unmatched_layers"]) == 10_000 and len(result["elements"]) == len(targets)
+
+
+@pytest.mark.parametrize("problem", ["missing", "not_a_database", "unreachable_folder"])
+def test_svg_map_needs_no_reachable_database(tmp_path, monkeypatch, problem):
+    maps_dir = tmp_path / "maps"
+    maps_dir.mkdir()
+    (maps_dir / "nord.svg").write_text(UUID_SVG)
+    (maps_dir / "nord.mapping.csv").write_text(f"figma_id,element_id\n{U[0]},abc\n")
+    if problem == "missing":
+        database = tmp_path / "fehlt.sqlite3"
+    elif problem == "not_a_database":
+        database = tmp_path / "kaputt.sqlite3"
+        database.write_bytes(b"this is not an SQLite file" * 100)
+    else:
+        blocker = tmp_path / "datei"
+        blocker.write_text("x")  # a file where the database folder should be: nothing can be created there
+        database = blocker / "db" / "x.sqlite3"
+    monkeypatch.setattr(settings, "ANALYSIS_DB_PATH", str(database))
+    monkeypatch.setenv("OA_MAP_DIR", str(maps_dir))
+    from app.main import app
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert [m["name"] for m in client.get("/api/simulation/maps").json()["maps"]] == ["nord"]
+        assert client.get("/api/simulation/maps/nord.svg").status_code == 200
+        match = client.get("/api/simulation/maps/nord/match")
+        assert match.status_code == 200, match.text
+        body = match.json()
+        assert body["counts"]["layers"] == 6 and body["counts"]["matched"] == 0
+        # A missing file is created empty when the server starts; a broken or unreachable one stays closed.
+        assert body["mapping"]["database"] is (problem == "missing") and body["mapping"]["verifiable"] is False
+        assert body["mapping"]["file"]["unverified"] == 1
+
+
+def test_map_values_name_scenarios_without_time_series(api, database, tmp_path, monkeypatch):
+    monkeypatch.setenv("OA_MAP_DIR", str(tmp_path))
+    (tmp_path / "nord.svg").write_text(UUID_SVG)
+    store = ScenarioStore(str(database))
+    try:
+        row = dict(store.db.execute("SELECT * FROM pf_scenarios LIMIT 1").fetchone())
+        job = dict(store.db.execute("SELECT * FROM pf_jobs WHERE id=?", (row["id"],)).fetchone())
+        row["id"] = job["id"] = "n1-only-case"
+        store.db.execute("INSERT INTO pf_jobs({}) VALUES({})".format(",".join(job), ",".join("?" * len(job))), tuple(job.values()))
+        store.db.execute("INSERT INTO pf_scenarios({}) VALUES({})".format(",".join(row), ",".join("?" * len(row))), tuple(row.values()))
+        store.db.commit()
+        t = store.db.execute("SELECT MIN(t) FROM pf_run_times").fetchone()[0]
+        response = api.get("/api/simulation/maps/nord/values", params={"scenario": "n1-only-case", "t": t, "display": True})
+        assert response.status_code == 409 and "no QDS time series" in response.json()["detail"]
+        assert api.get("/api/simulation/maps/nord/values", params={"scenario": "missing", "t": t}).status_code == 404
+    finally:
+        store.db.execute("DELETE FROM pf_scenarios WHERE id='n1-only-case'")
+        store.db.execute("DELETE FROM pf_jobs WHERE id='n1-only-case'")
+        store.db.commit()
+        store.close()

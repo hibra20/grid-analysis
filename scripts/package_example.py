@@ -50,6 +50,7 @@ Content
   ieee39.values\\       the raw values: one Parquet file per run (and its series, elements, limits); belongs to the
                        database, keep both together
   maps\\ieee39.svg      network map in the format of a Figma SVG export (layers in the group "Elements")
+  maps\\ieee39.mapping.csv  which map layer shows which PowerFactory element (figma_id,element_id)
   start-example.cmd    opens the example in the dashboard of this installation (http://127.0.0.1:{PORT})
 
 Use
@@ -123,6 +124,7 @@ def build(out_dir=ROOT / "release", database=None, map_svg=None):
             for file in sorted(values.folder(database).glob("*.parquet")):
                 archive.write(file, f"{FOLDER}/{values.folder(copy).name}/{file.name}", compress_type=zipfile.ZIP_STORED)
             archive.write(map_svg, f"{FOLDER}/maps/ieee39.svg")
+            archive.write(Path(map_svg).with_name("ieee39.mapping.csv"), f"{FOLDER}/maps/ieee39.mapping.csv")
             archive.writestr(f"{FOLDER}/start-example.cmd", START_CMD.replace("\n", "\r\n"))
             archive.writestr(f"{FOLDER}/README.txt", README.replace("\n", "\r\n"))
     return target

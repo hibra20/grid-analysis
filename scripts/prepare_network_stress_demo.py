@@ -22,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
 from app.simulation import across, network, redispatch, values
+from app.simulation import maps as maps_module
 from app.simulation.store import ScenarioStore
 from tests import large_dataset
 from tests.gridlens_fixture import PFObject
@@ -240,6 +241,7 @@ def main():
     try:
         timeline=network.timeline(store)
         analysis=timeline['analysis']
+        maps_module.write_name_mapping(store.db,maps/'stress-30000.svg',analysis)  # only the CSV assigns map objects
         counts=dict(store.db.execute('SELECT class_name,COUNT(*) FROM gl_elements WHERE assessment_id=? GROUP BY class_name',(analysis,)))
         assert sum(counts.values())==30_000, counts
         delivery=add_costs(store,model,timeline,sparse=args.year)

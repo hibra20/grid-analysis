@@ -19,6 +19,7 @@ echarts.use([ScatterChart, CustomChart, SankeyChart, GridComponent, TooltipCompo
 /** One of the two n-1 visualisations offered by the chart picker. */
 type Kind = 'n1BeforeAfter' | 'n1Flow';
 type Sweep = N1Pairs['kind'];
+const readableSweep = ({ status }: { status: string }) => status === 'completed' || status === 'incomplete';
 /** Pairs to show; ALL asks for every pair (the server caps at 100,000). */
 const ALL = 100_000;
 const TOPS = [10, 25, 50, ALL] as const;
@@ -43,10 +44,12 @@ function tip(p: N1Pair, sweep: Sweep, before: string) {
  * overload, the width the hours above the limit (or the highest loading). Reads the recorded n-1 cells of the
  * scenario's sweep; the time range of the toolbar applies.
  */
-export default function N1PairsChart({ kind, config = { sourceKeys: [] }, preferred = null }: {
+export default function N1PairsChart({ kind, config = { sourceKeys: [] }, preferred = null, excludedScenarioIds, refreshKey = 0 }: {
   kind: Kind; config?: DynamicChartConfig;
   /** The globally chosen scenario: shown first until the chart's own picker chooses another one. */
   preferred?: string | null;
+  excludedScenarioIds?: readonly string[];
+  refreshKey?: number;
 }) {
   const showDumbbell = kind === 'n1BeforeAfter';
   const showSankey = kind === 'n1Flow';
@@ -79,16 +82,20 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
     }
     void load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [analysis]);
+  }, [analysis, refreshKey]);
   const currentIndex = indexState?.analysis === analysis ? indexState : null;
   const scenarios = useMemo(() => {
-    const all = (currentIndex?.data?.scenarios ?? []).map((s) => ({ ...s, label: `${s.case_id} · ${s.name}` }));
     const chosen = new Set(config.scenarioIds ?? []);
-    return chosen.size ? all.filter((s) => chosen.has(s.id)) : all;
-  }, [currentIndex, config.scenarioIds]);
+    const excluded = new Set(excludedScenarioIds);
+    return (currentIndex?.data?.scenarios ?? [])
+      .filter(s => !excluded.has(s.id) && (!chosen.size || chosen.has(s.id)))
+      .map(s => ({ ...s, label: `${s.case_id} · ${s.name}` }));
+  }, [currentIndex, config.scenarioIds, excludedScenarioIds]);
   const [picked, setPicked] = useState<string | null>(null);
   const [pickedSweep, setSweep] = useState<Sweep | null>(null);
-  const scenarioItem = scenarios.find((s) => s.id === picked) ?? scenarios.find((s) => s.id === preferred) ?? scenarios[0];
+  const pickedCase = scenarios.find(s => s.id === picked);
+  const preferredCase = scenarios.find(s => s.id === preferred);
+  const scenarioItem = pickedCase ?? preferredCase ?? scenarios.find(s => s.sweeps.some(readableSweep)) ?? scenarios[0];
   const available = scenarioItem?.sweeps ?? [];
   const sweep: Sweep = pickedSweep && available.some((s) => s.kind === pickedSweep) ? pickedSweep
     : available.some((s) => s.kind === "(n-1)'") ? "(n-1)'" : 'n-1';
@@ -97,8 +104,8 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
   const [width, setWidth] = useState<'hours' | 'loading'>('hours');
   useEffect(() => setTop(config.topN && config.topN > 0 ? config.topN : 25), [config.topN]);
   const scenario = scenarioItem?.id ?? null;
-  const readable = native?.status === 'completed' || native?.status === 'incomplete';
-  const key = `${native?.id}|${native?.status}|${scenario}|${sweep}|${top}|${range.from}|${range.to}|${grid}|${kv}|${equipment}|${elementKey}`;
+  const readable = native !== undefined && readableSweep(native);
+  const key = `${native?.id}|${native?.status}|${scenario}|${sweep}|${top}|${range.from}|${range.to}|${grid}|${kv}|${equipment}|${elementKey}|${refreshKey}`;
   const [result, setResult] = useState<{ key: string; data: N1Pairs | null; error: string } | null>(null);
 
   useEffect(() => {
@@ -192,7 +199,9 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
     const importing = currentIndex?.data?.status === 'importing';
     return <div className="ab-empty" role="status" aria-busy={importing}>{importing
       ? 'The calculation is still being imported: the n-1 results follow after the QDS runs and appear here automatically.'
-      : 'No imported n-1 results for the selected calculation and case selection.'}</div>;
+      : currentIndex.data?.scenarios.length
+        ? 'No imported n-1 cases match the active case filter.'
+        : 'No n-1 results have been imported for this calculation.'}</div>;
   }
   const d = shown?.data;
   const side = new Set(pairs.map((p) => p.contingency)).size;
@@ -200,6 +209,9 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
   const sankeyHeight = Math.max(320, 22 * Math.max(side, new Set(pairs.map((p) => p.element)).size));
   return (
     <div className="across-scope grid gap-2">
+      {preferred && !preferredCase && !pickedCase && <p className="ab-sub" role="status">
+        The selected scenario is unavailable in this n-1 view. Showing {scenarioItem.label}.
+      </p>}
       <div className="ab-chips">
         <select className="ab-control" aria-label="Scenario" value={scenario ?? ''} onChange={(e) => setPicked(e.target.value)}>
           {scenarios.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
@@ -222,7 +234,9 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
       {!readable && <p role="status">{native?.status}: {native?.reason || 'No readable native result was stored.'}</p>}
       {readable && !shown && <div className="ab-empty" aria-busy>Loading n-1 results …</div>}
       {shown?.error && <div className="ab-empty" role="status">{shown.error}</div>}
-      {d && pairs.length === 0 && <div className="ab-empty">No contingency overloads a branch in this {sweep} sweep and time range.</div>}
+      {d && pairs.length === 0 && <div className="ab-empty">{native?.status === 'incomplete'
+        ? 'No overload pairs are available in the stored values for this incomplete sweep and time range.'
+        : `No contingency overloads a branch in this ${sweep} sweep and time range.`}</div>}
       {d && pairs.length > 0 && (
         <p className="ab-sub">
           {d.total_pairs} pairs: {d.contingencies} contingencies overload {d.elements} branches

@@ -13,9 +13,12 @@ LOADING = "loading"
 
 
 def run_quality(db, run_id):
-    """{steps, converged, not_converged, not_converged_times, steps_with_missing, step_seconds, first, last}
-    for one run, or None when the run has no per-time figures (older import). `converged` and `not_converged`
-    are None when the run records no branch loading, so convergence cannot be judged."""
+    """{steps, converged, not_converged, not_converged_times, steps_with_missing, step_seconds, first, last,
+    convergence_source} for one run, or None when the run has no per-time figures (older import). `converged` and
+    `not_converged` are None when the run records no branch loading, so convergence cannot be judged.
+
+    `convergence_source` says what the figure rests on: "solver" when the import read PowerFactory's own per-step
+    flag (b:noconv) as well, "derived" when only the presence of branch loading values was checked."""
     steps, failed, first, last = db.execute(
         "SELECT COUNT(*), COALESCE(SUM(loading_max IS NULL), 0), MIN(t), MAX(t) FROM pf_run_times WHERE run_id=?",
         (run_id,)).fetchone()
@@ -31,7 +34,11 @@ def run_quality(db, run_id):
         "SELECT COUNT(DISTINCT t) FROM gl_values WHERE result_id IN "
         "(SELECT id FROM gl_results WHERE analysis_run_id=? AND kind='QDS') AND state='invalid_or_missing'",
         (run_id,)).fetchone()[0] if _has_table(db, "gl_values") else 0
+    flag = db.execute(
+        "SELECT MAX(json_extract(metadata, '$.nonconverged_flag')) FROM gl_results WHERE analysis_run_id=? AND kind='QDS'",
+        (run_id,)).fetchone()[0] if _has_table(db, "gl_results") else None
     return {
+        "convergence_source": "solver" if flag else "derived",
         "run_id": run_id,
         "steps": steps,
         "converged": steps - failed if judged else None,

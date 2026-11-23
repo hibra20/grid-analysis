@@ -114,7 +114,8 @@ All templates are registered in `frontend/src/components/charts/chartTemplates.t
   (not to the number of scenarios).
 - **Excess:** `max(loading − 100 %, 0)` in pp; sum, maximum and mean are in the table.
 - **Cause** against REF in the same window: *caused* (REF ≤ 100 %, above with the outage),
-  *aggravated* (already above, at least 2 pp higher), *pre-existing* (unchanged).
+  *aggravated* (already above, at least 2 pp higher), *pre-existing* (unchanged), *unknown* (no REF value: the
+  violation stands, its cause cannot be told; a missing REF value is never read as "caused").
 - Equipment switched off in a scenario is not assessed there ("OFF").
 
 ## Assessment
@@ -125,7 +126,12 @@ All equipment is assessed: lines and transformers by loading, busbars by voltage
 |---|---|
 | Not permissible | overload or voltage violation caused or aggravated by the outage |
 | Conditionally permissible | no new violation, but pre-existing load > 100 %, reserve < 5 pp, warning range ≥ 80 % newly reached or voltage closer than 0.02 p.u. to a limit |
-| Permissible | otherwise, with highest loading and reserve |
+| Permissible | otherwise, with highest loading and reserve, and only when PowerFactory's own convergence flag (`b:noconv`) confirms that REF and OUTAGE converged at every time step |
+| Not assessable | no result values; a violation, or a loading ≥ 80 %, without a REF value (cause unknown) and nothing else decisive; or convergence not confirmed by PowerFactory (no quality record, non-converged or missing steps, or only derived from the presence of loading values) |
+
+Reserve and warning-range findings count only as outage effects when REF has a value: a loading of 97 % without REF
+is reported as known high load of unknown origin, not as "reserve < 5 pp because of the outage". Violations caused
+by the outage stay "Not permissible" whatever the data quality.
 
 The verdict is a decision aid according to these criteria, not an approval. The type filter
 (All / Lines / Transformers) only narrows the comparison plots, matrix and table.

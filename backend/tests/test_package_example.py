@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from app.simulation import values
+from app.simulation import maps, values
+from app.simulation.store import ScenarioStore
 from tests import ieee39, large_dataset, stored_values
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "package_example.py"
@@ -25,6 +26,11 @@ def built(tmp_path_factory):
     open_reader.execute("SELECT COUNT(*) FROM pf_scenarios").fetchone()
     svg = folder / "ieee39.svg"
     svg.write_text(ieee39.map_svg(), encoding="utf-8")
+    store = ScenarioStore(str(database))
+    try:
+        maps.write_name_mapping(store.db, svg)
+    finally:
+        store.close()
     target = package_example.build(out_dir=folder / "release", database=database, map_svg=svg)
     open_reader.close()
     return target, database
@@ -37,7 +43,7 @@ def test_the_package_holds_one_checked_database_the_map_and_windows_files(built,
         assert {n for n in names if n.endswith(".parquet")} == {
             "ieee39-example/ieee39.values/" + f.name for f in values.folder(database).glob("*.parquet")}
         assert names - {n for n in names if n.endswith(".parquet")} == {
-            "ieee39-example/ieee39.sqlite3", "ieee39-example/maps/ieee39.svg",
+            "ieee39-example/ieee39.sqlite3", "ieee39-example/maps/ieee39.svg", "ieee39-example/maps/ieee39.mapping.csv",
             "ieee39-example/start-example.cmd", "ieee39-example/README.txt"}  # no WAL or SHM file
         start = archive.read("ieee39-example/start-example.cmd").decode()
         readme = archive.read("ieee39-example/README.txt").decode()

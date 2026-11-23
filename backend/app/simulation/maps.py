@@ -1,8 +1,8 @@
 """Network maps: SVG files exported from the operator's Figma map, matched to the elements of an analysis.
 
-A map is shown from its SVG alone. Objects are assigned to PowerFactory elements explicitly, by the optional
-`<name>.mapping.csv` next to the SVG or by links stored in map_element_links (dashboard import); older maps also
-match direct children of Elements and Generators by PowerFactory name, grid/name or path (docs/MAP.md).
+A map is shown from its SVG alone. Its objects are assigned to PowerFactory elements only by the optional
+`<name>.mapping.csv` next to the SVG (docs/FIGMA-ZUORDNUNG.md); legacy layer names and links of earlier imports are
+template suggestions, never applied.
 """
 
 import csv
@@ -92,6 +92,8 @@ def match_revision(db, name, analysis):
     if file is None:
         return None
     csv_file = mapping_file(name)
+    if db is None:  # no results database: the drawing and the CSV alone
+        return file, csv_file and _stat(csv_file), None, None
     return file, csv_file and _stat(csv_file), database_revision(db), across.resolve_analysis(db, analysis)
 
 
@@ -154,7 +156,7 @@ def element_layers(svg):
 
 
 def _elements(db, analysis):
-    if analysis is None or analysis == across.UNASSIGNED:
+    if db is None or analysis is None or analysis == across.UNASSIGNED:
         return []
     return db.execute("SELECT element_id, name, class_name, grid, path, nominal_kv FROM gl_elements "
                       "WHERE assessment_id = ?", (analysis,)).fetchall()
@@ -166,13 +168,12 @@ def _elements(db, analysis):
 # UTF-8 (with or without BOM), comma or semicolon, a header with figma_id and element_id (any order and case,
 # further columns ignored). Blank lines are skipped; a line without element_id makes no statement.
 #
-# Which assignment applies to a map object (documented in docs/FIGMA-ZUORDNUNG.md):
-#   1. a valid line of the map's mapping CSV;
-#   2. otherwise the stored link (dashboard import), when its element belongs to the chosen analysis;
-#   3. otherwise, for objects of legacy maps only, the PowerFactory name of the layer.
-# A line is valid when its Figma ID is an object of the drawing (used once), its element_id an element of the
-# analysis, and no other line gives the same Figma ID another element_id. Invalid lines are reported and
-# apply nothing; nothing is guessed. Several Figma objects may name the same element.
+# Only the mapping CSV assigns (user decision 2026-11-22): a map object is assigned when a valid line of
+# `<map>.mapping.csv` names it. A line is valid when its Figma ID is an object of the drawing (used once), its
+# element_id an element of the analysis, and no other line gives the same Figma ID another element_id. Invalid lines
+# are reported and apply nothing; nothing is guessed. Several Figma objects may name the same element. Links stored
+# in map_element_links by earlier dashboard imports and the PowerFactory names of legacy layers are only offered as
+# suggestions in the downloadable template, never applied.
 
 ISSUE_KINDS = ("malformed", "unknown_figma", "unknown_element", "conflicting", "duplicate")
 
@@ -254,7 +255,7 @@ def _describe(issues):
 
 
 def _targets(db, analysis):
-    if analysis is None or analysis == across.UNASSIGNED:
+    if db is None or analysis is None or analysis == across.UNASSIGNED:
         return None
     return {r[0] for r in db.execute("SELECT element_id FROM gl_elements WHERE assessment_id=?", (analysis,))}
 
@@ -303,117 +304,131 @@ def _match(db, name, analysis):
     elements = _elements(db, analysis)
     by_id = {r[0]: r for r in elements}
     targets = _targets(db, analysis)
-    stored = dict(db.execute("SELECT figma_id, element_id FROM map_element_links WHERE map_id=?", (name,)))
-    file_report, from_file = _file_mapping(name, set(layers), targets)
-    explicit, stale = {}, []
-    for layer in layers:
-        if layer in from_file:
-            explicit[layer] = from_file[layer]
-        elif layer in stored:
-            if stored[layer] in by_id:
-                explicit[layer] = stored[layer]
-            else:
-                stale.append(layer)  # a stored link to an element the chosen analysis does not have
-    overridden = [{"figma_id": layer, "stored": stored[layer], "file": target}
-                  for layer, target in from_file.items() if layer in stored and stored[layer] != target]
-    ambiguous_key = object()
-    by_key = {}
-    uuid_layers = {layer for layer in layers if _FIGMA_ID.fullmatch(layer)}
-    legacy_elements = elements if len(uuid_layers) < len(layers) else ()
-    for row in legacy_elements:
-        for candidate in (key(row[1]), key(f"{row[3]} {row[1]}"), key(row[4])):
-            if candidate:
-                if by_key.setdefault(candidate, row[0]) != row[0]:
-                    by_key[candidate] = ambiguous_key
-    matched, unmatched, ambiguous, repeated = {}, [], [], []
-    for layer in layers:
-        if layer in explicit:
-            matched[layer] = explicit[layer]
-            continue
-        if layer in uuid_layers:
-            unmatched.append(layer)
-            continue
-        found_id = by_key.get(key(layer))
-        if found_id is None and (stem := _REPEATED.match(layer)):
-            found_id = by_key.get(key(stem.group(1)))  # a repeated layer name: Figma appended _2, _3 …
-            if found_id is not None:
-                repeated.append(layer)
-        if found_id is None:
-            unmatched.append(layer)
-        elif found_id is ambiguous_key:
-            ambiguous.append(layer)  # the name exists in several grids: name the layer "<grid> <name>" or by path
-        else:
-            matched[layer] = found_id
+    file_report, matched = _file_mapping(name, set(layers), targets)
+    stored = 0 if db is None else db.execute("SELECT COUNT(*) FROM map_element_links WHERE map_id=?", (name,)).fetchone()[0]
+    unmatched = [layer for layer in layers if layer not in matched]
     shown = set(matched.values())
     missing_rows = sorted((r for r in elements if r[0] not in shown), key=lambda r: (r[3] or "", r[1]))
     missing = [{"element_id": r[0], "name": r[1], "class_name": r[2], "grid": r[3]}
                for r in missing_rows[:LIST_LIMIT]]
-    order = list(dict.fromkeys(matched.values()))
+    ordered = [layer for layer in layers if layer in matched]  # drawing order
+    order = list(dict.fromkeys(matched[layer] for layer in ordered))
     index = {element_id: i for i, element_id in enumerate(order)}
     return {
         "map": name,
         "analysis": analysis,
-        "uuid_layers": len(uuid_layers),
+        "uuid_layers": sum(1 for layer in layers if _FIGMA_ID.fullmatch(layer)),
         "elements": [[e, by_id[e][1], by_id[e][3], by_id[e][5], by_id[e][2]] for e in order],
-        "layers": {layer: index[e] for layer, e in matched.items()},
+        "layers": {layer: index[matched[layer]] for layer in ordered},
         "counts": {"layers": len(layers), "matched": len(matched), "elements": len(elements),
                    "elements_without_layer": len(missing_rows)},
         "unmatched_layers": unmatched,
-        "ambiguous_layers": ambiguous,
-        "repeated_layers": repeated,
         "duplicate_layers": duplicated,
         "elements_without_layer": missing,
         "mapping": {
-            # False without an open analysis: element ids cannot be checked, so no explicit link applies.
+            # False without an open analysis: element ids cannot be checked, so nothing is assigned.
             "verifiable": targets is not None,
+            "database": db is not None,
             "file": file_report,
-            "stored": sum(layer in stored for layer in layers),
-            "stored_unknown": stale,
-            "overridden": overridden,
+            # Links of earlier dashboard imports: no longer applied, offered in the template.
+            "stored": stored,
         },
     }
 
 
+def name_suggestions(layers, elements):
+    """Legacy layers (PowerFactory names under Elements/Generators) whose name, "grid name" or path names exactly one
+    element: {layer: element_id}. Only a suggestion for the template; never applied by itself."""
+    by_key, ambiguous = {}, object()
+    for row in elements:
+        for candidate in (key(row[1]), key(f"{row[3]} {row[1]}"), key(row[4])):
+            if candidate and by_key.setdefault(candidate, row[0]) != row[0]:
+                by_key[candidate] = ambiguous
+    suggestions = {}
+    for layer in layers:
+        if _FIGMA_ID.fullmatch(layer):
+            continue
+        found = by_key.get(key(layer))
+        if found is None and (stem := _REPEATED.match(layer)):
+            found = by_key.get(key(stem.group(1)))  # a repeated layer name: Figma appended _2, _3 …
+        if found is not None and found is not ambiguous:
+            suggestions[layer] = found
+    return suggestions
+
+
 def mapping_rows(db, name, analysis, *, catalogue=False):
-    if read(name) is None:
+    svg = read(name)
+    if svg is None:
         raise FileNotFoundError(name)
     if catalogue:
         yield ("element_id", "name", "grid", "class_name", "path")
         yield from db.execute("SELECT element_id,name,grid,class_name,path FROM gl_elements "
                               "WHERE assessment_id=? ORDER BY grid,name,element_id", (analysis,))
         return
-    # The template: every assignable object with the assignment in force (CSV, stored link or legacy name).
+    # The template: every assignable object. Filled with the assignment in force (the CSV); otherwise, as a suggestion
+    # to review, the link of an earlier dashboard import or the matching PowerFactory name of a legacy layer.
+    found, duplicated = scan_layers(svg)
+    layers = [layer for layer in found if layer not in set(duplicated)]
     result = match(db, name, analysis)
-    links = dict(db.execute("SELECT figma_id,element_id FROM map_element_links WHERE map_id=?", (name,)))
     in_force = {layer: result["elements"][i][0] for layer, i in result["layers"].items()}
+    targets = _targets(db, analysis) or set()
+    stored = {layer: target for layer, target in db.execute(
+        "SELECT figma_id, element_id FROM map_element_links WHERE map_id=?", (name,)) if target in targets}
+    named = name_suggestions(layers, _elements(db, analysis))
     yield ("figma_id", "element_id")
-    for layer in [*result["layers"], *result["unmatched_layers"], *result["ambiguous_layers"]]:
-        yield layer, in_force.get(layer) or links.get(layer, "")
+    for layer in layers:
+        yield layer, in_force.get(layer) or stored.get(layer) or named.get(layer, "")
+
+
+def write_mapping(name, links, directory=None):
+    """Write `<name>.mapping.csv` ({figma_id: element_id}) atomically into the map folder (or `directory`): a reader
+    sees the old file or the new one."""
+    if not _NAME.match(name or ""):
+        raise ValueError("Invalid map name.")
+    target = Path(directory or folder()).resolve() / f"{name}{MAPPING_SUFFIX}"
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(("figma_id", "element_id"))
+    writer.writerows(links.items())
+    temporary = target.with_name(f".{target.name}.{uuid4().hex}.tmp")
+    temporary.write_text(output.getvalue(), encoding="utf-8", newline="")
+    os.replace(temporary, target)
+
+
+def write_name_mapping(db, svg_path, analysis=None):
+    """For generated example and demo maps, whose layer names are the PowerFactory names by construction: write
+    `<map>.mapping.csv` beside the SVG from those names (analysis default: the newest). Returns the number of links."""
+    svg_path = Path(svg_path)
+    links = name_suggestions(element_layers(svg_path.read_text(encoding="utf-8")),
+                             _elements(db, across.resolve_analysis(db, analysis)))
+    write_mapping(svg_path.stem, links, svg_path.parent)
+    return len(links)
 
 
 def import_mapping(db, name, analysis, content):
-    """Store the assignments of a mapping CSV, all or nothing: any problem rejects the whole file and leaves the
-    stored links as they were."""
+    """Merge the assignments of an uploaded CSV into `<name>.mapping.csv`, all or nothing: any problem in the upload or
+    in the existing file rejects the import and leaves the file as it was. A line without element_id keeps the
+    current assignment of its object."""
     svg = read(name)
     if svg is None:
         raise FileNotFoundError(name)
     found, duplicated = scan_layers(svg)
     layers = set(found) - set(duplicated)
-    lines = mapping_lines(content)
-    with db:
-        db.execute("BEGIN IMMEDIATE")
-        targets = _targets(db, analysis)
-        if targets is None:
-            raise ValueError("Keine Analyse gewählt: element_ids lassen sich nicht prüfen.")
-        rows, _empty, issues, _unverified = check_mapping(lines, layers, targets)
-        problems = _describe(issues)
-        if problems:
-            raise ValueError(f"Import verworfen, gespeicherte Zuordnungen unverändert. {problems}")
-        if not rows:
-            raise ValueError("Die CSV enthält keine Zuordnungen.")
-        db.executemany("INSERT INTO map_element_links(map_id,figma_id,element_id) VALUES(?,?,?) "
-                       "ON CONFLICT(map_id,figma_id) DO UPDATE SET element_id=excluded.element_id "
-                       "WHERE element_id<>excluded.element_id", ((name, layer, target) for layer, target in rows.items()))
+    targets = _targets(db, analysis)
+    if targets is None:
+        raise ValueError("Keine Analyse gewählt: element_ids lassen sich nicht prüfen.")
+    rows, _empty, issues, _unverified = check_mapping(mapping_lines(content), layers, targets)
+    problems = _describe(issues)
+    if problems:
+        raise ValueError(f"Import verworfen, Zuordnungsdatei unverändert. {problems}")
+    if not rows:
+        raise ValueError("Die CSV enthält keine Zuordnungen.")
+    current, existing = _file_mapping(name, layers, targets)
+    if current["state"] == "invalid" or _describe(current["issues"]):
+        raise ValueError(f"Import verworfen: die vorhandene {current['file']} enthält Fehler und wird nicht "
+                         "überschrieben. Bitte zuerst die Datei korrigieren (Zuordnungsprobleme über der Karte).")
+    merged = {**existing, **rows}
+    write_mapping(name, {layer: merged[layer] for layer in found if layer in merged})
     return len(rows)
 
 
@@ -473,10 +488,16 @@ def _reference_column(db, run_id, t, layout):
     return _sample_column(db, run_id, t, ids)
 
 
+class NoTimeSeries(LookupError):
+    """The scenario exists but has no QDS OUTAGE run (n-1 only): there are no map values at any time."""
+
+
 def values(store, name, scenario_id, t, *, display=False, known_layout=None):
     """All values by default. The renderer requests scenario samples and reuses a matching layout."""
     row, runs = timepoint._scenario(store, scenario_id)
     if row is None:
+        if store.db.execute("SELECT 1 FROM pf_scenarios WHERE id=?", (scenario_id,)).fetchone() is not None:
+            raise NoTimeSeries(scenario_id)
         return None
     matched = match(store.db, name, row["analysis_id"])
     if matched is None:
