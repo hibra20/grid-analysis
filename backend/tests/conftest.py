@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pytest
 
-# Make `import app.*` work when pytest is invoked from the backend dir.
+# Make `import app.*` and the bundled PowerFactory runtime work when pytest is invoked from the backend dir.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "powerfactory"))
 
 
 @pytest.fixture(autouse=True)

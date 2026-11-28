@@ -4,8 +4,9 @@ import { OPEN_SECTION_EVENT } from '../../util/acrossScenarios';
 import { LOADING_BANDS } from '../../config/loadingBands';
 import { useHelp } from './help';
 import type { AcrossScenario } from '../../util/acrossScenarios';
+import { loadPageView, saveSection } from '../../util/pageView';
 
-export function SectionCard({ title, hint, actions, children, collapsible = true, defaultOpen = true, summary, id, className = '' }: {
+export function SectionCard({ title, hint, actions, children, collapsible = true, defaultOpen = true, summary, id, persistKey, className = '' }: {
   title: string;
   hint?: string;
   actions?: ReactNode;
@@ -16,16 +17,23 @@ export function SectionCard({ title, hint, actions, children, collapsible = true
   /** One line shown under the title while the section is collapsed. */
   summary?: ReactNode;
   id?: string;
+  /** Remember open/collapsed under this key, so leaving the page (network map) and coming back keeps it. */
+  persistKey?: string;
   className?: string;
 }) {
   const bulk = useSectionExpansion();
-  const [selection, setSelection] = useState({ revision: -1, open: defaultOpen });
+  const [selection, setSelection] = useState(() => {
+    const saved = persistKey ? loadPageView(window.location.pathname).sections[persistKey] : undefined;
+    // A remembered choice counts for the page as loaded (bulk revision 0).
+    return saved === undefined ? { revision: -1, open: defaultOpen } : { revision: 0, open: saved };
+  });
   // Also applies to cards mounted later (lazy sections and nested charts).
   const open = selection.revision === bulk.revision ? selection.open : (bulk.open ?? defaultOpen);
   const bodyId = useId();
   const help = useHelp();
   const [hintOpen, setHintOpen] = useState(false);
   const showHint = help || hintOpen;
+  useEffect(() => { if (persistKey) saveSection(window.location.pathname, persistKey, open); }, [persistKey, open]);
   useEffect(() => {
     if (!id) return;
     const open = (event: Event) => {

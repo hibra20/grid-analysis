@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import api from '../../api/client';
 import { downloadText, toCsv } from '../../util/csv';
+import CoffeeLoader from '../ui/CoffeeLoader';
 
 export interface BreakdownQuery {
   metric: 'loading' | 'voltage';
@@ -59,7 +60,7 @@ export default memo(function ElementBreakdown({ query, base, onClose }: {
           <button type="button" className="ab-chip" onClick={onClose}>Close</button>
         </span>
       </header>
-      {!result || result.key !== key ? <p className="ab-sub" aria-busy>Loading the elements …</p>
+      {!result || result.key !== key ? <CoffeeLoader label="Loading the elements …" />
         : !data ? <p role="alert">The elements could not be loaded.</p>
           : data.elements.length === 0 ? <p className="ab-sub">No element in this class.</p> : (
             <div className="ab-scroll" style={{ maxHeight: 420 }}>

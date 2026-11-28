@@ -332,6 +332,9 @@ function SankeyPreview() {
 type PreviewFn = () => React.JSX.Element;
 
 const PREVIEW_MAP: Record<ChartKind, PreviewFn> = {
+  fan: AggTrendPreview, calendar: CorrelationMatrixPreview, timeline: DumbbellPreview, episodes: CorrelationScatterPreview,
+  ridgeline: HistogramPreview, ramp: HistogramPreview, quadrant: CorrelationScatterPreview, contingencyHeatmap: CorrelationMatrixPreview,
+  pareto: BarsPreview, waterfall: BarsPreview, costDuration: DurationCurvePreview, frontier: CorrelationScatterPreview,
   acrossLoading:      BarsPreview,
   acrossDelta:        BarsPreview,
   acrossLodf:         CorrelationScatterPreview,

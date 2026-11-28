@@ -17,13 +17,66 @@ from pydantic import BaseModel, Field, ConfigDict
 from app.core.cache import TTLCache
 from app.analysis.bootstrap import get_repository, select_database
 from app.analysis.schema import OutdatedDatabaseError
-from app.simulation import across, areas, criteria, gridlens_store, compare, data, distribution, grids, inventory, maps, network, redispatch, settings, states, timepoint
+from app.simulation import across, areas, criteria, files, gridlens_store, compare, data, distribution, grids,inventory, maps, network, redispatch, settings, states, timepoint
 from app.simulation.store import ScenarioStore, catalog_signature, database_revision, now
 from app.analysis.validation import inspect_database
 from app.core.validation import DataValidationError, require_valid
 from app.core.csv import spreadsheet_cell
 
 router = APIRouter(prefix="/api/simulation", tags=["PowerFactory scenarios"])
+
+from app.simulation.chart_data import ChartQuery
+
+
+@router.post('/custom-charts')
+def custom_chart(body: ChartQuery):
+    from app.simulation.chart_analysis import calculate
+    connection=ScenarioStore(settings.ANALYSIS_DB_PATH)
+    try:
+        return calculate(connection,body)
+    except ValueError as error:
+        raise HTTPException(422,str(error)) from None
+    finally:
+        connection.close()
+
+
+@router.get('/custom-charts/catalog')
+def custom_chart_catalog(analysis: str | None = Query(None,max_length=200), q: str = Query('',max_length=200),
+                         grid: str | None = Query(None,max_length=500), kv: float | None = None,
+                         global_grid: str | None = Query(None,max_length=500), global_kv: float | None = None,
+                         equipment: str = Query('all',pattern='^(all|line|transformer|bus|branch)$'),
+                         excluded_grids: str = Query('[]',max_length=10000), excluded_kvs: str = Query('[]',max_length=10000),
+                         offset: int = Query(0,ge=0), limit: int = Query(200,ge=1,le=1000)):
+    connection=ScenarioStore(settings.ANALYSIS_DB_PATH)
+    try:
+        chosen=across.resolve_analysis(connection.db,analysis)
+        clauses=['assessment_id=?','lower(name) LIKE ?']
+        params=[chosen,'%'+q.lower()+'%']
+        for key,value in [('grid',grid),('nominal_kv',kv),('grid',global_grid),('nominal_kv',global_kv)]:
+            if value is not None:
+                clauses.append(key+'=?')
+                params.append(value)
+        scope=grids.parse_scope(excluded_grids,excluded_kvs)
+        for field,items in [('grid',scope[0]),('nominal_kv',scope[1])]:
+            if items:
+                clauses.append('('+field+' IS NULL OR '+field+' NOT IN ('+','.join('?' for _ in items)+'))')
+                params.extend(items)
+        if equipment!='all':
+            classes={'line':('ElmLne',),'transformer':('ElmTr2','ElmTr3'),'bus':('ElmTerm',),'branch':('ElmLne','ElmTr2','ElmTr3')}[equipment]
+            clauses.append('class_name IN ('+','.join('?' for _ in classes)+')')
+            params.extend(classes)
+        where=' AND '.join(clauses)
+        total=connection.db.execute('SELECT COUNT(*) FROM gl_elements WHERE '+where,params).fetchone()[0]
+        items=[dict(r) for r in connection.db.execute("SELECT element_id AS id,name,class_name,grid,nominal_kv,"
+            "CASE WHEN class_name='ElmTerm' THEN 'bus' WHEN class_name IN ('ElmTr2','ElmTr3') THEN 'transformer' "
+            "WHEN class_name='ElmLne' THEN 'line' ELSE 'other' END AS type FROM gl_elements WHERE "+where+
+            ' ORDER BY name,element_id LIMIT ? OFFSET ?',(*params,limit,offset))]
+        scenarios=[{'id':r['id'],'name':r['name']} for r in across._scenario_rows(connection.db,chosen)]
+        return {'items':items,'total':total,'scenarios':scenarios}
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from exc
+    finally:
+        connection.close()
 
 
 class DatabaseRequest(BaseModel):
@@ -34,6 +87,23 @@ class DatabaseRequest(BaseModel):
 @router.get("/database")
 def database():
     return {"path": settings.ANALYSIS_DB_PATH}
+
+
+@router.get("/database/files")
+def database_files(path: str | None = Query(None, max_length=4096), all_files: bool = False, hidden: bool = False):
+    """Folders and database files of this PC for the file browser of "Open SQLite"."""
+    if not settings.ALLOW_DB_SWITCH:
+        raise HTTPException(403, "Browsing local folders is disabled in this mode.")
+    try:
+        return files.listing(path, current=settings.ANALYSIS_DB_PATH, all_files=all_files, hidden=hidden)
+    except FileNotFoundError:
+        raise HTTPException(404, "This folder does not exist.") from None
+    except PermissionError:
+        raise HTTPException(403, "No permission to open this folder.") from None
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    except OSError as error:
+        raise HTTPException(422, f"This folder cannot be opened ({error.strerror or error}).") from None
 
 
 @router.post("/database")

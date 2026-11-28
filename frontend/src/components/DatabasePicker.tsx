@@ -10,11 +10,15 @@ import ValidationDetails from './ValidationDetails';
 import { loadError, type ValidationReport } from '../util/loadError';
 import { useDataValidation } from '../hooks/useDataValidation';
 import DatabaseContents, { type DatabaseInventory } from './DatabaseContents';
+import FileBrowser from './FileBrowser';
 
 export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number }) {
   const { rememberFailure } = useDataValidation();
   const [validation, setValidation] = useState<ValidationReport | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  // The file browser is mounted only while the dialog is open, so it lists folders only when asked for.
+  const [isOpen, setOpen] = useState(false);
   const { analysis, setAnalysis } = useAnalysis();
   const [contents, setContents] = useState<DatabaseInventory | null>(null);
   const [contentsLoading, setContentsLoading] = useState(false);
@@ -60,6 +64,7 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
   useEffect(() => () => contentsRequest.current?.abort(), []);
 
   function open() {
+    setOpen(true);
     setMode('contents');
     setContents(null);
     setError('');
@@ -72,6 +77,7 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     if (query.get('openDatabase') !== '1') return;
+    setOpen(true);
     setMode('database');
     setPath('');
     dialog.current?.showModal();
@@ -131,9 +137,9 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
     </button>
     <dialog ref={dialog} aria-labelledby="database-dialog-title"
       onCancel={event => { if (busy) event.preventDefault(); }}
-      onClose={() => contentsRequest.current?.abort()}
-      className={`grid-theme-scope fixed inset-0 m-auto max-h-[calc(100vh-2rem)] overflow-y-auto ${mode === 'contents' ? 'w-[min(72rem,calc(100vw-2rem))]' : 'w-[min(36rem,calc(100vw-2rem))]'} rounded-xl border border-[var(--grid-border)] bg-[var(--grid-surface)] p-6 text-[var(--grid-text)] shadow-xl backdrop:bg-black/40`}>
-      <form onSubmit={select} className="space-y-4">
+      onClose={() => { contentsRequest.current?.abort(); setOpen(false); }}
+      className={`grid-theme-scope fixed inset-0 m-auto max-h-[calc(100vh-2rem)] overflow-y-auto ${mode === 'contents' ? 'w-[min(72rem,calc(100vw-2rem))]' : mode === 'database' ? 'w-[min(62rem,calc(100vw-2rem))]' : 'w-[min(36rem,calc(100vw-2rem))]'} rounded-xl border border-[var(--grid-border)] bg-[var(--grid-surface)] p-6 text-[var(--grid-text)] shadow-xl backdrop:bg-black/40`}>
+      <form ref={form} onSubmit={select} className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h2 id="database-dialog-title" className="text-lg font-semibold">{mode === 'contents' ? 'Database contents' : 'Open or save datasets'}</h2>
           {mode === 'contents' && <button type="button" className="ab-chip" disabled={contentsLoading} onClick={() => void loadContents()}>Refresh contents</button>}
@@ -149,7 +155,9 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
         {mode !== 'contents' && <p className="text-sm text-[var(--grid-muted)]">{mode === 'export'
           ? 'Save the selected complete analysis, results, settings and current view to a Parquet archive folder on the dashboard server.'
           : mode === 'import' ? 'Reopen a saved archive folder into a new SQLite database on the dashboard server. Existing files are never overwritten.'
-          : 'Absolute path of the local SQLite results database on this PC or on the PowerFactory VM.'}</p>}
+          : 'Choose the SQLite results database on this PC or on the PowerFactory VM. Double-click a file to load it.'}</p>}
+        {mode === 'database' && isOpen && <FileBrowser value={path} onSelect={setPath} disabled={busy}
+          onOpen={() => window.setTimeout(() => form.current?.requestSubmit(), 0)} />}
         {mode === 'export' && <label className="block">
           <span className="grid-form-label">Archive parent folder</span>
           <input required value={destination} onChange={event => setDestination(event.target.value)} disabled={busy}
@@ -163,7 +171,7 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
         {mode !== 'export' && mode !== 'contents' &&
         <label className="block">
           <span className="grid-form-label">{mode === 'import' ? 'New restored database path' : 'Database path'}</span>
-          <input autoFocus required value={path} onChange={event => setPath(event.target.value)}
+          <input autoFocus={mode !== 'database'} required value={path} onChange={event => setPath(event.target.value)}
             disabled={busy} className="grid-form-input w-full" placeholder="/…/outage-assessment.sqlite3" />
         </label>}
         {mode === 'contents' && contentsLoading && <CoffeeLoader label="Loading database contents …" />}

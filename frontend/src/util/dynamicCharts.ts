@@ -25,6 +25,29 @@ export interface DashboardSeries {
 
 /** Persisted configuration for one generated chart card. */
 export interface DynamicChartConfig {
+  analysisMode?: string;
+  metric?: 'loading' | 'voltage' | 'active_power' | 'reactive_power' | 'cost' | 'energy' | 'quality';
+  groupBy?: 'equipment' | 'grid' | 'voltage' | 'scenario' | 'state' | 'hour' | 'weekday' | 'month' | 'season' | 'daytype' | 'contingency' | 'plant' | 'day';
+  profile?: 'day' | 'week' | 'year';
+  bandwidth?: number;
+  densityNormalization?: 'area' | 'peak' | 'hours';
+  percentiles?: number[];
+  bins?: number;
+  regression?: boolean;
+  showInterpretation?: boolean;
+  showWhiskers?: boolean;
+  showOutliers?: boolean;
+  rollingMinutes?: number;
+  showBand?: boolean;
+  highlightViolations?: boolean;
+  optionalColorKey?: string;
+  frontierCriteria?: ('cost'|'loading'|'voltage'|'critical')[];
+  width?: number;
+  height?: number;
+  /** Height of the plot in pixels; the card grows with it. */
+  plotHeight?: number;
+  migrationNotes?: string[];
+  legacy?: { templateId: string; config: Record<string, unknown> };
   /** Ordered source series keys. [0] = primary, [1] = secondary (two-signal). */
   sourceKeys: string[];
   /** Independent plot scope. null means all; undefined keeps legacy charts on the header filter. */

@@ -13,6 +13,7 @@ import { readParam } from '../../util/shareLink';
 import { escapeHtml } from '../../util/acrossColors';
 import { SectionCard } from './shared';
 import ElementBreakdown, { type BreakdownQuery } from './ElementBreakdown';
+import CoffeeLoader from '../ui/CoffeeLoader';
 import {
   DEFAULT_DISTRIBUTION_SETTINGS,
   distributionParams,
@@ -187,7 +188,7 @@ export default memo(function DistributionCharts({ scenarioIds }: { scenarioIds: 
       {drill && drill.metric === settings.metric && <ElementBreakdown query={drill} base={drillBase} onClose={() => setDrill(null)} />}
       {!validDistributionSettings(draft) && <p className="ab-sub" role="alert">The ranges must end above their start, with a positive width and at most 200 classes.</p>}
       {failed?.key === key && <div className="ab-empty" role="alert">{failed.message}</div>}
-      {!data && failed?.key !== key && <div className="ab-empty" aria-busy>{stale ? 'Updating the distribution …' : 'Loading the distribution …'}</div>}
+      {!data && failed?.key !== key && <CoffeeLoader label={stale ? 'Updating the distribution …' : 'Loading the distribution …'} />}
       {data && pairs.map((row) => (
         <div key={row.map((view) => view.id).join('|')} className={row.length === 2 ? 'grid gap-3 md:grid-cols-2' : ''}>
           {row.map((view) => <ReactECharts key={view.id} echarts={echarts} option={option(view)} notMerge style={{ height: 320 }}

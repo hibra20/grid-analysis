@@ -8,7 +8,7 @@
  * signal(s) and any template-specific parameters (threshold, aggregation,
  * resolution).
  * "Generate" hands a DashboardChartConfig back to the dashboard, which mounts a
- * DynamicChartCard — that card shows the circular "Generating" loader while its
+ * DynamicChartCard — that card shows the circular coffee loader while its
  * data resolves.
  *
  * The window is styled with the dashboard's `--grid-*` theme tokens (scoped via
@@ -35,7 +35,8 @@ import {
   type DashboardSeries,
   type DynamicChartConfig,
 } from '../util/dynamicCharts';
-import { useGridFilter } from '../hooks/useGridFilter';
+import AnalysisControls from './charts/AnalysisControls';
+import { ChartExplanation } from './charts/ChartInfoDialog';
 
 const AGG_LABELS: Record<AggregationFn, string> = {
   MINMAX: 'Min/Max (keeps peaks)',
@@ -77,9 +78,9 @@ export default function ChartTemplatePicker({
   onGenerate,
   signalPicker,
 }: Props) {
-  const { grid, kv } = useGridFilter();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<ChartTemplate | null>(null);
+  const [analysisSettings,setAnalysisSettings] = useState<DynamicChartConfig>({ sourceKeys: [] });
 
   // Config state
   const [primaryKey, setPrimaryKey] = useState<string | null>(null);
@@ -151,6 +152,7 @@ export default function ChartTemplatePicker({
   // Initialise config defaults whenever a template is picked.
   useEffect(() => {
     if (!selected) return;
+    setAnalysisSettings({ sourceKeys: [] });
     setThreshold(selected.thresholdDefault ?? 80);
     setThresholdLevels(selected.thresholdLevelsDefault ?? DEFAULT_THRESHOLD_LEVELS);
     setThresholdLevelNames([]);
@@ -166,7 +168,7 @@ export default function ChartTemplatePicker({
     setMultiKeys(
       selected.componentLevel
         ? componentOptionsRef.current.map((c) => c.key)
-        : sourceOptionsRef.current.map((s) => s.key),
+        : sourceOptionsRef.current.slice(0,selected.kind==='correlationScatter'?3:32).map((s) => s.key),
     );
     knownKeys.current = new Set((selected.componentLevel ? componentOptionsRef.current : sourceOptionsRef.current).map((o) => o.key));
   }, [selected, defaultResolution]);
@@ -212,7 +214,9 @@ export default function ChartTemplatePicker({
     if (!selected) return { ok: false, config: { sourceKeys: [] } };
     let sourceKeys: string[] = [];
     let ok = false;
-    if (selected.scenarioLevel) {
+    if (selected.kind === 'durationCurve' && analysisSettings.analysisMode === 'cost') {
+      ok = true;
+    } else if (selected.scenarioLevel) {
       // Scenario evaluation needs no signals: it reads the saved scenario results itself.
       sourceKeys = [];
       ok = scenarioConfig.elementMode !== 'selected' || (scenarioConfig.elementIds?.length ?? 0) > 0;
@@ -232,7 +236,7 @@ export default function ChartTemplatePicker({
       ok = sourceKeys.length === 3 && new Set(sourceKeys).size === 3;
     } else {
       sourceKeys = multiKeys;
-      ok = multiKeys.length > 0;
+      ok = selected.kind === 'correlationScatter' ? multiKeys.length >= 2 && multiKeys.length <= 3 : multiKeys.length > 0 && multiKeys.length <=32;
     }
     const normalizedThresholdEntries = normalizeThresholdLevelEntries(
       thresholdLevels,
@@ -243,9 +247,8 @@ export default function ChartTemplatePicker({
     return {
       ok: ok && thresholdLevelsOk,
       config: {
+        ...analysisSettings,
         sourceKeys,
-        grid,
-        kv,
         ...(selected.needsThreshold ? { threshold } : {}),
         ...(selected.needsThresholdLevels ? {
           thresholdLevels: normalizedThresholdEntries.map((entry) => entry.value),
@@ -315,6 +318,8 @@ export default function ChartTemplatePicker({
           />
         ) : (
           <ConfigPanel
+            advanced={selected.analytical ? <AnalysisControls expanded kind={selected.kind} config={analysisSettings} onChange={setAnalysisSettings}/> : undefined}
+            mode={analysisSettings.analysisMode}
             template={selected}
             sourceOptions={sourceOptions}
             componentOptions={componentOptions}
@@ -382,7 +387,7 @@ function Gallery({ query, setQuery, templates, onSelect }: GalleryProps) {
       </div>
       <div className="flex-1 overflow-y-auto px-5 py-4">
         {CATEGORY_ORDER.map((category) => {
-          const items = templates.filter((t) => t.category === category);
+          const items = templates.filter((t) => t.category === category || t.categories?.includes(category));
           if (items.length === 0) return null;
           return (
             <div key={category} className="mb-6 last:mb-0">
@@ -441,6 +446,9 @@ function TemplateCard({ template, onSelect }: { template: ChartTemplate; onSelec
 // -- Config panel -------------------------------------------------------------
 
 interface ConfigPanelProps {
+  advanced?: ReactNode;
+  /** The chosen presentation of an analytical chart, for its explanation. */
+  mode?: string;
   template: ChartTemplate;
   signalPicker?: ReactNode;
   sourceOptions: DashboardSeries[];
@@ -615,8 +623,10 @@ function ConfigPanel(props: ConfigPanelProps) {
 
   return (
     <>
-      <div className="flex-1 overflow-y-auto px-5 py-4">
+      <div className="chart-picker-columns">
+      <div className="chart-picker-settings">
         <p className="mb-4 text-xs leading-relaxed text-[var(--grid-muted)]">{template.question}</p>
+        {props.advanced}
 
         {template.scenarioLevel && template.needsScenarioOptions ? (
           <ScenarioOptions kind={template.kind} config={scenarioConfig} onChange={setScenarioConfig} />
@@ -860,6 +870,13 @@ function ConfigPanel(props: ConfigPanelProps) {
             )}
           </div>
         )}
+      </div>
+      {/* What the chart is made of and how to read it, before it is created. */}
+      <section className="chart-picker-explanation" aria-label="Bestandteile und Interpretation">
+        <h3>Bestandteile und Interpretation</h3>
+        <ChartPreview kind={template.kind} />
+        <ChartExplanation kind={template.kind} mode={props.mode} />
+      </section>
       </div>
 
       {/* Footer */}

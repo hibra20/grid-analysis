@@ -1,4 +1,4 @@
-"""Verify built Outage Assessment against an isolated dummy QDS SQLite database."""
+"""Verify built GridLens against an isolated dummy QDS SQLite database."""
 
 import json
 import sys
@@ -21,7 +21,7 @@ def main():
             with urlopen(base + "/") as response:
                 html = response.read().decode()
                 assert (
-                    "Outage Assessment" in html
+                    "GridLens" in html
                     and "assets/" in html
                     and response.headers.get("Cache-Control")
                 )

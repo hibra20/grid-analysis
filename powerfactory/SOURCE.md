@@ -1,4 +1,4 @@
-# Active GridLens runtime (Outage Assessment 8.2.0)
+# Active GridLens runtime (GridLens 8.2.0)
 
 `gridlens_runtime.py` is `GridLensAssessment/outage-assessment/main_qt.py` (publisher 8.2.0,
 PyQt6/PyQt5 case manager), source SHA-256 `29a41b791908145d3353e78f30310461df7b1b0216e68f51d9337598339425ea`.
@@ -20,6 +20,13 @@ before the first QDS the bound result object gets the default variables it does 
 IntMon per class: ElmLne/ElmTr2/ElmTr3 `c:loading`, ElmTerm `m:u`) and the ComStatsim option 'Parallel
 computation' (`iEnableParal`) is switched on; step 5 removes the added variable sets again and the QDS guard puts
 the option back with the QDS period. The rest of the newer source was not merged into this copy.
+
+Local change (user request 2026-11-28): `DEFAULT_VARIABLES` additionally records P, Q and I
+(`m:P:*`, `m:Q:*`, `m:I:*`) of lines (`bus1`), two- and three-winding transformers (`bushv`), loads, synchronous and
+static generators, PV systems and external grids (`bus1`) in the QDS, one class-wide IntMon per class and variable,
+removed again in step 5 like the others. They are recorded and stored, not assessed. n-1 results stay as before
+(loading and voltage). Compared with loading and voltage only, a run records and imports considerably more columns.
+Not yet verified on a real PowerFactory project.
 
 Not converged time steps are excluded by the dashboard import (`gridlens_dashboard._read_qds`), as `main_qt.py`
 read_qds excludes them from its evaluation: steps PowerFactory flags with `b:noconv` != 0, and steps without any

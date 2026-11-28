@@ -36,3 +36,25 @@ test('state matrix: equipment the scenario switches off is no n-1 finding', () =
   const { comparisons } = stateMatrix('s', [line('B', cell(90, 90))], [], states, ['X']);
   assert.deepEqual(comparisons.contingency.better.map((e) => e.id), [], 'X is out of service, not resolved');
 });
+
+test('state matrix: contingency figures of the server reach the row; an older server leaves them empty', () => {
+  const states: N1States = { 'n-1': n1({ B: 115 }), "(n-1)'": n1({}) };
+  states['n-1'].elements.B = { ...states['n-1'].elements.B, pre: 80, hours_over: 4, contingencies: 3 };
+  const [row] = stateMatrix('s', [], [], states).states.n1.entries;
+  assert.deepEqual([row.figures!.pre, row.figures!.contingencyHours, row.figures!.contingencyCount], [80, 4, 3]);
+  const [older] = stateMatrix('s', [], [], { 'n-1': n1({ B: 115 }), "(n-1)'": n1({}) }).states.n1.entries;
+  assert.deepEqual([older.figures!.pre, older.figures!.contingencyHours, older.figures!.contingencyCount], [null, null, null]);
+});
+
+test('state matrix: every listed equipment carries the figures of its table row', () => {
+  const states: N1States = { 'n-1': n1({ B: 115 }), "(n-1)'": n1({ B: 125 }) };
+  const { comparisons: c, states: s } = stateMatrix('s', [line('A', cell(120, 90)), line('B', cell(90, 90))], [], states);
+  const [caused] = c.outage.worse;
+  assert.deepEqual([caused.kind, caused.grid, caused.before, caused.after, caused.unit, caused.finding], ['Line', 'G', 90, 120, '%', 'caused']);
+  const [worse] = c.contingency.worse;
+  assert.deepEqual([worse.before, worse.after, worse.contingency, worse.finding], [115, 125, 'K', 'worse']);
+  assert.deepEqual([s.n1.entries[0].before, s.n1.entries[0].after], [null, 115]);
+  const runs = caused.figures!;
+  assert.deepEqual([runs.refMax, runs.outMax, runs.excess, runs.limit, runs.delta], [90, 120, 20, '100.0 %', 30]);
+  assert.deepEqual([worse.figures!.contingencyBefore, worse.figures!.excess, worse.figures!.time], ['K', 25, 0]);
+});

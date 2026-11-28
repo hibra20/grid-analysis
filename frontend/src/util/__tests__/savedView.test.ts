@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadLocalView } from '../savedView.ts';
 
-test('restoring a view removes retired charts and requires explicit equipment for loading changes', (t) => {
+test('restoring a view migrates retired charts and requires explicit equipment for loading changes', (t) => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   t.after(() => {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
@@ -16,7 +16,10 @@ test('restoring a view removes retired charts and requires explicit equipment fo
     ] }),
   } });
   const restored = loadLocalView();
-  assert.deepEqual(restored?.charts.map(chart => chart.id), ['change', 'loading']);
-  assert.equal(restored?.charts[0].config.elementMode, 'selected');
-  assert.deepEqual(restored?.charts[0].config.elementIds, ['L1']);
+  assert.deepEqual(restored?.charts.map(chart => chart.id), ['old', 'change', 'loading']);
+  assert.equal(restored?.charts[0].templateId,'calendar-heatmap');
+  assert.equal(restored?.charts[0].config.legacy?.templateId,'across-overload-time');
+  assert.equal(restored?.charts[1].templateId,'across-loading-range');
+  assert.equal(restored?.charts[1].config.elementMode, 'selected');
+  assert.deepEqual(restored?.charts[1].config.elementIds, ['L1']);
 });

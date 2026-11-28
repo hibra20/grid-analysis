@@ -5,7 +5,6 @@ export const WORKSPACES: readonly WorkspaceDefinition[] = [
   { id: 'scenarios', label: 'Model and scenario information', shortLabel: 'Szenarien', description: 'Berechnungsfälle, Zeitfenster und Netzkonfiguration', page: 'evaluation' },
   { id: 'assessment', label: 'Overview', shortLabel: 'Overview', description: 'Gesamtbewertung, Kennzahlen und Reporting', page: 'evaluation' },
   { id: 'loading', label: 'Auslastungsanalyse', shortLabel: 'Auslastung', description: 'Urteile, Verteilungen und betroffene Betriebsmittel', page: 'evaluation' },
-  { id: 'network', label: 'Netzzustand', shortLabel: 'Netzzustand', description: 'Netzzustand und Betriebsmittelwerte zum gewählten Zeitpunkt', page: 'evaluation' },
   { id: 'compare', label: 'Szenariovergleich', shortLabel: 'Vergleich', description: 'Referenzen, Vergleichsfälle, Matrizen und Detailtabellen', page: 'evaluation' },
   { id: 'voltage', label: 'Spannungsanalyse', shortLabel: 'Spannung', description: 'Spannungsband und Sammelschienen im Szenariovergleich', page: 'evaluation' },
   { id: 'contingencies', label: 'N-1 & Inselnetze', shortLabel: 'N-1', description: 'Kontingenzen, Inselnetzhinweise und Berechnungsstatus', page: 'evaluation' },
@@ -18,7 +17,7 @@ export interface NavigationGroup { id: string; label: string; icon: 'overview' |
 export const NAVIGATION_GROUPS: readonly NavigationGroup[] = [
   { id: 'scenarios', label: 'Szenarien & Netzkonfiguration', icon: 'scenarios', items: [{ workspace: 'scenarios' }] },
   { id: 'overview', label: 'Übersicht', icon: 'overview', items: [{ workspace: 'assessment' }] },
-  { id: 'technical', label: 'Technische Netzanalysen', icon: 'technical', items: [{ workspace: 'loading', children: ['network'] }, { workspace: 'compare' }, { workspace: 'voltage' }, { workspace: 'contingencies' }] },
+  { id: 'technical', label: 'Technische Netzanalysen', icon: 'technical', items: [{ workspace: 'loading' }, { workspace: 'compare' }, { workspace: 'voltage' }, { workspace: 'contingencies' }] },
   { id: 'economy', label: 'Wirtschaftlichkeit', icon: 'economy', items: [{ workspace: 'redispatch' }] },
   { id: 'tools', label: 'Daten & Werkzeuge', icon: 'tools', items: [{ workspace: 'quality' }] },
   { id: 'charts', label: 'Custom Charts', icon: 'charts', items: [{ workspace: 'charts' }] },

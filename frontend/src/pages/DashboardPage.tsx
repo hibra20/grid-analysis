@@ -32,9 +32,10 @@ import Bookmarks from '../components/Bookmarks';
 import CompareDialog from '../components/CompareDialog';
 import { SectionExpansionContext, type SectionExpansion } from '../hooks/useSectionExpansion';
 import { useAnalysis } from '../hooks/useAnalysis';
-import { useGridFilter } from '../hooks/useGridFilter';
+import { GridFilterContext, useGridFilter } from '../hooks/useGridFilter';
 import { inGrid, atVoltage } from '../util/grids';
 import DynamicChartCard from '../components/DynamicChartCard';
+import ChartFrame from '../components/charts/ChartFrame';
 import ChartTemplatePicker from '../components/ChartTemplatePicker';
 import { MTYPE_LABELS, type DashboardChartConfig, type DynamicChartConfig } from '../util/dynamicCharts';
 import {
@@ -49,18 +50,21 @@ import { applyGridThemeMode, storedThemeMode, type ThemeMode } from '../util/the
 import AnimatedButton from '../components/ui/AnimatedButton';
 import { RunProgressNotes } from '../components/OutageManagement';
 import { useOutageManagement } from '../hooks/useOutageManagement';
-import { CHART_TEMPLATES } from '../components/charts/chartTemplates';
+import { CHART_TEMPLATES, getTemplate } from '../components/charts/chartTemplates';
 import { SectionCard } from '../components/across/shared';
 import AcrossScenarios from '../components/across/AcrossScenarios';
 import DashboardSection from '../components/DashboardSection';
 import { useWorkspaceScroll } from '../hooks/useWorkspaceScroll';
 import DatabasePicker from '../components/DatabasePicker';
-import GeneratingLoader from '../components/ui/GeneratingLoader';
 import NetworkMapOrb from '../components/ui/NetworkMapOrb';
 import WorkspaceRail from '../components/WorkspaceRail';
 import { PAGES, isWorkspaceId, workspaceDefinition, workspacesOf, type DashboardPageId, type WorkspaceId } from '../util/workspaces';
 import EvaluationScopeBar from '../components/EvaluationScopeBar';
 import { readParam, writeParam } from '../util/shareLink';
+import { loadPageView, saveBulkSections, saveScroll } from '../util/pageView';
+import { useScenarioSelection } from '../hooks/useScenarioSelection';
+import { useTimeRange } from '../hooks/useTimeRange';
+import CoffeeLoader from '../components/ui/CoffeeLoader';
 
 // Up to this many elements the equipment list is loaded whole and searched in the browser; a larger run is searched
 // on the server, a page of SEARCH_PAGE matches at a time.
@@ -69,7 +73,7 @@ const SEARCH_PAGE = 200;
 
 /** Suspense fallback while a lazy chart chunk loads. Delegates to the shared loader. */
 function ChartFallback({ height = 300 }: { height?: number }) {
-  return <GeneratingLoader minHeight={height} />;
+  return <CoffeeLoader minHeight={height} label="Diagramm wird berechnet …" />;
 }
 
 function extractError(err: unknown): string {
@@ -88,7 +92,7 @@ interface SelectedSeries {
   className?: string | null;
 }
 
-const APP_NAME = 'Grid Assessment';
+const APP_NAME = 'GridLens';
 
 const CHART_HINTS = {
   timeseries: 'Complete simulation series of the selected measurements.',
@@ -119,8 +123,11 @@ function RemovePanelButton({ onRemove, label }: { onRemove: () => void; label: s
 }
 
 export default function DashboardPage({ page = 'evaluation' }: { page?: DashboardPageId }) {
-  const [sectionExpansion, setSectionExpansion] = useState<SectionExpansion>({ revision: 0 });
+  // The charts page comes back as it was left (e.g. from the network map).
+  const [leftAs] = useState(() => (page === 'charts' ? loadPageView(window.location.pathname) : null));
+  const [sectionExpansion, setSectionExpansion] = useState<SectionExpansion>({ revision: 0, open: leftAs?.bulk });
   const setAllSectionsOpen = (open: boolean) => {
+    if (page === 'charts') saveBulkSections(window.location.pathname, open);
     setSectionExpansion(previous => ({ revision: previous.revision + 1, open }));
   };
   // Links to a workspace open its owning page.
@@ -141,8 +148,17 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
     setWorkspaceState(next);
     writeParam('view', next === workspacesOf(page)[0].id ? null : next);
   }, [page]);
-  const setWorkspace = useWorkspaceScroll(tabScrollRef, workspace, activateWorkspace);
+  const setWorkspace = useWorkspaceScroll(tabScrollRef, workspace, activateWorkspace, leftAs?.scroll);
+  useEffect(() => {
+    if (page !== 'charts') return;
+    const leave = () => { if (tabScrollRef.current) saveScroll(window.location.pathname, tabScrollRef.current.scrollTop); };
+    window.addEventListener('pagehide', leave);
+    return () => window.removeEventListener('pagehide', leave);
+  }, [page]);
   const workspaceMeta = workspaceDefinition(workspace);
+  // Scenario choice and time range are only recorded in the address; subscribing keeps the links below current.
+  useScenarioSelection();
+  useTimeRange();
   // Links between the pages keep the chosen calculation (and, on the evaluation page, its scope).
   const pageQuery = (() => {
     const query = new URLSearchParams();
@@ -172,8 +188,17 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
   // The chosen element, kept when a new search page no longer contains it.
   const [pinnedComponent, setPinnedComponent] = useState<GridComponent | null>(null);
   const headerFilter = useGridFilter();
-  const grid = page === 'charts' ? null : headerFilter.grid;
-  const kv = page === 'charts' ? null : headerFilter.kv;
+  // The custom charts evaluate what each chart selects: the network-wide grid and voltage-level filter of the
+  // evaluation page does not apply there (it stays in the address for the way back). Excluded cases still do.
+  const chartsFilter = useMemo(() => ({
+    grid: null, kv: null, setGrid: () => {}, setKv: () => {},
+    scope: { grids: [], kvs: [], cases: headerFilter.scope.cases },
+    // A change made here (cases) leaves the grid and voltage-level exclusions of the evaluation page untouched.
+    setScope: (next: typeof headerFilter.scope) => headerFilter.setScope({ ...headerFilter.scope, cases: next.cases }),
+  }), [headerFilter]);
+  const pageFilter = page === 'charts' ? chartsFilter : headerFilter;
+  const grid = pageFilter.grid;
+  const kv = pageFilter.kv;
   // The equipment dropdown offers only the equipment of the chosen grid.
   const gridComponents = useMemo(() => components.filter((c) => inGrid(c, grid) && atVoltage(c, kv)), [components, grid, kv]);
   const listedComponents = useMemo(
@@ -227,6 +252,14 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
     setActivePanels((prev) => new Set(prev).add(id));
   }, []);
 
+  const moveChart = useCallback((id: string, before?: string, direction?: number) => {
+    setDynamicCharts(previous => {
+      const from=previous.findIndex(c=>c.id===id);
+      const target=direction!==undefined?Math.max(0,Math.min(previous.length-1,from+direction)):previous.findIndex(c=>c.id===before);
+      if(from<0||target<0||from===target)return previous;
+      const next=[...previous];const [item]=next.splice(from,1);next.splice(target,0,item);return next;
+    });
+  }, []);
   const addDynamicChart = useCallback((templateId: string, config: DynamicChartConfig) => {
     setDynamicCharts((prev) => [
       ...prev,
@@ -529,7 +562,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
 
     // Raw time-series reads can be large. They are only useful in the chart
     // workspace, so a restored view no longer starts them on the assessment.
-    if (workspace !== 'charts') {
+    if (workspace !== 'charts' || !activePanels.has('timeseries')) {
       setTimeseriesLoadingKeys(new Set());
       setLoading(false);
       return;
@@ -660,7 +693,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
       setTimeseriesLoadingKeys(new Set());
       setLoading(false);
     };
-  }, [selectedSeriesList, startIso, endIso, refreshNonce, workspace]);
+  }, [selectedSeriesList, startIso, endIso, refreshNonce, workspace, activePanels]);
 
   const seriesDataList = useMemo(
     () => selectedSeriesList.flatMap((s) => {
@@ -785,6 +818,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
   );
 
   return (
+    <GridFilterContext.Provider value={pageFilter}>
     <SectionExpansionContext.Provider value={sectionExpansion}>
     <div className="grid-theme-scope dashboard-shell h-screen flex flex-col bg-[var(--grid-bg)] text-[var(--grid-text)] overflow-hidden">
       <header className="dashboard-topbar">
@@ -819,10 +853,9 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
         <WorkspaceRail page={page} value={workspace} onChange={setWorkspace} mapHref={mapHref} />
         <main className="workspace-main">
           <section className="analysis-context-bar" aria-label={page === 'evaluation' ? 'What the evaluation covers' : 'Calculation'}>
-            {page === 'charts' && <span className="grid-form-label">Calculation · each chart chooses its own equipment, grid and voltage level</span>}
             <div className="flex flex-wrap items-start gap-3">
               <AnalysisPicker refreshKey={refreshNonce} />
-              {page === 'evaluation' && <EvaluationScopeBar refreshKey={refreshNonce} />}
+              <EvaluationScopeBar refreshKey={refreshNonce} networkFilters={page !== 'charts'} />
                 <div className="flex flex-col">
                   <span aria-hidden className="mb-1 block h-4 text-xs">&nbsp;</span>
                   <button
@@ -867,11 +900,11 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
                   {/* Chart content */}
                   <div className="space-y-4 px-4 pb-16">
                     {activePanels.has('timeseries') && (
-                    <SectionCard id="timeseries-panel" title="Time series overlay" hint={CHART_HINTS.timeseries} actions={<RemovePanelButton onRemove={() => hidePanel('timeseries')} label={REMOVABLE_PANEL_LABELS.timeseries} />}>
+                    <SectionCard id="timeseries-panel" persistKey="timeseries-panel" title="Time series overlay" hint={CHART_HINTS.timeseries} actions={<RemovePanelButton onRemove={() => hidePanel('timeseries')} label={REMOVABLE_PANEL_LABELS.timeseries} />}>
                       <div id="timeseries-overview-panel">
                         <div className="flex items-center justify-between mb-2">
                           <div className="flex items-center">
-                            {loading && <span className="text-xs text-yellow-400">Loading...</span>}
+                            {loading && <CoffeeLoader size="sm" label="Loading …" />}
                           </div>
                           <span className="text-xs text-gray-500">
                             {seriesDataList.reduce((sum, s) => sum + s.data.length, 0).toLocaleString()} points
@@ -887,7 +920,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
                         </div>
                         {timeseriesRefreshing && seriesDataList.length === 0 ? (
                           // First load: nothing to show yet.
-                          <GeneratingLoader minHeight={400} />
+                          <CoffeeLoader minHeight={400} label="Diagramm wird berechnet …" />
                         ) : (
                           // Refresh with data already present: keep the old chart
                           // visible under a thin progress bar for perceived speed,
@@ -941,12 +974,13 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
                       </div>
                     )}
 
-                    <SectionCard id="custom-charts-panel" className="custom-charts-panel" title="Added charts" hint={CHART_HINTS.custom} actions={dynamicCharts.length > 0 ? (
+                    <SectionCard id="custom-charts-panel" persistKey="custom-charts-panel" className="custom-charts-panel" title="Added charts" hint={CHART_HINTS.custom} actions={dynamicCharts.length > 0 ? (
                       <button type="button" onClick={clearAllDynamicCharts} className="text-xs text-gray-400 transition-colors hover:text-red-400">Delete all charts</button>
                     ) : undefined}>
                       {dynamicCharts.length > 0 && (
-                        <>
+                        <div className="custom-chart-layout">
                           {dynamicCharts.map((chart) => (
+                            <ChartFrame key={chart.id} chart={chart} onMove={moveChart} resizableHeight={!!getTemplate(chart.templateId)?.analytical} onResize={size=>updateDynamicChartConfig(chart.id,{...chart.config,...size})}>
                             <DynamicChartCard
                               key={chart.id}
                               instance={chart}
@@ -958,8 +992,9 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
                               onUpdateConfig={updateDynamicChartConfig}
                               resolutions={resolutions}
                             />
+                            </ChartFrame>
                           ))}
-                        </>
+                        </div>
                       )}
 
                       <button
@@ -999,5 +1034,6 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
       signalPicker={signalPicker}
     />
     </SectionExpansionContext.Provider>
+    </GridFilterContext.Provider>
   );
 }

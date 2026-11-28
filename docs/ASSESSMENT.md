@@ -1,4 +1,4 @@
-# Outage assessment and evaluation across all scenarios
+# GridLens assessment and evaluation across all scenarios
 
 ## Views added in phase 3
 
@@ -11,7 +11,7 @@
   paths and windows, settings, native result objects, optional time). Its `limitations` list what is not recorded;
   rebuilding is PowerFactory's job.
 - Header: **Voltage level** filter (nominal kV of the master data), **Copy link** (pins analysis, grid and level as
-  `?analysis=…&grid=…&kv=…`). Every chart offers a PNG download; the detail table, the time point and the asset view
+  `?analysis=…&grid=…&kv=…`). Every chart offers a PNG download; the equipment lists of the network state matrix, the time point and the asset view
   a CSV download.
 
 ## Limits, large analyses, bookmarks (phase 3b)
@@ -47,15 +47,14 @@ The navigation and the page follow the path of an assessment:
 | Assessment overview | What verdicts, extremes and calculation context apply; network state matrix and verdict per grid |
 | Outage analysis | Key figures of the chosen scenario |
 | Loading analysis | Verdict per scenario with its statements, distribution over the period, change against REF, which elements |
-| Scenario comparison | Matrix, ranked charts and the detail table of the comparison cases |
+| Scenario comparison | Matrix and ranked charts of the comparison cases |
 | Voltage | Which busbar leaves the band? |
 | Matrix | Which equipment is loaded how much in which scenario? |
 | Scenario comparison | Ranked loading, overload duration and loading change for the chosen comparison cases, with a configurable limit per plot |
-| Detail table | Every number, sortable |
 
 The **Grid** dropdown in the filter bar restricts the whole page to one PowerFactory grid (ElmNet),
-e.g. *D7 Grid*: the equipment dropdown, key figures, verdicts, distributions, voltage, matrix, charts,
-detail table and the added scenario charts. The grid of an element comes from its stored PowerFactory
+e.g. *D7 Grid*: the equipment dropdown, key figures, verdicts, distributions, voltage, matrix, charts
+and the added scenario charts. The grid of an element comes from its stored PowerFactory
 path, so it works for databases written before the filter existed. The choice is remembered per browser.
 
 Heavy sections load only when they come close to the viewport (see "Large databases").
@@ -70,7 +69,7 @@ header of every workspace; added time series are drawn under **Charts** (elsewhe
 
 | View | Grid | Voltage level |
 |---|---|---|
-| Assessment, matrix, comparison, detail table, scenario charts of **Add chart** | yes | yes |
+| Assessment, matrix, comparison, scenario charts of **Add chart** | yes | yes |
 | Network at a time, network map (elements outside are greyed) | yes | yes |
 | n-1 review and n-1 charts | the overloaded branch lies there (the failing one may lie anywhere) | yes |
 | Compare A against B (elements) | yes | yes |
@@ -175,7 +174,7 @@ dictionary per value, and are sent without a second encoding pass: a year at 15 
    when they come close to the viewport or the navigation jumps to them. Only then are their code and
    data loaded.
 5. Matrix and table first show the most conspicuous equipment and page on. Above 60 rows (all equipment of a large
-   grid, many busbars, a long detail table) only the rows around the visible part are rendered; the browser's page
+   grid, many busbars, a long table) only the rows around the visible part are rendered; the browser's page
    search then finds only those rows, the table filters find all of them.
 6. Distributions are cached in the server as well; the same filter again reads nothing. The status of the PowerFactory
    script (`/outage-management`, asked every 3 s) carries an ETag: unchanged, the server answers with an empty 304.
@@ -237,11 +236,16 @@ browser.
 
 ## Network state matrix and verdict per grid
 
+A click on a state or an arrow lists its equipment as a table: equipment, class, grid, kV, the value (or the two
+compared values with their difference), the contingency and the finding. Every column sorts and filters, the search
+covers equipment, grid and contingency, and **CSV** downloads all filtered rows. The former *Detailed equipment
+table* under the scenario comparison was removed on 28.11.2026.
+
 - **Network state matrix** (Assessment, chosen scenario): n-0 (REF), n-0' (planning case), n-1 (REF with contingencies)
   and (n-1)' (planning case with contingencies), each assessed on its own (its equipment beyond the limit), and the four
   comparisons: n-0 → n-0' (caused or aggravated by the outage, relieved), n-1 → (n-1)' (new or worse, better or
   resolved, same branch, worst contingency), n-0 → n-1 and n-0' → (n-1)' (critical only with a contingency). A click
-  lists the equipment. n-1 comes from `GET /api/simulation/scenarios/{id}/n1-states` (branches PowerFactory recorded
+  lists the equipment. The tables add, where a value exists: limit and exceedance, n-0 and n-0', the largest change at the same time step, hours above 100/110/120 %, overload intensity, LODF, for contingencies the time, the loading before it, the hours above the limit and the number of critical contingencies, and for busbars the voltage ranges. n-1 comes from `GET /api/simulation/scenarios/{id}/n1-states` (branches PowerFactory recorded
   above the recording limit, in the evaluation scope and time range); equipment the scenario switches off is no finding
   of it. A sweep that was not calculated reads "not calculated", never "within limits".
 - **Verdict per grid and scenario** (Assessment): the same verdict as for the whole network, restricted to the branches
@@ -263,7 +267,7 @@ follow the same range (whole delivered hours).
 
 ## Intensity and coincident voltage change
 
-- **Intensity** (detail table, column *Intensity PP·h*): sum of (loading − first limit) × hours over the time steps above
+- **Intensity** (value of every scenario cell, no table column since the detail table was removed): sum of (loading − first limit) × hours over the time steps above
   it inside the outage windows, the largest over the scenarios, REF in the same windows in brackets (`window_intensity`,
   `ref_window_intensity`; `intensity` over the whole period).
 - **ΔU** is the change at the same time step on the side closer to the band: the largest drop (`delta_down`) for the

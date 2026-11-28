@@ -10,6 +10,7 @@ import { filterRows, TEXT_FILTER_HELP } from '../../util/textFilter';
 import FilterTh, { FilterStatus } from '../table/FilterTh';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import type { ColumnDef } from '../../util/columnFilter';
+import CoffeeLoader from '../ui/CoffeeLoader';
 
 /** GET /maps/{name}/values?display=true: m/lo/up only when the layout token is new. */
 interface Values { scenario_id: string; t: number; in_window: boolean; v: (number | null)[]; off: number[];
@@ -166,7 +167,7 @@ export default function MapScenarioComparison({ map, elements, mask, filter, sce
       {error && <p className="nw-error" role="alert">{error}</p>}
       {!map ? <p className="nw-empty">Keine Netzkarte geladen.</p>
         : !scenarios.length ? <p className="nw-empty">Keine Szenarien.</p>
-        : !current && !error && !nothingToLoad ? <p className="nw-empty" aria-busy>Szenariowerte werden geladen …</p> :
+        : !current && !error && !nothingToLoad ? <CoffeeLoader label="Szenariowerte werden geladen …" /> :
         <div className="nw-table-scroll"><table className="nw-table nw-compare-table"><thead><tr>
           <FilterTh table={table} column="code" /><FilterTh table={table} column="name" /><FilterTh table={table} column="maxLoading" />
           <FilterTh table={table} column="warning" title="Leitungen und Transformatoren ab der Warngrenze" />

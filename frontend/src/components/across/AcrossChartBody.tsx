@@ -12,6 +12,7 @@ import { readAcrossColors } from '../../util/acrossColors';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import type { ChartKind } from '../charts/chartTemplates';
 import type { DynamicChartConfig } from '../../util/dynamicCharts';
+import CoffeeLoader from '../ui/CoffeeLoader';
 
 type Colors = ReturnType<typeof readAcrossColors>;
 type Group = { id: string; code: string; name: string };
@@ -111,7 +112,7 @@ export default function AcrossChartBody({ kind, config }: { kind: ChartKind; con
 
   if (error && !data) return <div className="ab-empty" role="alert">{error}</div>;
   if (!analysis || !restricted || restricted.scenarios.length === 0) {
-    return <div className="ab-empty" aria-busy={loading}>{loading || total > 0 ? 'Loading scenarios …' : 'No calculated scenarios yet.'}</div>;
+    return loading || total > 0 ? <CoffeeLoader label="Loading scenarios …" /> : <div className="ab-empty">No calculated scenarios yet.</div>;
   }
   const progress = loading && shown < total && <div className="ab-progress" role="status">Scenarios {shown} / {total}</div>;
   const noChoice = (config.elementIds?.length ?? 0) === 0;

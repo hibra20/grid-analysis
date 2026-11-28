@@ -10,13 +10,32 @@ dashboard reads both. New archive restorations retain Parquet. PowerFactory writ
 dashboard can additionally import explicit Redispatch deliveries through the same serialized write lock.
 The SQLite file uses WAL mode, so reading never blocks the script and the script never blocks a reader.
 
-Layout version: **23** (`PRAGMA user_version`; results schema 2 in `schema_migrations`). The tables are defined in
+Layout version: **24** (`PRAGMA user_version`; results schema 2 in `schema_migrations`). The tables are defined in
 `backend/app/analysis/migrations/002_analysis.sql` (results), `backend/app/simulation/store.py` (PowerFactory bridge,
 summaries, views) and `backend/app/simulation/gridlens_store.py` (analyses, master data, native results). An older
-file is brought up to date once when it is opened. Layout 22 adds `gl_n1_pairs` (per sweep, contingency and overloaded branch: highest loading after the contingency, its time and the study times above the limit; written at import so the n-1 pairs chart never aggregates raw cells; results carry `metadata.n1_pairs = 1`); layout 23 its rank index. Layout 21 adds `rd_reference_hours` for explicit reference-run Redispatch costs. Layout 20 adds the cross-analysis table `map_element_links(map_id, figma_id, element_id)` with a composite primary key on the first two columns. [Figma mapping guide](FIGMA-ZUORDNUNG.md). Layout 19 indexes generator lookups and hourly Redispatch reads. Layout 18 adds `rd_imports` and `rd_hours`, defined in
+file is brought up to date once when it is opened. Layout 24 adds `gl_assets` and `gl_element_assets` (durable equipment identity across analyses, see Identity below); they are filled for analyses imported from then on, nothing older is changed. Layout 22 adds `gl_n1_pairs` (per sweep, contingency and overloaded branch: highest loading after the contingency, its time and the study times above the limit; written at import so the n-1 pairs chart never aggregates raw cells; results carry `metadata.n1_pairs = 1`); layout 23 its rank index. Layout 21 adds `rd_reference_hours` for explicit reference-run Redispatch costs. Layout 20 adds the cross-analysis table `map_element_links(map_id, figma_id, element_id)` with a composite primary key on the first two columns. [Figma mapping guide](FIGMA-ZUORDNUNG.md). Layout 19 indexes generator lookups and hourly Redispatch reads. Layout 18 adds `rd_imports` and `rd_hours`, defined in
 `backend/app/simulation/redispatch.py`: immutable delivery revisions and supplied hourly MWh, EUR/MWh and exact
 signed costs. These are distinct from native power-flow measurements and included in analysis archives.
 The import contract is described in [REDISPATCH.md](REDISPATCH.md).
+
+## Messgrößen und Spaltenbeschreibungen
+
+Jede Spalte jeder Tabelle ist mit Bedeutung und Einheit beschrieben: im Graphen
+[database-graph.html](database-graph.html) (Abschnitt „Was jede Tabelle bedeutet“, mit Suche und „Alle Spalten
+aufklappen“) und als Text in [DATABASE_VARIABLES.md](DATABASE_VARIABLES.md). Jede Messgröße eines Betriebsmittels
+ist eine eigene Zeitreihe (`analysis_series`) mit einem Wert je Zeitpunkt; `NULL` bedeutet „kein gültiger Wert“.
+
+| Messgröße | `metric_id` | Einheit | PowerFactory-Variable | In der QDS aufgezeichnet |
+|---|---|---|---|---|
+| Auslastung | `loading` | % | `c:loading` | Leitungen, Transformatoren |
+| Spannung | `voltage` | p.u. | `m:u` | Sammelschienen |
+| Wirkleistung P | `active_power` | MW | `m:P:bus1` / `m:P:bushv` | Zweige, Lasten, Erzeuger, externe Netze |
+| Blindleistung Q | `reactive_power` | Mvar | `m:Q:bus1` / `m:Q:bushv` | Zweige, Lasten, Erzeuger, externe Netze |
+| Strom I | `current` | kA | `m:I:bus1` / `m:I:bushv` | Zweige, Lasten, Erzeuger, externe Netze |
+
+P, Q und I werden seit dem 28.11.2026 standardmäßig zur QDS hinzugefügt (noch nicht an einem echten
+PowerFactory-Projekt geprüft). n-1-Rechnungen speichern Auslastung und Spannung. Die Bewertung nutzt Auslastung und
+Spannung; P, Q und I stehen in Zeitreihen und Custom Charts zur Verfügung.
 
 ## Overview
 
@@ -50,6 +69,8 @@ erDiagram
     analysis_runs ||--o| pf_run_values : "values in <db>.values/<run>.parquet"
     gl_elements |o..o{ analysis_elements : "same element id"
     gl_branch_ends |o..|| gl_elements : "branch"
+    gl_assets ||--o{ gl_element_assets : "same equipment"
+    gl_elements ||--o| gl_element_assets : "is asset"
 
     gl_assessments {
         text id PK
@@ -99,7 +120,18 @@ erDiagram
         text element_id PK
         text grid "area"
         real nominal_kv
-        text mrid "NULL until verified"
+        text mrid "CIM RDF ID, else NULL"
+    }
+    gl_assets {
+        text id PK
+        text mrid "unique, NULL if unknown"
+        text first_assessment_id
+    }
+    gl_element_assets {
+        text assessment_id PK
+        text element_id PK
+        text asset_id FK
+        text match "mrid, element, new, ambiguous"
     }
     gl_branch_ends {
         text assessment_id PK
@@ -234,8 +266,8 @@ different imports are never evaluated together. Columns added in layout 10: `sta
 of the period the runs covered) and `result_schema_version` (4; 1/2/3 for earlier imports).
 
 `gl_elements` holds the master data of every monitored element of an analysis: `element_id` (the internal key below),
-`name`, `class_name`, `path`, `grid`, `nominal_kv` and `mrid`. `mrid` stays NULL until a verified source supplies the
-CGMES mRID; nothing is guessed.
+`name`, `class_name`, `path`, `grid`, `nominal_kv` and `mrid`. `mrid` is the PowerFactory object's CIM RDF ID (`cimRdfId`, since 28.11.2026; to be
+confirmed on a real project) and NULL when it has none or several different ones; nothing is guessed.
 
 A file of layout 9 is brought to layout 10 when it is opened: the new columns are added, every scenario gets the
 analysis named in its provenance, and each analysis gets its result kinds, paths, period and a status inferred from
@@ -271,10 +303,37 @@ Every value the API cannot give as a number carries a state from one versioned c
 
 | Identifier | Built from | Stable across |
 |---|---|---|
-| element `id` | SHA-256 of `<project path>|<element path>` | all runs and calculations of one project; renaming or moving the element in PowerFactory starts a new identity. The CGMES mRID (`gl_elements.mrid`) is kept beside it once a verified source supplies it |
+| element `id` | SHA-256 of `<project path>|<element path>` | all runs and calculations of one project; renaming or moving the element in PowerFactory starts a new identity. The CGMES mRID (`gl_elements.mrid`) is kept beside it and links the element to its asset (below) |
 | outage id | SHA-256 of the planned outage's PowerFactory path | all calculations |
 | `outage_key` | the sorted outage ids of a scenario, comma-separated | scenarios with the same outages |
 | run `id` | random per stored run (REF and every case); a scenario is `<assessment id>-<case id>` | – |
+
+### Identity across analyses (layout 24)
+
+`gl_assets` is a piece of equipment independent of any analysis; `gl_element_assets` says which asset each element
+of an analysis is (`app/simulation/assets.py`, written when an import completes). `match` records the evidence:
+
+| match | Meaning |
+|---|---|
+| `mrid` | same mRID as an asset seen before; the only confirmed match (renaming and moving are recognised) |
+| `element` | same element id (project and object path), not confirmed by an mRID |
+| `new` | first sighting |
+| `ambiguous` | several elements of the analysis carry this mRID, so it is used for none of them |
+
+An element with another mRID at a known path is another asset. Names are never used. Analyses imported before layout
+24 have no links and are not back-filled. `element_id` stays the key of all results; no view reads the asset tables
+yet.
+
+### Consistency check
+
+```
+backend/.venv/bin/python scripts/check_database.py <database.sqlite3> [--quick] [--json]
+```
+
+Reads only. It runs SQLite's `quick_check` and `foreign_key_check`, follows the references the schema does not
+declare (results to runs, n-1 summaries to columns and contingencies, map links, asset links), reports incomplete
+analyses and repeated mRIDs, and verifies every value file against `pf_run_values` (present, size, SHA-256, row
+count) and lists files no run refers to. Exit code 1 when there are errors. `--quick` skips the checksums.
 
 The grid (ElmNet) of an element is the folder name before `.ElmNet` in its `path`
 (`…\D7 Grid.ElmNet\L1.ElmLne` → `D7 Grid`); the views below provide it as the column `grid`.

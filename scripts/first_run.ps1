@@ -11,11 +11,11 @@ New-Item -ItemType Directory -Force -Path $Tools | Out-Null
 $lock = $null
 try { $lock = [IO.File]::Open((Join-Path $Tools 'first-run.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
 catch {
-  [void][Windows.Forms.MessageBox]::Show('Die Einrichtung läuft bereits. Bitte warten und danach das PowerFactory-Skript erneut starten.', 'Outage Assessment')
+  [void][Windows.Forms.MessageBox]::Show('Die Einrichtung läuft bereits. Bitte warten und danach das PowerFactory-Skript erneut starten.', 'GridLens')
   exit 1
 }
 $form = New-Object Windows.Forms.Form
-$form.Text = 'Outage Assessment - Erste Einrichtung'
+$form.Text = 'GridLens - Erste Einrichtung'
 $form.ClientSize = New-Object Drawing.Size(660, 330)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
@@ -93,7 +93,7 @@ try {
   [Windows.Forms.Application]::DoEvents()
 } catch {
   $code = 1
-  [void][Windows.Forms.MessageBox]::Show($form, $_.Exception.Message, 'Outage Assessment - Einrichtung fehlgeschlagen', 'OK', 'Error')
+  [void][Windows.Forms.MessageBox]::Show($form, $_.Exception.Message, 'GridLens - Einrichtung fehlgeschlagen', 'OK', 'Error')
 } finally {
   $form.Close()
   $form.Dispose()

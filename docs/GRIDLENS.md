@@ -10,7 +10,7 @@ is optional. PowerFactory needs Python 3.12 or newer.
 
 1. The starter starts the local dashboard server at once (or reuses the one
    that serves this database) and lets it come up in the background.
-2. The Outage Assessment 8.2 Qt case manager opens: cases, outage
+2. The GridLens 8.2 Qt case manager opens: cases, outage
    assignments, fixed background outages, settings, network filters and
    calculation choices, exactly as in main_qt.py.
 3. Start the calculation: REF and every independent QDS case, then the
@@ -118,7 +118,7 @@ The read-only prefix is `/api/simulation/gridlens`:
 |---|---|
 | `/assessments` | Imported assessments, native run ID and settings |
 | `/assessments/{id}` | Assessment, cases, definitions, result references and failures |
-| `/assessments/{id}/elements?offset=0&limit=1000` | Master data of the analysis: internal key, name, class, path, grid, nominal kV, mRID (NULL until verified) |
+| `/assessments/{id}/elements?offset=0&limit=1000` | Master data of the analysis: internal key, name, class, path, grid, nominal kV, mRID (the CIM RDF ID, NULL when the object has none) |
 | `/results/{id}` | Source object, kind, state, recording limits and requested/actual study times |
 | `/results/{id}/columns?offset=0&limit=200` | Monitored objects, stable IDs, PF variables and units |
 | `/results/{id}/contingencies?offset=0&limit=100` | Native fault identities and outaged equipment |
@@ -272,6 +272,20 @@ Its samples cover up to 10 result objects, 3 study-time subresults per object, 8
 diagnostic sample, not proof that every cell of a large sweep is valid. It contains model/equipment names and
 paths and remains on the PC. A missing database is reported without creating or migrating one.
 
+
+## Open SQLite: file browser
+
+**Open SQLite** shows a file manager for the folders of the PC the dashboard runs on: places (folder of the open
+database, Home, Desktop, Documents, Downloads) and drives or mounted volumes on the left, **Back** / **Forward** /
+**Up**, a clickable path bar (the pencil lets you type or paste a folder or file path), **Search this folder** and a
+list sortable by name, date and size. Folders and `.sqlite3`, `.sqlite`, `.db`, `.db3` files are listed; **Show all
+files** and **Show hidden items** widen the list. A click selects a file, a double click or **Enter** loads it;
+arrow keys move the selection, **Backspace** goes up, **Alt + ← / →** go back and forward.
+
+A web page never learns a file's full path, so `GET /api/simulation/database/files` lists the folder on the server.
+It reads names, sizes and dates only, answers local requests only and is disabled (HTTP 403) wherever switching the
+database is disabled. A folder without permission is reported as such (macOS asks once before the Terminal may read
+Desktop, Documents or Downloads).
 
 ## Database contents overview
 

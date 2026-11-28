@@ -58,7 +58,7 @@ def select_database(value):
                 schema.check_version(db)  # an earlier version is named as such, not as "not a results database"
             if not required.issubset(tables):
                 raise ValueError(
-                    "The file is not an Outage Assessment results database."
+                    "The file is not an GridLens results database."
                 )
             if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                 raise ValueError("The SQLite database is corrupt.")

@@ -4,9 +4,19 @@
  */
 import './CoffeeLoader.css';
 
-export default function CoffeeLoader({ label = 'Loading database …' }: { label?: string }) {
+export type CoffeeSize = 'sm' | 'md' | 'lg';
+
+/** The size that fits the area being filled: a line of a panel, a card, or a whole view. */
+const sizeFor = (minHeight: number): CoffeeSize => (minHeight >= 360 ? 'lg' : minHeight >= 160 ? 'md' : minHeight > 0 ? 'sm' : 'md');
+
+/** The one loading indicator of the dashboard. `minHeight` reserves the area, so content does not jump in. */
+export default function CoffeeLoader({ label = 'Loading …', size, minHeight = 0 }: {
+  label?: string; size?: CoffeeSize; minHeight?: number;
+}) {
+  const shown = size ?? sizeFor(minHeight);
   return (
-    <div className="flex flex-col items-center gap-2 py-4" role="status" aria-live="polite" aria-busy="true">
+    <div className={`coffee-loading coffee-loading--${shown}`} style={minHeight ? { minHeight } : undefined}
+      role="status" aria-live="polite" aria-busy="true">
       <div className="coffee-loader" aria-hidden="true">
         <div className="coffee-loader__cup">
           <div className="coffee-loader__handle" />
@@ -16,7 +26,7 @@ export default function CoffeeLoader({ label = 'Loading database …' }: { label
         </div>
         <div className="coffee-loader__dots">..........................</div>
       </div>
-      <p className="text-center text-sm text-[var(--grid-muted)]">{label}</p>
+      <p className="coffee-loading__label">{label}</p>
     </div>
   );
 }

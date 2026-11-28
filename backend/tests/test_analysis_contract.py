@@ -180,7 +180,7 @@ def test_a_file_of_the_previous_layout_is_brought_up_to_date_with_its_analyses(t
         ALTER TABLE pf_scenarios DROP COLUMN analysis_id;
         ALTER TABLE gl_assessments DROP COLUMN status; ALTER TABLE gl_assessments DROP COLUMN calculation_types;
         ALTER TABLE gl_assessments DROP COLUMN period_start; ALTER TABLE gl_assessments DROP COLUMN period_end;
-        DROP TABLE gl_elements;
+        DROP TABLE gl_element_assets; DROP TABLE gl_assets; DROP TABLE gl_elements;
         PRAGMA user_version = 9;
     ''')
     db.close()

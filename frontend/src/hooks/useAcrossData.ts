@@ -61,6 +61,8 @@ export interface AcrossLoad {
   shown: number;
   failed: number;
   loading: boolean;
+  /** Every scenario of this calculation has been fetched (or failed) at least once since it was opened or refreshed. */
+  settled: boolean;
   error: string;
   failures: string[];
 }
@@ -82,6 +84,9 @@ export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelectio
   const [peerTick, setPeerTick] = useState(0);
   const self = useRef({});
   const range = useTimeRange();
+  const opened = `${analysis}|${refreshKey}`;
+  const openedNow = useRef(opened);
+  const [settledFor, setSettledFor] = useState('');
 
   useEffect(() => {
     const owner = self.current;
@@ -92,6 +97,7 @@ export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelectio
   // The index (cheap) whenever the analysis or the data change.
   useEffect(() => {
     let active = true;
+    openedNow.current = `${analysis}|${refreshKey}`;
     setLoading(true);
     setIndex(null);
     setParts({});
@@ -107,7 +113,7 @@ export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelectio
         setError('');
         announce(idx.scenarios.map((scenario) => scenario.id).join(','), self.current);
       } catch (failure) {
-        if (active) { setError(loadError(failure).message); setLoading(false); }
+        if (active) { setError(loadError(failure).message); setLoading(false); setSettledFor(openedNow.current); }
       }
     })();
     return () => { active = false; };
@@ -174,7 +180,7 @@ export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelectio
       } catch (failure) {
         if (active) setError(loadError(failure).message);
       } finally {
-        if (active) setLoading(false);
+        if (active) { setLoading(false); setSettledFor(openedNow.current); }
       }
     })();
     return () => { active = false; if (timer !== undefined) clearTimeout(timer); };
@@ -188,5 +194,5 @@ export function useAcrossData(refreshKey: number, filter?: { grid?: GridSelectio
   const data = useMemo(() => (merged ? applyScope(restrictToGrid(merged, grid, kv), scope) : null), [merged, grid, kv, scope]);
   const total = index ? index.scenarios.filter((scenario) => !scope.cases.includes(scenario.id)).length : 0;
   const failed = index ? index.scenarios.filter((scenario) => parts[scenario.id] === null).length : 0;
-  return { data, total, shown: data?.scenarios.length ?? 0, failed, loading, error, failures: Object.values(failures) };
+  return { data, total, shown: data?.scenarios.length ?? 0, failed, loading, settled: settledFor === opened, error, failures: Object.values(failures) };
 }

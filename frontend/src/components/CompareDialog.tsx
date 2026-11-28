@@ -8,6 +8,7 @@ import { useGridFilter } from '../hooks/useGridFilter';
 import FilterTh, { FilterStatus } from './table/FilterTh';
 import { useColumnFilters } from '../hooks/useColumnFilters';
 import type { ColumnDef } from '../util/columnFilter';
+import CoffeeLoader from './ui/CoffeeLoader';
 
 const ANALYSIS_COLUMNS: ColumnDef<AnalysisInfo>[] = [
   { key: 'created', label: 'Created', type: 'text', value: (a) => a.created_at ?? a.name },
@@ -125,7 +126,7 @@ export default function CompareDialog({ refreshKey }: { refreshKey: number }) {
           </select>
           <span className="ab-sub">Tick two analyses: the earlier is A, the later B.</span>
         </div>
-        {analyses === null && open && <div className="ab-empty" aria-busy>Loading analyses …</div>}
+        {analyses === null && open && <CoffeeLoader size="md" label="Loading analyses …" />}
         {analyses !== null && <FilterStatus table={analysisTable} noun="analyses" />}
         {analyses !== null && (
           <div className="ab-compare__scroll ab-compare__list">
@@ -155,7 +156,7 @@ export default function CompareDialog({ refreshKey }: { refreshKey: number }) {
           </div>
         )}
         {error && <p role="alert" className="ab-dialog__limits">{error}</p>}
-        {picked.length === 2 && !comparison && !error && <div className="ab-empty" aria-busy>Comparing …</div>}
+        {picked.length === 2 && !comparison && !error && <CoffeeLoader size="md" label="Comparing …" />}
         {comparison && <AnalysisResult data={comparison} pair={pair} onPair={setPair} />}
       </dialog>
     </>
@@ -312,7 +313,7 @@ export function ElementComparison({ a, b }: { a: string; b: string }) {
         </div>
       </div>
       {error && <p role="alert" className="ab-dialog__limits">{error}</p>}
-      {!data && !error && <div className="ab-empty" aria-busy>Comparing elements …</div>}
+      {!data && !error && <CoffeeLoader size="md" label="Comparing elements …" />}
       {data && (
         <>
           <Checks checks={data.checks} />
@@ -321,7 +322,7 @@ export function ElementComparison({ a, b }: { a: string; b: string }) {
             (more than {data.tolerance}{unit}) · {loading ? 'highest loading in the outage window' : 'lowest … highest voltage in the outage window'}
           </p>
           <FilterStatus table={table} noun="elements" />
-          {table.engaged && !everything && <p className="ab-sub" role="status">Loading every element for the column filters …</p>}
+          {table.engaged && !everything && <CoffeeLoader size="sm" label="Loading every element for the column filters …" />}
           <div className="ab-compare__scroll">
             <table className="ab-table">
               <thead><tr><FilterTh table={table} column="name" /><FilterTh table={table} column="grid" /><FilterTh table={table} column="kv" className="ab-num" />

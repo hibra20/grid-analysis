@@ -74,6 +74,9 @@ def test_the_n1_states_name_the_overloaded_branches_of_both_sweeps(tmp_path, mon
         assert states['n-1']['available'] and states["(n-1)'"]['available']
         (n1,), (prime,) = states['n-1']['elements'].values(), states["(n-1)'"]['elements'].values()
         assert (n1['post'], prime['post']) == (118.0, 130.0)
+        for entry in (n1, prime):
+            assert entry['hours_over'] > 0 and entry['contingencies'] >= 1
+            assert {'pre', 'nominal_kv'} <= set(entry)
         grid = n1['grid']
         excluded = get(f'/scenarios/{sid}/n1-states', xgrid=f'["{grid}"]').json()
         assert excluded['n-1']['elements'] == {}, 'a branch in an excluded grid is not counted'

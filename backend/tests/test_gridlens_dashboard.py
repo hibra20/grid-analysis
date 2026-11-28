@@ -722,9 +722,45 @@ def test_default_variables_and_parallel_computation_are_set_for_the_run_and_rest
     assert seen and all(parallel == 1 for parallel, _ in seen)
     assert all(set(gl.DEFAULT_VARIABLES) <= selected for _, selected in seen)
     assert app.qds.iEnableParal == 0
-    # Only the variable sets Outage Assessment added are removed; the user's own selection stays.
+    # Only the variable sets GridLens added are removed; the user's own selection stays.
     assert {(m.classnm, tuple(m.vars)) for m in app.original_result.monitors} == {
         ('ElmLne', ('c:loading',)), ('ElmTerm', ('m:u',))}
+
+
+def test_power_and_current_of_branches_and_injections_are_recorded_next_to_loading_and_voltage():
+    recorded = set(gl.DEFAULT_VARIABLES)
+    for kind, side in (('ElmLne', 'bus1'), ('ElmTr2', 'bushv'), ('ElmLod', 'bus1'), ('ElmSym', 'bus1')):
+        assert {(kind, 'm:P:' + side), (kind, 'm:Q:' + side), (kind, 'm:I:' + side)} <= recorded
+    # The assessed variables come first, so a refused extra variable never costs the assessment.
+    assert gl.DEFAULT_VARIABLES[:4] == gl.ASSESSMENT_VARIABLE_SET
+    assert not any(kind == 'ElmTerm' and variable != 'm:u' for kind, variable in recorded)
+    stored = {bridge.STANDARD_METRICS[variable] for _kind, variable in recorded}
+    assert stored == {'loading', 'voltage', 'active_power', 'reactive_power', 'current'}
+
+
+@pytest.mark.parametrize('value, expected', [
+    (['_17086487-56ba-4979-b8de-064025a6b4da'], '_17086487-56ba-4979-b8de-064025a6b4da'),
+    ('  _abc  ', '_abc'), (['', '_abc', '_abc'], '_abc'),
+    ([], None), ([''], None), (None, None), (['_a', '_b'], None), (5, None),
+])
+def test_the_mrid_is_the_cim_rdf_id_and_never_guessed(value, expected):
+    assert bridge.cim_rdf_id(PFObject('Line 1', 'ElmLne', cimRdfId=value)) == expected
+    assert bridge.cim_rdf_id(PFObject('Line 1', 'ElmLne')) is None
+
+
+def test_the_import_stores_the_mrid_beside_the_unchanged_element_key(native):
+    app, path = native
+    result = app.original_result
+    owners = {id(owner): owner for owner in getattr(result, 'objects', ()) if getattr(owner, 'kind', '') == 'ElmLne'}
+    lines = list(owners.values()) or [obj for obj in app.GetCalcRelevantObjects('*.ElmLne')]
+    assert lines, 'the fixture has no line'
+    lines[0].cimRdfId = ['_line-mrid']
+    outcome = bridge.run_assessment(app, path)
+    with closing(ScenarioStore(path)) as store:
+        rows = dict(store.db.execute('SELECT name, mrid FROM gl_elements WHERE assessment_id=? AND class_name=?',
+                                     (outcome['assessment_id'], 'ElmLne')))
+    assert rows[lines[0].loc_name] == '_line-mrid'
+    assert all(mrid is None for name, mrid in rows.items() if name != lines[0].loc_name)
 
 
 class UnconvergedResult(Result):

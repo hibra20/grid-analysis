@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { isWorkspaceId, type WorkspaceId } from '../util/workspaces';
 
-/** Follow the actual scroll container, including layout changes as deferred sections mount. */
-export function useWorkspaceScroll(rootRef: RefObject<HTMLDivElement | null>, initial: WorkspaceId, onActive: (id: WorkspaceId) => void) {
-  const pending = useRef<WorkspaceId | null>(initial === 'assessment' ? null : initial);
+/**
+ * Follow the actual scroll container, including layout changes as deferred sections mount. `restore` is the position
+ * the page was left at; it wins over the jump to the initial section.
+ */
+export function useWorkspaceScroll(rootRef: RefObject<HTMLDivElement | null>, initial: WorkspaceId, onActive: (id: WorkspaceId) => void, restore = 0) {
+  const pending = useRef<WorkspaceId | null>(initial === 'assessment' || restore > 0 ? null : initial);
+  // Held until the user scrolls, clicks or types: the content grows back while charts load.
+  const restoreTop = useRef<number | null>(restore > 0 ? restore : null);
   const navigate = useCallback((id: WorkspaceId) => {
     const root = rootRef.current;
     const target = root?.querySelector<HTMLElement>(`[data-workspace="${id}"]`);
+    restoreTop.current = null;
     if (!root || !target) { pending.current = id; return; }
     pending.current = id;
     root.scrollTo({ top: root.scrollTop + target.getBoundingClientRect().top - root.getBoundingClientRect().top, behavior: 'instant' });
@@ -22,6 +28,7 @@ export function useWorkspaceScroll(rootRef: RefObject<HTMLDivElement | null>, in
       frame = 0;
       const sections = [...root.querySelectorAll<HTMLElement>('[data-workspace]')];
       for (const section of sections) resize.observe(section);
+      if (restoreTop.current !== null && Math.abs(root.scrollTop - restoreTop.current) > 1) root.scrollTo({ top: restoreTop.current, behavior: 'instant' });
       if (pending.current) {
         const target = sections.find((s) => s.dataset.workspace === pending.current);
         if (target) {
@@ -46,10 +53,10 @@ export function useWorkspaceScroll(rootRef: RefObject<HTMLDivElement | null>, in
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
     const releaseJump = (event: Event) => {
-      if (event.target instanceof Node && root.contains(event.target)) pending.current = null;
+      if (event.target instanceof Node && root.contains(event.target)) { pending.current = null; restoreTop.current = null; }
     };
     const releaseKey = (event: KeyboardEvent) => {
-      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) pending.current = null;
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) { pending.current = null; restoreTop.current = null; }
     };
     // Window capture runs before chart wheel handlers; those may stop propagation to keep Ctrl for zoom.
     window.addEventListener('wheel', releaseJump, { capture: true, passive: true });

@@ -6,28 +6,17 @@ import { filterByEquipment } from '../outageAssessment.ts';
 
 const scenario = CHART_TEMPLATES.filter((t) => t.scenarioLevel);
 
-test('the scenario evaluation charts are offered in "Add chart" and need no signals', () => {
-  const evaluation = scenario.filter((t) => t.category === 'scenarioEvaluation');
-  assert.deepEqual(evaluation.map((t) => t.kind).sort(), ['acrossDelta', 'acrossLoading', 'acrossLodf', 'acrossLodfBars', 'acrossVoltage', 'acrossVoltageDelta']);
+test('the library consolidates variants into five categories', () => {
+  assert.deepEqual(CATEGORY_ORDER, ['timeseries','distribution','correlation','scenarioEvaluation','economy']);
+  const evaluation = scenario.filter(t => t.category === 'scenarioEvaluation');
+  assert.deepEqual(evaluation.map(t=>t.kind).sort(), ['acrossLoading','acrossLodf','acrossVoltage','contingencyHeatmap','n1BeforeAfter','n1Flow','pareto'].sort());
   for (const template of evaluation) {
-    assert.equal(template.arity, 'none');
-    assert.deepEqual(template.measurements, []);
-    assert.equal(template.componentLevel, undefined);
-    assert.equal(template.needsScenarioOptions, true);
-    assert.equal(template.category, 'scenarioEvaluation');
+    assert.equal(template.arity,'none');
+    assert.equal(template.needsScenarioOptions,true);
   }
-  assert.equal(CATEGORY_ORDER[0], 'scenarioEvaluation');
-});
-
-test('the n-1 charts are their own category, read the scenario results and need no signals', () => {
-  const contingency = CHART_TEMPLATES.filter((t) => t.category === 'contingency');
-  assert.deepEqual(contingency.map((t) => t.kind).sort(), ['n1BeforeAfter', 'n1Flow']);
-  for (const template of contingency) {
-    assert.equal(template.scenarioLevel, true);
-    assert.equal(template.arity, 'none');
-    assert.deepEqual(template.measurements, []);
-  }
-  assert.equal(CATEGORY_ORDER[1], 'contingency');
+  const retired=['anomaly-score','correlation-scatter-3d-view','aggregated-trend','across-delta','across-lodf-bars'];
+  assert.ok(retired.every(id=>!CHART_TEMPLATES.some(t=>t.id===id)));
+  for (const id of ['fan-profile','calendar-heatmap','ridgeline','ramp-rate','pareto-frontier','waterfall']) assert.ok(CHART_TEMPLATES.some(t=>t.id===id));
 });
 
 test('template ids are unique and every category is listed in the picker order', () => {
@@ -49,5 +38,5 @@ test('every template works with loading and voltage data only', () => {
   }
   // The correlation charts stay.
   const ids = new Set(CHART_TEMPLATES.map((t) => t.id));
-  for (const id of ['correlation-scatter', 'correlation-scatter-3d', 'correlation-scatter-3d-view', 'correlation-matrix']) assert.ok(ids.has(id), id);
+  for (const id of ['correlation-scatter', 'correlation-matrix']) assert.ok(ids.has(id), id);
 });

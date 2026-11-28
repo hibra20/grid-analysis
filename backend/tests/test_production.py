@@ -311,28 +311,36 @@ def test_release_package_contains_what_the_powerfactory_pc_needs_and_no_secrets(
         "backend/app/main.py": "x", "backend/app/__pycache__/main.pyc": "x", "backend/pyproject.toml": 'version = "9.9.9"',
         "backend/data/results.sqlite3": "secret-data", "backend/.venv/bin/python": "x",
         "frontend/dist/index.html": "<html>", "frontend/node_modules/a.js": "x",
-        "powerfactory/start_assessment.py": "x", "powerfactory/assessment.config.json": '{"token":"secret"}',
+        "powerfactory/start_assessment.py": "x", "powerfactory/gridlens_runtime.py": "PUBLISHER_VERSION = '8.2.0'",
+        "powerfactory/.gitignore": "local files",
+        "powerfactory/assessment.config.json": '{"token":"secret"}',
         "scripts/serve.py": "x", "scripts/dashboard_launcher.py": "x", "scripts/appconfig.py": "x",
         "scripts/setup.ps1": "x", "scripts/setup.cmd": "x", "scripts/first_run.ps1": "x",
         "scripts/stop-dashboard.ps1": "x", "scripts/stop-dashboard.cmd": "x", "scripts/uninstall.ps1": "x",
-        "docs/ASSESSMENT.md": "x", "docs/DEBUGGING.md": "x", "README.md": "x",
+        "docs/ASSESSMENT.md": "x", "docs/DEBUGGING.md": "x", "README.md": "x", "RELEASE_NOTES.md": "x",
         "outage-assessment.config.json": '{"database":"x"}', "outage-assessment.config.example.json": "{}",
     }.items():
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
+    for relative in package_release.PRODUCT_FILES:
+        path=root/relative
+        if not path.exists():
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_text('Fixture product file')
     archive = package_release.build(root, tmp_path / "out")
-    assert archive.name == "outage-assessment-9.9.9.zip"
+    assert archive.name == "gridlens-v9.9.9.zip"
     names = set(zipfile.ZipFile(archive).namelist())
-    base = "outage-assessment/"
+    base = "GridLens/"
     for needed in ("backend/app/main.py", "frontend/dist/index.html", "powerfactory/start_assessment.py", "scripts/serve.py",
                    "scripts/setup.ps1", "scripts/setup.cmd", "scripts/first_run.ps1", "scripts/stop-dashboard.ps1",
-                   "scripts/stop-dashboard.cmd", "scripts/uninstall.ps1", "docs/ASSESSMENT.md", "docs/DEBUGGING.md",
+                   "scripts/stop-dashboard.cmd", "scripts/uninstall.ps1",
                    "outage-assessment.config.example.json"):
         assert base + needed in names, needed
     leaked = [n for n in names if n.endswith((".sqlite3", ".pyc")) or "/.venv/" in n or "node_modules" in n
-              or n.endswith("assessment.config.json")]
+              or n.endswith("assessment.config.json") or n.endswith("/.gitignore")]
     assert leaked == []
+    assert not any("/docs/" in name or name.endswith(".md") for name in names)
 
 
 def test_release_build_refuses_without_the_frontend_build(tmp_path):

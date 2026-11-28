@@ -81,7 +81,7 @@ ol li{margin:3px 0}
 <div class="wrap">
 <header>
   <h1>Berechnung und Auswertung: Doppelarbeit vermeiden</h1>
-  <p class="muted">Grundlage: <code>powerfactory/gridlens_runtime.py</code> und <code>gridlens_dashboard.py</code> sowie die PowerFactory-2026-Python-Referenz. Nichts davon ist umgesetzt oder an einem echten PowerFactory-Lauf gemessen.</p>
+  <p class="muted">Grundlage: <code>powerfactory/gridlens_runtime.py</code> und <code>gridlens_dashboard.py</code> sowie die PowerFactory-2026-Python-Referenz. Stand 28.11.2026: Von den Vorschlägen ist nur das versionierte Kriterienprofil (Auswertung, Schritt 3) umgesetzt; die Rechenkonzepte K0–K11 sind nicht umgesetzt, und nichts ist an einem echten PowerFactory-Lauf gemessen. Neu zeichnet die QDS zusätzlich P, Q und I auf (siehe K6).</p>
   <nav><a href="#doppelt">Doppelt gerechnet</a><a href="#auswertung">Auswertung</a><a href="#ablauf">Ablauf heute</a><a href="#konzepte">Konzepte</a><a href="#planer">Rechenplaner</a><a href="#reihenfolge">Reihenfolge</a></nav>
 </header>
 
@@ -129,12 +129,12 @@ ol li{margin:3px 0}
 <div class="layers">
   <div class="layer"><b>Rohwerte</b><span>Parquet und SQLite</span></div>
   <div class="layer"><b>Verdichtungen beim Import</b><span>Maxima, Stunden über Grenzen; n-1 mit den Grenzen aus dem PowerFactory-Lauf</span></div>
-  <div class="layer warn"><b>Kriterien im Browser</b><span>Voreinstellung im Code, Änderungen nur lokal je Browser</span></div>
-  <div class="layer warn"><b>Urteil im Browser</b><span><code>assessScenario</code>, wird nicht gespeichert</span></div>
+  <div class="layer"><b>Kriterienprofil</b><span>versioniert in <code>&lt;Datenbank&gt;.criteria.json</code>; jeder Browser übernimmt beim Start die aktive Version (ohne Schreibrecht am Server gelten Änderungen nur lokal)</span></div>
+  <div class="layer warn"><b>Urteil im Browser</b><span><code>assessScenario</code>, wird nicht gespeichert und nennt die Kriterienversion nicht im Datensatz</span></div>
 </div>
 <ul>
-  <li><b>Zwei Grenzwertquellen:</b> Urteile nutzen die Browser-Grenzen, n-1-Zählungen und die Zeitpunktansicht die Grenzen des PowerFactory-Laufs. Dieselbe Frage kann verschieden beantwortet werden.</li>
-  <li><b>Nicht nachvollziehbar:</b> Zwei Personen mit verschiedenen Einstellungen sehen für dieselben Daten verschiedene Urteile. Welche Kriterien galten, wird nirgends festgehalten.</li>
+  <li><b>Zwei Grenzwertquellen:</b> Urteile nutzen das Kriterienprofil, die Zählungen je Zeitpunkt und n-1 die Grenzen des PowerFactory-Laufs (<code>pf_element_limits</code>). Dieselbe Frage kann verschieden beantwortet werden.</li>
+  <li><b>Teilweise nachvollziehbar:</b> Alle sehen dieselbe aktive Version, frühere Versionen bleiben erhalten. Ein Urteil selbst wird aber nicht mit seiner Version gespeichert oder exportiert.</li>
   <li><b>Regeln doppelt gepflegt:</b> Der Server filtert „relevante“ Betriebsmittel mit eigenen Regeln (<code>relevant_cells</code>), die zu denen im Browser passen müssen.</li>
   <li><b>Teuer bei Änderungen:</b> Neue Überlastgrenzen zählen die Rohwerte neu (4,0 s gemessen).</li>
   <li><b>Altlast:</b> <code>gl_evaluations</code> erhält nur noch „not_evaluated“; das Dashboard ruft die Abfrage dazu nicht auf.</li>
@@ -147,7 +147,7 @@ ol li{margin:3px 0}
   <div class="layer"><b>4 · Urteil</b><span>Server, einmal je Daten und Profil, mit Gründen gespeichert</span></div>
   <div class="layer"><b>5 · Anzeige und Bericht</b><span>zeigen nur an und nennen das Profil</span></div>
 </div>
-<p>Nutzen: gleiche Urteile für alle, jede Aussage mit Kriterienstand belegbar, Export ohne Browser, keine doppelten Regeln. Preis: neues Datenbank-Layout, ein Schreibzugriff für Profile (heute ist die Oberfläche bis auf Importe lesend) und Umzug der Regeln aus dem Browser.</p>
+<p>Umgesetzt ist Schritt 3, als Datei neben der Datenbank statt als Tabelle. Offen sind die Schritte 2, 4 und 5. Nutzen des Rests: jede Aussage mit Kriterienstand belegbar, Export ohne Browser, keine doppelten Regeln. Preis: neues Datenbank-Layout und Umzug der Regeln aus dem Browser.</p>
 <h3 class="sub">Urteil nachvollziehen: gleiche Messwerte, zwei Kriterienstände</h3>
 <p class="muted">Vereinfacht auf eine Leitung ohne Spannung, nach den Regeln in <code>outageAssessment.ts</code>.</p>
 <div class="panel">
@@ -162,9 +162,9 @@ ol li{margin:3px 0}
 <h3 class="sub">Zu entscheiden</h3>
 <ol>
   <li>Gelten die Grenzen aus dem PowerFactory-Lauf oder eigene Dashboard-Grenzen, wenn beide abweichen?</li>
-  <li>Ein Kriterienprofil je Analyse für alle, oder dürfen Personen eigene Varianten rechnen?</li>
+  <li>Entschieden im heutigen Stand: ein Profil je Datenbank für alle. Offen: Braucht es eigene Varianten je Person oder je Analyse?</li>
   <li>Müssen Urteile gespeichert und als Nachweis exportierbar sein?</li>
-  <li>Bleiben alte Urteile erhalten, wenn sich Kriterien ändern?</li>
+  <li>Kriterienversionen bleiben erhalten. Offen: Sollen auch die damit gebildeten Urteile erhalten bleiben?</li>
 </ol>
 
 <h2 id="ablauf">Ablauf heute</h2>
@@ -269,9 +269,9 @@ const CONCEPTS = [
     idea: 'Prozesszahl protokollieren, PowerFactory-Meldungen prüfen, Läufe mit und ohne Option messen.',
     gain: 'Unbekannt.', risk: 'Gering.', test: 'Zwei Läufe desselben Falls vergleichen: Zeit und Werte.' },
   { id: 'K6', title: 'Nur benötigte Ergebnisvariablen', nodes: ['vars', 'imqds'], effect: 'weniger Daten', effort: 'klein', proof: 'Code', decision: true,
-    today: 'Der Code ergänzt Auslastung und Spannung je Klasse. Alles, was im Ergebnisobjekt schon ausgewählt ist, wird zusätzlich aufgezeichnet und importiert.',
+    today: 'Der Code ergänzt Auslastung und Spannung und seit dem 28.11.2026 auf Wunsch auch P, Q und I von Zweigen, Lasten, Erzeugern und externen Netzen: bis zu drei weitere Reihen je Zweig und Einspeisung. Alles, was im Ergebnisobjekt schon ausgewählt ist, wird zusätzlich aufgezeichnet und importiert.',
     idea: 'Auswahl vor dem Lauf prüfen und nicht benötigte Variablen melden. Wirkleistung behalten, soweit Karte, Gebiete und Redispatch sie nutzen.',
-    gain: 'Import und Speicher sinken etwa mit der Spaltenzahl; Wirkung auf die Rechenzeit ist nicht belegt.',
+    gain: 'Import und Speicher sinken etwa mit der Spaltenzahl; Wirkung auf die Rechenzeit ist nicht belegt. Mit P, Q und I steigt die Spaltenzahl deutlich; am echten Lauf messen.',
     risk: 'Entfernte Variablen fehlen später und erfordern eine Neuberechnung.', test: 'Spaltenzahl, Importzeit und Dateigröße vorher und nachher.' },
   { id: 'K7', title: 'Jeden Fall sofort importieren', nodes: ['qds', 'restore', 'imqds', 'dash'], effect: 'exakt', effort: 'groß', proof: 'Code', decision: true,
     today: 'Erst alle QDS-Läufe und alle n-1-Rechnungen, dann Wiederherstellung, dann Import. Das erste Ergebnis erscheint erst ganz am Ende.',
@@ -498,7 +498,7 @@ const DUPS = [
   ['Server', 'Summen je Netz und Spannung', 'Nach jedem Start neu gebildet: 13,4 s.', 'Beim Import speichern.', 'gemessen'],
   ['Server', 'Neue Überlastgrenzen', 'Rohwerte werden neu gezählt: 4,0 s; nach einem Neustart erneut.', 'Grenzwertfreie Fakten beim Import.', 'gemessen'],
   ['Server', 'Asset-Details', 'Für ein Betriebsmittel wird je Szenario das ganze JSON-Dokument gelesen: 0,9 s.', 'Eine Zeile je Betriebsmittel.', 'gemessen'],
-  ['Auswertung', 'Zwei Grenzwertsätze', 'Lauf-Grenzen und Browser-Grenzen beantworten dieselbe Frage.', 'Ein versioniertes Kriterienprofil.', 'Code'],
+  ['Auswertung', 'Zwei Grenzwertsätze', 'Lauf-Grenzen und Kriterienprofil beantworten dieselbe Frage.', 'Alle Zählungen aus dem Kriterienprofil bilden.', 'Code'],
   ['Auswertung', 'Regeln in Server und Browser', 'Relevanzfilter und Urteil pflegen dieselben Schwellen getrennt.', 'Regeln an einer Stelle.', 'Code'],
 ];
 let dupLayer = null;

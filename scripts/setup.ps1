@@ -28,7 +28,7 @@
 .PARAMETER ProgressFile   JSON progress for the first-start window
 .PARAMETER Wheelhouse  Folder with pre-downloaded packages for PCs without internet access
 .PARAMETER Autostart   Also start the dashboard at every logon of this user (no elevation)
-.PARAMETER Package     Also build the release ZIP for other PCs (release\outage-assessment-<version>.zip)
+.PARAMETER Package     Also build the GridLens release ZIP for other PCs (release\gridlens-v<version>.zip)
 .PARAMETER RebuildFrontend  Build the frontend even if frontend\dist exists
 .PARAMETER Force       Overwrite an existing configuration file
 
@@ -435,7 +435,18 @@ if ($serving) {
 
 if ($Package) {
   Step 'Release package'
-  if (Invoke-Logged $VenvPython @((Join-Path $Root 'scripts\package_release.py'))) { Fail 'The release package could not be built.' }
+  $ReleaseScript = Join-Path $Root 'scripts\package_release.py'
+  if (-not (Test-Path $ReleaseScript)) { Fail 'Release building requires the development repository. This user package already contains the production build.' }
+  Info 'Preparing the test and lint dependencies in the local backend environment.'
+  $ReleaseBackend = $BackendDir + '[dev]'
+  if ($hasPip) {
+    $releaseInstall = Invoke-Logged $VenvPython ($pipArgs + @($ReleaseBackend))
+  } else {
+    $releaseInstall = Invoke-Logged (Get-Uv) ($uvArgs + @($ReleaseBackend))
+  }
+  if ($releaseInstall -ne 0) { Fail 'Release test dependencies could not be installed. No release was created.' }
+  $packageResult = Invoke-Logged $VenvPython @($ReleaseScript, '--build')
+  if ($packageResult -ne 0) { Fail 'The release package could not be built.' }
 }
 
 Show-Summary

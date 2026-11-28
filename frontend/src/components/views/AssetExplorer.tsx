@@ -20,6 +20,7 @@ import { useColumnFilters } from '../../hooks/useColumnFilters';
 import type { ColumnDef } from '../../util/columnFilter';
 import type { AssetN1, AssetScenario } from '../../api/views';
 import { filterRows } from '../../util/textFilter';
+import CoffeeLoader from '../ui/CoffeeLoader';
 
 echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, DataZoomComponent, CanvasRenderer]);
 
@@ -186,7 +187,7 @@ export default memo(function AssetExplorer({ items, defaultId, codes, requested 
     >
       {error && <div className="ab-empty" role="alert">{error}</div>}
       {!elementId && <div className="ab-empty">Choose an element.</div>}
-      {elementId && !shown && !error && <div className="ab-empty" aria-busy>Loading element …</div>}
+      {elementId && !shown && !error && <CoffeeLoader size="md" label="Loading element …" />}
       {element && (
         <p className="across-card__hint">
           {[element.class_name, element.grid ? `grid ${element.grid}` : null, element.nominal_kv ? `${element.nominal_kv} kV` : null,

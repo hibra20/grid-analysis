@@ -1,0 +1,508 @@
+{
+ "cases": 53,
+ "responses": 516,
+ "binary_identical": 72,
+ "binary_numeric": 0,
+ "failures": [],
+ "sizes": {
+  "1 metric, 1 element, year": {
+   "python|rows|json|": 257443,
+   "rust|rows|json|": 257443,
+   "python|rows|binary|": 140360,
+   "rust|rows|binary|": 140360,
+   "python|columnar|json|": 257443,
+   "rust|columnar|json|": 257443,
+   "python|columnar|binary|": 140360,
+   "rust|columnar|binary|": 140360
+  },
+  "4 metrics, 1 element, year": {
+   "python|rows|json|": 752444,
+   "rust|rows|json|": 752444,
+   "python|rows|binary|": 350760,
+   "rust|rows|binary|": 350760,
+   "python|columnar|json|": 752444,
+   "rust|columnar|json|": 752444,
+   "python|columnar|binary|": 350760,
+   "rust|columnar|binary|": 350760
+  },
+  "4 metrics, 1 element, 24 h": {
+   "python|rows|json|": 2164,
+   "rust|rows|json|": 2164,
+   "python|rows|binary|": 1296,
+   "rust|rows|binary|": 1296,
+   "python|columnar|json|": 2164,
+   "rust|columnar|json|": 2164,
+   "python|columnar|binary|": 1296,
+   "rust|columnar|binary|": 1296
+  },
+  "4 metrics, 1 element, month": {
+   "python|rows|json|": 61911,
+   "rust|rows|json|": 61911,
+   "python|rows|binary|": 29152,
+   "rust|rows|binary|": 29152,
+   "python|columnar|json|": 61911,
+   "rust|columnar|json|": 61911,
+   "python|columnar|binary|": 29152,
+   "rust|columnar|binary|": 29152
+  },
+  "4 metrics, changing element, year": {
+   "python|rows|json|": 766150,
+   "rust|rows|json|": 766150,
+   "python|rows|binary|": 350760,
+   "rust|rows|binary|": 350760,
+   "python|columnar|json|": 766150,
+   "rust|columnar|json|": 766150,
+   "python|columnar|binary|": 350760,
+   "rust|columnar|binary|": 350760
+  },
+  "all elements, 1 metric, same hour": {
+   "python|rows|json|": 917292,
+   "rust|rows|json|": 917292,
+   "python|rows|binary|": 400120,
+   "rust|rows|binary|": 400120,
+   "python|columnar|json|": 917292,
+   "rust|columnar|json|": 917292,
+   "python|columnar|binary|": 400120,
+   "rust|columnar|binary|": 400120
+  },
+  "all elements, 4 metrics, same hour": {
+   "python|rows|json|": 3755955,
+   "rust|rows|json|": 3755955,
+   "python|rows|binary|": 1600288,
+   "rust|rows|binary|": 1600288,
+   "python|columnar|json|": 3755955,
+   "rust|columnar|json|": 3755955,
+   "python|columnar|binary|": 1600288,
+   "rust|columnar|binary|": 1600288
+  },
+  "all elements, 1 metric, consecutive hours": {
+   "python|rows|json|": 920315,
+   "rust|rows|json|": 920315,
+   "python|rows|binary|": 400120,
+   "rust|rows|binary|": 400120,
+   "python|columnar|json|": 920315,
+   "rust|columnar|json|": 920315,
+   "python|columnar|binary|": 400120,
+   "rust|columnar|binary|": 400120
+  },
+  "all elements, 1 metric, random hours": {
+   "python|rows|json|": 917459,
+   "rust|rows|json|": 917459,
+   "python|rows|binary|": 400120,
+   "rust|rows|binary|": 400120,
+   "python|columnar|json|": 917459,
+   "rust|columnar|json|": 917459,
+   "python|columnar|binary|": 400120,
+   "rust|columnar|binary|": 400120
+  },
+  "metric switching P/Q/I/U": {
+   "python|rows|json|": 937767,
+   "rust|rows|json|": 937767,
+   "python|rows|binary|": 400120,
+   "rust|rows|binary|": 400120,
+   "python|columnar|json|": 937767,
+   "rust|columnar|json|": 937767,
+   "python|columnar|binary|": 400120,
+   "rust|columnar|binary|": 400120
+  },
+  "grid filter (20 %), 1 metric": {
+   "python|rows|json|": 232264,
+   "rust|rows|json|": 232264,
+   "python|rows|binary|": 120176,
+   "rust|rows|binary|": 120176,
+   "python|columnar|json|": 232264,
+   "rust|columnar|json|": 232264,
+   "python|columnar|binary|": 120176,
+   "rust|columnar|binary|": 120176
+  },
+  "voltage filter (25 %), 4 metrics": {
+   "python|rows|json|": 1013891,
+   "rust|rows|json|": 1013891,
+   "python|rows|binary|": 450344,
+   "rust|rows|binary|": 450344,
+   "python|columnar|json|": 1013891,
+   "rust|columnar|json|": 1013891,
+   "python|columnar|binary|": 450344,
+   "rust|columnar|binary|": 450344
+  },
+  "grid + voltage filter (5 %), 1 metric": {
+   "python|rows|json|": 60904,
+   "rust|rows|json|": 60904,
+   "python|rows|binary|": 30176,
+   "rust|rows|binary|": 30176,
+   "python|columnar|json|": 60904,
+   "rust|columnar|json|": 60904,
+   "python|columnar|binary|": 30176,
+   "rust|columnar|binary|": 30176
+  },
+  "changing grid/voltage filter and hour": {
+   "python|rows|json|": 61825,
+   "rust|rows|json|": 61825,
+   "python|rows|binary|": 30176,
+   "rust|rows|binary|": 30176,
+   "python|columnar|json|": 61825,
+   "rust|columnar|json|": 61825,
+   "python|columnar|binary|": 30176,
+   "rust|columnar|binary|": 30176
+  },
+  "all elements, 1 metric, 24 h block": {
+   "python|rows|json|": 22064038,
+   "rust|rows|json|": 22064038,
+   "python|rows|binary|": 9600136,
+   "rust|rows|binary|": 9600136,
+   "python|columnar|json|": 22064038,
+   "rust|columnar|json|": 22064038,
+   "python|columnar|binary|": 9600136,
+   "rust|columnar|binary|": 9600136
+  },
+  "all elements, 4 metrics, 24 h block": {
+   "python|rows|json|": 90450487,
+   "rust|rows|json|": 90450496,
+   "python|rows|binary|": 38400312,
+   "rust|rows|binary|": 38400312,
+   "python|columnar|json|": 90450496,
+   "rust|columnar|json|": 90450496,
+   "python|columnar|binary|": 38400312,
+   "rust|columnar|binary|": 38400312
+  },
+  "all elements, 1 metric, 168 h block": {
+   "python|rows|json|": 154398805,
+   "rust|rows|json|": 154398805,
+   "python|rows|binary|": 67200136,
+   "rust|rows|binary|": 67200136,
+   "python|columnar|json|": 154398805,
+   "rust|columnar|json|": 154398805,
+   "python|columnar|binary|": 67200136,
+   "rust|columnar|binary|": 67200136
+  },
+  "SVG drawing": {
+   "python|rows|json|": 6097571,
+   "rust|rows|json|": 6097571
+  },
+  "SVG drawing, gzip": {
+   "python|rows|json|": 585291,
+   "rust|rows|json|": 585291
+  },
+  "ID mapping (all elements)": {
+   "python|rows|json|": 2956611,
+   "rust|rows|json|": 2956611,
+   "python|rows|binary|": 2780696,
+   "rust|rows|binary|": 2780696,
+   "python|columnar|json|": 2956611,
+   "rust|columnar|json|": 2956611,
+   "python|columnar|binary|": 2780696,
+   "rust|columnar|binary|": 2780696
+  },
+  "all elements, 1 metric, hour, gzip": {
+   "python|rows|json|": 917292,
+   "rust|rows|json|": 917292,
+   "python|rows|binary|": 400120,
+   "rust|rows|binary|": 400120,
+   "python|columnar|json|": 917292,
+   "rust|columnar|json|": 917292,
+   "python|columnar|binary|": 400120,
+   "rust|columnar|binary|": 400120
+  },
+  "4 metrics, 1 element, year, gzip": {
+   "python|rows|json|": 752444,
+   "rust|rows|json|": 752444,
+   "python|rows|binary|": 350760,
+   "rust|rows|binary|": 350760,
+   "python|columnar|json|": 752444,
+   "rust|columnar|json|": 752444,
+   "python|columnar|binary|": 350760,
+   "rust|columnar|binary|": 350760
+  },
+  "day aggregation \u00b7 1 element, year": {
+   "python|rows|json|sql": 25294,
+   "rust|rows|json|sql": 25294,
+   "python|rows|json|host": 25294,
+   "rust|rows|json|host": 25294,
+   "python|columnar|json|sql": 25294,
+   "rust|columnar|json|sql": 25294,
+   "python|columnar|json|host": 25294,
+   "rust|columnar|json|host": 25294
+  },
+  "min/max/mean/quartiles \u00b7 1 element, year": {
+   "python|rows|json|sql": 219,
+   "rust|rows|json|sql": 219,
+   "python|rows|json|host": 219,
+   "rust|rows|json|host": 219,
+   "python|columnar|json|sql": 219,
+   "rust|columnar|json|sql": 219,
+   "python|columnar|json|host": 219,
+   "rust|columnar|json|host": 219
+  },
+  "histogram \u00b7 1 element, year": {
+   "python|rows|json|sql": 433,
+   "rust|rows|json|sql": 433,
+   "python|rows|json|host": 433,
+   "rust|rows|json|host": 433,
+   "python|columnar|json|sql": 433,
+   "rust|columnar|json|sql": 433,
+   "python|columnar|json|host": 433,
+   "rust|columnar|json|host": 433
+  },
+  "cumulative distribution \u00b7 1 element, year": {
+   "python|rows|json|sql": 7325,
+   "rust|rows|json|sql": 7325,
+   "python|rows|json|host": 7325,
+   "rust|rows|json|host": 7325,
+   "python|columnar|json|sql": 7325,
+   "rust|columnar|json|sql": 7325,
+   "python|columnar|json|host": 7325,
+   "rust|columnar|json|host": 7325
+  },
+  "kernel density (violin) \u00b7 1 element, year": {
+   "python|rows|json|sql": 5216,
+   "rust|rows|json|sql": 5217,
+   "python|rows|json|host": 5213,
+   "rust|rows|json|host": 5214,
+   "python|columnar|json|sql": 5224,
+   "rust|columnar|json|sql": 5221,
+   "python|columnar|json|host": 5227,
+   "rust|columnar|json|host": 5229
+  },
+  "P/Q/I/U correlation \u00b7 1 element, year": {
+   "python|rows|json|sql": 229,
+   "rust|rows|json|sql": 229,
+   "python|rows|json|host": 228,
+   "rust|rows|json|host": 229,
+   "python|columnar|json|sql": 229,
+   "rust|columnar|json|sql": 228,
+   "python|columnar|json|host": 228,
+   "rust|columnar|json|host": 229
+  },
+  "day aggregation \u00b7 100 elements, year": {
+   "python|rows|json|sql": 25822,
+   "rust|rows|json|sql": 25822,
+   "python|rows|json|host": 25822,
+   "rust|rows|json|host": 25822,
+   "python|columnar|json|sql": 25822,
+   "rust|columnar|json|sql": 25822,
+   "python|columnar|json|host": 25822,
+   "rust|columnar|json|host": 25822
+  },
+  "month aggregation \u00b7 100 elements, year": {
+   "python|rows|json|sql": 955,
+   "rust|rows|json|sql": 955,
+   "python|rows|json|host": 955,
+   "rust|rows|json|host": 955,
+   "python|columnar|json|sql": 955,
+   "rust|columnar|json|sql": 955,
+   "python|columnar|json|host": 955,
+   "rust|columnar|json|host": 955
+  },
+  "year aggregation \u00b7 100 elements, year": {
+   "python|rows|json|sql": 169,
+   "rust|rows|json|sql": 169,
+   "python|rows|json|host": 169,
+   "rust|rows|json|host": 169,
+   "python|columnar|json|sql": 169,
+   "rust|columnar|json|sql": 169,
+   "python|columnar|json|host": 169,
+   "rust|columnar|json|host": 169
+  },
+  "min/max/mean/quartiles \u00b7 100 elements, year": {
+   "python|rows|json|sql": 225,
+   "rust|rows|json|sql": 225,
+   "python|rows|json|host": 225,
+   "rust|rows|json|host": 225,
+   "python|columnar|json|sql": 225,
+   "rust|columnar|json|sql": 225,
+   "python|columnar|json|host": 225,
+   "rust|columnar|json|host": 225
+  },
+  "histogram \u00b7 100 elements, year": {
+   "python|rows|json|sql": 500,
+   "rust|rows|json|sql": 500,
+   "python|rows|json|host": 500,
+   "rust|rows|json|host": 500,
+   "python|columnar|json|sql": 500,
+   "rust|columnar|json|sql": 500,
+   "python|columnar|json|host": 500,
+   "rust|columnar|json|host": 500
+  },
+  "cumulative distribution \u00b7 100 elements, year": {
+   "python|rows|json|sql": 7319,
+   "rust|rows|json|sql": 7319,
+   "python|rows|json|host": 7319,
+   "rust|rows|json|host": 7319,
+   "python|columnar|json|sql": 7319,
+   "rust|columnar|json|sql": 7319,
+   "python|columnar|json|host": 7319,
+   "rust|columnar|json|host": 7319
+  },
+  "kernel density (violin) \u00b7 100 elements, year": {
+   "python|rows|json|sql": 5277,
+   "rust|rows|json|sql": 5297,
+   "python|rows|json|host": 5286,
+   "rust|rows|json|host": 5294,
+   "python|columnar|json|sql": 5297,
+   "rust|columnar|json|sql": 5286,
+   "python|columnar|json|host": 5300,
+   "rust|columnar|json|host": 5292
+  },
+  "P/Q/I/U correlation \u00b7 100 elements, year": {
+   "python|rows|json|sql": 235,
+   "rust|rows|json|sql": 235,
+   "python|rows|json|host": 233,
+   "rust|rows|json|host": 234,
+   "python|columnar|json|sql": 235,
+   "rust|columnar|json|sql": 234,
+   "python|columnar|json|host": 234,
+   "rust|columnar|json|host": 234
+  },
+  "day aggregation \u00b7 grid (20 %), month": {
+   "python|rows|json|sql": 2270,
+   "rust|rows|json|sql": 2270,
+   "python|rows|json|host": 2270,
+   "rust|rows|json|host": 2270,
+   "python|columnar|json|sql": 2270,
+   "rust|columnar|json|sql": 2270,
+   "python|columnar|json|host": 2270,
+   "rust|columnar|json|host": 2270
+  },
+  "min/max/mean/quartiles \u00b7 grid (20 %), month": {
+   "python|rows|json|sql": 227,
+   "rust|rows|json|sql": 227,
+   "python|rows|json|host": 227,
+   "rust|rows|json|host": 227,
+   "python|columnar|json|sql": 227,
+   "rust|columnar|json|sql": 227,
+   "python|columnar|json|host": 227,
+   "rust|columnar|json|host": 227
+  },
+  "histogram \u00b7 grid (20 %), month": {
+   "python|rows|json|sql": 517,
+   "rust|rows|json|sql": 517,
+   "python|rows|json|host": 517,
+   "rust|rows|json|host": 517,
+   "python|columnar|json|sql": 517,
+   "rust|columnar|json|sql": 517,
+   "python|columnar|json|host": 517,
+   "rust|columnar|json|host": 517
+  },
+  "cumulative distribution \u00b7 grid (20 %), month": {
+   "python|rows|json|sql": 7775,
+   "rust|rows|json|sql": 7780,
+   "python|rows|json|host": 7775,
+   "rust|rows|json|host": 7780,
+   "python|columnar|json|sql": 7780,
+   "rust|columnar|json|sql": 7780,
+   "python|columnar|json|host": 7780,
+   "rust|columnar|json|host": 7780
+  },
+  "kernel density (violin) \u00b7 grid (20 %), month": {
+   "python|rows|json|sql": 5353,
+   "rust|rows|json|sql": 5304,
+   "python|rows|json|host": 5355,
+   "rust|rows|json|host": 5309,
+   "python|columnar|json|sql": 5311,
+   "rust|columnar|json|sql": 5308,
+   "python|columnar|json|host": 5300,
+   "rust|columnar|json|host": 5305
+  },
+  "P/Q/I/U correlation \u00b7 grid (20 %), month": {
+   "python|rows|json|sql": 238,
+   "rust|rows|json|sql": 237,
+   "python|rows|json|host": 238,
+   "rust|rows|json|host": 235,
+   "python|columnar|json|sql": 236,
+   "rust|columnar|json|sql": 239,
+   "python|columnar|json|host": 238,
+   "rust|columnar|json|host": 235
+  },
+  "day aggregation \u00b7 grid (20 %), year": {
+   "python|rows|json|sql": 26509,
+   "rust|rows|json|sql": 26509,
+   "python|columnar|json|sql": 26509,
+   "rust|columnar|json|sql": 26509
+  },
+  "min/max/mean/quartiles \u00b7 grid (20 %), year": {
+   "python|rows|json|sql": 230,
+   "rust|rows|json|sql": 230,
+   "python|columnar|json|sql": 230,
+   "rust|columnar|json|sql": 230
+  },
+  "histogram \u00b7 grid (20 %), year": {
+   "python|rows|json|sql": 564,
+   "rust|rows|json|sql": 564,
+   "python|columnar|json|sql": 564,
+   "rust|columnar|json|sql": 564
+  },
+  "cumulative distribution \u00b7 grid (20 %), year": {
+   "python|rows|json|sql": 7720,
+   "rust|rows|json|sql": 7717,
+   "python|columnar|json|sql": 7717,
+   "rust|columnar|json|sql": 7717
+  },
+  "kernel density (violin) \u00b7 grid (20 %), year": {
+   "python|rows|json|sql": 5356,
+   "rust|rows|json|sql": 5307,
+   "python|columnar|json|sql": 5308,
+   "rust|columnar|json|sql": 5314
+  },
+  "day aggregation \u00b7 all elements, 24 h": {
+   "python|rows|json|sql": 167,
+   "rust|rows|json|sql": 167,
+   "python|rows|json|host": 167,
+   "rust|rows|json|host": 167,
+   "python|columnar|json|sql": 167,
+   "rust|columnar|json|sql": 167,
+   "python|columnar|json|host": 167,
+   "rust|columnar|json|host": 167
+  },
+  "min/max/mean/quartiles \u00b7 all elements, 24 h": {
+   "python|rows|json|sql": 223,
+   "rust|rows|json|sql": 222,
+   "python|rows|json|host": 223,
+   "rust|rows|json|host": 223,
+   "python|columnar|json|sql": 223,
+   "rust|columnar|json|sql": 223,
+   "python|columnar|json|host": 223,
+   "rust|columnar|json|host": 223
+  },
+  "histogram \u00b7 all elements, 24 h": {
+   "python|rows|json|sql": 475,
+   "rust|rows|json|sql": 475,
+   "python|rows|json|host": 475,
+   "rust|rows|json|host": 475,
+   "python|columnar|json|sql": 475,
+   "rust|columnar|json|sql": 475,
+   "python|columnar|json|host": 475,
+   "rust|columnar|json|host": 475
+  },
+  "cumulative distribution \u00b7 all elements, 24 h": {
+   "python|rows|json|sql": 7400,
+   "rust|rows|json|sql": 7404,
+   "python|rows|json|host": 7400,
+   "rust|rows|json|host": 7404,
+   "python|columnar|json|sql": 7404,
+   "rust|columnar|json|sql": 7404,
+   "python|columnar|json|host": 7404,
+   "rust|columnar|json|host": 7404
+  },
+  "kernel density (violin) \u00b7 all elements, 24 h": {
+   "python|rows|json|sql": 5327,
+   "rust|rows|json|sql": 5286,
+   "python|rows|json|host": 5328,
+   "rust|rows|json|host": 5287,
+   "python|columnar|json|sql": 5293,
+   "rust|columnar|json|sql": 5304,
+   "python|columnar|json|host": 5285,
+   "rust|columnar|json|host": 5292
+  },
+  "kernel density from raw values (exact) \u00b7 1 element, year": {
+   "python|rows|json|exact": 5215,
+   "rust|rows|json|exact": 5213,
+   "python|columnar|json|exact": 5200,
+   "rust|columnar|json|exact": 5214
+  }
+ },
+ "independent_pyarrow_check": "series, hour and statistics of both backends",
+ "ordering_check": "5 repetitions per backend and implementation of a 3.5 million row sorted result",
+ "values_compared": 113497751,
+ "largest_relative_difference": 2.2737367544323206e-13,
+ "tolerance": 1e-09
+}

@@ -11,6 +11,7 @@ import { useTimeRange } from '../../hooks/useTimeRange';
 import { scopeParams } from '../../util/grids';
 import { readParam } from '../../util/shareLink';
 import { SectionCard } from './shared';
+import CoffeeLoader from '../ui/CoffeeLoader';
 
 echarts.use([BarChart, LineChart, GridComponent, LegendComponent, TitleComponent, TooltipComponent, CanvasRenderer]);
 
@@ -79,7 +80,7 @@ export default memo(function ChangeDistribution({ scenarioIds }: { scenarioIds: 
           <option value="loading">Loading (pp)</option><option value="voltage">Voltage (p.u.)</option>
         </select>
       </label>
-      {!result || result.key !== key ? <div className="ab-empty" aria-busy>Loading the changes …</div>
+      {!result || result.key !== key ? <CoffeeLoader size="md" label="Loading the changes …" />
         : !data ? <div className="ab-empty" role="alert">The changes could not be loaded.</div> : <>
           <div className="grid gap-3 md:grid-cols-2">
             <ReactECharts echarts={echarts} option={histogram!} notMerge style={{ height: 320 }} />

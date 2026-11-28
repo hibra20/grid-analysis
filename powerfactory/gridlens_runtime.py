@@ -1,4 +1,4 @@
-"""Outage Assessment assessment and report publication for DIgSILENT PowerFactory 2026.
+"""GridLens assessment and report publication for DIgSILENT PowerFactory 2026.
 
 Run this file as a ComPython in an active study case with a configured
 ComStatsim and result variables. As a child of an IntReport it publishes
@@ -93,7 +93,7 @@ N1_REFERENCE, N1_PRIME = 'n-1', "(n-1)'"
 ASSESSMENTS = ('n-0', N1_REFERENCE, N1_PRIME)
 AVAILABLE_ASSESSMENTS = ASSESSMENTS
 # The time base is the active ComStatsim: every run covers its complete period
-# with its own time step. Outage Assessment shortens no window, adds no time step and
+# with its own time step. GridLens shortens no window, adds no time step and
 # never changes the time step (there is no time optimisation).
 # A case may give a planned outage a date of its own. Applying it means
 # writing IntPlannedout.starttime / endtime for the run; this is off until it
@@ -851,7 +851,7 @@ def collect_series(elmres, counters=None):
     out_of_scope = 0
     grids = {}
     dc_nodes = set()
-    recorded = {}  # what the result object records that Outage Assessment does not assess, for the error message
+    recorded = {}  # what the result object records that GridLens does not assess, for the error message
     # Without a grid selection every element is assessed, so its grid is not read at all.
     filtered = bool(current_setting('monitoring_grids') or GRID_NAME_FILTER)
     by_class, by_variable = {}, {}
@@ -1002,15 +1002,15 @@ def missing_series_message(recorded, dark_series=0):
               '(m:u or m:u1)')
     if dark_series:
         return ('The result object has no usable result: all {} recorded terminal voltages are 0 or not a number '
-                '(de-energised) and no line or transformer loading is recorded. Outage Assessment needs {}. Check the study '
+                '(de-energised) and no line or transformer loading is recorded. GridLens needs {}. Check the study '
                 'case and the network state of the quasi-dynamic simulation.'.format(dark_series, needed))
     ordered = sorted(recorded.items(), key=lambda entry: (-entry[1], entry[0]))
     found = ', '.join('{} ({} column{})'.format(name, count, '' if count == 1 else 's') for name, count in ordered[:8])
     if len(ordered) > 8:
         found += ' and {} more'.format(len(ordered) - 8)
-    return ('The result object records none of the results Outage Assessment assesses. Outage Assessment needs {}. Recorded are: {}. '
+    return ('The result object records none of the results GridLens assesses. GridLens needs {}. Recorded are: {}. '
             'Add these variables to the result variables of the quasi-dynamic simulation (ComStatsim, '
-            '"Result Variables") or choose a study case that records them, then run Outage Assessment again.'.format(
+            '"Result Variables") or choose a study case that records them, then run GridLens again.'.format(
                 needed, found or 'no result variables at all'))
 
 
@@ -1312,7 +1312,7 @@ CATEGORY_EVALUATION, CATEGORY_CALCULATION = 'A', 'B'
 N1_LIMITS_POWERFACTORY, N1_LIMITS_GLOBAL = 'powerfactory', 'global'
 N1_LIMIT_CHOICES = ((N1_LIMITS_POWERFACTORY, 'use PowerFactory limits'), (N1_LIMITS_GLOBAL, 'global assessment limit'))
 ON_OFF_CHOICES = ((True, 'on'), (False, 'off'))
-# The QDS period of a run (setting 'qds_period'). Planned outages: Outage Assessment sets it for the run from the first
+# The QDS period of a run (setting 'qds_period'). Planned outages: GridLens sets it for the run from the first
 # planned outage of the calculated cases to one QDS step after the last, so REF and every case cover
 # the same time; restored afterwards. As set: the period of the ComStatsim is used unchanged.
 QDS_SPAN_OUTAGES, QDS_SPAN_CONFIGURED = 'outages', 'configured'
@@ -1324,7 +1324,7 @@ COUNT_LIMITS = {'top_n': 50, 'max_plot_points': 2000, 'max_n1_times': 20000, 'ma
 MAX_PLANNING_CASES = COUNT_LIMITS['max_cases']
 NOT_VERIFIED = 'not verified yet'
 CONTINGENCY_SETTINGS_NOTE = (
-    'Read only: set in the contingency analysis (ComSimoutage) of the study case; Outage Assessment reads it '
+    'Read only: set in the contingency analysis (ComSimoutage) of the study case; GridLens reads it '
     'and does not change it.')
 # A floating-point result that lies this close to a limit is treated as on the limit: PowerFactory writes
 # results in single or double precision, and 1e-9 is far below any meaningful %-point or p.u. difference.
@@ -1359,9 +1359,9 @@ SETTINGS = (
     _setting('n1_limit_global', 'Thermal limits', "Global assessment limit for n-1 and (n-1)'", '%', LOADING_MAX, 'limit',
              applies="n-1, (n-1)'", note='only used with a global assessment limit'),
     _setting('voltage_min_pu', 'Voltage limits', 'Minimum voltage, every voltage level', 'p.u.', VOLTAGE_MIN, 'pu',
-             note='Outage Assessment proposal, to be confirmed by the engineer'),
+             note='GridLens proposal, to be confirmed by the engineer'),
     _setting('voltage_max_pu', 'Voltage limits', 'Maximum voltage, every voltage level', 'p.u.', VOLTAGE_MAX, 'pu',
-             note='Outage Assessment proposal, to be confirmed by the engineer'),
+             note='GridLens proposal, to be confirmed by the engineer'),
     _setting('energized_min_pu', 'Voltage limits', 'De-energised below', 'p.u.', ENERGIZED_MIN_PU, 'pu',
              note='a node below this voltage counts as de-energised at that time step, not as a value'),
     _setting('post_fault_voltage', 'Voltage limits', 'Post-fault voltage limits', '', None, 'text', editable=False,
@@ -1427,7 +1427,7 @@ _WARNING_PAIRS = (('line_warning', 'line_limit'), ('transformer_warning', 'trans
 
 
 def default_settings():
-    """The editable values as Outage Assessment ships them."""
+    """The editable values as GridLens ships them."""
     return {setting['key']: setting['default'] for setting in SETTINGS if setting['editable']}
 
 
@@ -1532,7 +1532,7 @@ def effective_settings(overrides=None):
 
 
 def clean_overrides(values):
-    """Only the values that differ from the Outage Assessment default; equal values are no override."""
+    """Only the values that differ from the GridLens default; equal values are no override."""
     defaults = default_settings()
     return {key: value for key, value in values.items() if key in defaults and value != defaults[key]}
 
@@ -1558,10 +1558,10 @@ def setting_text(key, value):
 
 
 def overrides_text(overrides):
-    """'line limit 110 % (Outage Assessment 100 %); ...' or 'Outage Assessment defaults'."""
+    """'line limit 110 % (GridLens 100 %); ...' or 'GridLens defaults'."""
     if not overrides:
-        return 'Outage Assessment defaults, no user override'
-    return '; '.join('{} = {} (Outage Assessment default {})'.format(
+        return 'GridLens defaults, no user override'
+    return '; '.join('{} = {} (GridLens default {})'.format(
         SETTINGS_BY_KEY[key]['label'], setting_text(key, value), setting_text(key, SETTINGS_BY_KEY[key]['default']))
         for key, value in sorted(overrides.items()))
 
@@ -1587,7 +1587,7 @@ def settings_snapshot(overrides=None):
     }
 
 
-# The settings of the running assessment; None means the Outage Assessment defaults.
+# The settings of the running assessment; None means the GridLens defaults.
 _ACTIVE_SETTINGS = None
 
 
@@ -1605,7 +1605,7 @@ def reset_settings():
 
 
 def active_overrides():
-    """The overrides of the active settings; {} with the Outage Assessment defaults."""
+    """The overrides of the active settings; {} with the GridLens defaults."""
     return clean_overrides(_ACTIVE_SETTINGS or {})
 
 
@@ -1681,7 +1681,7 @@ def loading_limits_text():
 # the planned-outage scenario (n-1)' for the same time step, contingency,
 # monitored element, quantity, post-fault phase and limit definition. The
 # n-0 QDS keeps its own statuses (step_status: PRE-EXISTING, DE-ENERGISED);
-# nothing here changes them. Codes are Outage Assessment codes, not PowerFactory values.
+# nothing here changes them. Codes are GridLens codes, not PowerFactory values.
 # ---------------------------------------------------------------------------
 CLASSIFICATION_VERSION = '1.0'
 CLASSIFICATION_STATUSES = (
@@ -1724,7 +1724,7 @@ def comparison_limit(quantity, category='line', minimum=None, maximum=None, valu
     read = (lambda key: values[key]) if values is not None else current_setting
     if quantity == 'loading':
         if read('n1_limit_mode') == N1_LIMITS_GLOBAL:
-            return {'quantity': 'loading', 'max': float(read('n1_limit_global')), 'source': 'Outage Assessment global assessment limit'}
+            return {'quantity': 'loading', 'max': float(read('n1_limit_global')), 'source': 'GridLens global assessment limit'}
         return {'quantity': 'loading', 'max': 100.0, 'source': 'PowerFactory rating (100 % loading)'}
     return {'quantity': 'voltage', 'min': minimum, 'max': maximum, 'source': 'voltage band of the element'}
 
@@ -1871,7 +1871,7 @@ MAX_CONTINGENCY_ELEMENTS = 200
 N1_PLANNED_OPTION = 'isPlannedOutages'
 N1_TIMES_ATTRIBUTE, N1_IGNORE_ATTRIBUTE = 'studyTime', 'bIgnoreTime'
 # The time sweep as a period: with calcPeriod 4 PowerFactory 2026 calculates from startTime to endTime (exclusive)
-# in steps of stepSize/stepUnit and ignores studyTime. Outage Assessment writes that period.
+# in steps of stepSize/stepUnit and ignores studyTime. GridLens writes that period.
 N1_PERIOD_ATTRIBUTE, N1_PERIOD_MODE = 'calcPeriod', 4
 N1_RESULT_ATTRIBUTE = 'p_rescnt'
 N1_VARIABLES = {'loading': ('c:loading',), 'voltage': ('m:u',)}
@@ -4032,7 +4032,7 @@ def _model_quality(payload, results, request=None):
     n1_kinds = {result['n1'].get('kind') for result in results if result.get('n1', {}).get('status') == 'EVALUATED'}
     if n1_kinds:
         _quality(payload, 'security_scope', 'Assessment scope', 'WARNING',
-                 'N-0 assessment of the planned network states and {} with the contingency analysis Outage Assessment '
+                 'N-0 assessment of the planned network states and {} with the contingency analysis GridLens '
                  'defines, at the {} inside the outage windows (rows n-1 below). This is no proof of n-1 security; '
                  'security of supply, protection coordination and safe isolation are not assessed.'.format(
                      "(n-1)' against n-1" if N1_PRIME in n1_kinds else 'the n-1 reference', n1_steps_label()))
@@ -4053,7 +4053,7 @@ def _model_quality(payload, results, request=None):
     n1_quality(payload, results)
 
 
-QDS_TIME_BASE_TEXT = ('Every run covers the same QDS period with the ComStatsim time step; Outage Assessment adds no '
+QDS_TIME_BASE_TEXT = ('Every run covers the same QDS period with the ComStatsim time step; GridLens adds no '
                       'time step and changes no time step.')
 
 
@@ -6117,7 +6117,7 @@ def publish_report(report, payload, log=None):
                               'cells', rows=(index, row_count))
             write_seconds = time.monotonic() - write_started
             rate = '{:.1f} cells/s'.format(written / write_seconds) if written and write_seconds > 0 else 'n/a'
-            emit('Outage Assessment: {} -> {}: {} rows, {} cells; writes {:.1f}s '
+            emit('GridLens: {} -> {}: {} rows, {} cells; writes {:.1f}s '
                  '({}); table total {:.1f}s.'.format(
                      native_name, name, row_count, written, write_seconds,
                      rate, time.monotonic() - table_started))
@@ -6126,7 +6126,7 @@ def publish_report(report, payload, log=None):
             report.Reset()
         except Exception:
             pass
-        raise RuntimeError('Outage Assessment publication failed at ' + context) from exc
+        raise RuntimeError('GridLens publication failed at ' + context) from exc
     emit('Publication finished: {} tables, {} rows, {} cells in {:.1f}s.'.format(
         len(TABLES), total_rows, total_cells, time.monotonic() - started))
     return {name: len(rows) for name, rows in payload.items()}
@@ -6264,12 +6264,12 @@ def log_failure(logger, exc):
     while link is not None:
         frames.append("{}() line {}".format(link.tb_frame.f_code.co_name, link.tb_lineno))
         link = link.tb_next
-    block("Code location in the Outage Assessment script (innermost last)", frames[-6:])
+    block("Code location in the GridLens script (innermost last)", frames[-6:])
     block("PowerFactory state", [RUN_CONTEXT.get('restore')])
     block("Result objects kept in the study case", RUN_CONTEXT.get('kept') or ["none"])
     block("Warnings before the failure", (RUN_CONTEXT.get('warnings') or [])[-6:])
     block("What to do", [next((cause.hint for cause in chain if getattr(cause, 'hint', '')),
-                              "Correct the reported condition, verify the active study case, and run Outage Assessment again.")])
+                              "Correct the reported condition, verify the active study case, and run GridLens again.")])
 
 
 LOG_COMPACT, LOG_STANDARD, LOG_DETAILED, LOG_DIAGNOSTIC = LOG_LEVELS = ('compact', 'standard', 'detailed', 'diagnostic')
@@ -6351,11 +6351,11 @@ class RunLogger:
         if level in ("WARNING", "ERROR") and stage != "FAILED":
             _remember_warning(message)
         # Clock time, and the run time without the time the case manager window stood open.
-        self._emit("[Outage Assessment][{}][{}][{}][{} +{:.1f}s] {}".format(
+        self._emit("[GridLens][{}][{}][{}][{} +{:.1f}s] {}".format(
             position, level, stage, datetime.now().strftime("%H:%M:%S"), RUN_STATS.run_time(), message))
 
     def _plain(self, text, level="INFO"):
-        self._emit("[Outage Assessment]{} {}".format(
+        self._emit("[GridLens]{} {}".format(
             "" if level == "INFO" else "[" + level + "]", text))
 
     def section(self, title):
@@ -6935,7 +6935,7 @@ def window_overlaps_period(window, period):
 def classify_planned_outages(app, logger, period=(None, None)):
     """Report which planned outages PowerFactory will apply for this period.
 
-    Outage Assessment never applies an outage itself. PowerFactory does that during the
+    GridLens never applies an outage itself. PowerFactory does that during the
     calculation once PLANNED_OUTAGE_OPTION is set, driven by each outage's own
     time window. This pass only decides what to tell the reader, and whether an
     outage run is worth starting at all.
@@ -7309,7 +7309,7 @@ def resolve_request(config, records, period=(None, None), source='gui', source_t
         elif record not in background:
             background.append(record)
             if record.get('originally_ignored'):
-                request_warnings.append('fixed outage {} is set to Ignored in PowerFactory; Outage Assessment applies it in the reference and every case'.format(record['name']))
+                request_warnings.append('fixed outage {} is set to Ignored in PowerFactory; GridLens applies it in the reference and every case'.format(record['name']))
     background_keys = {record['key'] for record in background}
     plans = []
     # An excluded case is neither calculated nor reported.
@@ -7381,7 +7381,7 @@ def resolve_request(config, records, period=(None, None), source='gui', source_t
             if record['key'] in background_keys:
                 plan['warnings'].append('{} is a fixed outage of the reference too; it adds nothing to this case'.format(record['name']))
             if record.get('originally_ignored'):
-                plan['warnings'].append('{} is set to Ignored in PowerFactory; Outage Assessment applies it for this case only'.format(record['name']))
+                plan['warnings'].append('{} is set to Ignored in PowerFactory; GridLens applies it for this case only'.format(record['name']))
             if None in window:
                 plan['warnings'].append('the window of {} is not readable; the complete period is assessed'.format(record['name']))
         known = [window for window in windows.values() if None not in window]
@@ -7440,7 +7440,7 @@ def per_outage_request(records, candidates, period=(None, None), project_key='')
 
 
 def legacy_case_config_path(project_key):
-    """Where Outage Assessment 8.0 (schema 1) keeps the cases of a project; this version only reads that file."""
+    """Where GridLens 8.0 (schema 1) keeps the cases of a project; this version only reads that file."""
     folder = CASE_CONFIG_DIR or os.path.join(os.path.expanduser('~'), CONFIG_FOLDER, 'cases')
     stem = re.sub(r'[^A-Za-z0-9_.-]+', '_', project_key.rsplit('\\', 1)[-1])[:40] or 'project'
     digest = hashlib.sha256(project_key.encode('utf-8')).hexdigest()[:8]
@@ -7472,7 +7472,7 @@ def load_case_config(path):
     """The saved configuration, or None when there is none; a damaged file raises.
 
     Only the structure is checked here, not the number of cases: a file with
-    more cases than MAX_CASES (e.g. saved by Outage Assessment 8.0) must still open in
+    more cases than MAX_CASES (e.g. saved by GridLens 8.0) must still open in
     the case manager, where cases can be deleted. Calculating and saving it is
     refused with the reason (resolve_request, save_case_config).
     """
@@ -7566,7 +7566,7 @@ def preview_text(request, period=(None, None)):
 # ---------------------------------------------------------------------------
 # Case manager dialog (PyQt6 or PyQt5, Qt Widgets)
 #
-# Configuration only: the dialog reads the planned outages Outage Assessment already
+# Configuration only: the dialog reads the planned outages GridLens already
 # collected and edits a configuration dictionary. It writes nothing into
 # PowerFactory. Every QDS starts after the dialog is closed.
 # ---------------------------------------------------------------------------
@@ -7604,7 +7604,7 @@ SETTINGS_INTRO = ('Limits and classification parameters (category A) only interp
                   'only until the PowerFactory contingency interface is verified. Settings are stored provisionally '
                   'in the case configuration file of this project, not yet inside the PowerFactory project.')
 CONTINGENCIES_NOT_READ = 'not read'
-N1_NOTE = ("Calculated with a contingency analysis (ComSimoutage) Outage Assessment defines and keeps: one contingency "
+N1_NOTE = ("Calculated with a contingency analysis (ComSimoutage) GridLens defines and keeps: one contingency "
            "per branch element of the n-1 grids. Its time sweep covers the outage windows of each case: at the QDS "
            "steps with n-0, every 'n-1 time step' of the Settings without n-0 (no quasi-dynamic simulation). Results "
            "appear in the log and in the contingency and quality sections of the reports.")
@@ -7618,13 +7618,13 @@ HELP_TEXTS = {
                "once and reported as REUSED.\n"
                "Unticked: status 'excluded'. The case stays in the configuration but is neither calculated nor "
                "reported. Other cases stay unchanged.",
-    'case_limit': "At most the number of planning cases set in Settings -> Report and run (Outage Assessment default {}). Each "
+    'case_limit': "At most the number of planning cases set in Settings -> Report and run (GridLens default {}). Each "
                   "case is one more QDS run over the complete period.".format(MAX_CASES),
     'New': "Creates the next case (C1, C2, ...) with the name 'Case n'. Double-click it to rename it. Key: Ctrl+N.",
     'Copy': "New independent case with the same planned outages and own dates. Changes affect only the copy.",
     'Delete': "Removes only the selected case after confirmation. Other cases and the planned outages in PowerFactory "
               "stay unchanged. Key: Delete in the case list.",
-    'one_per_outage': "Replaces all cases by one case per planned outage in the simulated period (Outage Assessment 7 "
+    'one_per_outage': "Replaces all cases by one case per planned outage in the simulated period (GridLens 7 "
                       "behaviour), up to the case limit of the Settings. Ignored and fixed outages get none. Asks "
                       "before replacing.",
     'add': "Assigns all selected planned outages to the selected case at once. Same as Enter. For one outage, "
@@ -7656,7 +7656,7 @@ HELP_TEXTS = {
     'planned_outages': "Planned outages from the PowerFactory Outage Management library. Their validity in time and "
                        "their switching effect are taken into account in the assigned scenarios.",
     'qds': "The time step is taken from PowerFactory. With a QDS time step of two hours, n-1 and (n-1)' are assessed "
-           "at the same points in time. Every run covers the complete ComStatsim period; Outage Assessment changes neither "
+           "at the same points in time. Every run covers the complete ComStatsim period; GridLens changes neither "
            "the period nor the time step.",
     'log': "How much the output window shows during the run; saved with the cases of this project. Warnings and "
            "errors always show.\n" + "\n".join('{}: {}.'.format(LOG_LEVEL_LABELS[level], LOG_LEVEL_HELP[level])
@@ -7673,20 +7673,20 @@ HELP_TEXTS = {
     'load': "Reads the saved configuration file again; unsaved changes in the window are replaced. Key: Ctrl+O.",
     'start': "Checks the configuration and the settings, closes the window and runs the selected PowerFactory "
              "calculations: the reference and one QDS run per case. The results stay in PowerFactory as result objects "
-             "and are published to the Outage Assessment report tables; the PDF report is created in PowerFactory as a separate "
+             "and are published to the GridLens report tables; the PDF report is created in PowerFactory as a separate "
              "step. Key: Ctrl+Enter.",
     'cancel': "Closes the window: nothing is calculated, saved or changed in the project. Key: Escape.",
 }
 # Hover texts of the Settings tab, per setting; a read-only setting adds why it is read only.
 SETTING_HELP = {
-    'line_warning': "From this loading Outage Assessment marks a line as conspicuous (pie chart class, appendix). The warning "
+    'line_warning': "From this loading GridLens marks a line as conspicuous (pie chart class, appendix). The warning "
                     "threshold does not change the physical capability of the equipment.",
-    'transformer_warning': "From this loading Outage Assessment marks a transformer as conspicuous (pie chart class, appendix). "
+    'transformer_warning': "From this loading GridLens marks a transformer as conspicuous (pie chart class, appendix). "
                            "The warning threshold does not change the physical capability of the equipment.",
     'line_limit': "Maximum n-0 loading of lines: limit for assessing the undisturbed base network. The default comes "
-                  "from the existing Outage Assessment configuration (100 %). Loading above it is a violation; exactly on it is none.",
+                  "from the existing GridLens configuration (100 %). Loading above it is a violation; exactly on it is none.",
     'transformer_limit': "Maximum n-0 loading of transformers: limit for assessing the undisturbed base network. The "
-                         "default comes from the existing Outage Assessment configuration (100 %).",
+                         "default comes from the existing GridLens configuration (100 %).",
     'n1_limit_mode': "Maximum n-1 loading: limit for assessing equipment after an additional unplanned outage. n-1 and "
                      "(n-1)' must use a comparable limit definition. 'use PowerFactory limits' keeps the equipment "
                      "ratings modelled in PowerFactory; a global assessment limit only changes the assessment, never a "
@@ -7694,9 +7694,9 @@ SETTING_HELP = {
     'n1_limit_global': "Assessment limit for n-1 and (n-1)' when 'global assessment limit' is chosen. It is an "
                        "assessment limit only: ratings and thermal data in PowerFactory stay unchanged.",
     'voltage_min_pu': "Lower permitted voltage in p.u. of the nominal voltage, the same for every voltage level. "
-                      "Voltages below it are assessed as a limit violation. Outage Assessment proposal, to be confirmed.",
+                      "Voltages below it are assessed as a limit violation. GridLens proposal, to be confirmed.",
     'voltage_max_pu': "Upper permitted voltage in p.u. of the nominal voltage, the same for every voltage level. "
-                      "Voltages above it are assessed as a limit violation. Outage Assessment proposal, to be confirmed.",
+                      "Voltages above it are assessed as a limit violation. GridLens proposal, to be confirmed.",
     'energized_min_pu': "Below this voltage a node counts as de-energised at that time step: it is no measured value "
                         "and the node is reported as DE-ENERGISED, not as a voltage violation.",
     'loading_appendix_delta': "The appendix lists every line and transformer from the warning threshold on, and "
@@ -7706,9 +7706,9 @@ SETTING_HELP = {
     'top_n': "Number of rows of the Top-N lists (most loaded lines, strongly loaded lines by case).",
     'max_plot_points': "Time plots draw every time step up to this number; longer series are drawn on an even grid "
                        "that is the same for REF and every case. The assessment always uses every time step.",
-    'run_reference': "On: Outage Assessment calculates the reference REF (R0 or Rfix) and compares every case with it. Off: "
+    'run_reference': "On: GridLens calculates the reference REF (R0 or Rfix) and compares every case with it. Off: "
                      "no reference; violations cannot be split into new and pre-existing.",
-    'qds_period': "First to last planned outage: Outage Assessment sets the QDS period for the run from the start of "
+    'qds_period': "First to last planned outage: GridLens sets the QDS period for the run from the start of "
                   "the first planned outage of the calculated cases to one step after the last (ComStatsim calcPeriod, "
                   "startTime, endTime) and restores it afterwards, so REF and every case cover the same time. As set "
                   "in ComStatsim: the period of the QDS is used unchanged; outages outside it are not calculated.",
@@ -7739,7 +7739,7 @@ SETTING_HELP = {
     'contingency_set': "Defines which additional unplanned equipment outages are analysed in PowerFactory.",
     'contingency_categories': "Equipment categories for which PowerFactory creates contingencies.",
     'monitored_scope': "Equipment and network areas whose results the contingency analysis monitors.",
-    'calculation_method': "AC or DC load flow of the contingency analysis. Outage Assessment prefers an AC load flow for the "
+    'calculation_method': "AC or DC load flow of the contingency analysis. GridLens prefers an AC load flow for the "
                           "final security assessment.",
     'islanding': "Takes into account whether an additional outage splits the network into electrically separate parts.",
     'unsupplied_load': "Takes into account supply interruptions, i.e. the load that can no longer be supplied after a "
@@ -7747,12 +7747,12 @@ SETTING_HELP = {
     'load_shedding': "How load shedding after a contingency is treated.",
     'post_fault_phases': "The post-fault time phases defined in PowerFactory.",
     'remedial_actions': "The remedial actions defined in PowerFactory. They can change the calculated result.",
-    'limits': "Defines from when Outage Assessment assesses a calculated state as critical. Changing assessment limits does not "
+    'limits': "Defines from when GridLens assesses a calculated state as critical. Changing assessment limits does not "
               "change the physical network model.",
     'classification': "Compares n-1 and (n-1)' at the same point in time, for the same contingency and the same "
                       "monitored equipment. Rules version " + CLASSIFICATION_VERSION + ".",
     'calculation_parameters': "Category B: these parameters can change what PowerFactory calculates. " + CONTINGENCY_SETTINGS_NOTE,
-    'restore_defaults': "Removes the user overrides and loads the valid default values of Outage Assessment (and of PowerFactory, "
+    'restore_defaults': "Removes the user overrides and loads the valid default values of GridLens (and of PowerFactory, "
                         "once those are read).",
     'apply_settings': "Checks the entries and uses the settings for the next selected calculations.",
     'save_settings': "Checks the entries and saves the settings for later use. Provisional: they are written into the "
@@ -7763,15 +7763,15 @@ SETTING_HELP = {
                         "left out of the report. No grid selected: every grid. It never changes the calculation "
                         "(PowerFactory calculates the whole network) and applies in full when a kept run is "
                         "re-evaluated.",
-    'contingency_grids': "n-1 filter for the calculation. Outage Assessment defines one contingency for every line, "
+    'contingency_grids': "n-1 filter for the calculation. GridLens defines one contingency for every line, "
                          "branch, transformer, reactor, compensation and FACTS element in the selected grids; a "
                          "contingency analysis already in the study case is not used. 'Every grid' defines one for "
                          "every such element of the whole model, independent of the report filter. In a re-evaluation it leaves "
                          "contingencies out of the evaluation; it cannot add ones that were not calculated.",
-    'contingency_preview': "How many contingencies Outage Assessment defines for the n-1 grids: one per line, branch, "
+    'contingency_preview': "How many contingencies GridLens defines for the n-1 grids: one per line, branch, "
                            "transformer, reactor, compensation and FACTS element. Read only; nothing is created here.",
     'grid_buttons': "Selects every grid, or clears the selection so that every grid is assessed. Takes effect at once.",
-    'source': "Origin of the value: Outage Assessment (Outage Assessment default), PowerFactory (read from the model or the calculation "
+    'source': "Origin of the value: GridLens (GridLens default), PowerFactory (read from the model or the calculation "
               "configuration) or user (changed by you). 'edited, not applied' means the entry differs from the applied "
               "value until you apply or save the settings.",
 }
@@ -7807,7 +7807,7 @@ COLUMN_HELP = {
             "cannot be ticked.",
     'outage_status': "in simulated period: the window lies in the ComStatsim period.\n"
                      "outside simulated period: has no effect in this run.\n"
-                     "Ignored in PowerFactory: set to Ignored there; Outage Assessment applies it only for a case that "
+                     "Ignored in PowerFactory: set to Ignored there; GridLens applies it only for a case that "
                      "contains it.",
     'prio': "Priority of the planned outage in PowerFactory.",
 }
@@ -8278,7 +8278,7 @@ class CaseEditor:
         return problems
 
     def restore_default_settings(self):
-        """Remove every user override; the Outage Assessment defaults apply again."""
+        """Remove every user override; the GridLens defaults apply again."""
         self.config['settings'] = {}
 
     # --- network scope ---------------------------------------------------------------
@@ -9467,7 +9467,7 @@ def qt_application(qt):
                 attribute = getattr(qt.Qt, name, None)
                 if attribute is not None:
                     qt.QtCore.QCoreApplication.setAttribute(attribute, True)
-        app = qt.QtWidgets.QApplication(['Outage Assessment'])
+        app = qt.QtWidgets.QApplication(['GridLens'])
     if not isinstance(app, qt.QtWidgets.QApplication):
         raise CaseManagerUnavailable('The Qt application of this process has no widget support.')
     if qt.QtCore.QThread.currentThread() != app.thread():
@@ -9526,7 +9526,7 @@ class CaseManagerDialog:
 
     def report_error(self, kind, value, _trace):
         try:
-            self.qt.QtWidgets.QMessageBox.critical(self.window, 'Outage Assessment Case Manager',
+            self.qt.QtWidgets.QMessageBox.critical(self.window, 'GridLens Case Manager',
                                                    '{}: {}'.format(kind.__name__, value))
         except Exception:
             pass
@@ -9628,7 +9628,7 @@ class CaseManagerDialog:
         self.window = window = qt.Window()
         window.setObjectName('OutageAssessmentCaseManager')
         window.on_reject = self.safe(self.on_escape)
-        window.setWindowTitle('Outage Assessment - Case Manager')
+        window.setWindowTitle('GridLens - Case Manager')
         window.setAttribute(qt.enum('WidgetAttribute.WA_QuitOnClose'), False)
         window.setWindowFlags(window.windowFlags() | qt.enum('WindowType.WindowMaximizeButtonHint')
                               | qt.enum('WindowType.WindowMinimizeButtonHint'))
@@ -9680,7 +9680,7 @@ class CaseManagerDialog:
         layout.setSpacing(16)
         brand = widgets.QVBoxLayout()
         brand.setSpacing(2)
-        brand.addWidget(self.label('Outage Assessment', 'brand'))
+        brand.addWidget(self.label('GridLens', 'brand'))
         layout.addLayout(brand)
         divider = widgets.QFrame()
         divider.setFixedWidth(1)
@@ -10437,7 +10437,7 @@ class CaseManagerDialog:
             return
         invalid, pending = self.invalid_settings(), self.pending_settings()
         overrides = self.editor.settings_overrides()
-        parts = ['{} user override(s)'.format(len(overrides)) if overrides else 'Outage Assessment defaults']
+        parts = ['{} user override(s)'.format(len(overrides)) if overrides else 'GridLens defaults']
         if pending:
             parts.append('{} edited, not applied'.format(len(pending)))
         if invalid:
@@ -10896,7 +10896,7 @@ class CaseManagerDialog:
         self.refresh_all(ids[0] if ids else None)
 
     def start(self):
-        """Check the configuration and hand it to Outage Assessment; the calculation starts after the window closes."""
+        """Check the configuration and hand it to GridLens; the calculation starts after the window closes."""
         self.finish_editing()
         if not self.analysis_name.text().strip():
             self.error('Start calculation', 'Please give this calculation a name. It groups all cases in the dashboard.')
@@ -11034,7 +11034,7 @@ def qds_period_source(qds):
         return "startTime .. endTime"
     if kind == QDS_PERIOD_USER_DEFINED:
         return "startTime .. endTime (calcPeriod 4)"
-    return ("calcPeriod {:g}, a kind of time period Outage Assessment does not read; set the QDS time period to "
+    return ("calcPeriod {:g}, a kind of time period GridLens does not read; set the QDS time period to "
             "user-defined to compare the planned outages with it".format(kind))
 
 
@@ -11123,7 +11123,7 @@ def _restore_planned_outage_option(qds, original, logger):
 class ResultStore:
     """The ElmRes of every run. They stay in the study case after the run, one per case.
 
-    Names read OA_<yymmdd-HHMMSS>_<case id> (at most 39 characters), so the runs of one Outage Assessment
+    Names read OA_<yymmdd-HHMMSS>_<case id> (at most 39 characters), so the runs of one GridLens
     execution sort together and every case can be opened in PowerFactory.
     """
 
@@ -11233,9 +11233,18 @@ def monitor_text(elmres, limit=6):
 
 
 # The default variables of the quasi-dynamic simulation, as PowerFactory's "Add default variables" sets them:
-# one class-wide variable set (IntMon) per class. Outage Assessment adds those the result object does not select yet
+# one class-wide variable set (IntMon) per class. GridLens adds those the result object does not select yet
 # in every run (Hadi, 20 Nov 2026: "create always"), and removes them again afterwards.
-DEFAULT_VARIABLES = (('ElmLne', 'c:loading'), ('ElmTr2', 'c:loading'), ('ElmTr3', 'c:loading'), ('ElmTerm', 'm:u'))
+ASSESSMENT_VARIABLE_SET = (('ElmLne', 'c:loading'), ('ElmTr2', 'c:loading'), ('ElmTr3', 'c:loading'), ('ElmTerm', 'm:u'))
+# Active power (MW), reactive power (Mvar) and current (kA) of every branch, load, generator and external grid, so the
+# results database holds them next to loading and voltage (user request 2026-11-28). Branches report their first side
+# (lines: bus1, transformers: high-voltage side). Busbars have no flow of their own. Recorded, not assessed.
+POWER_CURRENT_SIDES = (('ElmLne', 'bus1'), ('ElmTr2', 'bushv'), ('ElmTr3', 'bushv'), ('ElmLod', 'bus1'),
+                       ('ElmSym', 'bus1'), ('ElmGenstat', 'bus1'), ('ElmPvsys', 'bus1'), ('ElmXnet', 'bus1'))
+POWER_CURRENT_VARIABLES = tuple((kind, 'm:{}:{}'.format(quantity, side))
+                                for kind, side in POWER_CURRENT_SIDES for quantity in ('P', 'Q', 'I'))
+# The assessed variables first: when PowerFactory refuses a variable set, those are already in.
+DEFAULT_VARIABLES = ASSESSMENT_VARIABLE_SET + POWER_CURRENT_VARIABLES
 DEFAULT_MONITOR_PREFIX = SNAPSHOT_PREFIX + 'default_'
 
 
@@ -11297,7 +11306,7 @@ def class_wide_selection(result):
 def _add_default_monitor(result, kind, variable):
     """One class-wide IntMon in `result` that records `variable` of every object of class `kind`; None if refused."""
     try:
-        monitor = result.CreateObject('IntMon', DEFAULT_MONITOR_PREFIX + kind)
+        monitor = result.CreateObject('IntMon', '{}{}_{}'.format(DEFAULT_MONITOR_PREFIX, kind, variable.replace(':', '_')))
     except Exception:
         return None
     if class_name(monitor) != 'IntMon':
@@ -11321,7 +11330,7 @@ def _add_default_monitor(result, kind, variable):
 
 
 def _delete_monitors(monitors):
-    """Delete the IntMon Outage Assessment added; the names of those that could not be deleted."""
+    """Delete the IntMon GridLens added; the names of those that could not be deleted."""
     left = []
     for monitor in monitors:
         try:
@@ -11335,7 +11344,7 @@ def ensure_default_variables(result, logger):
     """Before the first QDS: the bound result object records every default variable. Returns the IntMon added.
 
     PowerFactory records into the bound result object exactly its variable selection (its IntMon objects); without
-    one it records only its own status columns (b:noconv, b:number). In every run Outage Assessment adds the default
+    one it records only its own status columns (b:noconv, b:number). In every run GridLens adds the default
     variables (DEFAULT_VARIABLES, one class-wide IntMon per class) the selection does not hold yet, reads the
     selection back, and restore_default_variables removes them again after the run. Nothing is added when no result
     object is bound (PowerFactory then binds its own with its default selection) or when the selection cannot be
@@ -11374,13 +11383,13 @@ def ensure_default_variables(result, logger):
         return added
     left = _delete_monitors(added)
     raise RecordingError(
-        "The result object '{}' of the quasi-dynamic simulation selects none of the variables Outage Assessment "
-        "assesses ({}), and Outage Assessment could not add the default variables to it. No calculation was "
+        "The result object '{}' of the quasi-dynamic simulation selects none of the variables GridLens "
+        "assesses ({}), and GridLens could not add the default variables to it. No calculation was "
         "started.".format(object_name(result), ", ".join(sorted(ASSESSED_VARIABLES))),
         details=["Bound result object: " + object_key(result), "Its variable selection: " + monitor_text(result)]
         + (["Added variable sets that could not be removed: " + ", ".join(left)] if left else []),
         hint="The result object may lie where the script has no write access. Open ComStatsim > Result Variables, "
-             "press 'Add default variables', then run Outage Assessment again.")
+             "press 'Add default variables', then run GridLens again.")
 
 
 def _pairs_text(pairs):
@@ -11425,10 +11434,10 @@ def recorded_text(counted, limit=10):
 
 
 def check_recording(snapshot, produced, qds, case_id, logger):
-    """Right after the first run: does its kept result object record what Outage Assessment assesses? Else stop at once.
+    """Right after the first run: does its kept result object record what GridLens assesses? Else stop at once.
 
     `produced` is the result object PowerFactory wrote the run into and
-    `snapshot` Outage Assessment' copy of it. Without the assessed variables every
+    `snapshot` GridLens' copy of it. Without the assessed variables every
     further run would be wasted; the error names what both record and the
     variable selection of the QDS result object.
     """
@@ -11451,10 +11460,10 @@ def check_recording(snapshot, produced, qds, case_id, logger):
         cause = ("The variable selection of the quasi-dynamic simulation's result object contains none of the assessed "
                  "variables.")
         hint = ("Open ComStatsim > Result Variables and select c:loading for lines and transformers and m:u for "
-                "terminals, then run Outage Assessment again.")
+                "terminals, then run GridLens again.")
     raise RecordingError(
-        "{} was calculated, but its kept result object '{}' records none of the variables Outage Assessment assesses ({}). "
-        "Every further run would record the same, so Outage Assessment stopped after the first run.".format(
+        "{} was calculated, but its kept result object '{}' records none of the variables GridLens assesses ({}). "
+        "Every further run would record the same, so GridLens stopped after the first run.".format(
             case_id, object_name(snapshot), ", ".join(sorted(ASSESSED_VARIABLES))),
         details=["Kept result object (copy made after the run): {} ({})".format(object_name(snapshot), object_key(snapshot)),
                  "Recorded in the kept result object: " + recorded_text(counted),
@@ -11471,7 +11480,7 @@ def _calculate_qds(app, study_case, qds, case_id, name, original_result, logger,
 
     PowerFactory writes a QDS into its own result object of the study case
     (it creates one with its default variable selection when the bound object
-    has none) and overwrites it with the next run. Outage Assessment therefore keeps
+    has none) and overwrites it with the next run. GridLens therefore keeps
     every run as a copy made right after it, named OA_<stamp>_<case>.
     Nothing is read here.
     """
@@ -11525,7 +11534,7 @@ def _calculate_qds(app, study_case, qds, case_id, name, original_result, logger,
         changed = switch_changes_text(switches_before, switch_states(app))
     if changed:
         logger.detail("Switches in another state after the QDS than before it ({}): {}. PowerFactory left them so; "
-                      "Outage Assessment does not change switches.".format(len(changed), clip_text(", ".join(changed), 400)),
+                      "GridLens does not change switches.".format(len(changed), clip_text(", ".join(changed), 400)),
                       "WARNING")
     elif switches_before:
         logger.detail("Switch states after the QDS: all {} switches as before it.".format(len(switches_before)), verbosity=LOG_DETAILED)
@@ -11544,7 +11553,7 @@ def _calculate_qds(app, study_case, qds, case_id, name, original_result, logger,
             "result_object": object_name(snapshot)}
 
 
-# Name of the result object Outage Assessment creates when ComStatsim.results is empty and PowerFactory binds none.
+# Name of the result object GridLens creates when ComStatsim.results is empty and PowerFactory binds none.
 EMPTY_RESULT_NAME = 'Quasi-Dynamic Simulation AC'
 
 
@@ -11564,7 +11573,7 @@ def _bind_empty_result(study_case, qds, case_id, logger):
         raise OutageAssessmentError("{} was calculated, but ComStatsim.results stays empty and no result object could be "
                             "created and bound in the study case.".format(case_id),
                             hint="Bind a result object to the quasi-dynamic simulation once, then run again.")
-    logger.write("CALCULATION", "PowerFactory bound no result object, so Outage Assessment created the empty result object "
+    logger.write("CALCULATION", "PowerFactory bound no result object, so GridLens created the empty result object "
                  "'{}' in the study case and bound it to ComStatsim.results (it stays bound). {} is calculated "
                  "once more into it.".format(object_name(created), case_id), 4, "WARNING")
     try:
@@ -11583,7 +11592,7 @@ def _bind_empty_result(study_case, qds, case_id, logger):
 def mark_result_object(obj, case_id, fingerprint=''):
     """Write case and fingerprint into the description of a kept result object, for a later re-evaluation."""
     try:
-        obj.desc = ["Outage Assessment {}; case {}; fingerprint {}".format(PUBLISHER_VERSION, case_id, fingerprint or '-')]
+        obj.desc = ["GridLens {}; case {}; fingerprint {}".format(PUBLISHER_VERSION, case_id, fingerprint or '-')]
     except Exception:
         pass
 
@@ -11676,7 +11685,7 @@ def evaluate_qds(run, description, plan, logger):
         _log_operation_changes(logger, series, labels, counters)
     except Exception as exc:
         raise OutageAssessmentError(
-            "{} was calculated, but Outage Assessment cannot use its result object {}: {}".format(
+            "{} was calculated, but GridLens cannot use its result object {}: {}".format(
                 case_id, object_name(snapshot), _friendly_exception(exc))) from None
     finally:
         try:
@@ -11712,7 +11721,7 @@ def _log_kept_results(results_store, logger):
 
 
 def _log_results_binding(qds, original_result, logger):
-    """Outage Assessment binds ComStatsim.results only when it was empty and PowerFactory bound nothing (_bind_empty_result).
+    """GridLens binds ComStatsim.results only when it was empty and PowerFactory bound nothing (_bind_empty_result).
     PowerFactory may bind its own result object during a QDS (in place of a temporary one without variable
     selection), as a run by hand does; either binding is left as it is."""
     now = safe_attr(qds, "results")
@@ -11774,14 +11783,14 @@ def _capture_study_time(app):
             "calculation was started.".format(_friendly_exception(exc))) from None
     if study_time is None:
         raise OutageAssessmentError(
-            "No SetTime object was found in the active Study Case. Outage Assessment "
+            "No SetTime object was found in the active Study Case. GridLens "
             "cannot guarantee restoration of the Study Case clock, so no "
             "calculation was started.")
     date_found, date_value = _read_setting(study_time, "cDate")
     time_found, time_value = _read_setting(study_time, "cTime")
     if not date_found or not time_found:
         raise OutageAssessmentError(
-            "SetTime.cDate or SetTime.cTime is unavailable. Outage Assessment cannot "
+            "SetTime.cDate or SetTime.cTime is unavailable. GridLens cannot "
             "guarantee restoration of the Study Case clock, so no calculation "
             "was started.")
     return {
@@ -11831,7 +11840,7 @@ def _restore_study_time(state, logger, stage="RESTORE", step=5):
 def _log_qds_settings(qds, result, study_time_state, logger):
     logger.write(
         "SETTINGS",
-        "Active ComStatsim settings; Outage Assessment changes only the 'Planned "
+        "Active ComStatsim settings; GridLens changes only the 'Planned "
         "Outages' option and restores it:", 2)
     for label, attribute in QDS_CORE_SETTINGS:
         found, value = _read_setting(qds, attribute)
@@ -11919,7 +11928,7 @@ def _generated_by():
 
 
 class StateRestoreError(OutageAssessmentError):
-    """A setting changed by Outage Assessment could not be put back."""
+    """A setting changed by GridLens could not be put back."""
 
 
 def _same_setting(current, original):
@@ -12209,7 +12218,7 @@ def contingency_equipment(command):
     return found
 
 
-# Equipment Outage Assessment defines one contingency each for, in the n-1 grids: branches, transformers,
+# Equipment GridLens defines one contingency each for, in the n-1 grids: branches, transformers,
 # reactors, compensation, FACTS, generators and loads (Hadi, 16 Nov 2026: everything in the grid). Not: busbars
 # and terminals, whose outage would take everything connected with it.
 N1_CONTINGENCY_CLASSES = ('ElmLne', 'ElmBranch', 'ElmZpu', 'ElmTr2', 'ElmTr3', 'ElmTr4', 'ElmSind', 'ElmScap',
@@ -12246,7 +12255,7 @@ def contingency_candidates(app, grids):
 
 
 def contingency_targets(app, grids=None):
-    """The elements Outage Assessment defines one contingency each for, in the order found: every candidate
+    """The elements GridLens defines one contingency each for, in the order found: every candidate
     (contingency_candidates) in the n-1 grids, none selected: every grid."""
     grids = contingency_grid_selection() if grids is None else tuple(grids)
     elements = list(contingency_candidates(app, grids))
@@ -12280,7 +12289,7 @@ DEFINED_CONTINGENCIES = ('one contingency per line, branch, transformer, reactor
 
 
 def defined_contingencies(app):
-    """The contingencies Outage Assessment would define, in the shape of read_contingencies, for the network scope
+    """The contingencies GridLens would define, in the shape of read_contingencies, for the network scope
     of the case manager: one per candidate of every grid, read only."""
     found = []
     for element in contingency_candidates(app, ()) if app is not None else ():
@@ -12702,7 +12711,7 @@ def calculate_n1_case(command, plan, request, records, grid, excluded, prime, re
     if not times:
         return {'status': 'NOT EVALUATED', 'reason': 'no {} lies inside the outage windows'.format(
             n1_steps_label()[:-1]), 'times': 0}
-    mark = 'Outage Assessment {}; case {} {{}}; fingerprint {}'.format(PUBLISHER_VERSION, plan['id'], plan['fingerprint'])
+    mark = 'GridLens {}; case {} {{}}; fingerprint {}'.format(PUBLISHER_VERSION, plan['id'], plan['fingerprint'])
     step = grid[2]
     batches = n1_time_batches(times, step, setting_value('max_n1_times'))
     background = {record['key'] for record in request['background']}
@@ -12890,7 +12899,7 @@ def contingency_scope_text(info, contingency_grids, monitoring_grids=()):
     scope = contingency_scope(info, contingency_grids, monitoring_grids)
     total = len(info['contingencies'])
     if info.get('defined'):
-        return '{} contingencies in scope ({}), {} of {} in the network: Outage Assessment defines {}.'.format(
+        return '{} contingencies in scope ({}), {} of {} in the network: GridLens defines {}.'.format(
             len(scope['in']), ', '.join(scope['grids']) if scope['grids'] else 'every grid', len(scope['in']), total,
             DEFINED_CONTINGENCIES)
     parts = ['{} of {} contingencies of {!r} in scope ({})'.format(
@@ -13162,7 +13171,7 @@ def n1_filter_text():
 
 
 def _n1_command(app, study_case, grid, logger):
-    """(contingency analysis, reason): always one with the contingencies of the n-1 filter, defined by Outage Assessment.
+    """(contingency analysis, reason): always one with the contingencies of the n-1 filter, defined by GridLens.
 
     One contingency per line, branch, transformer, reactor, compensation, FACTS
     element, generator and load in the n-1 grids. A contingency analysis already in the study case is not used:
@@ -13194,7 +13203,7 @@ def _n1_command(app, study_case, grid, logger):
     except OutageAssessmentError as exc:
         return None, str(exc)
     RUN_STATS.count("n1_created")
-    logger.write("CALCULATION", "Outage Assessment created '{}' with {} contingencies ({} in {}; no busbars){}. It "
+    logger.write("CALCULATION", "GridLens created '{}' with {} contingencies ({} in {}; no busbars){}. It "
                  "stays in the study case.{}".format(
                      name, made, DEFINED_CONTINGENCIES, scope,
                      '; {} element(s) refused'.format(refused) if refused else '',
@@ -13359,7 +13368,7 @@ KEPT_STAMP = re.compile(r'^' + re.escape(SNAPSHOT_PREFIX) + r'(\d{6}-\d{6})_')
 
 
 def kept_stamps(study_case):
-    """The stamps of earlier Outage Assessment runs whose result objects are kept in the study case, newest first."""
+    """The stamps of earlier GridLens runs whose result objects are kept in the study case, newest first."""
     stamps = set()
     for obj in _contents(study_case, '*.ElmRes'):
         match = KEPT_STAMP.match(object_name(obj))
@@ -13526,7 +13535,7 @@ def execute_outage_assessment(app, result_consumer=None):
     logger = RunLogger(app)
     logger.step(1, "Startup and context")
     logger.write(
-        "STARTUP", "Outage Assessment publisher {} started.".format(PUBLISHER_VERSION), 1, verbosity=LOG_COMPACT)
+        "STARTUP", "GridLens publisher {} started.".format(PUBLISHER_VERSION), 1, verbosity=LOG_COMPACT)
     script = app.GetCurrentScript()
     study_case = app.GetActiveStudyCase()
     if script is None:
@@ -13535,7 +13544,7 @@ def execute_outage_assessment(app, result_consumer=None):
         raise OutageAssessmentError(
             "No active study case was found. Activate a study case and retry.")
     # Calculation and publication are separate: without an IntReport above the
-    # script Outage Assessment calculates, builds and checks every report table and logs
+    # script GridLens calculates, builds and checks every report table and logs
     # the results, but publishes nothing.
     report = script.GetParent()
     if result_consumer is not None:
@@ -13543,7 +13552,7 @@ def execute_outage_assessment(app, result_consumer=None):
         logger.write("CONTEXT", "Dashboard mode: native import and original assessment; no report publication.", 1)
     elif report is None or class_name(report) != "IntReport":
         report = None
-        logger.write("CONTEXT", "This ComPython is not below an IntReport: Outage Assessment calculates and builds the report "
+        logger.write("CONTEXT", "This ComPython is not below an IntReport: GridLens calculates and builds the report "
                      "tables but does not publish them (standalone run). Place it below the IntReport to publish.", 1)
     try:
         qds = app.GetFromStudyCase("ComStatsim")
@@ -13556,21 +13565,21 @@ def execute_outage_assessment(app, result_consumer=None):
                      "(untick n-0 in the case manager).", 1, "WARNING")
     elif original_result is None:
         logger.write("CONTEXT", "ComStatsim.results is empty. The first run (REF) lets PowerFactory bind its own result "
-                     "object; if it binds none, Outage Assessment creates an empty one in the study case. Nothing to do.",
+                     "object; if it binds none, GridLens creates an empty one in the study case. Nothing to do.",
                      1, "WARNING")
     elif object_name(original_result).startswith(SNAPSHOT_PREFIX):
         # The QDS writes into the bound result object; a kept run would be overwritten.
         raise OutageAssessmentError(
-            "ComStatsim.results is bound to '{}', a kept result object of an earlier Outage Assessment run; the QDS would "
+            "ComStatsim.results is bound to '{}', a kept result object of an earlier GridLens run; the QDS would "
             "overwrite it. No calculation was started.".format(object_name(original_result)),
             details=["Bound result object: " + object_key(original_result)],
             hint="Bind ComStatsim.results to another result object, or run the quasi-dynamic simulation once by hand "
-                 "so that PowerFactory binds its own, then run Outage Assessment again.")
+                 "so that PowerFactory binds its own, then run GridLens again.")
     option_found, original_option = _read_setting(qds, PLANNED_OUTAGE_OPTION) if qds is not None else (True, None)
     if not option_found:
         raise OutageAssessmentError(
             "The active ComStatsim does not expose the 'Planned Outages' "
-            "option [{}]. Outage Assessment cannot control whether PowerFactory applies "
+            "option [{}]. GridLens cannot control whether PowerFactory applies "
             "planned outages, so no calculation was started.".format(
                 PLANNED_OUTAGE_OPTION))
     study_time_state = _capture_study_time(app)
@@ -13721,11 +13730,11 @@ def execute_outage_assessment(app, result_consumer=None):
         _log_kept_results(result_objects, logger)
         RUN_CONTEXT['restore'] = ("NOT fully restored: " + "; ".join(state_errors)) if state_errors else (
             "restored and verified (Study Case time, default variables, 'Planned Outages' option, QDS period and "
-            "parallel computation, every value Outage Assessment wrote)")
+            "parallel computation, every value GridLens wrote)")
         RUN_STATS.add("restore PowerFactory state", time.monotonic() - restoring)
     if state_errors:
         raise OutageAssessmentError(
-            "Outage Assessment could not fully restore PowerFactory state: {}. Stop and "
+            "GridLens could not fully restore PowerFactory state: {}. Stop and "
             "verify the study case manually before continuing.".format(
                 "; ".join(state_errors)))
     logger.write("RESTORE", "Original PowerFactory state restored and verified.", 5, verbosity=LOG_COMPACT)
@@ -13819,7 +13828,7 @@ def execute_outage_assessment(app, result_consumer=None):
 # Said when a run fails without publication: generating the report then
 # fails in PowerFactory with "exit with error, see ReportsNet.log" because the
 # Scripted... tables do not exist.
-NO_REPORT_DATA = ("No report tables were published in this run. Outage Assessment ends with exit code {} so that "
+NO_REPORT_DATA = ("No report tables were published in this run. GridLens ends with exit code {} so that "
                   "PowerFactory does not generate the report from them; generating it by hand would fail with "
                   "'Scripted... not found' (see ReportsNet.log). Generate the report only after a run that ends "
                   "with 'Report published successfully'.")
@@ -13834,14 +13843,14 @@ def main():
         import powerfactory
     except ImportError:
         print(
-            "[Outage Assessment][ERROR][STARTUP] The PowerFactory Python module is not "
+            "[GridLens][ERROR][STARTUP] The PowerFactory Python module is not "
             "available. Run this file from DIgSILENT PowerFactory 2026.",
             flush=True)
         return False
     app = powerfactory.GetApplication()
     if app is None:
         print(
-            "[Outage Assessment][ERROR][STARTUP] PowerFactory did not return an "
+            "[GridLens][ERROR][STARTUP] PowerFactory did not return an "
             "application object.", flush=True)
         return False
     logger = RunLogger(app)
@@ -13858,14 +13867,14 @@ def main():
     except KeyboardInterrupt:
         logger.write(
             "ABORTED",
-            "The run was cancelled. Outage Assessment attempted to restore all state; "
+            "The run was cancelled. GridLens attempted to restore all state; "
             "review the RESTORE messages above before continuing.",
             level="ERROR")
     except BaseException as exc:
         logger.write(
             "FAILED",
             "{} Recommended action: correct the reported condition, verify the "
-            "active study case, and run Outage Assessment again. {}".format(
+            "active study case, and run GridLens again. {}".format(
                 _friendly_exception(exc), NO_REPORT_DATA.format(NO_REPORT_EXIT_CODE)), level="ERROR")
         log_failure(logger, exc)
         log_run_summary(logger)

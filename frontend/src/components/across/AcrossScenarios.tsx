@@ -4,7 +4,6 @@ import RedispatchComparison from '../network/RedispatchComparison';
 import RedispatchProfile from '../network/RedispatchProfile';
 import TechnicalEconomicTable from '../network/TechnicalEconomicTable';
 import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import TimeRangeControl from '../TimeRangeControl';
 import { useAcrossData } from '../../hooks/useAcrossData';
 import { useGridFilter } from '../../hooks/useGridFilter';
 import { gridLabel } from '../../util/grids';
@@ -22,17 +21,16 @@ import { SectionCard } from './shared';
 import { readParam, writeParam } from '../../util/shareLink';
 import { workspacesOf, type DashboardPageId, type WorkspaceId } from '../../util/workspaces';
 import DashboardSection from '../DashboardSection';
+import CoffeeLoader from '../ui/CoffeeLoader';
 
 const N1PairsChart = lazy(() => import('./N1PairsChart'));
 const AcrossCharts = lazy(() => import('./AcrossCharts'));
 const DistributionCharts = lazy(() => import('./DistributionCharts'));
 const GridScenarioMatrix = lazy(() => import('./GridScenarioMatrix'));
 const StateMatrix = lazy(() => import('./StateMatrix'));
-const TimePointView = lazy(() => import('../views/TimePointView'));
 const ScenarioVerdicts = lazy(() => import('./ScenarioVerdicts'));
 const VoltageMatrix = lazy(() => import('./VoltageMatrix'));
 const LineScenarioHeatmap = lazy(() => import('./LineScenarioHeatmap'));
-const LineSummaryTable = lazy(() => import('./LineSummaryTable'));
 
 const HELP_KEY = 'across-help';
 const COMPARISON_SIZES = [12, 25, 50, 100];
@@ -41,7 +39,7 @@ const readHelp = (): boolean => {
 };
 
 /**
- * Across-scenarios evaluation, ordered like an outage assessment: result and verdicts first (always
+ * Across-scenarios evaluation, ordered like an GridLens assessment: result and verdicts first (always
  * loaded), then the chosen scenario, voltage, loading matrix, comparison and the reference table.
  * Everything below the verdicts mounts only when it is scrolled near, and the data arrives scenario
  * by scenario, so a very large database never blocks the first view.
@@ -77,7 +75,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
   onSectionsChange?: (sections: SummarySection[]) => void;
 }) {
   // `data` is already restricted to the grid chosen in the dashboard header.
-  const { data: loaded, total, shown, failed, loading, error, failures } = useAcrossData(refreshKey);
+  const { data: loaded, total, shown, failed, loading, settled, error, failures } = useAcrossData(refreshKey);
   // Calculation-status filter (?status=…): all scenarios, only complete ones, or only those with a problem.
   const [status, setStatusState] = useState<StatusFilter>(() => {
     const value = readParam('status');
@@ -166,14 +164,22 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
   ], [scope.cases, status, loaded]);
   const n1Selection = { preferred: selected, excludedScenarioIds: n1Excluded, refreshKey };
 
+  // The view opens only once every scenario of the calculation has arrived; a later change (time range, a case
+  // calculated meanwhile) updates the open view in place.
+  if (!settled && !error) {
+    return <>{progress}<CoffeeLoader size="lg" minHeight={420}
+      label={total ? `Daten werden geladen … ${shown} von ${total} Szenarien` : 'Daten werden geladen …'} /></>;
+  }
+
   if (error && !data || !analysis || !full || full.scenarios.length === 0) {
     const message = error && !data ? error : loading ? 'Loading evaluation …' : loaded && status !== 'all'
       ? 'No scenario matches the status filter.' : 'No calculated scenarios yet.';
     return <>{workspacesOf(page).map(meta => <DashboardSection key={meta.id} workspace={meta.id} lazy={meta.id !== 'assessment'}>
-      {meta.id === 'quality' ? <ResultQuality scenarios={[]} codeOf={id => id} /> : <p role={error ? 'alert' : 'status'}>{message}</p>}
+      {meta.id === 'quality' ? <ResultQuality scenarios={[]} codeOf={id => id} />
+        : loading && !error ? <CoffeeLoader label={message} /> : <p role={error ? 'alert' : 'status'}>{message}</p>}
       {meta.id === 'assessment' && progress}
       {meta.id === 'scenarios' && calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}
-      {meta.id === 'contingencies' && <Suspense fallback={<p>Kontingenzen werden geladen …</p>}><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>}
+      {meta.id === 'contingencies' && <Suspense fallback={<CoffeeLoader label="Kontingenzen werden geladen …" />}><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>}
       {loaded && status !== 'all' && <button type="button" className="ab-chip" onClick={() => setStatus('all')}>Show all scenarios</button>}
     </DashboardSection>)}</>;
   }
@@ -233,9 +239,8 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
             </div>}
           >
             <div className="grid gap-3">
-              {overviewStats ? <AcrossKpis {...overviewStats} /> : <p className="ab-empty" role="status">
-                {loading ? 'Loading scenario assessment …' : 'No assessment results for this scenario within the current scope.'}
-              </p>}
+              {overviewStats ? <AcrossKpis {...overviewStats} /> : loading ? <CoffeeLoader label="Loading scenario assessment …" />
+                : <p className="ab-empty" role="status">No assessment results for this scenario within the current scope.</p>}
             </div>
           </SectionCard>
           {selectedScenario && <ErrorBoundary label="Network state matrix">
@@ -256,30 +261,13 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
             <Suspense fallback={null}><ScenarioVerdicts scenarios={full.scenarios} assessments={assessments} /></Suspense>
           </ErrorBoundary>
           <ErrorBoundary label="Distribution">
-            <Suspense fallback={<div className="ab-empty" aria-busy>Loading the distribution …</div>}>
+            <Suspense fallback={<CoffeeLoader size="md" label="Loading the distribution …" />}>
               <DistributionCharts scenarioIds={scenarioList.map(scenario => scenario.id)} />
             </Suspense>
           </ErrorBoundary>
 
 
           <p className="ab-sub">Matrizen, sortierbare Tabellen und Referenzdiagramme stehen im Szenariovergleich.</p>
-        </DashboardSection>}
-        {shows('network') && <DashboardSection workspace="network" lazy>
-          {selectedScenario && <>
-            <div className="ab-toolbar">
-              <label className="ab-chips">Scenario for network view
-                <select className="ab-control" value={selectedScenario.scenario.id} onChange={e => setSelected(e.target.value)}>
-                  {full.scenarios.map(({ code, scenario }) => <option key={scenario.id} value={scenario.id}>{code} {scenario.name}</option>)}
-                </select>
-              </label>
-              <TimeRangeControl />
-            </div>
-            <ErrorBoundary label="Network at a time">
-              <Suspense fallback={<div className="ab-empty" aria-busy>Loading network view …</div>}>
-                <TimePointView scenarioId={selectedScenario.scenario.id} label={`${selectedScenario.code} ${selectedScenario.scenario.name}`} refreshKey={refreshKey} />
-              </Suspense>
-            </ErrorBoundary>
-          </>}
         </DashboardSection>}
         {shows('compare') && <DashboardSection workspace="compare" lazy>
             {reference && <><p className="ab-sub">Gewählte Referenz: {scenarioList.find(s => s.id === reference)?.name ?? reference}. Der technische Freischaltungsentscheid behält seine native REF-Basis.</p>{(comparisons ?? scenarioList.map(s => s.id)).filter(id => id !== reference).map(id => <SectionCard key={`${reference}|${id}`} title={`Referenzvergleich · ${scenarioList.find(s => s.id === id)?.name ?? id}`} defaultOpen={false}><ElementComparison a={reference} b={id} /></SectionCard>)}</>}
@@ -294,7 +282,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
               </div>}
             >
               <ErrorBoundary label="Evaluation charts">
-                <Suspense fallback={<div className="ab-empty" aria-busy>Loading charts …</div>}>
+                <Suspense fallback={<CoffeeLoader size="md" label="Loading charts …" />}>
                   <AcrossCharts lines={analysis.lines} scenarios={analysis.scenarios} periodHours={periodHours} top={comparisonSize} />
                 </Suspense>
               </ErrorBoundary>
@@ -303,16 +291,8 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
               title="Equipment × scenario matrix"
               description={`${analysis.lines.length} equipment items across ${analysis.scenarios.length} scenarios.`}
             >
-              <Suspense fallback={<div className="ab-empty" aria-busy>Loading equipment matrix …</div>}>
+              <Suspense fallback={<CoffeeLoader size="md" label="Loading equipment matrix …" />}>
                 <LineScenarioHeatmap lines={analysis.lines} scenarios={analysis.scenarios} selectedId={selectedId} onSelect={setSelected} />
-              </Suspense>
-            </OnDemandPanel>
-            <OnDemandPanel
-              title="Detailed equipment table"
-              description="Every calculated value and scenario relationship for audit or export work."
-            >
-              <Suspense fallback={<div className="ab-empty" aria-busy>Loading detail table …</div>}>
-                <LineSummaryTable lines={analysis.lines} scenarios={analysis.scenarios} hasLodf={data!.has_lodf} periodHours={periodHours} />
               </Suspense>
             </OnDemandPanel>
         </DashboardSection>}
@@ -322,7 +302,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
                 title="Busbar voltage matrix"
                 description={`${buses.length} busbars across ${full.scenarios.length} scenarios. Expand for cell-level evidence.`}
               >
-                <Suspense fallback={<div className="ab-empty" aria-busy>Loading voltage matrix …</div>}>
+                <Suspense fallback={<CoffeeLoader size="md" label="Loading voltage matrix …" />}>
                   <VoltageMatrix buses={buses} scenarios={full.scenarios} selectedId={selectedId} onSelect={setSelected} />
                 </Suspense>
               </OnDemandPanel>
@@ -332,7 +312,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
         {shows('contingencies') && <DashboardSection workspace="contingencies" lazy>
           <p className="ab-sub">Inselnetz- und Berechnungsbefunde stammen aus den importierten Ergebnissen. Nichtkonvergenz allein ist kein Nachweis einer Inselbildung.</p>
           <div className="ab-scroll"><table className="ab-table"><caption>Berechnungs- und Inselnetzhinweise je Szenario</caption><thead><tr><th>Szenario</th><th>Berechnungsstatus</th><th>Importierter Hinweis</th></tr></thead><tbody>{scenarioList.map(s => <tr key={s.id}><td>{codeOf(s.id)} · {s.name}</td><td>{s.status ?? 'nicht aufgezeichnet'}</td><td>{s.lodf_note || 'Kein gesonderter Inselnetzhinweis gespeichert'}</td></tr>)}</tbody></table></div>
-          <Suspense fallback={<p>N-1-Ergebnisse werden geladen …</p>}><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>
+          <Suspense fallback={<CoffeeLoader label="N-1-Ergebnisse werden geladen …" />}><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>
         </DashboardSection>}
         {shows('redispatch') && <DashboardSection workspace="redispatch" lazy>
           <RedispatchComparison revision={refreshKey} visibleIds={costScenarioIds} />

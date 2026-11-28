@@ -1,0 +1,7 @@
+.toolchain/
+.data/
+.venv/
+target/
+node_modules/
+dist/
+__pycache__/

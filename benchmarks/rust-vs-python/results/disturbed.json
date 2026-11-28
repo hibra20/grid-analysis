@@ -1,0 +1,16 @@
+[
+ {
+  "from_line": 300,
+  "reason": "dashboard checks ran on the same computer",
+  "started": "17:53:29",
+  "to_line": 484,
+  "ended": "18:09:32"
+ },
+ {
+  "from_line": 484,
+  "reason": "dashboard restarted and used, further dashboard work on the same computer",
+  "started": "18:11:38",
+  "to_line": 537,
+  "ended": "18:20:44"
+ }
+]

@@ -34,6 +34,8 @@ stages:
           - script: npm ci
             workingDirectory: frontend
             displayName: Frontend packages
+          - script: python scripts/check_repository_policy.py
+            displayName: Reject local instructions and working notes in Git
           - script: bash scripts/check.sh
             displayName: ruff, pytest, tsc, eslint, unit tests, build, npm audit
           - script: backend/.venv/bin/python scripts/smoke_production.py
@@ -57,15 +59,15 @@ stages:
           - powershell: .\scripts\setup.ps1 -Package -Port 18765 -Database "$(Agent.TempDirectory)\build.sqlite3"
             displayName: scripts/setup.ps1 -Package (Python, backend, frontend build, self-test, ZIP)
           - powershell: |
-              $zip = Get-ChildItem release\outage-assessment-*.zip | Select-Object -First 1
+              $zip = Get-ChildItem release\gridlens-v*.zip | Select-Object -First 1
               if (-not $zip) { throw 'The release ZIP was not built.' }
               $target = Join-Path $env:AGENT_TEMPDIRECTORY 'fresh'
               Expand-Archive -Path $zip.FullName -DestinationPath $target -Force
-              Push-Location (Join-Path $target 'outage-assessment')
+              Push-Location (Join-Path $target 'GridLens')
               try {
                 .\scripts\setup.ps1 -Port 18766 -Database (Join-Path $env:AGENT_TEMPDIRECTORY 'fresh.sqlite3')
               } finally { Pop-Location }
             displayName: Set up from the ZIP on a clean folder
           - publish: release
-            artifact: outage-assessment-release
+            artifact: gridlens-release
             displayName: Publish the release package

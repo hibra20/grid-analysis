@@ -2,6 +2,15 @@
  * From Uiverse.io by esraaabdel-kareem - https://uiverse.io/esraaabdel-kareem/bad-dragonfly-54
  * MIT License, Copyright (c) esraaabdel-kareem (Esraaelsayed)
  */
+/* The area of a loading state: picture above its text, centred. */
+.coffee-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; padding: 1rem; }
+.coffee-loading__label { text-align: center; font-size: 0.875rem; color: var(--grid-muted); }
+.coffee-loading--sm { flex-direction: row; gap: 0.75rem; padding: 0.25rem; }
+.coffee-loading--sm .coffee-loader { zoom: 0.45; }
+.coffee-loading--sm .coffee-loading__label { font-size: 0.75rem; }
+.coffee-loading--lg .coffee-loader { zoom: 1.7; }
+.coffee-loading--lg .coffee-loading__label { font-size: 1rem; }
+
 .coffee-loader {
   width: 100px;
   height: 80px;

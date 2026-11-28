@@ -21,6 +21,7 @@ import FilterTh, { FilterStatus } from '../table/FilterTh';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import type { ColumnDef } from '../../util/columnFilter';
 import { filterRows } from '../../util/textFilter';
+import CoffeeLoader from '../ui/CoffeeLoader';
 // The map is optional: its code, its SVG and its values load only while it is shown.
 const NetworkMap = lazy(() => import('./NetworkMap'));
 const MAP_KEY = 'oa.networkMap.visible';
@@ -254,7 +255,7 @@ export default memo(function TimePointView({ scenarioId, label, refreshKey, onPi
       }
     >
       {error && <div className="ab-empty" role="alert">{error}</div>}
-      {!data && !error && <div className="ab-empty" aria-busy>Loading time course …</div>}
+      {!data && !error && <CoffeeLoader size="md" label="Loading time course …" />}
       {data && data.source === 'computed' && <p className="across-card__hint">Aggregated from the stored values (imported before the time summary existed).</p>}
       {data && data.times.length === 0 && <div className="ab-empty">No calculated time in the chosen time range.</div>}
       {data && (data.interval_steps > 1 || (zoomed && zoomed.from !== null)) && (
@@ -281,7 +282,7 @@ export default memo(function TimePointView({ scenarioId, label, refreshKey, onPi
             {whole && (whole.in_window ? ' · inside the outage window' : ' · outside the outage window')}
           </p>
           {mapVisible && (
-            <Suspense fallback={<div className="ab-empty" aria-busy>Loading network map …</div>}>
+            <Suspense fallback={<CoffeeLoader size="md" label="Loading network map …" />}>
               <NetworkMap scenarioId={scenarioId} t={t} onPickAsset={onPickAsset} />
             </Suspense>
           )}
@@ -289,7 +290,7 @@ export default memo(function TimePointView({ scenarioId, label, refreshKey, onPi
           <div className="ab-chips">
             <TableFilter value={query} onChange={(value) => { setQuery(value); setLimit(PAGE); }} label="Filter elements"
               placeholder="Filter elements" shown={shown?.total} total={unfiltered} />
-            {wantAll && !all && <span className="ab-sub" aria-busy>Loading every element of this time …</span>}
+            {wantAll && !all && <CoffeeLoader size="sm" label="Loading every element of this time …" />}
             <FilterStatus table={table} noun="elements" />
           </div>
           {shown && (

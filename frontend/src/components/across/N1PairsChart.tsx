@@ -13,6 +13,7 @@ import { useGridFilter } from '../../hooks/useGridFilter';
 import { useTimeRange } from '../../hooks/useTimeRange';
 import { readAcrossColors, type AcrossColors } from '../../util/acrossColors';
 import type { DynamicChartConfig } from '../../util/dynamicCharts';
+import CoffeeLoader from '../ui/CoffeeLoader';
 
 echarts.use([ScatterChart, CustomChart, SankeyChart, GridComponent, TooltipComponent, MarkLineComponent, CanvasRenderer]);
 
@@ -192,7 +193,7 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
     };
   }, [showSankey, pairs, theme, colors, width, sweep, before]);
 
-  if (!currentIndex) return <div className="ab-empty" aria-busy>Loading n-1 cases …</div>;
+  if (!currentIndex) return <CoffeeLoader size="md" label="Loading n-1 cases …" />;
   if (currentIndex.error) return <div className="ab-empty" role="alert">{currentIndex.error}</div>;
   if (scenarios.length === 0) {
     // While PowerFactory's results are still being imported the n-1 sweeps come after every QDS run.
@@ -232,7 +233,7 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
       </div>
       {native?.status === 'incomplete' && <p role="alert">Incomplete n-1 result: {native.reason || 'Some native values or study times are missing.'}</p>}
       {!readable && <p role="status">{native?.status}: {native?.reason || 'No readable native result was stored.'}</p>}
-      {readable && !shown && <div className="ab-empty" aria-busy>Loading n-1 results …</div>}
+      {readable && !shown && <CoffeeLoader size="md" label="Loading n-1 results …" />}
       {shown?.error && <div className="ab-empty" role="status">{shown.error}</div>}
       {d && pairs.length === 0 && <div className="ab-empty">{native?.status === 'incomplete'
         ? 'No overload pairs are available in the stored values for this incomplete sweep and time range.'

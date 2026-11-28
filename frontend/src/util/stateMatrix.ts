@@ -6,21 +6,81 @@
  */
 import { ASSESSMENT } from '../config/assessment.ts';
 import { LOADING_LIMITS } from '../config/loadingBands.ts';
-import type { AcrossBus, AcrossLine } from './acrossScenarios.ts';
-import { busBand, causeOf, marginOf, voltageResult } from './outageAssessment.ts';
+import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine } from './acrossScenarios.ts';
+import { busBand, causeOf, equipmentKind, marginOf, voltageResult } from './outageAssessment.ts';
 
-export interface N1Element { name: string; grid: string; post: number; limit: number; contingency: string; t: number }
+export interface N1Element {
+  name: string; grid: string; nominal_kv?: number | null; post: number; limit: number; contingency: string; t: number;
+  /** Loading before the contingency at that time step, hours above the limit after it, and how many contingencies put
+   *  the branch above its limit. Absent from older servers. */
+  pre?: number | null; hours_over?: number; contingencies?: number;
+}
 export interface N1Sweep { available: boolean; elements: Record<string, N1Element> }
 export type N1States = Record<'n-1' | "(n-1)'", N1Sweep>;
 
 export type StateId = 'ref' | 'planning' | 'n1' | 'prime';
 export type ComparisonId = 'outage' | 'contingency' | 'refVertical' | 'planningVertical';
 
-export interface Entry { id: string; name: string; note: string }
+/**
+ * Further figures of one equipment, shown as additional table columns. Loadings in % and voltages in the unit of the
+ * entry; times in epoch seconds. `refMax`/`outMax` and the hours and intensities come from the n-0 and n-0' runs,
+ * `pre`, `time` and the contingency figures from the sweep, the voltage figures from the busbar.
+ */
+export type FigureId =
+  | 'contingencyBefore' | 'limit' | 'excess' | 'time' | 'pre' | 'contingencyHours' | 'contingencyCount'
+  | 'refMax' | 'outMax' | 'delta' | 'deltaTime' | 'hours100' | 'hours110' | 'hours120' | 'refIntensity' | 'intensity' | 'lodf'
+  | 'refLow' | 'refHigh' | 'outLow' | 'outHigh' | 'rise' | 'riseTime' | 'drop' | 'dropTime' | 'hoursOutside';
+export type Figures = Partial<Record<FigureId, number | string | null>>;
+
+/** One equipment of a state or comparison, with the figures its table row shows. */
+export interface Entry {
+  id: string; name: string; note: string;
+  kind?: 'Line' | 'Transformer' | 'Busbar' | 'Branch';
+  grid?: string | null; kv?: number | null;
+  /** Value before and after (loading in %, voltage in its unit); null where there is none. */
+  before?: number | null; after?: number | null; unit?: string;
+  /** The contingency that gave the value after (n-1 and (n-1)'). */
+  contingency?: string | null;
+  finding?: string;
+  figures?: Figures;
+}
 export interface StateCell { id: StateId; available: boolean; entries: Entry[] }
 export interface ComparisonCell { id: ComparisonId; available: boolean; worse: Entry[]; better: Entry[] }
 
 const pct = (value: number) => `${value.toFixed(1)} %`;
+const above = (value: number | null, limit: number) => (value !== null && value > limit ? value - limit : null);
+const seconds = (iso: string | null | undefined) => (iso ? Date.parse(iso) / 1000 : null);
+
+/** The figures of a branch from the n-0 and n-0' runs. */
+function runFigures(cell: AcrossCell | undefined): Figures {
+  if (!cell || cell.outaged) return {};
+  return {
+    refMax: cell.window_base, outMax: cell.value, delta: cell.delta, deltaTime: seconds(cell.delta_time),
+    hours100: cell.hours_over?.[0] ?? null, hours110: cell.hours_over?.[1] ?? null, hours120: cell.hours_over?.[2] ?? null,
+    refIntensity: cell.ref_window_intensity ?? null, intensity: cell.window_intensity ?? null, lodf: cell.lodf,
+  };
+}
+
+function busFigures(bus: AcrossBus, cell: AcrossBusCell): Figures {
+  const [lower, upper] = busBand(bus) ?? [null, null];
+  const unit = bus.unit ?? 'p.u.';
+  const bound = (value: number | null) => (value === null ? '–' : value.toFixed(3));
+  return {
+    limit: `${bound(lower)} – ${bound(upper)} ${unit}`,
+    refLow: cell.ref?.[0] ?? null, refHigh: cell.ref?.[1] ?? null, outLow: cell.out?.[0] ?? null, outHigh: cell.out?.[1] ?? null,
+    rise: cell.delta_up ?? null, riseTime: seconds(cell.delta_up_time),
+    drop: cell.delta_down ?? null, dropTime: seconds(cell.delta_down_time), hoursOutside: cell.hours_outside,
+  };
+}
+
+/** The voltage of a range that lies furthest outside (or closest to) the band. */
+function worstVoltage(range: AcrossBusCell['out'], band: [number | null, number | null]): number | null {
+  if (!range) return null;
+  const [lower, upper] = band;
+  if (lower === null) return range[1];
+  if (upper === null) return range[0];
+  return lower - range[0] >= range[1] - upper ? range[0] : range[1];
+}
 
 export function stateMatrix(scenarioId: string, lines: readonly AcrossLine[], buses: readonly AcrossBus[], n1: N1States | null,
   switchedOff: readonly string[] = []):
@@ -32,23 +92,37 @@ export function stateMatrix(scenarioId: string, lines: readonly AcrossLine[], bu
   for (const line of lines) {
     const cell = line.cells[scenarioId];
     if (!cell || cell.outaged) continue;
-    if (cell.window_base !== null && cell.window_base > LOADING_LIMITS.overload) ref.push({ id: line.id, name: line.name, note: pct(cell.window_base) });
-    if (cell.value !== null && cell.value > LOADING_LIMITS.overload) planning.push({ id: line.id, name: line.name, note: pct(cell.value) });
+    const kind = equipmentKind(line.type) === 'transformer' ? 'Transformer' as const : equipmentKind(line.type) === 'line' ? 'Line' as const : 'Branch' as const;
+    const row = { id: line.id, name: line.name, kind, grid: line.grid ?? null, kv: line.nominal_kv ?? null, unit: '%' };
+    const details = (value: number | null): Figures => ({
+      ...runFigures(cell), limit: pct(LOADING_LIMITS.overload), excess: above(value, LOADING_LIMITS.overload),
+    });
+    const figures = { ...row, before: cell.window_base, after: cell.value, figures: details(cell.value) };
+    if (cell.window_base !== null && cell.window_base > LOADING_LIMITS.overload) {
+      ref.push({ ...row, before: null, after: cell.window_base, note: pct(cell.window_base), finding: 'beyond the limit',
+        figures: details(cell.window_base) });
+    }
     const cause = causeOf(cell);
-    if (cause === 'caused' || cause === 'aggravated') caused.push({ id: line.id, name: line.name, note: cause });
+    if (cell.value !== null && cell.value > LOADING_LIMITS.overload) planning.push({ ...figures, note: pct(cell.value), finding: cause ?? 'beyond the limit' });
+    if (cause === 'caused' || cause === 'aggravated') caused.push({ ...figures, note: cause, finding: cause });
     if (cell.value !== null && cell.window_base !== null && cell.window_base > LOADING_LIMITS.overload && cell.value <= LOADING_LIMITS.overload) {
-      relieved.push({ id: line.id, name: line.name, note: `${pct(cell.window_base)} → ${pct(cell.value)}` });
+      relieved.push({ ...figures, note: `${pct(cell.window_base)} → ${pct(cell.value)}`, finding: 'relieved',
+        figures: details(cell.window_base) });
     }
   }
   for (const bus of buses) {
     const cell = bus.cells[scenarioId];
     const band = busBand(bus);
     if (!cell || cell.outaged || !band) continue;
+    const row = { id: bus.id, name: bus.name, kind: 'Busbar' as const, grid: bus.grid ?? null, kv: bus.nominal_kv ?? null, unit: bus.unit ?? 'p.u.' };
+    const details = busFigures(bus, cell);
+    const figures = { ...row, before: worstVoltage(cell.ref, band), after: worstVoltage(cell.out, band), figures: details };
     const refMargin = cell.ref ? marginOf(cell.ref, band) : null;
-    if (refMargin !== null && refMargin < 0) ref.push({ id: bus.id, name: bus.name, note: 'outside the band' });
+    if (refMargin !== null && refMargin < 0) ref.push({ ...row, before: null, after: worstVoltage(cell.ref, band), note: 'outside the band', finding: 'outside the band',
+      figures: details });
     const result = voltageResult(bus, cell);
-    if (result.state === 'violated') planning.push({ id: bus.id, name: bus.name, note: 'outside the band' });
-    if (result.cause === 'caused' || result.cause === 'aggravated') caused.push({ id: bus.id, name: bus.name, note: result.cause });
+    if (result.state === 'violated') planning.push({ ...figures, note: 'outside the band', finding: result.cause ?? 'outside the band' });
+    if (result.cause === 'caused' || result.cause === 'aggravated') caused.push({ ...figures, note: result.cause, finding: result.cause });
   }
   // Equipment the scenario switches off is no finding of it, in neither sweep (as in n-0').
   const off = new Set(switchedOff);
@@ -58,20 +132,36 @@ export function stateMatrix(scenarioId: string, lines: readonly AcrossLine[], bu
   };
   const n1Elements = sweep('n-1').elements;
   const primeElements = sweep("(n-1)'").elements;
+  // `without` is the entry of the sweep without the planned outage, when the row compares the two sweeps.
+  const branch = (id: string, e: N1Element, without?: N1Element) => {
+    const line = byId.get(id);
+    const kind = !line ? 'Branch' as const : equipmentKind(line.type) === 'transformer' ? 'Transformer' as const : 'Line' as const;
+    const figures: Figures = {
+      ...runFigures(line?.cells[scenarioId]), contingencyBefore: without?.contingency ?? null, limit: pct(e.limit),
+      excess: above(e.post, e.limit), time: e.t, pre: e.pre ?? null, contingencyHours: e.hours_over ?? null,
+      contingencyCount: e.contingencies ?? null,
+    };
+    return { id, name: e.name, kind, grid: e.grid, kv: e.nominal_kv ?? line?.nominal_kv ?? null, unit: '%', contingency: e.contingency, figures };
+  };
+  const byId = new Map(lines.map((line) => [line.id, line]));
   const listed = (elements: Record<string, N1Element>): Entry[] => Object.entries(elements)
-    .map(([id, e]) => ({ id, name: e.name, note: `${pct(e.post)} · ${e.contingency}` }))
+    .map(([id, e]) => ({ ...branch(id, e), before: null, after: e.post, note: `${pct(e.post)} · ${e.contingency}`, finding: 'beyond the limit' }))
     .sort((a, b) => elements[b.id].post - elements[a.id].post);
   const worse: Entry[] = [];
   const better: Entry[] = [];
   for (const [id, element] of Object.entries(primeElements)) {
     const before = n1Elements[id];
-    if (!before) worse.push({ id, name: element.name, note: `new · ${pct(element.post)}` });
-    else if (element.post > before.post + ASSESSMENT.aggravationPp) worse.push({ id, name: element.name, note: `${pct(before.post)} → ${pct(element.post)}` });
+    if (!before) worse.push({ ...branch(id, element), before: null, after: element.post, note: `new · ${pct(element.post)}`, finding: 'new' });
+    else if (element.post > before.post + ASSESSMENT.aggravationPp) {
+      worse.push({ ...branch(id, element, before), before: before.post, after: element.post, note: `${pct(before.post)} → ${pct(element.post)}`, finding: 'worse' });
+    }
   }
   for (const [id, element] of Object.entries(n1Elements)) {
     const after = primeElements[id];
-    if (!after) better.push({ id, name: element.name, note: `resolved · was ${pct(element.post)}` });
-    else if (after.post < element.post - ASSESSMENT.aggravationPp) better.push({ id, name: element.name, note: `${pct(element.post)} → ${pct(after.post)}` });
+    if (!after) better.push({ ...branch(id, element, element), before: element.post, after: null, note: `resolved · was ${pct(element.post)}`, finding: 'resolved' });
+    else if (after.post < element.post - ASSESSMENT.aggravationPp) {
+      better.push({ ...branch(id, after, element), before: element.post, after: after.post, note: `${pct(element.post)} → ${pct(after.post)}`, finding: 'better' });
+    }
   }
   const only = (upper: Record<string, N1Element>, lower: Entry[]): Entry[] => {
     const known = new Set(lower.map((entry) => entry.id));

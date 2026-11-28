@@ -531,7 +531,6 @@ export const SUMMARY_IDS = {
   charts: 'across-charts',
   heatmap: 'across-heatmap',
   voltage: 'across-voltage',
-  table: 'across-table',
   details: 'across-details',
   timepoint: 'across-timepoint',
   asset: 'across-asset',
@@ -549,7 +548,7 @@ export function summarySections(
   a: { lines: readonly LineStats[]; scenarios: readonly ScenarioStats[] },
   busCount = 0,
 ): SummarySection[] {
-  // Reading order of an outage assessment: result, chosen scenario, voltage, loading matrix, comparison, reference.
+  // Reading order of an GridLens assessment: result, chosen scenario, voltage, loading matrix, comparison, reference.
   return [
     { id: SUMMARY_IDS.kpis, label: 'Key figures' },
     { id: SUMMARY_IDS.verdicts, label: 'Verdicts', count: a.scenarios.length },
@@ -559,7 +558,6 @@ export function summarySections(
     ...(busCount > 0 ? [{ id: SUMMARY_IDS.voltage, label: 'Voltage', count: busCount }] : []),
     { id: SUMMARY_IDS.heatmap, label: 'Matrix', count: a.lines.length },
     { id: SUMMARY_IDS.charts, label: 'Comparison', count: 3 },
-    { id: SUMMARY_IDS.table, label: 'Detail table' },
   ];
 }
 

@@ -41,6 +41,10 @@ CREATE TABLE gl_assessments (
     period_start INTEGER, period_end INTEGER, result_schema_version INTEGER NOT NULL DEFAULT 1
 );
 
+CREATE TABLE gl_assets (
+        id TEXT PRIMARY KEY, mrid TEXT UNIQUE, first_assessment_id TEXT NOT NULL, created_at TEXT NOT NULL
+    );
+
 CREATE TABLE gl_branch_ends (
     assessment_id TEXT NOT NULL REFERENCES gl_assessments(id), element_id TEXT NOT NULL,
     from_grid TEXT, to_grid TEXT, PRIMARY KEY(assessment_id, element_id)
@@ -64,6 +68,13 @@ CREATE TABLE gl_contingencies (
     name TEXT NOT NULL, path TEXT NOT NULL, equipment TEXT NOT NULL,
     PRIMARY KEY(result_id, id)
 );
+
+CREATE TABLE gl_element_assets (
+        assessment_id TEXT NOT NULL, element_id TEXT NOT NULL, asset_id TEXT NOT NULL REFERENCES gl_assets(id),
+        match TEXT NOT NULL CHECK(match IN ('mrid','element','new','ambiguous')),
+        PRIMARY KEY(assessment_id, element_id), UNIQUE(assessment_id, asset_id),
+        FOREIGN KEY(assessment_id, element_id) REFERENCES gl_elements(assessment_id, element_id)
+    );
 
 CREATE TABLE gl_elements (
     assessment_id TEXT NOT NULL REFERENCES gl_assessments(id), element_id TEXT NOT NULL,
@@ -241,6 +252,8 @@ CREATE INDEX analysis_elements_name ON analysis_elements(run_id, name);
 
 CREATE INDEX analysis_series_element ON analysis_series(run_id, element_id);
 
+CREATE INDEX gl_element_assets_asset ON gl_element_assets(asset_id);
+
 CREATE INDEX gl_n1_pairs_rank ON gl_n1_pairs(result_id, post DESC, over_n DESC);
 
 CREATE INDEX gl_plants_by_name ON gl_elements(assessment_id, name)
@@ -332,4 +345,4 @@ CREATE VIEW v_series AS
     JOIN analysis_metrics m ON m.run_id = se.run_id AND m.id = se.metric_id
     JOIN analysis_elements e ON e.run_id = se.run_id AND e.id = se.element_id;
 INSERT OR IGNORE INTO schema_migrations(version) VALUES(2);
-PRAGMA user_version=23;
+PRAGMA user_version=24;

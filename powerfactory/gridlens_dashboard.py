@@ -22,7 +22,7 @@ from itertools import repeat
 import gridlens_runtime as engine
 from app.simulation import across, areas, imports, prepared
 from app.simulation import values as value_files
-from app.simulation import gridlens_store as raw_store
+from app.simulation import assets, gridlens_store as raw_store
 from app.simulation.gridlens_store import RESULT_SCHEMA_VERSION
 from app.simulation.grids import grid_name
 from app.simulation.store import ScenarioStore
@@ -53,6 +53,16 @@ def _unit(result, column):
         return str(result.GetUnit(column) or '')
     except Exception:
         return ''
+
+
+def cim_rdf_id(obj):
+    """The CGMES mRID of a PowerFactory object: its CIM RDF ID (attribute cimRdfId, the one
+    Application.SearchObjectsByCimId searches and ComGridtocim.AssignCimRdfIds assigns). None when the object has
+    none, or several different ones; an mRID is never derived from a name or a path."""
+    value = engine.safe_attr(obj, 'cimRdfId')
+    values = value if isinstance(value, (list, tuple)) else [value]
+    found = {text.strip() for text in values if isinstance(text, str) and text.strip()}
+    return found.pop() if len(found) == 1 else None
 
 
 def _category(kind):
@@ -113,9 +123,9 @@ class Elements:
                 found['area'] = grid_name(key)
                 if found['category'] in ('line', 'transformer'):
                     found['ends'] = _ends(obj)
-                # mrid stays NULL: no verified PowerFactory attribute supplies the CGMES mRID yet.
+                # The element id (project and object path) stays the key; the mRID is recorded next to it.
                 self._rows.append((self.assessment_id, found['id'], found['name'], kind, key, found['area'],
-                                   found['nominal_kv'], None))
+                                   found['nominal_kv'], cim_rdf_id(obj)))
                 if 'ends' in found:
                     self._ends.append((self.assessment_id, found['id'], *found['ends']))
         return found if found['assessed'] else None
@@ -862,6 +872,14 @@ def _import_results(bundle, database, on_saved=None):
             saved(kind + ' ' + case_id)
         with db:
             db.execute("UPDATE gl_assessments SET status='complete' WHERE id=?", (assessment_id,))
+        # Identity across analyses is additional: a problem here never turns a stored result into a failed import.
+        try:
+            with db:
+                matched = assets.assign(db, assessment_id)
+            logger.write('DASHBOARD', 'Equipment identity: ' + (', '.join(
+                '{} by {}'.format(count, match) for match, count in sorted(matched.items())) or 'no equipment'), 6)
+        except Exception as exc:
+            logger.write('DASHBOARD', 'Equipment identity not assigned: ' + str(exc)[:300], 6, 'WARNING')
         logger.write('DASHBOARD', 'Native results imported without report evaluation: ' + assessment_id, 6)
         return {'assessment_id': assessment_id, 'native_run_id': request['run_id'], 'database': str(database),
                 'cases': len(plans), 'qds_results': len(loaded)}

@@ -11,19 +11,12 @@
  * only charts that make sense for these two signals are registered.
  */
 
-export type ChartCategory = 'scenarioEvaluation' | 'contingency' | 'timeseries' | 'distribution' | 'limits' | 'correlation';
-
+export type ChartCategory = 'timeseries' | 'distribution' | 'correlation' | 'scenarioEvaluation' | 'economy';
 export const CATEGORY_LABELS: Record<ChartCategory, string> = {
-  scenarioEvaluation: 'Scenario evaluation',
-  contingency: 'n-1 contingencies',
-  timeseries: 'Time series',
-  distribution: 'Distribution',
-  limits: 'Limits',
-  correlation: 'Correlation',
+  timeseries: 'Zeitliche Analyse', distribution: 'Statistische Verteilungen', correlation: 'Statistische Zusammenhänge',
+  scenarioEvaluation: 'Netztechnische Bewertung', economy: 'Wirtschaftliche Bewertung',
 };
-
-/** Fixed display order of categories in the picker. */
-export const CATEGORY_ORDER: ChartCategory[] = ['scenarioEvaluation', 'contingency', 'timeseries', 'distribution', 'limits', 'correlation'];
+export const CATEGORY_ORDER: ChartCategory[] = ['timeseries', 'distribution', 'correlation', 'scenarioEvaluation', 'economy'];
 
 /** How many source signals the template consumes. */
 export type SignalArity = 'none' | 'one' | 'two' | 'three' | 'multi';
@@ -63,9 +56,12 @@ export type ChartKind =
   | 'rollingEnvelope'
   | 'thresholdBands'
   | 'anomalyScore'
-  | 'voltageCompliance';
+  | 'voltageCompliance'
+  | 'fan' | 'calendar' | 'timeline' | 'episodes' | 'ridgeline' | 'ramp' | 'quadrant' | 'contingencyHeatmap' | 'pareto' | 'waterfall' | 'costDuration' | 'frontier';
 
 export interface ChartTemplate {
+  analytical?: boolean;
+  categories?: ChartCategory[];
   id: string;
   kind: ChartKind;
   /** Short chart name shown on the card. */
@@ -122,259 +118,46 @@ export interface ChartTemplate {
   needsCorrelationMethod?: boolean;
 }
 
+const entry = (id: string, kind: ChartKind, name: string, question: string, category: ChartCategory,
+  arity: SignalArity = 'none', extras: Partial<ChartTemplate> = {}): ChartTemplate => ({
+  id, kind, name, question, category, arity, measurements: [], analytical: true,
+  scenarioLevel: arity === 'none', needsScenarioOptions: arity === 'none', ...extras,
+});
+
 export const CHART_TEMPLATES: ChartTemplate[] = [
-  // -- Scenario evaluation: the saved outage scenarios compared as a whole ------
-  {
-    id: 'across-loading-range',
-    kind: 'acrossLoading',
-    name: 'Highest loading per equipment',
-    question: 'Which equipment reaches the highest loading across all scenarios (base to maximum)?',
-    category: 'scenarioEvaluation',
-    measurements: [],
-    arity: 'none',
-    scenarioLevel: true,
-    needsScenarioOptions: true,
-  },
-  {
-    id: 'across-delta',
-    kind: 'acrossDelta',
-    name: 'Change of loading',
-    question: 'Which equipment changes its loading most because of an outage (pp compared with REF)?',
-    category: 'scenarioEvaluation',
-    measurements: [],
-    arity: 'none',
-    scenarioLevel: true,
-    needsScenarioOptions: true,
-  },
-  {
-    id: 'across-voltage',
-    kind: 'acrossVoltage',
-    name: 'Voltage per busbar',
-    question: 'How does the voltage of the chosen busbars behave in the scenarios compared with the voltage band?',
-    category: 'scenarioEvaluation',
-    measurements: [],
-    arity: 'none',
-    scenarioLevel: true,
-    needsScenarioOptions: true,
-  },
-  {
-    id: 'across-voltage-delta',
-    kind: 'acrossVoltageDelta',
-    name: 'Voltage change (ΔU)',
-    question: 'How much does an outage change the voltage of the chosen busbars compared with REF?',
-    category: 'scenarioEvaluation',
-    measurements: [],
-    arity: 'none',
-    scenarioLevel: true,
-    needsScenarioOptions: true,
-  },
-  {
-    id: 'across-lodf',
-    kind: 'acrossLodf',
-    name: 'LODF and change of loading',
-    question: 'Where do a high LODF and a large additional load coincide?',
-    category: 'scenarioEvaluation',
-    measurements: [],
-    arity: 'none',
-    scenarioLevel: true,
-    needsScenarioOptions: true,
-  },
-  {
-    id: 'across-lodf-bars',
-    kind: 'acrossLodfBars',
-    name: 'LODF per line of one outage',
-    question: 'How much of the flow of the switched-off equipment does each line take over?',
-    category: 'scenarioEvaluation',
-    measurements: [],
-    arity: 'none',
-    scenarioLevel: true,
-    needsScenarioOptions: true,
-  },
-  // -- n-1 contingencies: which outage overloads which branch -------------------
-  {
-    id: 'n1-before-after',
-    kind: 'n1BeforeAfter',
-    name: 'n-1: before → after per branch',
-    question: 'Which contingency overloads which branch, and from what loading to what?',
-    category: 'contingency',
-    measurements: [],
-    arity: 'none',
-    scenarioLevel: true,
-    needsScenarioOptions: true,
-  },
-  {
-    id: 'n1-flow',
-    kind: 'n1Flow',
-    name: 'n-1: contingency → overloaded branches (Sankey)',
-    question: 'Which contingencies overload which branches, and for how long?',
-    category: 'contingency',
-    measurements: [],
-    arity: 'none',
-    scenarioLevel: true,
-    needsScenarioOptions: true,
-  },
-  // -- Signal charts: one or more saved signals --------------------------------
-  {
-    id: 'timeseries-overlay',
-    kind: 'overlay',
-    name: 'Time series overlay',
-    question: 'How do several signals compare directly?',
-    category: 'timeseries',
-    measurements: [],
-    arity: 'multi',
-    needsYAxisControl: true,
-  },
-  {
-    id: 'aggregated-trend',
-    kind: 'aggTrend',
-    name: 'Aggregated trend',
-    question: 'What does the mean / min / max / sum trend look like at the chosen resolution?',
-    category: 'timeseries',
-    measurements: [],
-    arity: 'multi',
-    needsAggregation: true,
-    needsResolution: true,
-    needsYAxisControl: true,
-  },
-  {
-    id: 'rolling-envelope',
-    kind: 'rollingEnvelope',
-    name: 'Rolling mean',
-    question: 'How does the smoothed profile develop over time?',
-    category: 'timeseries',
-    measurements: [],
-    arity: 'multi',
-    needsResolution: true,
-    needsYAxisControl: true,
-  },
-  {
-    id: 'anomaly-score',
-    kind: 'anomalyScore',
-    name: 'Anomaly score (z-value)',
-    question: 'When does the signal deviate statistically from its normal behaviour?',
-    category: 'timeseries',
-    measurements: [],
-    arity: 'one',
-    needsResolution: true,
-    needsYAxisControl: true,
-  },
-  {
-    id: 'histogram',
-    kind: 'histogram',
-    name: 'Histogram',
-    question: 'How are the values of one or more time series distributed?',
-    category: 'distribution',
-    measurements: [],
-    arity: 'multi',
-    needsHistogramMode: true,
-    needsYAxisControl: true,
-  },
-  {
-    id: 'boxplot-distribution',
-    kind: 'boxplot',
-    name: 'Boxplot distribution',
-    question: 'How do the values spread (median, quartiles, outliers), grouped by hour, weekday, month or weekday/weekend?',
-    category: 'distribution',
-    measurements: [],
-    arity: 'multi',
-    needsYAxisControl: true,
-    needsBoxplotGroupBy: true,
-    needsBoxplotMode: true,
-  },
-  {
-    id: 'duration-curve',
-    kind: 'durationCurve',
-    name: 'Duration curve',
-    question: 'For how long is a value exceeded over the period?',
-    category: 'distribution',
-    measurements: [],
-    arity: 'multi',
-    needsYAxisControl: true,
-  },
-  {
-    id: 'exceedance-threshold',
-    kind: 'exceedance',
-    name: 'Threshold exceedance',
-    question: 'How often and how strongly is a threshold exceeded?',
-    category: 'limits',
-    measurements: [],
-    arity: 'one',
-    needsThreshold: true,
-    needsYAxisControl: true,
-  },
-  {
-    id: 'multi-threshold-lines',
-    kind: 'thresholdBands',
-    name: 'Multi-level threshold lines',
-    question: 'When does the signal reach warning and exceedance levels?',
-    category: 'limits',
-    measurements: [],
-    arity: 'one',
-    needsThresholdLevels: true,
-    thresholdLevelsDefault: [80, 100],
-    needsYAxisControl: true,
-  },
-  {
-    id: 'voltage-compliance',
-    kind: 'voltageCompliance',
-    name: 'Voltage compliance',
-    question: 'Does U leave the chosen band around the nominal voltage?',
-    category: 'limits',
-    measurements: ['U'],
-    arity: 'one',
-    needsThreshold: true,
-    thresholdLabel: 'Nominal voltage (0 = automatic from data)',
-    thresholdDefault: 0,
-    needsVoltageBand: true,
-    voltageMinPercentDefault: 90,
-    voltageMaxPercentDefault: 110,
-    needsYAxisControl: true,
-  },
-  {
-    id: 'correlation-scatter',
-    kind: 'correlationScatter',
-    name: 'Correlation scatter',
-    question: 'How are two measurements related (Pearson, Spearman or Kendall)?',
-    category: 'correlation',
-    measurements: [],
-    arity: 'two',
-    needsYAxisControl: true,
-    needsCorrelationMethod: true,
-  },
-  {
-    id: 'correlation-scatter-3d',
-    kind: 'correlationScatter3',
-    name: 'Colour-coded correlation scatter',
-    question: 'How are two measurements related when a third one controls the point colour?',
-    category: 'correlation',
-    measurements: [],
-    arity: 'three',
-    needsYAxisControl: true,
-    needsCorrelationMethod: true,
-  },
-  {
-    id: 'correlation-scatter-3d-view',
-    kind: 'correlationScatter3d',
-    name: '3D correlation scatter',
-    question: 'How do three measurements distribute together in X/Y/Z space?',
-    category: 'correlation',
-    measurements: [],
-    arity: 'three',
-    needsYAxisControl: true,
-    needsCorrelationMethod: true,
-  },
-  {
-    id: 'correlation-matrix',
-    kind: 'correlationMatrix',
-    name: 'Correlation matrix',
-    question: 'How do all measurements of one equipment correlate with each other?',
-    category: 'correlation',
-    measurements: [],
-    componentLevel: true,
-    arity: 'one',
-  },
+  entry('timeseries-overlay', 'overlay', 'Zeitreihe', 'Rohwerte, Überlagerung, Aggregation, gleitender Mittelwert und kombinierbare Grenz- und Spannungsbänder.', 'timeseries', 'multi'),
+  entry('fan-profile', 'fan', 'Fan Chart', 'Wie unterscheiden sich typische Tages-, Wochen- und Jahresprofile einschließlich Perzentilbändern?', 'timeseries', 'multi'),
+  entry('calendar-heatmap', 'calendar', 'Calendar Heatmap', 'An welchen Tagen treten Verletzungen, hohe Kosten oder fehlende Ergebnisse auf?', 'timeseries'),
+  entry('event-timeline', 'timeline', 'Event Timeline / Gantt', 'Freischaltungen, Grenzwertverletzungen, Redispatch und fehlende Ergebnisse auf einer gemeinsamen Zeitachse.', 'timeseries'),
+  entry('violation-episodes', 'episodes', 'Episoden-Plot', 'Kurze intensive und lang anhaltende Grenzwertverletzungen unterscheiden.', 'timeseries'),
+  entry('exceedance-threshold', 'exceedance', 'Threshold Exceedance', 'Wie viele gültige Stunden liegen jenseits der gewählten Grenze?', 'timeseries', 'one', { needsThreshold: true }),
+  entry('histogram', 'histogram', 'Histogramm', 'Absolute und relative zeitgewichtete Häufigkeiten vollständiger Ergebniswerte.', 'distribution', 'multi'),
+  entry('duration-curve', 'durationCurve', 'Dauer- und Überschreitungskurve', 'Sortierte Werte oder exakte kumulative Überschreitungsstunden; optional explizite Redispatch-Kosten.', 'distribution', 'multi', { categories: ['economy'] }),
+  entry('boxplot-distribution', 'boxplot', 'Violin Plot / Boxplot', 'Dichte, Quartile und Extremwerte gruppiert nach Zeit, Betriebsmitteln oder Betriebszuständen.', 'distribution', 'multi'),
+  entry('ridgeline', 'ridgeline', 'Ridgeline Plot', 'Betriebsregime mehrerer Monate, Grids oder Szenarien als gestaffelte Verteilungen vergleichen.', 'distribution', 'multi'),
+  entry('ramp-rate', 'ramp', 'Ramp Rate Histogram', 'Änderungsgeschwindigkeit mit tatsächlichen Zeitabständen; Datenlücken werden nicht überbrückt.', 'distribution', 'multi'),
+  entry('correlation-scatter', 'correlationScatter', 'Scatterplot / Hexbin Plot', 'Zeitgleiche Zusammenhänge mit optionaler dritter Farbmessgröße, Regression und Dichtedarstellung.', 'correlation', 'multi'),
+  entry('correlation-matrix', 'correlationMatrix', 'Korrelationsmatrix', 'Pearson, Spearman oder Kendall für die Messgrößen eines Betriebsmittels.', 'correlation', 'one', { componentLevel: true }),
+  entry('quadrant', 'quadrant', 'Quadranten-Plot', 'Identische Betriebsmittel und Zeitpunkte in REF und Planung vergleichen.', 'correlation'),
+  entry('across-loading-range', 'acrossLoading', 'Auslastungsanalyse', 'Absolute Auslastung, Bereich, zeitgleiche Änderung und thermische Reserve.', 'scenarioEvaluation'),
+  entry('across-voltage', 'acrossVoltage', 'Spannungsanalyse', 'Spannungsband, Extrema, zeitgleiche Änderung und elektrische Reserven.', 'scenarioEvaluation'),
+  entry('across-lodf', 'acrossLodf', 'LODF-Analyse', 'Betriebsmittelbezogene Balken oder Zusammenhang zwischen LODF und zeitgleicher Auslastungsänderung.', 'scenarioEvaluation'),
+  entry('n1-before-after', 'n1BeforeAfter', 'n-1 Before/After', 'Vorher- und Nachherbelastung je Kontingenz und betroffenem Zweig.', 'scenarioEvaluation', 'none', { analytical: false }),
+  entry('n1-flow', 'n1Flow', 'n-1 Sankey', 'Kontingenzen, betroffene Zweige und gewichtete Studienzeitstunden.', 'scenarioEvaluation', 'none', { analytical: false }),
+  entry('contingency-heatmap', 'contingencyHeatmap', 'Contingency Heatmap', 'Aufgezeichnete Kontingenzfolgen und fehlende Vergleichszellen sichtbar machen.', 'scenarioEvaluation'),
+  entry('pareto', 'pareto', 'Pareto Chart', 'Addierbare Verletzungsbeiträge oder getrennte Redispatch-Mehrkosten und Einsparungen.', 'scenarioEvaluation', 'none', { categories: ['economy'] }),
+  entry('waterfall', 'waterfall', 'Waterfall Chart', 'Wie setzen sich zeitgleich vergleichbare Redispatch-Kostendifferenzen zusammen?', 'economy'),
+  entry('pareto-frontier', 'frontier', 'Pareto Frontier', 'Nicht dominierte Szenarien; technische Zulässigkeit bleibt unabhängig von Kosten.', 'economy'),
 ];
 
+export const TEMPLATE_ALIASES: Record<string, string> = {
+  'aggregated-trend': 'timeseries-overlay', 'rolling-envelope': 'timeseries-overlay',
+  'multi-threshold-lines': 'timeseries-overlay', 'voltage-compliance': 'timeseries-overlay',
+  'across-overload-time':'calendar-heatmap',
+  'anomaly-score': 'timeseries-overlay', 'correlation-scatter-3d': 'correlation-scatter',
+  'correlation-scatter-3d-view': 'correlation-scatter', 'across-delta': 'across-loading-range',
+  'across-voltage-delta': 'across-voltage', 'across-lodf-bars': 'across-lodf',
+};
 export function getTemplate(id: string): ChartTemplate | undefined {
-  return CHART_TEMPLATES.find((t) => t.id === id);
+  return CHART_TEMPLATES.find(t => t.id === (TEMPLATE_ALIASES[id] ?? id));
 }

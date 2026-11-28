@@ -14,6 +14,7 @@ import MapMapping from '../network/MapMapping';
 import MapEquipmentHover from '../network/MapEquipmentHover';
 import { SvgMapViewport } from '../../util/svgMapViewport';
 import { figmaGroupName } from '../../util/mapFilter';
+import CoffeeLoader from '../ui/CoffeeLoader';
 
 interface MapInfo { name: string; bytes: number }
 interface MapMatch {
@@ -616,7 +617,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
       {mapFiles}
       {m && <MapStatus match={m} hasResults={hasResults} noResultsReason={noResultsReason} />}
       {(error || drawing === 'invalid') && <div className="ab-empty" role="alert">{error || 'The map is not valid SVG.'}</div>}
-      {!shownMap && !error && <div className="ab-empty" aria-busy>Loading network map …</div>}
+      {!shownMap && !error && <CoffeeLoader size="lg" label="Loading network map …" />}
       <div ref={frame} className="ab-map__frame" title="Wheel or pinch: zoom · drag: move · double-click: zoom in (Shift: out)"
         onPointerDown={onDown} onPointerMove={onMove} onPointerOver={event=>{if(!pointers.current.size)showTip(event);}} onPointerUp={onUp} onPointerCancel={onUp}
         onPointerLeave={() => showTip(null)} onDoubleClick={onDoubleClick}>

@@ -72,7 +72,7 @@ async def lifespan(app):
         close_repositories()
 
 
-app = FastAPI(title="Outage Assessment", lifespan=lifespan)
+app = FastAPI(title="GridLens", lifespan=lifespan)
 # Level 6 instead of the default 9: a third of the CPU time for 4 % more bytes; the dashboard asks for every scenario
 # on each visit, usually on this PC.
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=6)

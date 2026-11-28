@@ -11,7 +11,7 @@ from pathlib import Path
 from app.analysis import schema
 from app.analysis.series import insert_values
 from app.simulation import values
-from app.simulation.gridlens_store import N1_PAIRS_TABLE, TABLES as GRIDLENS_TABLES
+from app.simulation.gridlens_store import N1_PAIRS_TABLE, TABLES as GRIDLENS_TABLES, ASSET_TABLES
 from app.simulation.redispatch import REFERENCE_TABLE, TABLES as REDISPATCH_TABLES
 from app.core import textfilter
 
@@ -232,7 +232,7 @@ VIEWS = """
 
 # PRAGMA user_version after set-up. Raise it whenever PF_TABLES or VIEWS change, so every existing
 # database is brought up to date once when it is next opened.
-LAYOUT_VERSION = 23
+LAYOUT_VERSION = 24
 
 MAP_LINKS = """
     CREATE TABLE IF NOT EXISTS map_element_links (
@@ -321,7 +321,7 @@ class ScenarioStore:
             self.db.executescript(BACKFILL + VIEWS)
         if schema.needs_setup(self.db, 19):
             self.db.executescript(HOUR_INDEXES)
-        self.db.executescript(MAP_LINKS + REFERENCE_TABLE + N1_PAIRS_TABLE)
+        self.db.executescript(MAP_LINKS + REFERENCE_TABLE + N1_PAIRS_TABLE + ASSET_TABLES)
         schema.mark_set_up(self.db, LAYOUT_VERSION)
 
     def close(self):

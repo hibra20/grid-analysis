@@ -72,10 +72,12 @@ export function ExcludeList<T extends string | number>({ label, noun, options, e
  * What the evaluation covers: grids, voltage levels and cases. Everything is evaluated unless unticked here;
  * excluded equipment and cases count nowhere (key figures, verdicts, violations, tables, charts of this page).
  */
-export default function EvaluationScopeBar({ refreshKey, scenarioSelect = true }: {
+export default function EvaluationScopeBar({ refreshKey, scenarioSelect = true, networkFilters = true }: {
   refreshKey: number;
   /** False where the page has its own scenario select bound to the same global choice (network map). */
   scenarioSelect?: boolean;
+  /** False on the custom charts: grid and voltage level are chosen per chart there, not for the page. */
+  networkFilters?: boolean;
 }) {
   const { analysis } = useAnalysis();
   const { scope, setScope } = useGridFilter();
@@ -120,12 +122,14 @@ export default function EvaluationScopeBar({ refreshKey, scenarioSelect = true }
         <option value="">Alle · Details automatisch</option>{(caseItems ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         {n1Only.length > 0 && <optgroup label="Nur n-1-Ergebnisse">{n1Only.map(c => <option key={c.id} value={c.id}>{c.name} · nur n-1</option>)}</optgroup>}
       </select></label>}
-      <ExcludeList label="Grids" noun="grids" loading={!gridItems} excluded={scope.grids}
-        options={(gridItems ?? []).map((g) => ({ value: g.name, label: gridLabel(g.name), count: g.elements }))}
-        onChange={(next) => setScope({ ...scope, grids: next })} />
-      <ExcludeList label="Voltage levels" noun="levels" loading={!levelItems} excluded={scope.kvs}
-        options={(levelItems ?? []).map((l) => ({ value: l.kv, label: `${l.kv} kV`, count: l.elements }))}
-        onChange={(next) => setScope({ ...scope, kvs: next })} />
+      {networkFilters && <>
+        <ExcludeList label="Grids" noun="grids" loading={!gridItems} excluded={scope.grids}
+          options={(gridItems ?? []).map((g) => ({ value: g.name, label: gridLabel(g.name), count: g.elements }))}
+          onChange={(next) => setScope({ ...scope, grids: next })} />
+        <ExcludeList label="Voltage levels" noun="levels" loading={!levelItems} excluded={scope.kvs}
+          options={(levelItems ?? []).map((l) => ({ value: l.kv, label: `${l.kv} kV`, count: l.elements }))}
+          onChange={(next) => setScope({ ...scope, kvs: next })} />
+      </>}
       <ExcludeList label="Cases" noun="cases" loading={!caseItems} excluded={scope.cases}
         options={(caseItems ?? []).map((c, i) => ({ value: c.id, label: `S${String(i + 1).padStart(2, '0')} · ${c.name}` }))}
         onChange={(next) => setScope({ ...scope, cases: next })} />
@@ -139,10 +143,12 @@ export default function EvaluationScopeBar({ refreshKey, scenarioSelect = true }
         <label className="global-filter"><span className="grid-form-label">Zielauflösung · Zeitverläufe</span><select className="grid-form-input" aria-label="Globale Zeitauflösung" value={selection.resolution} onChange={e => selection.setResolution(Number(e.target.value))}><option value={0}>Native / automatische Darstellung</option><option value={60}>1 Stunde</option><option value={240}>4 Stunden</option><option value={1440}>1 Tag</option></select></label>
         <p className="ab-sub">Die Auflösung steuert die Zeitverläufe. Der Zeitraum steht als eigener Filter in der Leiste und gilt für die gesamte Bewertung. Die technische Bewertung behält die gespeicherte native REF. Custom Charts verwenden eigene Einstellungen.</p>
       </div></details>
-      {(isNarrowed(scope) || !isWhole(range)) && (
+      {((networkFilters ? isNarrowed(scope) : scope.cases.length > 0) || !isWhole(range)) && (
         <div className="flex flex-col">
           <span aria-hidden className="mb-1 block h-4 text-xs">&nbsp;</span>
-          <button type="button" className="ab-chip h-10" onClick={() => { setScope(FULL_SCOPE); setTimeRange(WHOLE_PERIOD); }}
+          <button type="button" className="ab-chip h-10" onClick={() => {
+            setScope(networkFilters ? FULL_SCOPE : { ...scope, cases: [] }); setTimeRange(WHOLE_PERIOD);
+          }}
             title="Evaluate every grid, voltage level and case over the whole period again">Evaluate everything</button>
         </div>
       )}

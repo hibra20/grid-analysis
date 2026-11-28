@@ -80,6 +80,8 @@ TABLES = (
     ("n1_hourly", "gl_n1_hourly", "result_id IN (SELECT id FROM _results)"),
     ("n1_columns", "gl_n1_columns", "result_id IN (SELECT id FROM _results)"),
     ("n1_overload_pairs", "gl_n1_pairs", "result_id IN (SELECT id FROM _results)"),
+    ("assets", "gl_assets", "id IN (SELECT asset_id FROM gl_element_assets WHERE assessment_id = :analysis)"),
+    ("element_assets", "gl_element_assets", "assessment_id = :analysis"),
 )
 _VALUES_SQL = (
     "SELECT v.series_id, v.t, v.value FROM analysis_values v "
@@ -191,7 +193,8 @@ def export_analysis(database, analysis_id, out_dir, on_file=None, context=None):
             for name, table, where in TABLES:
                 if table == "rd_reference_hours" and layout < 21:
                     continue
-                if table in ('rd_imports', 'rd_hours', 'rd_reference_hours', 'map_element_links') and not db.execute(
+                if table in ('rd_imports', 'rd_hours', 'rd_reference_hours', 'map_element_links', 'gl_assets',
+                             'gl_element_assets') and not db.execute(
                         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
                     continue  # read-only export of an older database
                 schema = _schema(pa, db, table)
@@ -341,7 +344,7 @@ def verify_archive(path):
                 except (pa.ArrowException, OSError) as exc:
                     problems.append(f'{name}: {exc}')
         optional_v1 = {"pf_catalog", "pf_jobs", "pf_scenario_cells", "pf_lodf", "pf_lodf_undefined"}
-        required = {table for _, table, _ in TABLES} - {"gl_evaluations", "gl_unresolved_rows", "rd_imports", "rd_hours", "rd_reference_hours", "map_element_links", "gl_n1_pairs"}
+        required = {table for _, table, _ in TABLES} - {"gl_evaluations", "gl_unresolved_rows", "rd_imports", "rd_hours", "rd_reference_hours", "map_element_links", "gl_n1_pairs", "gl_assets", "gl_element_assets"}
         source = manifest.get('source')
         layout = source.get('layout_version') if isinstance(source, dict) else None
         from app.simulation.store import LAYOUT_VERSION
@@ -362,6 +365,8 @@ def verify_archive(path):
             required.add("rd_reference_hours")
         if isinstance(layout, int) and layout >= 22:
             required.add("gl_n1_pairs")
+        if isinstance(layout, int) and layout >= 24:
+            required |= {"gl_assets", "gl_element_assets"}
         if manifest["format_version"] == 1:
             required -= optional_v1
         if required - tables:

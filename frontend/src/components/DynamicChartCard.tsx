@@ -3,7 +3,7 @@
  *
  * It resolves its configured source signals against the live dashboard
  * selection, fetches (or derives) the data its template needs, shows the
- * canonical "Generating" loader while that happens, and renders the matching
+ * canonical coffee loader while that happens, and renders the matching
  * lazy ECharts component inside an ErrorBoundary + Suspense (so lazy loading and
  * error isolation behave exactly like the fixed dashboard panels).
  *
@@ -31,7 +31,6 @@ import {
 } from '../api/client';
 import ScenarioOptions from './across/ScenarioOptions';
 import ErrorBoundary from './ErrorBoundary';
-import GeneratingLoader from './ui/GeneratingLoader';
 import ColorSwatchPicker from './ui/ColorSwatchPicker';
 import PlotFilters from './charts/PlotFilters';
 import { useGridFilter } from '../hooks/useGridFilter';
@@ -52,6 +51,10 @@ import {
   type DashboardSeries,
 } from '../util/dynamicCharts';
 import { getTemplate, ARITY_LABELS, type ChartTemplate } from './charts/chartTemplates';
+import { migrateChart } from '../util/chartMigration';
+const AnalysisChartCard = lazy(() => import('./charts/AnalysisChartCard'));
+import ChartInfoDialog from './charts/ChartInfoDialog';
+import CoffeeLoader from './ui/CoffeeLoader';
 
 const AcrossChartBody = lazy(() => import('./across/AcrossChartBody'));
 const N1PairsChart = lazy(() => import('./across/N1PairsChart'));
@@ -436,7 +439,7 @@ function extractError(err: unknown): string {
   return String(err);
 }
 
-const CHART_FALLBACK = <GeneratingLoader minHeight={260} />;
+const CHART_FALLBACK = <CoffeeLoader minHeight={260} label="Diagramm wird berechnet …" />;
 
 /** One fetched payload tied to its source signal (for small multiples). */
 interface FetchItem {
@@ -457,7 +460,14 @@ interface Props {
   resolutions: ResolutionInfo[];
 }
 
-export default function DynamicChartCard({
+export default function DynamicChartCard(props: Props) {
+  const instance=migrateChart(props.instance);
+  return getTemplate(instance.templateId)?.analytical
+    ? <Suspense fallback={<CoffeeLoader minHeight={280} label="Diagramm wird berechnet …" />}><AnalysisChartCard {...props} instance={instance}/></Suspense>
+    : <LegacyChartCard {...props} instance={instance}/>;
+}
+
+function LegacyChartCard({
   instance,
   availableSeries,
   dataMap,
@@ -672,7 +682,7 @@ export default function DynamicChartCard({
     if (error) {
       body = <ErrorState message={error} />;
     } else if (loading || items == null) {
-      body = <GeneratingLoader />;
+      body = <CoffeeLoader minHeight={220} label="Diagramm wird berechnet …" />;
     } else if (items.length === 0) {
       body = <InfoState text="No data in the period." />;
     } else {
@@ -837,13 +847,13 @@ function renderClientChart(args: ClientRenderArgs): ReactNode {
       const loaded = presentSources
         .map((s) => dataMap[s.key])
         .filter((d): d is TimeseriesData => !!d);
-      if (loaded.length < presentSources.length) return <GeneratingLoader />;
+      if (loaded.length < presentSources.length) return <CoffeeLoader minHeight={220} label="Diagramm wird berechnet …" />;
       if (loaded.length === 0) return <InfoState text="No data loaded." />;
       return wrap(<TimeseriesChart seriesList={loaded} {...tsChartProps(template, config)} />);
     }
     case 'histogram': {
       const loaded = presentSources.map((s) => ({ s, data: dataMap[s.key] }));
-      if (loaded.some((x) => !x.data)) return <GeneratingLoader />;
+      if (loaded.some((x) => !x.data)) return <CoffeeLoader minHeight={220} label="Diagramm wird berechnet …" />;
       const usable = loaded.filter((x) => x.data.data.length > 0);
       if (usable.length === 0) return <InfoState text="No data in the period." />;
       if (usable.length === 1) {
@@ -876,7 +886,7 @@ function renderClientChart(args: ClientRenderArgs): ReactNode {
       const [x, y] = presentSources;
       const xData = dataMap[x.key];
       const yData = dataMap[y.key];
-      if (!xData || !yData) return <GeneratingLoader />;
+      if (!xData || !yData) return <CoffeeLoader minHeight={220} label="Diagramm wird berechnet …" />;
       try {
         return wrap(<CorrelationChart data={buildCorrelation(x, y, xData, yData, config.correlationMethod)} {...yAxisProps(config)} />);
       } catch (err) {
@@ -892,7 +902,7 @@ function renderClientChart(args: ClientRenderArgs): ReactNode {
       const xData = dataMap[x.key];
       const yData = dataMap[y.key];
       const zData = dataMap[z.key];
-      if (!xData || !yData || !zData) return <GeneratingLoader />;
+      if (!xData || !yData || !zData) return <CoffeeLoader minHeight={220} label="Diagramm wird berechnet …" />;
       try {
         const correlationData = buildCorrelation3(x, y, z, xData, yData, zData, config.correlationMethod);
         return wrap(
@@ -907,7 +917,7 @@ function renderClientChart(args: ClientRenderArgs): ReactNode {
     case 'rollingEnvelope': {
       const win = Math.max(2, Math.round((config.resolutionMinutes ?? 60) / 15));
       const loaded = presentSources.map((s) => ({ s, data: dataMap[s.key] }));
-      if (loaded.some((x) => !x.data)) return <GeneratingLoader />;
+      if (loaded.some((x) => !x.data)) return <CoffeeLoader minHeight={220} label="Diagramm wird berechnet …" />;
       const seriesList = loaded.flatMap(({ s, data }) => {
         if (!data?.data.length) return [];
         return [
@@ -928,7 +938,7 @@ function renderClientChart(args: ClientRenderArgs): ReactNode {
     case 'thresholdBands': {
       const s = presentSources[0];
       const d = dataMap[s.key];
-      if (!d) return <GeneratingLoader />;
+      if (!d) return <CoffeeLoader minHeight={220} label="Diagramm wird berechnet …" />;
       if (!d.data.length) return <InfoState text="No data in the period." />;
       const entries = normalizeThresholdLevelEntries(
         config.thresholdLevels,
@@ -951,7 +961,7 @@ function renderClientChart(args: ClientRenderArgs): ReactNode {
     case 'anomalyScore': {
       const s = presentSources[0];
       const d = dataMap[s.key];
-      if (!d) return <GeneratingLoader />;
+      if (!d) return <CoffeeLoader minHeight={220} label="Diagramm wird berechnet …" />;
       if (!d.data.length) return <InfoState text="No data in the period." />;
       // Baseline window ≥ ~1 day (96×15 min) so the rolling z-score flags
       // deviations from the normal daily cycle instead of tracking the cycle.
@@ -961,7 +971,7 @@ function renderClientChart(args: ClientRenderArgs): ReactNode {
     case 'voltageCompliance': {
       const s = presentSources[0];
       const d = dataMap[s.key];
-      if (!d) return <GeneratingLoader />;
+      if (!d) return <CoffeeLoader minHeight={220} label="Diagramm wird berechnet …" />;
       if (!d.data.length) return <InfoState text="No data in the period." />;
       return wrap(
         <TimeseriesChart
@@ -1033,9 +1043,12 @@ interface CardShellProps {
 
 function CardShell({ id, title, subtitle, sourceSummary, onRemove, children }: CardShellProps) {
   return (
-    <SectionCard title={title} hint={subtitle} actions={
+    <SectionCard persistKey={id} title={title} actions={<>
+      {title.includes('Sankey') && <ChartInfoDialog kind="n1Flow"/>}
+      {title.includes('Before/After') && <ChartInfoDialog kind="n1BeforeAfter"/>}
       <button type="button" onClick={() => onRemove(id)} className="shrink-0 text-xs text-gray-400 transition-colors hover:text-red-400" title="Remove chart" aria-label="Remove chart">✕</button>
-    }>
+    </>}>
+      {subtitle && <p className="ab-sub">{subtitle}</p>}
       {sourceSummary && <p className="mb-2 truncate text-xs text-gray-500" title={sourceSummary}>{sourceSummary}</p>}
       {children}
     </SectionCard>

@@ -6,6 +6,7 @@ import type { AcrossBus, AcrossLine } from '../../util/acrossScenarios';
 import { scopeParams } from '../../util/grids';
 import { stateMatrix, type ComparisonId, type Entry, type N1States, type StateId } from '../../util/stateMatrix';
 import { SectionCard } from './shared';
+import StateEquipmentTable from './StateEquipmentTable';
 
 const STATE: Record<StateId, [string, string]> = {
   ref: ['n-0', 'Reference network'],
@@ -20,6 +21,14 @@ const COMPARISON: Record<ComparisonId, [string, string, string]> = {
   refVertical: ['Contingencies', 'critical only with a contingency', ''],
   planningVertical: ['Contingencies', 'critical only with a contingency', ''],
 };
+
+/** Column titles of the two compared values; the vertical comparisons list only the state with contingencies. */
+const COMPARED: Record<ComparisonId, [string, string] | undefined> = {
+  outage: ["n-0", "n-0'"], contingency: ['n-1', "(n-1)'"], refVertical: undefined, planningVertical: undefined,
+};
+
+/** The state whose values the vertical comparisons list. */
+const VALUE: Partial<Record<ComparisonId, string>> = { refVertical: 'n-1', planningVertical: "(n-1)'" };
 
 type Open = { kind: 'state'; id: StateId } | { kind: 'comparison'; id: ComparisonId } | null;
 
@@ -87,22 +96,24 @@ export default memo(function StateMatrix({ scenarioId, label, lines, buses, swit
       </button>
     );
   };
-  const list = (entries: Entry[], heading: string) => (
-    <div>
+  const list = (entries: Entry[], heading: string, compare?: [string, string], valueLabel?: string) => (
+    <div className="min-w-0">
       <h4 className="ab-sub">{heading} · {entries.length}</h4>
-      {entries.length === 0 ? <p className="ab-sub">none</p> : (
-        <ul className="ab-list">{entries.map((entry) => <li key={entry.id}>{entry.name} <span className="ab-sm__note">· {entry.note}</span></li>)}</ul>
-      )}
+      {entries.length === 0 ? <p className="ab-sub">none</p>
+        : <StateEquipmentTable key={`${open?.kind}|${open?.id}|${heading}`} entries={entries} compare={compare} valueLabel={valueLabel}
+          name={`${label} ${heading}`} />}
     </div>
   );
   let detail = null;
   if (open?.kind === 'state') {
     const [tag, name] = STATE[open.id];
-    detail = { title: `${tag} · ${name}`, body: list(matrix.states[open.id].entries, 'Beyond the limit') };
+    detail = { title: `${tag} · ${name}`, body: list(matrix.states[open.id].entries, 'Beyond the limit', undefined, tag) };
   } else if (open?.kind === 'comparison') {
     const cell = matrix.comparisons[open.id];
     const [title, worseText, betterText] = COMPARISON[open.id];
-    detail = { title, body: <div className="grid gap-3 md:grid-cols-2">{list(cell.worse, `▲ ${worseText}`)}{betterText && list(cell.better, `▼ ${betterText}`)}</div> };
+    // What the two values of a row are: before and after the planned outage, or without and with it under contingencies.
+    const compare = COMPARED[open.id];
+    detail = { title, body: <div className="grid gap-3">{list(cell.worse, `▲ ${worseText}`, compare, VALUE[open.id])}{betterText && list(cell.better, `▼ ${betterText}`, compare)}</div> };
   }
   return (
     <SectionCard

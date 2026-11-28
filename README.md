@@ -1,6 +1,6 @@
-# Grid Assessment
+# GridLens
 
-The PowerFactory script runs the Outage Assessment of GridLensAssessment (`main_qt.py` 8.2): its case manager
+The PowerFactory script launches GridLens through its embedded PowerFactory runtime (publisher 8.2): its case manager
 selects cases and settings, its native QDS/n-1/(n-1)' pipeline calculates and keeps `ElmRes` results. Instead
 of a PDF report the raw results are imported into a local database and the dashboard opens as soon as the first
 case is stored. Workflow, result contract and widget API: [docs/GRIDLENS.md](docs/GRIDLENS.md).
@@ -17,11 +17,11 @@ One script sets everything up (`scripts/setup.cmd`), one script runs in PowerFac
 ## Quick start (Windows, PowerFactory PC)
 
 1. Copy the project folder (or unpack the release package) to the PC, for example to
-   `C:\OutageAssessment`.
+   `C:\GridLens`.
 2. In PowerFactory add **one** script: create a `ComPython` object (external script file) that points to
 
    ```
-   C:\OutageAssessment\powerfactory\start_assessment.py
+   C:\GridLens\powerfactory\start_assessment.py
    ```
 
 3. Activate the project and study case and execute the script. On first start it automatically prepares
@@ -37,8 +37,29 @@ Setup failures display the reason and point to `.tools\setup.log`; run the scrip
 An incompatible existing backend environment is preserved as `backend/.venv.backup-<id>` before replacement.
 `scripts/setup.cmd` / `scripts/setup.ps1` remain available for manual setup, offline installation and advanced options.
 
-Build a release package for other PCs with `.\scripts\setup.ps1 -Package`
-(`release\outage-assessment-<version>.zip`). More options: `Get-Help .\scripts\setup.ps1 -Detailed`.
+Build a GridLens release package for other PCs with `.\scripts\setup.ps1 -Package`
+(`release\gridlens-v<version>.zip`). The ZIP, `*.sha256` and `*.manifest.json` are created together.
+More options: `Get-Help .\scripts\setup.ps1 -Detailed`.
+
+### Automatisiertes Release in Visual Studio Code
+
+Mit **Tasks: Run Task** stehen `Release: Validate`, `Release: Build ZIP`,
+`Release: Publish to GitHub` und `Release: Build & Publish` zur Verfügung. Die lokale
+Erstellung veröffentlicht nichts. `Release: Inventory` zeigt die Positivliste; `Release: Candidate ZIP`
+erzeugt einen ausdrücklich ungeprüften lokalen Kandidaten während laufender Entwicklung. Die Veröffentlichung
+verlangt geprüfte Artefakte desselben sauberen Commits und eine Projektlizenzdatei. Details und Git-Hygiene:
+[Release-Anleitung](docs/RELEASE.md).
+
+Die Release-Dateien liegen zentral in `release/`:
+
+- `gridlens-vX.Y.Z.zip`
+- `gridlens-vX.Y.Z.sha256`
+- `gridlens-vX.Y.Z.manifest.json`
+
+Das Paket enthält nur Backend-Anwendung, gebauten Frontend-Stand, PowerFactory-Code,
+Setup-/Startskripte, Konfigurationsvorlage, Anwenderdokumentation und Release-Informationen.
+Tests, Testdaten, Benchmarks, virtuelle Umgebungen, lokale Datenbanken, Zugangsdaten,
+Git-Dateien und alte Releases werden nicht aufgenommen.
 
 The automatic setup matches PowerFactory's Python major/minor version. For manual setup, use
 `.\scripts\setup.ps1 -PythonVersion 3.12 -Python C:\path\to\python.exe` (replace 3.12 with PowerFactory's version).
@@ -120,7 +141,8 @@ result variables come from the active `ComStatsim`; the script restores every Po
 `outage-assessment.config.json` in the project folder (template:
 `outage-assessment.config.example.json`) sets `database`, `host` and `port`. The environment
 variables `OA_DATABASE`, `OA_HOST` and `OA_PORT` take precedence. The PowerFactory script and the
-autostart use the same file, so both work on the same database.
+autostart use the same file, so both work on the same database. The configuration and database filenames retain
+their established legacy names for compatibility; the product is named GridLens throughout the interface and releases.
 
 ## Project structure
 
@@ -144,7 +166,7 @@ backend/.venv/bin/python scripts/smoke_production.py
 ```
 
 `azure-pipelines.yml` runs the same checks on Azure DevOps (Linux) and then builds the release ZIP on Windows
-(`scripts/setup.ps1 -Package`), sets it up on a clean folder and publishes it as the artifact `outage-assessment-release`.
+(`scripts/setup.ps1 -Package`), sets it up on a clean folder and publishes it as the artifact `gridlens-release`.
 
 Backend tests use a synthetic results database (`backend/tests/qds_fixture.py`) and a native API
 replacement for PowerFactory. To try the dashboard with a large amount of data without PowerFactory,

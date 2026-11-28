@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS gl_assessments (
     period_start INTEGER, period_end INTEGER, result_schema_version INTEGER NOT NULL DEFAULT 1
 );
 -- Master data of every monitored element of an analysis. element_id is the internal key (SHA-256 of
--- "<project path>|<element path>"); mrid stays NULL until a verified source supplies the CGMES mRID.
+-- "<project path>|<element path>"); mrid is the object's CIM RDF ID (cimRdfId), NULL when it has none.
 CREATE TABLE IF NOT EXISTS gl_elements (
     assessment_id TEXT NOT NULL REFERENCES gl_assessments(id), element_id TEXT NOT NULL,
     name TEXT NOT NULL, class_name TEXT NOT NULL, path TEXT NOT NULL, grid TEXT NOT NULL,
@@ -103,6 +103,22 @@ CREATE TABLE IF NOT EXISTS gl_n1_columns (
     lower REAL, upper REAL, severity REAL, violation_times INTEGER NOT NULL, violations INTEGER NOT NULL,
     PRIMARY KEY(result_id, column_id)
 );
+"""
+
+# Durable identity of equipment across analyses (app/simulation/assets.py), layout 24.
+ASSET_TABLES = """
+    -- One piece of equipment, independent of any analysis. mrid: its CIM RDF ID when one is known.
+    CREATE TABLE IF NOT EXISTS gl_assets (
+        id TEXT PRIMARY KEY, mrid TEXT UNIQUE, first_assessment_id TEXT NOT NULL, created_at TEXT NOT NULL
+    );
+    -- Which asset an element of an analysis is, and on what evidence the two were matched.
+    CREATE TABLE IF NOT EXISTS gl_element_assets (
+        assessment_id TEXT NOT NULL, element_id TEXT NOT NULL, asset_id TEXT NOT NULL REFERENCES gl_assets(id),
+        match TEXT NOT NULL CHECK(match IN ('mrid','element','new','ambiguous')),
+        PRIMARY KEY(assessment_id, element_id), UNIQUE(assessment_id, asset_id),
+        FOREIGN KEY(assessment_id, element_id) REFERENCES gl_elements(assessment_id, element_id)
+    );
+    CREATE INDEX IF NOT EXISTS gl_element_assets_asset ON gl_element_assets(asset_id);
 """
 
 
@@ -375,8 +391,9 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
 
 def n1_states(db, scenario_id, scope=None, start=None, end=None):
     """The critical branches of the n-1 and the (n-1)' sweep of a scenario: per kind whether it exists and, per
-    overloaded branch, its name, grid, nominal voltage, the highest loading after a contingency and its limit. The scope
-    (grids / nominal voltages left out) applies to the overloaded branch; the contingency may lie anywhere."""
+    overloaded branch, its name, grid, nominal voltage, the highest loading after a contingency with its limit, time,
+    the loading before it at that time and the hours above the limit, and how many contingencies overload the branch.
+    The scope (grids / nominal voltages left out) applies to the overloaded branch; the contingency may lie anywhere."""
     from app.simulation.grids import FULL_SCOPE, in_scope
     scope = scope or FULL_SCOPE
     found = {}
@@ -385,14 +402,19 @@ def n1_states(db, scenario_id, scope=None, start=None, end=None):
         if result is None:
             found[kind] = {"available": False, "elements": {}}
             continue
-        elements = {}
+        elements, causes = {}, {}
         for pair in result["pairs"]:
             if not in_scope(pair["grid"], pair["nominal_kv"], scope):
                 continue
+            causes.setdefault(pair["element_id"], set()).add(pair["contingency"])
             entry = elements.get(pair["element_id"])
             if entry is None or pair["post"] > entry["post"]:
                 elements[pair["element_id"]] = {"name": pair["element"], "grid": pair["grid"],
+                                                "nominal_kv": pair["nominal_kv"],
                                                 "post": pair["post"], "limit": pair["limit"],
-                                                "contingency": pair["contingency"], "t": pair["t"]}
+                                                "contingency": pair["contingency"], "t": pair["t"],
+                                                "pre": pair["pre"], "hours_over": pair["hours_over"]}
+        for element_id, entry in elements.items():
+            entry["contingencies"] = len(causes[element_id])
         found[kind] = {"available": True, "elements": elements, "contingencies": result["contingencies"]}
     return found

@@ -3,6 +3,7 @@ import { useDataValidation } from '../hooks/useDataValidation';
 import { downloadText, fileSafe } from '../util/csv';
 import type { ValidationReport } from '../util/loadError';
 import { SectionCard } from './across/shared';
+import CoffeeLoader from './ui/CoffeeLoader';
 
 const text = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? 'nicht angegeben';
 
@@ -43,7 +44,7 @@ export function ValidationGate({ children, refreshKey }: { children: ReactNode; 
   }, [refreshKey, refresh]);
   return <>
     {failedAttempt && <ValidationDetails report={failedAttempt} title="Zuletzt abgewiesener Ladevorgang / Import" />}
-    {pending && <p className="ab-progress" role="status" aria-live="polite">Analysedaten werden validiert …</p>}
+    {pending && <CoffeeLoader minHeight={420} label="Analysedaten werden validiert …" />}
     {error && <p className="ab-progress" data-tone="failed" role="alert">{error} <button type="button" className="ab-chip" onClick={refresh}>Erneut prüfen</button></p>}
     {report && report.status !== 'valid' && <ValidationDetails report={report} />}
     <Activity mode={canDisplay ? 'visible' : 'hidden'}>{children}</Activity>

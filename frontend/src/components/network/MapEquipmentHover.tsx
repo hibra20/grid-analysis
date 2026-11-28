@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { networkApi, type EquipmentHour, type EquipmentMetric } from '../../api/network';
 import './mapEquipmentHover.css';
+import CoffeeLoader from '../ui/CoffeeLoader';
 
 const format = (value: number | null | undefined, digits=2) => value == null ? '—' : (Number(value.toFixed(digits))||0).toLocaleString('de-DE',{maximumFractionDigits:digits});
 const time = (t:number) => new Date(t*1000).toLocaleString('de-DE',{timeZone:'UTC',dateStyle:'short',timeStyle:'short'});
@@ -44,7 +45,7 @@ export default function MapEquipmentHover({analysis,t,elementId,name,scenarioId,
     <header className="ab-map-hover__header"><div><strong>{data?.element.name??name}</strong>
       <span>{data?.element.grid}{data?.element.nominal_kv!=null?` · ${format(data.element.nominal_kv)} kV`:''}</span></div>
       <div><b>{time(t)} UTC</b><span>Vergleich über alle Szenarien</span></div></header>
-    {!data&&!error&&<p role="status" className="ab-map-hover__notice">Stundenwerte aller Szenarien werden geladen …</p>}
+    {!data&&!error&&<CoffeeLoader size="sm" label="Stundenwerte aller Szenarien werden geladen …" />}
     {error&&<p role="alert" className="ab-map-hover__notice">{error} <button type="button" onClick={()=>setRetry(n=>n+1)}>Erneut laden</button></p>}
     {data&&<><div className="ab-map-hover__scroll"><table aria-label={`Stundenvergleich ${data.element.name}`}>
       <thead><tr><th>Szenario / Zustand</th>{metrics.map(metric=><th key={metric.id}>{label(metric)}<small>{metric.unit}</small></th>)}

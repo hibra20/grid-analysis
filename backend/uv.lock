@@ -94,7 +94,7 @@ wheels = [
 ]
 
 [[package]]
-name = "grid-assessment-backend"
+name = "gridlens-backend"
 version = "1.0.0"
 source = { editable = "." }
 dependencies = [

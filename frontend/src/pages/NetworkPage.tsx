@@ -38,6 +38,7 @@ import type { ColumnDef } from '../util/columnFilter';
 import type { PlantHour } from '../api/network';
 import { mapFilterMask, readMapFilter, writeMapFilter, type MapElement, type MapFilter } from '../util/mapFilter';
 import '../network.css';
+import CoffeeLoader from '../components/ui/CoffeeLoader';
 
 const ScenarioTimeHeatmap = lazy(() => import('../components/network/ScenarioTimeHeatmap'));
 const utcDate = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' });
@@ -52,7 +53,7 @@ const assetId = (item: AssetChoice) => item.id;
 const assetName = (item: AssetChoice) => item.name;
 const compareAssets = (a: AssetChoice, b: AssetChoice) => a.name.localeCompare(b.name);
 const NO_TIMES: number[] = [];
-const empty = <div className="nw-empty" role="status">Ergebnisse werden geladen …</div>;
+const empty = <CoffeeLoader label="Ergebnisse werden geladen …" />;
 
 function SimulationClockSlider({ times, index, onPick }: {
   times: number[]; index: number; onPick: (t: number) => void;

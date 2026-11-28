@@ -35,7 +35,7 @@ function voltages(analysis: string | null): Promise<VoltageLevel[]> {
   return pending;
 }
 
-/** Compact, persisted scope controls shared by every user-added plot. */
+/** Optional scope of one added plot, folded away until a filter is set: a chart shows its signals as selected. */
 export default function PlotFilters({ template, config, availableSeries, onChange }: {
   template: ChartTemplate;
   config: DynamicChartConfig;
@@ -44,6 +44,10 @@ export default function PlotFilters({ template, config, availableSeries, onChang
 }) {
   const { analysis } = useAnalysis();
   const header = useGridFilter();
+  // A page-wide choice exists only where the page offers one; otherwise the plot's own choice is the only filter.
+  const inherits = header.grid !== null || header.kv !== null;
+  const active = [config.grid, config.kv, config.componentId || undefined, config.equipment === 'all' ? undefined : config.equipment]
+    .filter((value) => value !== undefined && value !== null).length;
   const [gridOptions, setGridOptions] = useState<GridInfo[]>([]);
   const [voltageOptions, setVoltageOptions] = useState<VoltageLevel[]>([]);
   useEffect(() => {
@@ -71,16 +75,18 @@ export default function PlotFilters({ template, config, availableSeries, onChang
   const selectClass = 'grid-form-input grid-form-input--compact h-7 min-w-32';
 
   return (
+    <details className="plot-filter">
+    <summary>Filter dieses Diagramms (optional){active ? ` · ${active} aktiv` : ''}</summary>
     <fieldset className="plot-filter-bar">
-      <legend className="plot-filter-bar__legend">Filters for this chart</legend>
+      <legend className="sr-only">Filters for this chart</legend>
       <label className="plot-filter-bar__field">
         <span>Grid</span>
         <select
           className={selectClass}
-          value={config.grid === undefined ? 'inherit' : config.grid === null ? '' : 'grid:' + config.grid}
+          value={config.grid === undefined ? (inherits ? 'inherit' : '') : config.grid === null ? '' : 'grid:' + config.grid}
           onChange={(event) => patch({ grid: event.target.value === 'inherit' ? undefined : event.target.value === '' ? null : event.target.value.slice(5), componentId: null, elementMode: 'auto', elementIds: [] })}
         >
-          <option value="inherit">Analysis filter · {header.grid === null ? 'All grids' : gridLabel(header.grid)}</option>
+          {inherits && <option value="inherit">Analysis filter · {header.grid === null ? 'All grids' : gridLabel(header.grid)}</option>}
           <option value="">All grids</option>
           {gridOptions.map((item) => <option key={item.name} value={'grid:' + item.name}>{gridLabel(item.name)}</option>)}
         </select>
@@ -89,10 +95,10 @@ export default function PlotFilters({ template, config, availableSeries, onChang
         <span>Voltage</span>
         <select
           className={selectClass}
-          value={config.kv === undefined ? 'inherit' : config.kv ?? ''}
+          value={config.kv === undefined ? (inherits ? 'inherit' : '') : config.kv ?? ''}
           onChange={(event) => patch({ kv: event.target.value === 'inherit' ? undefined : event.target.value ? Number(event.target.value) : null, componentId: null, elementMode: 'auto', elementIds: [] })}
         >
-          <option value="inherit">Analysis filter · {header.kv === null ? 'All levels' : header.kv + ' kV'}</option>
+          {inherits && <option value="inherit">Analysis filter · {header.kv === null ? 'All levels' : header.kv + ' kV'}</option>}
           <option value="">All levels</option>
           {voltageOptions.map((item) => <option key={item.kv} value={item.kv}>{item.kv} kV</option>)}
         </select>
@@ -132,5 +138,6 @@ export default function PlotFilters({ template, config, availableSeries, onChang
         </label>
       )}
     </fieldset>
+    </details>
   );
 }

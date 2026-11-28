@@ -188,7 +188,7 @@ Nach tatsächlichen Schemaänderungen `backend/.venv/bin/python scripts/export_d
 
 ## Vollständiges Tabellen- und Spaltenverzeichnis
 
-Automatisch aus dem laufenden Backend erzeugt: SQLite-Schema **2**, Layout **23**, natives Ergebnisschema **4**, Zustandskatalog **2**.
+Automatisch aus dem laufenden Backend erzeugt: SQLite-Schema **2**, Layout **24**, natives Ergebnisschema **4**, Zustandskatalog **2**.
 
 Die Kennzeichnung `NOT NULL` entspricht exakt `PRAGMA table_info`; fachlich erforderliche Kennungen müssen zusätzlich nichtleere Zeichenketten sein. `DEFAULT` bedeutet, dass die SQL-Spalte beim Insert ausgelassen werden kann. Die vollständigen CHECK-Constraints und Indizes stehen in [schema.sql](docs/data-contract/schema.sql).
 
@@ -284,6 +284,15 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 | `period_end` | `INTEGER` | NULL erlaubt | `—` |
 | `result_schema_version` | `INTEGER` | NOT NULL | `1` |
 
+### `gl_assets`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `id` | `TEXT` | NULL erlaubt; PK 1 | `—` |
+| `mrid` | `TEXT` | NULL erlaubt | `—` |
+| `first_assessment_id` | `TEXT` | NOT NULL | `—` |
+| `created_at` | `TEXT` | NOT NULL | `—` |
+
 ### `gl_branch_ends`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
@@ -343,6 +352,21 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 - FK 0: `result_id` → `gl_results.id`; ON DELETE `NO ACTION`.
+
+### `gl_element_assets`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `assessment_id` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `element_id` | `TEXT` | NOT NULL; PK 2 | `—` |
+| `asset_id` | `TEXT` | NOT NULL | `—` |
+| `match` | `TEXT` | NOT NULL | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `assessment_id` → `gl_elements.assessment_id`; ON DELETE `NO ACTION`.
+- FK 0: `element_id` → `gl_elements.element_id`; ON DELETE `NO ACTION`.
+- FK 1: `asset_id` → `gl_assets.id`; ON DELETE `NO ACTION`.
 
 ### `gl_elements`
 

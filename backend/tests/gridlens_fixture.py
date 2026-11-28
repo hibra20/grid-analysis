@@ -34,7 +34,7 @@ class IntMon(PFObject):
 
 
 class VariableSelection:
-    """The IntMon objects of a result object; Outage Assessment adds the missing default variables before the QDS."""
+    """The IntMon objects of a result object; GridLens adds the missing default variables before the QDS."""
 
     def selection(self, pairs):
         self.monitors = [IntMon(self, kind, kind, [variable]) for kind, variable in pairs]

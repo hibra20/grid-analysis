@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { views, utc } from '../../api/views';
 import { downloadText, fileSafe } from '../../util/csv';
+import CoffeeLoader from '../ui/CoffeeLoader';
 
 /**
  * Hands a scenario (and optionally one time) over to PowerFactory as a checkable JSON package. The dashboard only
@@ -47,7 +48,7 @@ export default function RestoreDialog({ scenarioId, label, t = null }: { scenari
           <button type="button" className="ab-chip" onClick={() => dialog.current?.close()} aria-label="Close">Close</button>
         </div>
         {error && <p role="alert" className="ab-empty">{error}</p>}
-        {!text && !error && <p className="ab-empty" aria-busy>Loading …</p>}
+        {!text && !error && <CoffeeLoader size="md" label="Loading …" />}
         {limitations.length > 0 && (
           <ul className="ab-dialog__limits" aria-label="Limitations">
             {limitations.map((item) => <li key={item}>{item}</li>)}

@@ -1,0 +1,9 @@
+# duckdb, fastapi, uvicorn, pyarrow: the versions of backend/uv.lock. The rest is used by the benchmark only.
+duckdb==2.0.1
+fastapi==0.165.0
+uvicorn==0.54.0
+pyarrow==26.0.1
+numpy==2.5.5
+orjson==3.13.0
+psutil==7.2.2
+matplotlib==3.11.2

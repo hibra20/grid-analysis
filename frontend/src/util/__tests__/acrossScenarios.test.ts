@@ -140,7 +140,7 @@ test('pp formatting always carries the unit and a sign', () => {
   assert.equal(fmtPp(0), '0.0 pp');
 });
 
-test('navigation outline follows the reading order of an outage assessment, with counts', () => {
+test('navigation outline follows the reading order of an GridLens assessment, with counts', () => {
   const data: AcrossData = {
     scenarios, has_lodf: false, period_hours: 168, limits: [100, 110, 120],
     lines: [line('A', 80, { s1: cell(70), s2: cell(70), s3: cell(70), s4: cell(70) })],
@@ -148,7 +148,7 @@ test('navigation outline follows the reading order of an outage assessment, with
   const sections = summarySections(analyse(data), 2);
   const expected: string[] = [
     SUMMARY_IDS.kpis, SUMMARY_IDS.verdicts, SUMMARY_IDS.details,
-    SUMMARY_IDS.voltage, SUMMARY_IDS.heatmap, SUMMARY_IDS.charts, SUMMARY_IDS.table,
+    SUMMARY_IDS.voltage, SUMMARY_IDS.heatmap, SUMMARY_IDS.charts,
   ];
   // Further sections may be added; the listed ones keep their relative reading order.
   assert.deepEqual(sections.map((s) => s.id).filter((id) => expected.includes(id)), expected);
