@@ -28,7 +28,6 @@ const AcrossCharts = lazy(() => import('./AcrossCharts'));
 const DistributionCharts = lazy(() => import('./DistributionCharts'));
 const GridScenarioMatrix = lazy(() => import('./GridScenarioMatrix'));
 const StateMatrix = lazy(() => import('./StateMatrix'));
-const ChangeDistribution = lazy(() => import('./ChangeDistribution'));
 const TimePointView = lazy(() => import('../views/TimePointView'));
 const ScenarioVerdicts = lazy(() => import('./ScenarioVerdicts'));
 const VoltageMatrix = lazy(() => import('./VoltageMatrix'));
@@ -67,14 +66,13 @@ function OnDemandPanel({ title, description, children }: {
 }
 
 export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, progress, calculation, onSectionsChange }: {
-  /** The sections of this page are rendered: the evaluation, or the asset view of the charts page. */
+  /** Render the workspaces of the selected page. */
   page?: DashboardPageId;
   refreshKey: number;
   /** What the PowerFactory script is doing and runs with problems: top of the assessment. */
   progress?: ReactNode;
   /** Where the results come from (model, study case, version). */
   calculation?: OutageOverview;
-  onWorkspaceChange?: (workspace: WorkspaceId) => void;
   /** Reports the sections currently on screen, for the navigation bar. */
   onSectionsChange?: (sections: SummarySection[]) => void;
 }) {
@@ -262,11 +260,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
               <DistributionCharts scenarioIds={scenarioList.map(scenario => scenario.id)} />
             </Suspense>
           </ErrorBoundary>
-          <ErrorBoundary label="Change against REF">
-            <Suspense fallback={null}>
-              <ChangeDistribution scenarioIds={scenarioList.map(scenario => scenario.id)} />
-            </Suspense>
-          </ErrorBoundary>
+
 
           <p className="ab-sub">Matrizen, sortierbare Tabellen und Referenzdiagramme stehen im Szenariovergleich.</p>
         </DashboardSection>}

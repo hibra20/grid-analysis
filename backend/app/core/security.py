@@ -21,6 +21,7 @@ def local_address(value):
 def local_origin(value):
     try:
         url = urlsplit(value)
+        url.port  # Malformed ports are not browser origins.
         return (url.scheme in {"http", "https"} and url.hostname in LOOPBACK_HOSTS
                 and not url.username and not url.password and not url.path and not url.query and not url.fragment)
     except ValueError:

@@ -5,7 +5,7 @@ import { DataZoomComponent, GridComponent, LegendComponent, MarkAreaComponent, M
 import { CanvasRenderer } from 'echarts/renderers';
 import ReactECharts from '../charts/ReactECharts';
 import { useChartTheme } from '../../hooks/useChartTheme';
-import { ANALYSIS, BAND_ORDER, LOADING_LIMITS, LOADING_BANDS, bandOf, type BandId } from '../../config/loadingBands';
+import { ANALYSIS, BAND_ORDER, LOADING_LIMITS, bandOf, type BandId } from '../../config/loadingBands';
 import { escapeHtml, readAcrossColors, withAlpha } from '../../util/acrossColors';
 import {
   fmtLodf,

@@ -20,7 +20,7 @@ CORS_ORIGINS = [
 if ANALYSIS_MODE != "sqlite":
     raise RuntimeError("ANALYSIS_MODE must be sqlite.")
 
-# Production: the dashboard server runs next to the results database and is reachable in the network.
+# An optional read-only mode for local sessions. Network peers are always rejected.
 PRODUCTION = APP_ENV == "production"
-# In production the dashboard is read-only for visitors: no switching of the database, no job queue.
+# Read-only sessions disable local database switching and imports.
 ALLOW_DB_SWITCH = os.getenv("OA_ALLOW_DB_SWITCH", "0" if PRODUCTION else "1") == "1"

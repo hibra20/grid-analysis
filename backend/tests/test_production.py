@@ -78,10 +78,9 @@ def test_broken_configuration_names_the_file(tmp_path):
         appconfig.load(tmp_path)
 
 
-def test_network_addresses_only_when_reachable_from_outside():
+def test_launcher_never_advertises_network_addresses():
     assert launcher.lan_urls(8765, "127.0.0.1") == []
-    urls = launcher.lan_urls(8765, "0.0.0.0")
-    assert urls and urls[0] == f"http://{socket.gethostname()}:8765"
+    assert launcher.lan_urls(8765, "0.0.0.0") == []
 
 
 # -- read-only operation in the network -----------------------------------------------------------

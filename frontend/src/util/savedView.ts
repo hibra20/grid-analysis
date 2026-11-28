@@ -2,6 +2,7 @@
 // after a dropped connection, restores the selection, the added charts and the open panels.
 
 import type { DashboardChartConfig } from './dynamicCharts';
+import { getTemplate } from '../components/charts/chartTemplates.ts';
 
 const LOCAL_KEY = 'powerfactoryDashboardView';
 
@@ -43,7 +44,11 @@ export function loadLocalView(): SavedView | null {
     if (!raw) return null;
     const obj = JSON.parse(raw);
     if (!obj || obj.v !== 1 || !Array.isArray(obj.series) || !Array.isArray(obj.charts)) return null;
-    return obj as SavedView;
+    const charts = obj.charts.filter((chart: DashboardChartConfig) => chart && getTemplate(chart.templateId))
+      .map((chart: DashboardChartConfig) => chart.templateId === 'across-delta'
+        ? { ...chart, config: { ...chart.config, elementMode: 'selected' } }
+        : chart);
+    return { ...obj, charts } as SavedView;
   } catch {
     return null;
   }

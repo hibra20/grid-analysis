@@ -36,20 +36,9 @@ def validate_installation(root=ROOT, python=None):
     return interpreter
 
 
-def lan_urls(port, host="0.0.0.0"):
-    """Addresses other PCs can use: the computer name and, where it can be determined, its IP address."""
-    if host in ("127.0.0.1", "localhost", "::1"):
-        return []
-    urls = [f"http://{socket.gethostname()}:{port}"]
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-            probe.connect(("192.0.2.1", 9))  # documentation address: nothing is sent, the OS just picks a route
-            address = probe.getsockname()[0]
-        if address and not address.startswith("127."):
-            urls.append(f"http://{address}:{port}")
-    except OSError:
-        pass
-    return urls
+def lan_urls(port, host="127.0.0.1"):
+    """The dashboard is available on this PC only."""
+    return []
 
 
 def _local(port):

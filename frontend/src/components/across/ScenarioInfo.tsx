@@ -72,7 +72,7 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
       iso(o?.start ?? null), iso(o?.end ?? null), STATUS[s.status ?? 'completed'] ?? s.status ?? null]))));
   return (
     <SectionCard
-      title="Scenario information"
+      title="Scenario overview"
       summary={`${scenarios.length} scenarios · what is switched off, when and for how long`}
       hint="Information only: the planned outages of each scenario and whether its runs were calculated. The assessment of the results is in the Assessment section."
       actions={<>

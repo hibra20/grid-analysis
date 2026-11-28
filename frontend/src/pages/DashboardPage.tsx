@@ -60,8 +60,6 @@ import NetworkMapOrb from '../components/ui/NetworkMapOrb';
 import WorkspaceRail from '../components/WorkspaceRail';
 import { PAGES, isWorkspaceId, workspaceDefinition, workspacesOf, type DashboardPageId, type WorkspaceId } from '../util/workspaces';
 import EvaluationScopeBar from '../components/EvaluationScopeBar';
-import { GridFilterContext } from '../hooks/useGridFilter';
-import { FULL_SCOPE } from '../util/grids';
 import { readParam, writeParam } from '../util/shareLink';
 
 // Up to this many elements the equipment list is loaded whole and searched in the browser; a larger run is searched
@@ -120,15 +118,12 @@ function RemovePanelButton({ onRemove, label }: { onRemove: () => void; label: s
   );
 }
 
-/** The charts page chooses equipment per chart: the evaluation's grid, voltage-level and case filter does not apply. */
-const NO_EVALUATION_FILTER = { grid: null, kv: null, setGrid: () => {}, setKv: () => {}, scope: FULL_SCOPE, setScope: () => {} };
-
 export default function DashboardPage({ page = 'evaluation' }: { page?: DashboardPageId }) {
   const [sectionExpansion, setSectionExpansion] = useState<SectionExpansion>({ revision: 0 });
   const setAllSectionsOpen = (open: boolean) => {
     setSectionExpansion(previous => ({ revision: previous.revision + 1, open }));
   };
-  // Older links and bookmarks (/?view=charts or /?view=assets) open the section on its own page now.
+  // Links to a workspace open its owning page.
   useEffect(() => {
     const view = readParam('view');
     const home = isWorkspaceId(view) ? workspaceDefinition(view).page : page;
@@ -849,7 +844,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
           <div ref={tabScrollRef} className="flex-1 overflow-y-auto">
             <ValidationGate refreshKey={refreshNonce}>
             {page === 'evaluation' && (
-              <AcrossScenarios page="evaluation" refreshKey={refreshNonce} onWorkspaceChange={setWorkspace} progress={progressNotes}
+              <AcrossScenarios page="evaluation" refreshKey={refreshNonce} progress={progressNotes}
                 calculation={outageOverview} />
             )}
             {page === 'charts' && progressNotes}
@@ -985,11 +980,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
                   </div>
                 </section>}
             </DashboardSection>}
-            {page === 'charts' && (
-              <GridFilterContext.Provider value={NO_EVALUATION_FILTER}>
-                <AcrossScenarios page="charts" refreshKey={refreshNonce} onWorkspaceChange={setWorkspace} />
-              </GridFilterContext.Provider>
-            )}
+
 
             </ValidationGate>
           </div>
