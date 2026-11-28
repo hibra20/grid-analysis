@@ -59,3 +59,21 @@ def test_generated_contract_files_match_the_current_schema(tmp_path):
                  'docs/data-contract/versions.json'):
         assert (tmp_path / name).read_text(encoding='utf-8') == (root / name).read_text(encoding='utf-8'), \
             f'{name} is stale: run scripts/export_data_contract.py'
+
+
+def test_the_n1_states_name_the_overloaded_branches_of_both_sweeps(tmp_path, monkeypatch):
+    path = tmp_path / 'example.sqlite3'
+    _build(path)
+    from app.main import app
+
+    monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', str(path))
+    with TestClient(app) as client:
+        get = lambda p, **params: client.get('/api/simulation' + p, params=params)
+        sid = get('/across-scenarios/index').json()['scenarios'][0]['id']
+        states = get(f'/scenarios/{sid}/n1-states').json()
+        assert states['n-1']['available'] and states["(n-1)'"]['available']
+        (n1,), (prime,) = states['n-1']['elements'].values(), states["(n-1)'"]['elements'].values()
+        assert (n1['post'], prime['post']) == (118.0, 130.0)
+        grid = n1['grid']
+        excluded = get(f'/scenarios/{sid}/n1-states', xgrid=f'["{grid}"]').json()
+        assert excluded['n-1']['elements'] == {}, 'a branch in an excluded grid is not counted'

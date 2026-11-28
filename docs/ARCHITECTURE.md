@@ -79,7 +79,7 @@ sequenceDiagram
 
 | Tables | Written by | Read by |
 |---|---|---|
-| `analysis_runs`, `analysis_elements`, `analysis_metrics`, `analysis_series`, `analysis_values`, `pf_element_limits`, `pf_run_notes` | bridge (`_read_qds`) | `data.py` (time series, analytics), `across.py` (evaluation, profile) |
+| `analysis_runs`, `analysis_elements`, `analysis_metrics`, `analysis_series`, `analysis_values`, `pf_element_limits`, `pf_run_notes` | bridge (`_read_qds`) | `data.py` (time series, analytics), `across.py` (evaluation) |
 | `pf_scenarios`, `pf_scenario_runs`, `pf_jobs`, `pf_scenario_provenance` | bridge (`_save_scenario`) | `across.py`, overview |
 | `pf_catalog` (one row) | bridge, replaced by every import | fallback only; `across.py` reads each scenario's own provenance |
 | `gl_elements` (master data per analysis) | bridge (`Elements`) | `/facilities/{run}/components` (nominal kV), `/gridlens/assessments/{id}/elements` |
@@ -97,7 +97,7 @@ sequenceDiagram
 | Analysis field | `GET /analyses`; the choice is passed as `?analysis=` to index, evaluation and run list |
 | Outage management, progress banner | `GET /outage-management` every 3 s (ETag, 304 when unchanged) |
 | Key figures, assessment, voltage, matrix, comparison, detail table | `GET /across-scenarios/index`, then `GET /across-scenarios/cells?ids=…` in growing groups |
-| Loading profile | `GET /across-scenarios/{id}/profile` |
+| Distribution, change against REF, elements of a class | `GET /across-scenarios/distribution`, `/change-distribution`, `/distribution/elements` |
 | Calculation-status filter (`?status=complete\|problems`) | none: the scenario index carries the worst run status of every scenario |
 | Time range (`?from=…&to=…`, UTC) | passed as `start`/`end` to the time course and the asset time series |
 | Network at a time | `GET /scenarios/{id}/times?start&end`, `GET /scenarios/{id}/snapshot?t=…` (pages of 50), `GET /scenarios/{id}/restore-package` |

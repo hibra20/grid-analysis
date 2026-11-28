@@ -1,3 +1,19 @@
+# Distribution over the period · 2026-11-28
+
+`distribution.distribution` on the one-year test data (14,900 elements per run, REF and six scenarios, 8,760 hours,
+about 130 million values per run, values in Parquet), measured in Python on the development computer, without the
+browser. Cold: the first request after starting; warm: the same filter again (cache).
+
+| Request | before (one conditional sum per bound) | after (one GROUP BY over the classes, runs in parallel) |
+|---|---:|---:|
+| Loading, full and violation range, cold | 17.5 s | 7.5–8.0 s |
+| Voltage, full range and both sides of the band, cold | 22.1 s | 6.1–6.2 s |
+| Same filter again, warm | 0.0 s | 0.0 s |
+
+An exact scan of every stored value for a new filter takes seconds on a year of 15,000 elements; the card shows that it
+is updating and drops the answer of an older filter. Pre-aggregated classes per day and element would make a new
+filter faster but only for fixed class edges; not built.
+
 # Page requests on the one-year test data · 2026-11-21
 
 Test data: `scripts/prepare_network_stress_demo.py --year` (30,000 equipment, REF + 6 cases, 8,760 hours, 2.75 billion

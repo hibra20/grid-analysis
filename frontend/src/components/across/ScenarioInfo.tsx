@@ -7,6 +7,8 @@ import FilterTh, { FilterHead, FilterStatus } from '../table/FilterTh';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import type { ColumnDef } from '../../util/columnFilter';
 import { SectionCard } from './shared';
+import { setTimeRange, useTimeRange } from '../../hooks/useTimeRange';
+import { WHOLE_PERIOD } from '../../util/timeRange';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit' });
 const STAMP = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' });
@@ -34,6 +36,7 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
   period: [number, number] | null | undefined;
 }) {
   const [query, setQuery] = useState('');
+  const range = useTimeRange();
   const searched = useMemo(() => filterRows(scenarios, query, (s) => [codeOf(s.id), s.name, STATUS[s.status ?? 'completed'] ?? s.status,
     ...s.outages.flatMap((o) => [o.name, o.equipment_name])]), [scenarios, query, codeOf]);
   const columns = useMemo<ColumnDef<AcrossScenario>[]>(() => [
@@ -48,8 +51,15 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
   const rows = table.rows;
   const axis = useMemo(() => {
     const windows = scenarios.flatMap((s) => s.outages).filter((o) => o.start !== null && o.end !== null) as { start: number; end: number }[];
-    const start = period?.[0] ?? (windows.length ? Math.min(...windows.map((o) => o.start)) : 0);
-    const seconds = periodHours > 0 ? periodHours * 3600 : windows.length ? Math.max(...windows.map((o) => o.end)) - start : 0;
+    // Always the whole study period, never the chosen time range of the evaluation: the windows keep their place when
+    // a range is set. The period of the index, else the first and last time step of the runs, else the windows.
+    const runs = scenarios.flatMap((s) => [s.quality?.REF, s.quality?.OUTAGE]).filter((q) => q && q.steps > 0);
+    const known = period && period[0] != null && period[1] != null ? [period[0], period[1]] as const
+      : runs.length ? [Math.min(...runs.map((q) => q!.first)), Math.max(...runs.map((q) => q!.last + (q!.step_seconds ?? 0)))] as const
+        : null;
+    const start = known ? known[0] : windows.length ? Math.min(...windows.map((o) => o.start)) : 0;
+    const seconds = known ? known[1] - known[0] : periodHours > 0 ? periodHours * 3600
+      : windows.length ? Math.max(...windows.map((o) => o.end)) - start : 0;
     const days = Math.max(1, Math.round(seconds / 86400));
     const every = Math.max(1, Math.ceil(days / 8));
     return { start, seconds, ticks: Array.from({ length: Math.floor(days / every) + 1 }, (_, i) => i * every).filter((d) => d < days || d === 0) };
@@ -101,7 +111,17 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
                       title={`${o.equipment_name ?? o.name}\n${stamp(o.start)} – ${stamp(o.end)}`} />
                   ))}
                 </span></td>
-                <td>{s.outages.map((o) => <div key={o.id}>{stamp(o.start)} – {stamp(o.end)} <span className="ab-sub">· {duration(o.start, o.end)}</span></div>)}</td>
+                <td>{s.outages.map((o) => <div key={o.id}>{stamp(o.start)} – {stamp(o.end)} <span className="ab-sub">· {duration(o.start, o.end)}</span>
+                  {o.start !== null && o.end !== null && (() => {
+                    const active = range.from === o.start && range.to === o.end;
+                    return (
+                      <button type="button" className="ab-chip ml-1" aria-pressed={active}
+                        title={active ? 'The whole evaluation covers this window; click to evaluate the whole period again'
+                          : 'Evaluate only this outage window: sets the time range of the whole evaluation (as the filter in the header)'}
+                        onClick={() => setTimeRange(active ? WHOLE_PERIOD : { from: o.start, to: o.end })}>
+                        {active ? 'Time range ✓' : 'Use as time range'}</button>
+                    );
+                  })()}</div>)}</td>
                 <td>{STATUS[s.status ?? 'completed'] ?? s.status}</td>
               </tr>
             ))}

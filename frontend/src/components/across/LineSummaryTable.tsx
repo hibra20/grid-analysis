@@ -25,7 +25,7 @@ import type { ColumnDef, ColumnType } from '../../util/columnFilter';
 
 type SortKey =
   | 'name' | 'base' | 'min' | 'max' | 'delta' | 'spread' | 'n100' | 'n110' | 'n120'
-  | 'rate' | 'sumExcess' | 'maxExcess' | 'meanExcess' | 'lodf' | 'lodfScenario' | 'status' | 'maxScenario';
+  | 'rate' | 'sumExcess' | 'maxExcess' | 'meanExcess' | 'intensity' | 'lodf' | 'lodfScenario' | 'status' | 'maxScenario';
 
 interface Column { key: SortKey; label: string; title: string; align?: 'right'; detail?: boolean }
 
@@ -45,6 +45,7 @@ const COLUMNS: Column[] = [
   { key: 'sumExcess', label: 'Sum Excess', title: 'Sum of max(loading − 100 %, 0) over all scenarios, in pp' },
   { key: 'maxExcess', label: 'Max Excess', title: 'Largest exceedance above 100 %, in pp', detail: true, align: 'right' },
   { key: 'meanExcess', label: 'Ø Excess', title: 'Mean exceedance in the overloaded scenarios, in pp', detail: true, align: 'right' },
+  { key: 'intensity', label: 'Intensity PP·h', title: 'Largest overload intensity inside an outage window: sum of (loading − first limit) × hours over the time steps above it, in PP·h; REF in the same window in brackets', detail: true, align: 'right' },
   { key: 'lodf', label: 'Max |LODF|', title: 'Largest magnitude of the line outage distribution factor' },
   { key: 'lodfScenario', label: 'Largest influence', title: 'Scenario with the largest influence (highest |LODF|)' },
 ];
@@ -66,6 +67,7 @@ function sortValue(s: LineStats, key: SortKey, codeOf: (id: string | null) => st
     case 'sumExcess': return s.sumExcess;
     case 'maxExcess': return s.maxExcess;
     case 'meanExcess': return s.meanExcess;
+    case 'intensity': return s.maxIntensity;
     case 'lodf': return s.maxAbsLodf;
     case 'maxScenario': return codeOf(s.maxScenarioId);
     case 'lodfScenario': return codeOf(s.lodfScenarioId);
@@ -146,10 +148,10 @@ export default memo(function LineSummaryTable({ lines, scenarios, hasLodf, perio
   const exportCsv = () => downloadText('detail-table.csv', toCsv(
     ['Equipment', 'Class', 'Grid', 'Nominal kV', 'Base %', 'Min %', 'Max %', 'Scenario at max', 'Max delta pp',
      'Delta between scenarios pp', 'Scenarios > 100 %', 'Scenarios > 110 %', 'Scenarios > 120 %', 'Overload rate',
-     'Sum excess pp', 'Max excess pp', 'Mean excess pp', 'Max |LODF|'],
+     'Sum excess pp', 'Max excess pp', 'Mean excess pp', 'Max intensity PP·h', 'REF intensity PP·h', 'Max |LODF|'],
     rows.map((s) => [s.line.name, s.line.class_name, s.line.grid ?? '', s.line.nominal_kv ?? null, s.base, s.min, s.max,
       codeOf(s.maxScenarioId), s.maxDelta, s.spread, s.n100, s.n110, s.n120, s.overloadShare, s.sumExcess, s.maxExcess,
-      s.meanExcess, s.maxAbsLodf]),
+      s.meanExcess, s.maxIntensity, s.maxIntensityRef, s.maxAbsLodf]),
   ));
 
   return (
@@ -228,6 +230,8 @@ export default memo(function LineSummaryTable({ lines, scenarios, hasLodf, perio
                   </td>
                   {details && <td className="ab-num">{fmtExcess(s.maxExcess)}</td>}
                   {details && <td className="ab-num">{s.meanExcess === null ? '–' : fmtExcess(s.meanExcess)}</td>}
+                  {details && <td className="ab-num" title={codeOf(s.maxIntensityScenarioId) ?? undefined}>{s.maxIntensity === null ? '–'
+                    : `${fmtExcess(s.maxIntensity)}${s.maxIntensityRef === null ? '' : ` (${fmtExcess(s.maxIntensityRef)})`}`}</td>}
                   <td>
                     {s.maxAbsLodf === null ? <span className="ab-sub">{hasLodf ? '–' : 'not calculated'}</span> : (
                       <DataBar value={s.maxAbsLodf} scale={scales.lodf} text={fmtLodf(s.maxAbsLodf)} color="var(--ab-lodf)" strong={s.maxAbsLodf >= ANALYSIS.lodfNotable} />

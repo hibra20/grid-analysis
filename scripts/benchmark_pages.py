@@ -49,8 +49,8 @@ def main():
         # Evaluation page
         'evaluation: scenario index': lambda: get('across-scenarios/index'),
         'evaluation: cells of every scenario': lambda: get('across-scenarios/cells', {'ids': ','.join(scenarios)}),
-        'evaluation: loading profile': lambda: get(f'across-scenarios/{first}/profile', {'top': 5, 'points': 300}),
-        'evaluation: profile without North': lambda: get(f'across-scenarios/{first}/profile', {'top': 5, 'points': 300, 'xgrid': xgrid}),
+        'evaluation: distribution': lambda: get('across-scenarios/distribution'),
+        'evaluation: distribution without North': lambda: get('across-scenarios/distribution', {'xgrid': xgrid}),
         'evaluation: time course (year)': lambda: get(f'scenarios/{first}/times'),
         'evaluation: network at a time (page)': lambda: get(f'scenarios/{first}/snapshot', {'t': t, 'limit': 50}),
         'evaluation: network at a time (all rows)': lambda: get(f'scenarios/{first}/snapshot', {'t': t, 'limit': 100000}),
@@ -64,8 +64,8 @@ def main():
         'map: hour, all scenarios': lambda: get('network/at-time', {'analysis': analysis, 't': t}),
         # Global filters (grid scope, time range, resolution) on the evaluation and map pages
         'evaluation: time course without North': lambda: get(f'scenarios/{first}/times', {'xgrid': xgrid}),
-        'evaluation: profile, daily, one month': lambda: get(f'across-scenarios/{first}/profile', {
-            'top': 5, 'points': 300, 'bucket_seconds': 86400, 'start': t - 15 * 86400, 'end': t + 15 * 86400}),
+        'evaluation: cells, one month': lambda: get('across-scenarios/cells', {
+            'ids': ','.join(scenarios), 'start': t - 15 * 86400, 'end': t + 15 * 86400}),
         'evaluation: redispatch comparison': lambda: get('redispatch/comparison'),
         'evaluation: redispatch comparison without North': lambda: get('redispatch/comparison', {'xgrid': xgrid}),
         'map: timeline without North': lambda: get('network/timeline', {'metric': 'loading', 'compact': 'true', 'xgrid': xgrid}),

@@ -147,16 +147,16 @@ test('navigation outline follows the reading order of an outage assessment, with
   };
   const sections = summarySections(analyse(data), 2);
   const expected: string[] = [
-    SUMMARY_IDS.kpis, SUMMARY_IDS.overview, SUMMARY_IDS.profile, SUMMARY_IDS.details,
+    SUMMARY_IDS.kpis, SUMMARY_IDS.verdicts, SUMMARY_IDS.details,
     SUMMARY_IDS.voltage, SUMMARY_IDS.heatmap, SUMMARY_IDS.charts, SUMMARY_IDS.table,
   ];
   // Further sections may be added; the listed ones keep their relative reading order.
   assert.deepEqual(sections.map((s) => s.id).filter((id) => expected.includes(id)), expected);
   assert.equal(new Set(sections.map((s) => s.id)).size, sections.length);
-  assert.equal(sections.find((s) => s.id === SUMMARY_IDS.overview)?.count, 4);
+  assert.equal(sections.find((s) => s.id === SUMMARY_IDS.verdicts)?.count, 4);
   assert.equal(sections.find((s) => s.id === SUMMARY_IDS.voltage)?.count, 2);
   // The verdict comes before any comparison across the scenarios.
   const ids = sections.map((s) => s.id);
-  assert.ok(ids.indexOf(SUMMARY_IDS.overview) < ids.indexOf(SUMMARY_IDS.heatmap));
+  assert.ok(ids.indexOf(SUMMARY_IDS.verdicts) < ids.indexOf(SUMMARY_IDS.heatmap));
   assert.ok(!summarySections(analyse(data), 0).some((s) => s.id === SUMMARY_IDS.voltage));
 });

@@ -154,37 +154,70 @@ def for_hour(db, delivery, t):
         'SELECT * FROM rd_hours WHERE import_id=? AND start_t=?', (delivery['id'], hour))}
 
 
-def comparison(db, scenarios, refs, delivery, allowed=None):
+class Energy:
+    """Supplied energy by direction, exact: increase sum(max(E, 0)), decrease sum(max(-E, 0)) as an amount, net sum(E) and
+    the sum of the amounts sum(|E|), in MWh. An increase and an equal decrease are never read as a net need."""
+
+    def __init__(self):
+        self.up = self.down = Decimal(0)
+
+    def add(self, energy):
+        value = Decimal(energy)
+        if value > 0:
+            self.up += value
+        else:
+            self.down -= value
+
+    def as_dict(self):
+        return {'up_mwh': str(self.up), 'down_mwh': str(self.down), 'net_mwh': str(self.up - self.down),
+                'absolute_mwh': str(self.up + self.down)}
+
+
+def comparison(db, scenarios, refs, delivery, allowed=None, start=None, end=None):
     """One pass over supplied costs. Only identical UTC hour and generator keys contribute to a delta.
 
     ``allowed`` (a set of element ids, or None for the whole network) restricts scenario and REF costs alike to the
-    generators inside the chosen grid/voltage-level scope; amounts stay exact Decimals."""
+    generators inside the chosen grid/voltage-level scope; amounts stay exact Decimals. ``start``/``end`` (UTC epoch
+    seconds) restrict scenario and REF alike to the delivered hours lying completely inside [start, end]; an hour cut by
+    the range is left out, never split."""
+    span, bounds = "", ()
+    if start is not None:
+        span += " AND {t}start_t>=?"
+        bounds += (start,)
+    if end is not None:
+        span += " AND {t}end_t<=?"
+        bounds += (end,)
     rows = []
     with localcontext() as context:
         context.prec = 64
-        totals, counts = {}, {}
-        for run, cost, plant in db.execute("SELECT run_id,cost_eur,element_id FROM rd_reference_hours WHERE import_id=?", (delivery['id'],)):
+        totals, counts, ref_energy = {}, {}, {}
+        for run, cost, plant, energy in db.execute(
+                "SELECT run_id,cost_eur,element_id,energy_mwh FROM rd_reference_hours WHERE import_id=?"
+                + span.format(t=""), (delivery['id'], *bounds)):
             if allowed is not None and plant not in allowed:
                 continue
             totals[run] = totals.get(run, Decimal(0)) + Decimal(cost)
             counts[run] = counts.get(run, 0) + 1
+            ref_energy.setdefault(run, Energy()).add(energy)
         for scenario in scenarios:
             sid = scenario['id']
             run = refs.get(sid)
             total = Decimal(0)
+            energy = Energy()
             matched_scenario = matched_ref = Decimal(0)
             n = matched = 0
             if run in totals:
                 samples = db.execute(
-                    "SELECT s.cost_eur,r.cost_eur,s.element_id FROM rd_hours s LEFT JOIN rd_reference_hours r "
+                    "SELECT s.cost_eur,r.cost_eur,s.element_id,s.energy_mwh FROM rd_hours s LEFT JOIN rd_reference_hours r "
                     "ON r.import_id=s.import_id AND r.run_id=? AND r.element_id=s.element_id AND r.start_t=s.start_t "
-                    "WHERE s.import_id=? AND s.scenario_id=?", (run, delivery['id'], sid))
+                    "WHERE s.import_id=? AND s.scenario_id=?" + span.format(t="s."), (run, delivery['id'], sid, *bounds))
             else:
-                samples = db.execute("SELECT cost_eur,NULL,element_id FROM rd_hours WHERE import_id=? AND scenario_id=?",
-                                     (delivery['id'], sid))
-            for cost, baseline, plant in samples:
+                samples = db.execute("SELECT cost_eur,NULL,element_id,energy_mwh FROM rd_hours WHERE import_id=? AND scenario_id=?"
+                                     + span.format(t=""), (delivery['id'], sid, *bounds))
+            for cost, baseline, plant, supplied in samples:
                 if allowed is not None and plant not in allowed:
                     continue
+                energy.add(supplied)
                 amount = Decimal(cost)
                 total += amount
                 n += 1
@@ -196,5 +229,72 @@ def comparison(db, scenarios, refs, delivery, allowed=None):
                          'scenario_rows': n, 'ref_eur': str(totals[run]) if run in totals else None,
                          'ref_rows': counts.get(run, 0), 'matched_scenario_eur': str(matched_scenario) if matched else None,
                          'matched_ref_eur': str(matched_ref) if matched else None,
-                         'delta_eur': str(matched_scenario - matched_ref) if matched else None, 'matched_rows': matched})
+                         'delta_eur': str(matched_scenario - matched_ref) if matched else None, 'matched_rows': matched,
+                         'scenario_energy': energy.as_dict() if n else None,
+                         'ref_energy': ref_energy[run].as_dict() if run in ref_energy else None})
     return rows
+
+
+# Time buckets of the cost profile: UTC calendar month or day of the start of a delivered hour.
+PROFILE_BUCKETS = {'month': '%Y-%m', 'day': '%Y-%m-%d'}
+
+
+def profile(db, scenarios, refs, delivery, allowed=None, start=None, end=None, resolution='month'):
+    """Known net cost and energy by direction per UTC month or day, for REF (once per REF run) and every scenario, with
+    the exact running total of the cost. A bucket without a delivered hour stays None (unknown), never 0; amounts are
+    exact decimal strings. Scope and time range as in :func:`comparison` (whole delivered hours only)."""
+    if resolution not in PROFILE_BUCKETS:
+        raise ValueError('resolution must be month or day')
+    span, bounds = "", ()
+    if start is not None:
+        span += " AND start_t>=?"
+        bounds += (start,)
+    if end is not None:
+        span += " AND end_t<=?"
+        bounds += (end,)
+    bucket = "strftime('{}', start_t, 'unixepoch')".format(PROFILE_BUCKETS[resolution])
+    with localcontext() as context:
+        context.prec = 64
+
+        def collect(sql, params):
+            found = {}
+            for key, plant, cost, energy in db.execute(sql, params):
+                if allowed is not None and plant not in allowed:
+                    continue
+                entry = found.setdefault(key, [Decimal(0), Energy(), 0])
+                entry[0] += Decimal(cost)
+                entry[1].add(energy)
+                entry[2] += 1
+            return found
+        series, buckets = [], set()
+        used_refs = []
+        for scenario in scenarios:
+            run = refs.get(scenario['id'])
+            if run is not None and run not in used_refs:
+                used_refs.append(run)
+        for number, run in enumerate(used_refs, 1):
+            found = collect("SELECT " + bucket + ",element_id,cost_eur,energy_mwh FROM rd_reference_hours"
+                            " WHERE import_id=? AND run_id=?" + span, (delivery['id'], run, *bounds))
+            buckets.update(found)
+            series.append(('REF' if len(used_refs) == 1 else 'REF {}'.format(number), 'REF', found))
+        for scenario in scenarios:
+            found = collect("SELECT " + bucket + ",element_id,cost_eur,energy_mwh FROM rd_hours"
+                            " WHERE import_id=? AND scenario_id=?" + span, (delivery['id'], scenario['id'], *bounds))
+            buckets.update(found)
+            series.append((scenario['name'], scenario['id'], found))
+        ordered = sorted(buckets)
+        result = []
+        for name, ident, found in series:
+            running, cumulative, seen = Decimal(0), [], False
+            for key in ordered:
+                if key in found:
+                    running += found[key][0]
+                    seen = True
+                # Before the first delivered hour of a series its total is unknown, not 0.
+                cumulative.append(str(running) if seen else None)
+            result.append({'id': ident, 'name': name,
+                           'cost_eur': [str(found[key][0]) if key in found else None for key in ordered],
+                           'energy': [found[key][1].as_dict() if key in found else None for key in ordered],
+                           'hours': [found[key][2] if key in found else 0 for key in ordered],
+                           'cumulative_eur': cumulative})
+    return {'resolution': resolution, 'buckets': ordered, 'series': result}

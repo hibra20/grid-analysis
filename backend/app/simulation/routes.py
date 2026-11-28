@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from app.core.cache import TTLCache
 from app.analysis.bootstrap import get_repository, select_database
 from app.analysis.schema import OutdatedDatabaseError
-from app.simulation import across, areas, gridlens_store, compare, data, grids, inventory, maps, network, redispatch, settings, states, timepoint
+from app.simulation import across, areas, criteria, gridlens_store, compare, data, distribution, grids, inventory, maps, network, redispatch, settings, states, timepoint
 from app.simulation.store import ScenarioStore, catalog_signature, database_revision, now
 from app.analysis.validation import inspect_database
 from app.core.validation import DataValidationError, require_valid
@@ -191,9 +191,13 @@ def network_equipment_at_time(t: int, element: str = Query(..., min_length=1, ma
 def redispatch_comparison(request: Request, analysis: str | None = Query(None, max_length=200),
                           grid: str | None = Query(None, max_length=200), kv: float | None = None,
                           xgrid: str | None = Query(None, max_length=20000), xkv: str | None = Query(None, max_length=2000),
+                          start: int | None = None, end: int | None = None,
                           db=Depends(store)):
-    """Scenario vs REF redispatch cost over the whole delivery. With grid/kv/xgrid/xkv only generators inside that
-    scope count (scenario and REF alike); without them the whole network."""
+    """Scenario vs REF redispatch cost over the whole delivery, or over the delivered hours lying completely inside
+    [start, end] (the time range of the evaluation). With grid/kv/xgrid/xkv only generators inside that scope count
+    (scenario and REF alike); without them the whole network."""
+    if start is not None and end is not None and end < start:
+        raise HTTPException(422, 'The range ends before it starts.')
     analysis = across.resolve_analysis(db.db, analysis)
     delivery = redispatch.latest(db.db, analysis)
     scope = _scope(xgrid, xkv)
@@ -202,9 +206,38 @@ def redispatch_comparison(request: Request, analysis: str | None = Query(None, m
     def render():
         scenarios = across._scenario_rows(db.db, analysis)
         allowed = network.scoped_elements(db.db, analysis, grid, kv, scope)
-        rows = redispatch.comparison(db.db, scenarios, redispatch.reference_runs(db.db, analysis), delivery, allowed)
-        return JSONResponse({"delivery": delivery, "scenarios": rows, "scoped": allowed is not None}).body
-    key = ("redispatch-costs", database_revision(db.db), analysis, delivery["id"], grid, kv, xgrid, xkv)
+        rows = redispatch.comparison(db.db, scenarios, redispatch.reference_runs(db.db, analysis), delivery, allowed,
+                                     start, end)
+        return JSONResponse({"delivery": delivery, "scenarios": rows, "scoped": allowed is not None,
+                             "start": start, "end": end}).body
+    key = ("redispatch-costs", database_revision(db.db), analysis, delivery["id"], grid, kv, xgrid, xkv, start, end)
+    return _encoded_resource(request, key, render, "application/json", _course_bytes)
+
+
+@router.get('/redispatch/profile')
+def redispatch_profile(request: Request, analysis: str | None = Query(None, max_length=200),
+                       grid: str | None = Query(None, max_length=200), kv: float | None = None,
+                       xgrid: str | None = Query(None, max_length=20000), xkv: str | None = Query(None, max_length=2000),
+                       start: int | None = None, end: int | None = None,
+                       resolution: str = Query('month', pattern='^(month|day)$'), db=Depends(store)):
+    """Known cost and energy per UTC month or day and the running total, REF and every scenario, in the scope and
+    time range of the evaluation."""
+    if start is not None and end is not None and end < start:
+        raise HTTPException(422, 'The range ends before it starts.')
+    analysis = across.resolve_analysis(db.db, analysis)
+    delivery = redispatch.latest(db.db, analysis)
+    scope = _scope(xgrid, xkv)
+    if delivery is None:
+        return JSONResponse({"delivery": None, "resolution": resolution, "buckets": [], "series": []})
+
+    def render():
+        scenarios = across._scenario_rows(db.db, analysis)
+        allowed = network.scoped_elements(db.db, analysis, grid, kv, scope)
+        found = redispatch.profile(db.db, scenarios, redispatch.reference_runs(db.db, analysis), delivery, allowed,
+                                   start, end, resolution)
+        return JSONResponse(dict(found, delivery=delivery, scoped=allowed is not None)).body
+    key = ("redispatch-profile", database_revision(db.db), analysis, delivery["id"], grid, kv, xgrid, xkv, start, end,
+           resolution)
     return _encoded_resource(request, key, render, "application/json", _course_bytes)
 
 
@@ -331,7 +364,7 @@ class Relevance(BaseModel):
     band_upper: float = 1.1
     margin: float = 0.02
 
-    def response(self, request, store, ids, limits, *, batch):
+    def response(self, request, store, ids, limits, *, batch, span=None):
         band = (self.band_lower, self.band_upper)
         ids = tuple(dict.fromkeys(ids))
         marks = ','.join('?' for _ in ids)
@@ -342,9 +375,9 @@ class Relevance(BaseModel):
         # preferences to the application's normal compression middleware.
         compress = _accepts_gzip(request)
         limits = tuple(limits)
-        key = (store.path, database_revision(store.db), ids, limits, self.warning, band, self.margin, batch, compress)
+        key = (store.path, database_revision(store.db), ids, limits, self.warning, band, self.margin, batch, compress, span)
 
-        tag = _revision_etag(("evaluation-v1", key))
+        tag = _revision_etag(("evaluation-v2", key))
         headers = {"ETag": tag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
         if _matches_etag(request, tag, exists=False):
             return Response(status_code=304, headers=headers)
@@ -353,9 +386,9 @@ class Relevance(BaseModel):
             nominal = {}
             result = {}
             for scenario in ids:
-                prepared = across._prepared_cells(store.db, scenario, limits, decode=_decode_cells)
+                prepared = None if span else across._prepared_cells(store.db, scenario, limits, decode=_decode_cells)
                 if prepared is None:
-                    cells = across.scenario_cells(store, scenario, limits)
+                    cells = across.scenario_cells(store, scenario, limits, span)
                     result[scenario] = across.relevant_cells(cells, self.warning, band, self.margin)
                 else:
                     listed = across.relevant_cells(prepared, self.warning, band, self.margin)
@@ -380,14 +413,20 @@ def across_cells_batch(
     ids: list[str] = Query(..., min_length=1, max_length=50),
     over: list[float] = Query(list(across.DEFAULT_LIMITS), min_length=1, max_length=5),
     relevance: Relevance = Depends(),
+    start: int | None = None,
+    end: int | None = None,
     db=Depends(store),
 ):
-    """Reduced values of several scenarios in one answer; null for a scenario that does not exist (any more).
+    """Reduced values of several scenarios in one answer; null for a scenario that does not exist (any more). With
+    start/end (epoch seconds) every figure covers only that time range (the time filter of the evaluation).
 
     The dashboard loads the scenarios in a few growing groups instead of one request each: fewer round trips, and each
     group arrives in one piece, so the summary is evaluated a few times instead of once per scenario.
     """
-    return relevance.response(request, db, ids, over, batch=True)
+    if start is not None and end is not None and end < start:
+        raise HTTPException(422, 'The range ends before it starts.')
+    span = (start, end) if start is not None or end is not None else None
+    return relevance.response(request, db, ids, over, batch=True, span=span)
 
 
 @router.get("/across-scenarios/{scenario_id}/cells")
@@ -419,26 +458,119 @@ def _scope(xgrid, xkv):
         raise HTTPException(422, f"xgrid/xkv must be JSON lists: {exc}") from None
 
 
-@router.get("/across-scenarios/{scenario_id}/profile")
-def scenario_profile(
-    scenario_id: str,
-    top: int = Query(5, ge=1, le=10),
-    points: int = Query(240, ge=20, le=1000),
-    grid: str | None = Query(None, max_length=500),
-    kv: float | None = None,
+@router.get("/across-scenarios/distribution")
+def across_distribution(
+    analysis: str | None = Query(None, max_length=200),
+    metric: str = Query("loading", pattern="^(loading|voltage)$"),
     xgrid: str | None = Query(None, max_length=20000),
     xkv: str | None = Query(None, max_length=2000),
     start: int | None = None,
     end: int | None = None,
-    bucket_seconds: int | None = Query(None, ge=1),
+    scenarios: list[str] = Query([], max_length=200),
+    limit: float = Query(100.0, gt=0, le=1000),
+    lo: float = Query(0.0, ge=0, le=1000),
+    hi: float = Query(150.0, gt=0, le=1000),
+    width: float = Query(10.0, gt=0, le=1000),
+    cum_from: float = Query(50.0, ge=0, le=1000),
+    cum_to: float = Query(150.0, gt=0, le=1000),
+    cum_step: float = Query(5.0, gt=0, le=1000),
+    excess_to: float = Query(50.0, gt=0, le=1000),
+    excess_width: float = Query(5.0, gt=0, le=1000),
     db=Depends(store),
 ):
+    """Time-weighted histogram and exact cumulative duration curve of REF and the scenarios of one analysis, in the
+    scope of the evaluation (grids, nominal voltages, time range), computed on the stored values."""
     if start is not None and end is not None and end < start:
         raise HTTPException(422, 'The range ends before it starts.')
-    result = across.scenario_profile(db, scenario_id, top, points, grid, kv, _scope(xgrid, xkv), start, end, bucket_seconds)
-    if result is None:
-        raise HTTPException(404, "Scenario not found.")
-    return JSONResponse(result)
+    try:
+        return JSONResponse(distribution.distribution(
+            db, analysis, metric, _scope(xgrid, xkv), start, end, scenarios or None, limit, lo=lo, hi=hi, width=width,
+            cum_from=cum_from, cum_to=cum_to, cum_step=cum_step, excess_to=excess_to, excess_width=excess_width))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.get("/across-scenarios/distribution/elements")
+def across_distribution_elements(
+    analysis: str | None = Query(None, max_length=200),
+    metric: str = Query("loading", pattern="^(loading|voltage)$"),
+    view: str = Query("full", pattern="^(full|excess|low|high)$"),
+    lower: float | None = None,
+    upper: float | None = None,
+    xgrid: str | None = Query(None, max_length=20000),
+    xkv: str | None = Query(None, max_length=2000),
+    start: int | None = None,
+    end: int | None = None,
+    scenarios: list[str] = Query([], max_length=200),
+    limit: float = Query(100.0, gt=0, le=1000),
+    db=Depends(store),
+):
+    """The elements behind one class or threshold of the distribution (drill-down): per element the hours in it and the
+    highest value, for REF and every scenario."""
+    try:
+        return JSONResponse(distribution.element_breakdown(
+            db, analysis, metric, view, lower, upper, _scope(xgrid, xkv), start, end, scenarios or None, limit))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.get("/across-scenarios/change-distribution")
+def across_change_distribution(
+    analysis: str | None = Query(None, max_length=200),
+    metric: str = Query("loading", pattern="^(loading|voltage)$"),
+    xgrid: str | None = Query(None, max_length=20000),
+    xkv: str | None = Query(None, max_length=2000),
+    start: int | None = None,
+    end: int | None = None,
+    scenarios: list[str] = Query([], max_length=200),
+    width: float = Query(5.0, gt=0, le=1000),
+    to: float = Query(50.0, gt=0, le=1000),
+    db=Depends(store),
+):
+    """Distribution of the coincident change against REF in the outage windows, per scenario: histogram and the
+    durations of worsening and relief beyond each threshold."""
+    if start is not None and end is not None and end < start:
+        raise HTTPException(422, 'The range ends before it starts.')
+    try:
+        return JSONResponse(distribution.change_distribution(
+            db, analysis, metric, _scope(xgrid, xkv), start, end, scenarios or None, width, to))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+class CriteriaChange(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    values: dict[str, float]
+    name: str = Field('', max_length=200)
+
+
+@router.get("/criteria")
+def criteria_profile(db=Depends(store)):
+    """The versioned criteria profile of the open results database: the active version and every earlier one."""
+    return criteria.profile(db.path)
+
+
+@router.post("/criteria")
+def criteria_save(change: CriteriaChange, db=Depends(store)):
+    """Save the criteria as a new version and make it active; earlier versions stay unchanged."""
+    if not settings.ALLOW_DB_SWITCH:
+        raise HTTPException(403, "The criteria cannot be changed on this server.")
+    try:
+        return criteria.save(db.path, change.values, change.name)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except OSError as exc:
+        raise HTTPException(409, f"The criteria could not be saved next to the database: {exc.strerror}") from None
+
+
+@router.post("/criteria/{version}/activate")
+def criteria_activate(version: int, db=Depends(store)):
+    if not settings.ALLOW_DB_SWITCH:
+        raise HTTPException(403, "The criteria cannot be changed on this server.")
+    try:
+        return criteria.activate(db.path, version)
+    except KeyError:
+        raise HTTPException(404, "No such criteria version.") from None
 
 
 @router.get("/voltage-levels")
@@ -658,6 +790,17 @@ def scenario_n1_pairs(scenario_id: str,
     if result is None:
         raise HTTPException(404, "The scenario has no such n-1 sweep.")
     return JSONResponse(result)
+
+
+@router.get("/scenarios/{scenario_id}/n1-states")
+def scenario_n1_states(scenario_id: str, xgrid: str | None = Query(None, max_length=20000),
+                       xkv: str | None = Query(None, max_length=2000), start: int | None = None,
+                       end: int | None = None, db=Depends(store)):
+    """The overloaded branches of the n-1 and (n-1)' sweep of one scenario in the evaluation scope: the two lower
+    states of the network state matrix."""
+    if start is not None and end is not None and end < start:
+        raise HTTPException(422, "The range ends before it starts.")
+    return JSONResponse(gridlens_store.n1_states(db.db, scenario_id, _scope(xgrid, xkv), start, end))
 
 
 @router.get("/scenarios/{scenario_id}/snapshot")

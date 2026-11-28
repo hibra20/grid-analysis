@@ -19,7 +19,7 @@ def test_parse_and_apply_scope():
             parse_scope(bad, None)
 
 
-def test_snapshot_and_profile_leave_out_excluded_grids(tmp_path, monkeypatch):
+def test_the_snapshot_leaves_out_excluded_grids(tmp_path, monkeypatch):
     path = tmp_path / 'scope.sqlite3'
     large_dataset.build(path, branches=30, cases=1, contingencies=0, window=24)
     monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', str(path))
@@ -35,10 +35,4 @@ def test_snapshot_and_profile_leave_out_excluded_grids(tmp_path, monkeypatch):
                       params={'t': t, 'limit': 1000, 'xgrid': '["North"]'}).json()
     assert kept['rows'] and 'North' not in {r['grid'] for r in kept['rows']}
     assert kept['total'] == every['total'] - sum(1 for r in every['rows'] if r['grid'] == 'North')
-    profile = client.get(f'/api/simulation/across-scenarios/{scenario}/profile', params={'xgrid': '["North", "Central"]'}).json()
-    grid_of = {r['name']: r['grid'] for r in every['rows']}
-    names = [series['name'] for series in profile['series']]
-    assert names and {grid_of[name] for name in names} == {'South'}
-    unfiltered = client.get(f'/api/simulation/across-scenarios/{scenario}/profile').json()
-    assert {grid_of[series['name']] for series in unfiltered['series']} != {'South'}
     assert client.get(f'/api/simulation/scenarios/{scenario}/snapshot', params={'t': t, 'xgrid': 'North'}).status_code == 422

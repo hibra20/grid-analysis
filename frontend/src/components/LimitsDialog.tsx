@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import { ASSESSMENT, DEFAULT_ASSESSMENT } from '../config/assessment';
 import { DEFAULT_LOADING_LIMITS, LOADING_LIMITS } from '../config/loadingBands';
-import { clearOverrides, saveOverrides, type LimitOverrides } from '../config/overrides';
+import { saveOverrides, type LimitOverrides } from '../config/overrides';
+import { activeCriteria } from '../config/criteria';
+import api from '../api/client';
 
 type Field = keyof LimitOverrides;
 const FIELDS: { key: Field; label: string; unit: string; step: number; current: number; fallback: number }[] = [
@@ -32,19 +34,40 @@ export default function LimitsDialog() {
     !(parsed.voltageLower < parsed.voltageUpper) && 'The lower voltage limit must lie below the upper one.',
   ].filter(Boolean) as string[];
   const changed = FIELDS.some((f) => f.current !== f.fallback);
+  const profile = activeCriteria();
+  const [name, setName] = useState('');
+  const [failure, setFailure] = useState('');
 
-  const save = () => {
-    // Only what differs from the default is stored, so a later change of a default still applies.
-    saveOverrides(Object.fromEntries(FIELDS.filter((f) => parsed[f.key] !== f.fallback).map((f) => [f.key, parsed[f.key]])));
+  // Every save is a new version of the criteria profile of the results database; nothing is overwritten. On a server
+  // that does not allow changes the values apply in this browser only, and the dialog says so.
+  const store = async (values: LimitOverrides, label: string) => {
+    try {
+      await api.post('/criteria', { values: { ...profile?.defaults, ...values }, name: label });
+    } catch (error) {
+      const detail = (error as { response?: { data?: { detail?: string } } }).response?.data?.detail;
+      setFailure(`${detail ?? 'The server did not save the criteria.'} They apply in this browser only.`);
+      // Only what differs from the default is stored, so a later change of a default still applies.
+      saveOverrides(values);
+      return;
+    }
     window.location.reload();
   };
-  const reset = () => { clearOverrides(); window.location.reload(); };
+  const save = () => store(Object.fromEntries(FIELDS.filter((f) => parsed[f.key] !== f.fallback).map((f) => [f.key, parsed[f.key]])), name);
+  const reset = () => store({}, 'Defaults');
+  const activate = async (version: number) => {
+    try {
+      await api.post(`/criteria/${version}/activate`);
+      window.location.reload();
+    } catch {
+      setFailure('This version could not be made active on this server.');
+    }
+  };
 
   return (
     <>
       <button type="button" className="ab-chip" aria-pressed={changed} onClick={() => dialog.current?.showModal()}
-        title="Thresholds of the evaluation (this browser)">
-        Limits{changed ? ' · changed' : ''}
+        title={profile ? `Criteria version ${profile.active}: ${profile.current.name}` : 'Thresholds of the evaluation (this browser)'}>
+        Limits{profile ? ` · v${profile.active}` : changed ? ' · changed' : ''}
       </button>
       <dialog ref={dialog} className="ab-dialog" aria-label="Evaluation limits">
         <div className="ab-dialog__head">
@@ -52,7 +75,9 @@ export default function LimitsDialog() {
           <button type="button" className="ab-chip" onClick={() => dialog.current?.close()}>Close</button>
         </div>
         <p className="across-card__hint">
-          These thresholds decide bands, verdicts and key figures of the summary, in this browser only. The hours above the
+          These thresholds decide bands, verdicts and key figures of the summary. Saving makes a new version of the criteria
+          profile of this results database (the earlier versions stay and can be made active again); every browser that
+          opens the database uses the active version. The hours above the
           limit in the n-1 charts and the violation counts of the time-point view use the limits set for the run in
           PowerFactory (case manager settings). With limits other than 100/110/120 % the server recalculates each scenario once.
         </p>
@@ -67,6 +92,22 @@ export default function LimitsDialog() {
           ))}
         </div>
         {problems.map((p) => <p key={p} role="alert" className="ab-dialog__limits">{p}</p>)}
+        {failure && <p role="alert" className="ab-dialog__limits">{failure}</p>}
+        <label className="ab-limits__row"><span>Name of the new version</span>
+          <input className="ab-control" value={name} maxLength={200} placeholder="e.g. Winter 2026" onChange={(e) => setName(e.target.value)} /><span /></label>
+        {profile && (
+          <details className="mt-2">
+            <summary className="ab-sub">Versions of the criteria profile · active: v{profile.active} ({profile.current.name}, rules {profile.current.rules_version})</summary>
+            <table className="ab-table mt-1"><tbody>{profile.versions.map((v) => (
+              <tr key={v.version}>
+                <td>v{v.version}</td><td>{v.name}</td><td className="ab-sub">{v.created_at ?? 'built in'}</td>
+                <td className="ab-sub">{Object.entries(v.values).filter(([key, value]) => profile.defaults[key as keyof LimitOverrides] !== value)
+                  .map(([key, value]) => `${key} ${value}`).join(', ') || 'defaults'}</td>
+                <td>{v.version === profile.active ? 'active' : <button type="button" className="ab-chip" onClick={() => activate(v.version)}>Make active</button>}</td>
+              </tr>
+            ))}</tbody></table>
+          </details>
+        )}
         <div className="ab-dialog__actions">
           <button type="button" className="ab-chip" onClick={reset} disabled={!changed}>Reset to defaults</button>
           <button type="button" className="ab-chip" onClick={save} disabled={problems.length > 0}>Save and reload</button>

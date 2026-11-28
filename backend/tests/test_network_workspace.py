@@ -333,3 +333,67 @@ def test_redispatch_comparison_scope_counts_only_generators_inside_it(store, mon
         # Scenario and REF are restricted alike, so the delta is that of the generator inside the scope only.
         assert scoped['scoped'] is True and Decimal(own['delta_eur']) == Decimal(60)
         assert own['scenario_rows'] == 1 and own['ref_rows'] == 1 and own['matched_rows'] == 1
+
+
+def test_redispatch_comparison_follows_the_time_range_of_the_evaluation(store, monkeypatch):
+    from app.main import app
+
+    analysis, scenario, plant, t = context(store)
+    rows = [delivery(scenario, plant, t, '1', '100'), delivery('REF', plant, t, '1', '40'),
+            delivery(scenario, plant, t + 3600, '1', '7'), delivery('REF', plant, t + 3600, '1', '3')]
+    source = rows[0] + ''.join(r.splitlines()[1] + '\n' for r in rows[1:])
+    redispatch.import_csv(store, analysis, 'timed.csv', 'planned', source)
+    monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', store.path)
+    with TestClient(app) as client:
+        path = '/api/simulation/redispatch/comparison'
+        whole = next(r for r in client.get(path, params={'analysis': analysis}).json()['scenarios'] if r['id'] == scenario)
+        assert Decimal(whole['delta_eur']) == Decimal(64) and whole['matched_rows'] == 2
+        # Only the second hour lies completely inside the range; scenario and REF are cut alike.
+        later = client.get(path, params={'analysis': analysis, 'start': t + 3600, 'end': t + 7200}).json()
+        own = next(r for r in later['scenarios'] if r['id'] == scenario)
+        assert later['start'] == t + 3600 and Decimal(own['delta_eur']) == Decimal(4)
+        assert own['scenario_rows'] == 1 and own['ref_rows'] == 1 and own['matched_rows'] == 1
+        # An hour cut by the range is left out, not split.
+        cut = client.get(path, params={'analysis': analysis, 'start': t + 1800, 'end': t + 7200}).json()
+        assert next(r for r in cut['scenarios'] if r['id'] == scenario)['scenario_rows'] == 1
+        assert client.get(path, params={'analysis': analysis, 'start': t + 10, 'end': t}).status_code == 422
+
+
+def test_redispatch_energy_is_split_by_direction_and_never_netted_into_a_need(store):
+    analysis, scenario, plant, t = context(store)
+    rows = [delivery(scenario, plant, t, '2.5', '80'), delivery(scenario, plant, t + 3600, '-2.5', '80'),
+            delivery('REF', plant, t, '1', '80')]
+    source = rows[0] + ''.join(r.splitlines()[1] + '\n' for r in rows[1:])
+    redispatch.import_csv(store, analysis, 'energy.csv', 'planned', source)
+    result = redispatch.comparison(store.db, [r for r, _ in network._scenarios(store, analysis)],
+                                   redispatch.reference_runs(store.db, analysis), redispatch.latest(store.db, analysis))
+    own = next(row for row in result if row['id'] == scenario)
+    # An increase and an equal decrease: net 0, but 5 MWh moved; nothing is read as a net need.
+    assert {key: Decimal(value) for key, value in own['scenario_energy'].items()} == {
+        'up_mwh': Decimal('2.5'), 'down_mwh': Decimal('2.5'), 'net_mwh': 0, 'absolute_mwh': Decimal(5)}
+    assert Decimal(own['ref_energy']['up_mwh']) == 1 and Decimal(own['ref_energy']['down_mwh']) == 0
+
+
+def test_redispatch_profile_sums_per_month_exactly_with_a_running_total(store, monkeypatch):
+    from app.main import app
+
+    analysis, scenario, plant, t = context(store)
+    rows = [delivery(scenario, plant, t, '1', '100'), delivery(scenario, plant, t + 3600, '-1', '30'),
+            delivery('REF', plant, t, '1', '40')]
+    source = rows[0] + ''.join(r.splitlines()[1] + '\n' for r in rows[1:])
+    redispatch.import_csv(store, analysis, 'profile.csv', 'planned', source)
+    monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', store.path)
+    with TestClient(app) as client:
+        found = client.get('/api/simulation/redispatch/profile', params={'analysis': analysis}).json()
+        assert len(found['buckets']) == 1
+        own = next(s for s in found['series'] if s['id'] == scenario)
+        ref = next(s for s in found['series'] if s['id'] == 'REF')
+        # 1 MWh x 100 + (-1 MWh) x 30 = 70 EUR; one MWh up, one down.
+        assert Decimal(own['cost_eur'][0]) == 70 and Decimal(own['cumulative_eur'][0]) == 70 and own['hours'] == [2]
+        assert Decimal(own['energy'][0]['up_mwh']) == 1 and Decimal(own['energy'][0]['down_mwh']) == 1
+        assert Decimal(ref['cost_eur'][0]) == 40
+        others = [s for s in found['series'] if s['id'] not in (scenario, 'REF')]
+        assert all(s['cost_eur'] == [None] and s['cumulative_eur'] == [None] for s in others), "unknown, never 0"
+        daily = client.get('/api/simulation/redispatch/profile', params={'analysis': analysis, 'resolution': 'day'})
+        assert daily.status_code == 200 and len(daily.json()['buckets']) >= 1
+        assert client.get('/api/simulation/redispatch/profile', params={'analysis': analysis, 'resolution': 'hour'}).status_code == 422

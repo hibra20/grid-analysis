@@ -371,3 +371,28 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
         'contingencies': contingency_count, 'elements': element_count,
         'pairs': pairs,
     }
+
+
+def n1_states(db, scenario_id, scope=None, start=None, end=None):
+    """The critical branches of the n-1 and the (n-1)' sweep of a scenario: per kind whether it exists and, per
+    overloaded branch, its name, grid, nominal voltage, the highest loading after a contingency and its limit. The scope
+    (grids / nominal voltages left out) applies to the overloaded branch; the contingency may lie anywhere."""
+    from app.simulation.grids import FULL_SCOPE, in_scope
+    scope = scope or FULL_SCOPE
+    found = {}
+    for kind in ("n-1", "(n-1)'"):
+        result = n1_pairs(db, scenario_id, kind, start, end, limit=100_000)
+        if result is None:
+            found[kind] = {"available": False, "elements": {}}
+            continue
+        elements = {}
+        for pair in result["pairs"]:
+            if not in_scope(pair["grid"], pair["nominal_kv"], scope):
+                continue
+            entry = elements.get(pair["element_id"])
+            if entry is None or pair["post"] > entry["post"]:
+                elements[pair["element_id"]] = {"name": pair["element"], "grid": pair["grid"],
+                                                "post": pair["post"], "limit": pair["limit"],
+                                                "contingency": pair["contingency"], "t": pair["t"]}
+        found[kind] = {"available": True, "elements": elements, "contingencies": result["contingencies"]}
+    return found

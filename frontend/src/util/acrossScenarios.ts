@@ -18,7 +18,20 @@ export interface AcrossCell {
   outaged: boolean;
   value: number | null;
   window_base: number | null;
+  /** Coincident change OUTAGE(t) − REF(t) of largest magnitude in the outage windows (pp); null without a pair. */
   delta: number | null;
+  /** Largest coincident increase in the outage windows (pp); null without a pair. Absent from older servers. */
+  delta_up?: number | null;
+  /** Time (ISO, UTC) of `delta`. */
+  delta_time?: string | null;
+  /** Number of time steps where both runs have a value. */
+  delta_pairs?: number;
+  /** Window maximum of the scenario minus window maximum of REF: two maxima, possibly at different times. */
+  maxima_delta?: number | null;
+  /** Overload intensity above the first limit (PP·h): whole period, inside the outage windows, REF inside them. */
+  intensity?: number | null;
+  window_intensity?: number | null;
+  ref_window_intensity?: number | null;
   lodf: number | null;
   /** Hours above each limit of AcrossData.limits (100, 110, 120 %) in the whole simulation period. */
   hours_over: number[] | null;
@@ -44,6 +57,12 @@ export interface AcrossBusCell {
   out: [number, number] | null;
   /** Hours outside the stored voltage band over the whole simulation period. */
   hours_outside: number | null;
+  /** Largest coincident rise and drop OUTAGE(t) − REF(t) in the outage windows; null without a pair (older servers: absent). */
+  delta_up?: number | null;
+  delta_up_time?: string | null;
+  delta_down?: number | null;
+  delta_down_time?: string | null;
+  delta_pairs?: number;
 }
 
 export interface AcrossBus {
@@ -87,6 +106,8 @@ export interface AcrossScenario {
   status?: string;
   /** Load-flow convergence of its REF and OUTAGE run (absent from older servers; null: not recorded). */
   quality?: { REF: RunQuality | null; OUTAGE: RunQuality | null };
+  /** Coverage of the n-1 and (n-1)' sweep (absent from older servers; a kind absent: not calculated). */
+  n1_quality?: Partial<Record<'n-1' | "(n-1)'", N1Quality>>;
 }
 
 /** How many time steps of one QDS run converged (backend app/simulation/quality.py). */
@@ -106,6 +127,26 @@ export interface RunQuality {
   step_seconds: number | null;
   first: number;
   last: number;
+  /** Time steps the study period expects on the run's grid and those without a row (absent from older servers). */
+  expected_steps?: number;
+  missing_steps?: number;
+  missing_before?: number;
+  missing_inside?: number;
+  missing_after?: number;
+  /** Holes between rows: [last row before, first row after] in epoch seconds. */
+  gaps?: [number, number][];
+  expected_from?: 'study period' | 'first to last row';
+}
+
+/** Coverage of one n-1 sweep of a scenario (backend quality.n1_quality). */
+export interface N1Quality {
+  status: string | null;
+  reason: string | null;
+  requested: number;
+  calculated: number;
+  missing: number;
+  unreadable_cells: number;
+  recording_limits: { loading?: number[]; voltage?: number[] } | null;
 }
 
 export type StatusFilter = 'all' | 'complete' | 'problems';
@@ -176,6 +217,10 @@ export interface LineStats {
   sumExcess: number;
   maxAbsLodf: number | null;
   lodfScenarioId: string | null;
+  /** Largest overload intensity inside an outage window (PP·h), its scenario and the REF intensity there. */
+  maxIntensity: number | null;
+  maxIntensityScenarioId: string | null;
+  maxIntensityRef: number | null;
   band: BandId | null;
   pattern: PatternId | null;
   priority: number;
@@ -227,6 +272,9 @@ export function lineStats(line: AcrossLine, scenarios: readonly AcrossScenario[]
   let overloadHours = 0;
   let overloadBands: [number, number, number] = [0, 0, 0];
   let overloadScenarioId: string | null = null;
+  let maxIntensity: number | null = null;
+  let maxIntensityScenarioId: string | null = null;
+  let maxIntensityRef: number | null = null;
   for (const scenario of scenarios) {
     const cell = line.cells[scenario.id];
     if (!cell) continue;
@@ -248,6 +296,12 @@ export function lineStats(line: AcrossLine, scenarios: readonly AcrossScenario[]
       if (cell.delta !== null && (maxDelta === null || Math.abs(cell.delta) > Math.abs(maxDelta))) {
         maxDelta = cell.delta;
         maxDeltaScenarioId = scenario.id;
+      }
+      const intensity = cell.window_intensity ?? null;
+      if (intensity !== null && (maxIntensity === null || intensity > maxIntensity)) {
+        maxIntensity = intensity;
+        maxIntensityScenarioId = scenario.id;
+        maxIntensityRef = cell.ref_window_intensity ?? null;
       }
     }
     if (cell.lodf !== null && (maxAbsLodf === null || Math.abs(cell.lodf) > maxAbsLodf)) {
@@ -281,6 +335,9 @@ export function lineStats(line: AcrossLine, scenarios: readonly AcrossScenario[]
     sumExcess,
     maxAbsLodf,
     lodfScenarioId,
+    maxIntensity,
+    maxIntensityScenarioId,
+    maxIntensityRef,
     band: max === null ? null : bandOf(max).id,
     pattern: null,
     priority: 0,
@@ -470,8 +527,7 @@ export const fmtPeriod = (hours: number): string =>
 
 export const SUMMARY_IDS = {
   kpis: 'across-kpis',
-  overview: 'across-overview',
-  profile: 'across-profile',
+  verdicts: 'across-verdicts',
   charts: 'across-charts',
   heatmap: 'across-heatmap',
   voltage: 'across-voltage',
@@ -496,8 +552,7 @@ export function summarySections(
   // Reading order of an outage assessment: result, chosen scenario, voltage, loading matrix, comparison, reference.
   return [
     { id: SUMMARY_IDS.kpis, label: 'Key figures' },
-    { id: SUMMARY_IDS.overview, label: 'Assessment', count: a.scenarios.length },
-    { id: SUMMARY_IDS.profile, label: 'Profile' },
+    { id: SUMMARY_IDS.verdicts, label: 'Verdicts', count: a.scenarios.length },
     { id: SUMMARY_IDS.details, label: 'Scenario details' },
     { id: SUMMARY_IDS.timepoint, label: 'Time point' },
     { id: SUMMARY_IDS.asset, label: 'Asset' },

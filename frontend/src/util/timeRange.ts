@@ -16,9 +16,10 @@ export function parseUtc(value: string | null | undefined): number | null {
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 }
 
-/** The ISO form of an epoch time in UTC to the minute, as a datetime-local input and the address take it. */
+/** The ISO form of an epoch time in UTC, to the minute or, when it has them, to the second (an outage window ends at
+ *  hh:59:59), as a datetime-local input and the address take it. */
 export function formatUtc(t: number | null): string {
-  return t === null ? '' : new Date(t * 1000).toISOString().slice(0, 16);
+  return t === null ? '' : new Date(t * 1000).toISOString().slice(0, t % 60 ? 19 : 16);
 }
 
 /** A range from the two address values; ends that are swapped are put in order. */

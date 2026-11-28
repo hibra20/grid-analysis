@@ -69,7 +69,7 @@ function ChosenBranchBars({ kind, chosen, groups, period, colors }: { kind: Char
     );
   }
   return (
-    <GroupedBars {...common} unit="Δ Loading in pp" format={fmtPp} diverging
+    <GroupedBars {...common} unit="Δ loading at the same time in pp" format={fmtPp} diverging
       valueOf={(r, s) => { const c = cell(r, s); return c && !c.outaged ? c.delta : null; }} />
   );
 }

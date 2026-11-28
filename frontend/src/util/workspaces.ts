@@ -2,13 +2,13 @@ export type WorkspaceId = 'assessment' | 'scenarios' | 'outages' | 'loading' | '
 export type DashboardPageId = 'evaluation' | 'charts';
 export interface WorkspaceDefinition { id: WorkspaceId; label: string; shortLabel: string; description: string; page: DashboardPageId }
 export const WORKSPACES: readonly WorkspaceDefinition[] = [
-  { id: 'assessment', label: 'Overview', shortLabel: 'Overview', description: 'Gesamtbewertung, Kennzahlen und Reporting', page: 'evaluation' },
   { id: 'scenarios', label: 'Szenariokatalog', shortLabel: 'Szenarien', description: 'Berechnungsfälle, Zeitfenster und Netzkonfiguration', page: 'evaluation' },
-  { id: 'outages', label: 'Freischaltungsanalyse', shortLabel: 'Freischaltung', description: 'Bewertung und Details der geplanten Freischaltungen', page: 'evaluation' },
-  { id: 'compare', label: 'Szenariovergleich', shortLabel: 'Vergleich', description: 'Referenzen, Vergleichsfälle, Matrizen und Detailtabellen', page: 'evaluation' },
-  { id: 'loading', label: 'Auslastungsanalyse', shortLabel: 'Auslastung', description: 'Lastprofile, Grenzwerte und Betriebsmittel', page: 'evaluation' },
+  { id: 'assessment', label: 'Overview', shortLabel: 'Overview', description: 'Gesamtbewertung, Kennzahlen und Reporting', page: 'evaluation' },
+  { id: 'outages', label: 'Freischaltungsanalyse', shortLabel: 'Freischaltung', description: 'Kennzahlen des gewählten Szenarios', page: 'evaluation' },
+  { id: 'loading', label: 'Auslastungsanalyse', shortLabel: 'Auslastung', description: 'Urteile, Verteilungen und betroffene Betriebsmittel', page: 'evaluation' },
   { id: 'assets', label: 'Betriebsmitteldetails', shortLabel: 'Assets', description: 'Messgrößen und Zeitreihen einzelner Betriebsmittel', page: 'evaluation' },
   { id: 'network', label: 'Netzzustand', shortLabel: 'Netzzustand', description: 'Netzzustand und Betriebsmittelwerte zum gewählten Zeitpunkt', page: 'evaluation' },
+  { id: 'compare', label: 'Szenariovergleich', shortLabel: 'Vergleich', description: 'Referenzen, Vergleichsfälle, Matrizen und Detailtabellen', page: 'evaluation' },
   { id: 'voltage', label: 'Spannungsanalyse', shortLabel: 'Spannung', description: 'Spannungsband und Sammelschienen im Szenariovergleich', page: 'evaluation' },
   { id: 'contingencies', label: 'N-1 & Inselnetze', shortLabel: 'N-1', description: 'Kontingenzen, Inselnetzhinweise und Berechnungsstatus', page: 'evaluation' },
   { id: 'redispatch', label: 'Redispatch-Analyse', shortLabel: 'Redispatch', description: 'Gelieferte Energiemengen, Preise und Kosten', page: 'evaluation' },
@@ -18,9 +18,9 @@ export const WORKSPACES: readonly WorkspaceDefinition[] = [
 export interface NavigationItem { workspace: WorkspaceId; children?: WorkspaceId[] }
 export interface NavigationGroup { id: string; label: string; icon: 'overview' | 'scenarios' | 'technical' | 'economy' | 'tools' | 'charts'; items: NavigationItem[] }
 export const NAVIGATION_GROUPS: readonly NavigationGroup[] = [
-  { id: 'overview', label: 'Übersicht', icon: 'overview', items: [{ workspace: 'assessment' }] },
-  { id: 'scenarios', label: 'Szenarien & Netzkonfiguration', icon: 'scenarios', items: [{ workspace: 'scenarios' }, { workspace: 'outages', children: ['compare'] }] },
-  { id: 'technical', label: 'Technische Netzanalysen', icon: 'technical', items: [{ workspace: 'loading', children: ['assets', 'network'] }, { workspace: 'voltage' }, { workspace: 'contingencies' }] },
+  { id: 'scenarios', label: 'Szenarien & Netzkonfiguration', icon: 'scenarios', items: [{ workspace: 'scenarios' }] },
+  { id: 'overview', label: 'Übersicht', icon: 'overview', items: [{ workspace: 'assessment' }, { workspace: 'outages' }] },
+  { id: 'technical', label: 'Technische Netzanalysen', icon: 'technical', items: [{ workspace: 'loading', children: ['assets', 'network'] }, { workspace: 'compare' }, { workspace: 'voltage' }, { workspace: 'contingencies' }] },
   { id: 'economy', label: 'Wirtschaftlichkeit', icon: 'economy', items: [{ workspace: 'redispatch' }] },
   { id: 'tools', label: 'Daten & Werkzeuge', icon: 'tools', items: [{ workspace: 'quality' }] },
   { id: 'charts', label: 'Custom Charts', icon: 'charts', items: [{ workspace: 'charts' }] },

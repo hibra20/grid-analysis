@@ -5,6 +5,7 @@ import {
   assessScenario,
   causeCounts,
   causeOf,
+  convergenceOf,
   equipmentKind,
   verdictCounts,
   voltageResult,
@@ -181,4 +182,34 @@ test('without PowerFactory\'s convergence flag a calm scenario is not assessable
   assert.equal(assessScenario({ ...scenario, quality: { REF: old, OUTAGE: old } }, [line('L1', cell(50, 50))]).verdict, 'unknown');
   assert.equal(assessScenario(unflagged, [line('L1', cell(120, 60))]).verdict, 'not-permissible');
   assert.equal(assessScenario(scenario, [line('L1', cell(50, 50))]).verdict, 'permissible');
+});
+
+test('cause: aggravation needs a coincident increase, not a larger maximum at another time', () => {
+  // The window maximum rises from 104 to 118 %, but at the same time step the case is never higher than REF.
+  const notAtTheSameTime: AcrossCell = { ...cell(118, 104), delta: -3, delta_up: 0, maxima_delta: 14 };
+  assert.equal(causeOf(notAtTheSameTime), 'preexisting');
+  // The maxima differ by 1 pp only, at the same time step the case is 12 pp higher.
+  const atTheSameTime: AcrossCell = { ...cell(105, 104), delta: 12, delta_up: 12, maxima_delta: 1 };
+  assert.equal(causeOf(atTheSameTime), 'aggravated');
+});
+
+test('voltage: aggravation needs a coincident drop below the band, not a lower minimum at another time', () => {
+  const lowBus = (deltaDown: number | null): AcrossBus => {
+    const b = bus([0.9, 1.1], [0.88, 1.0], [0.86, 1.0]);
+    b.cells.s = { ...b.cells.s, delta_down: deltaDown, delta_up: 0 };
+    return b;
+  };
+  // The minimum fell from 0.88 to 0.86, but at the same time step the case is never lower than REF.
+  const same = lowBus(0);
+  assert.equal(voltageResult(same, same.cells.s).cause, 'preexisting');
+  // 0.03 p.u. lower than REF at the same time step: aggravated.
+  const lower = lowBus(-0.03);
+  assert.equal(voltageResult(lower, lower.cells.s).cause, 'aggravated');
+});
+
+test('quality: a time step the study expects but the run has no row for leaves the result incomplete', () => {
+  const gap = { ...quality(0), expected_steps: 12, missing_steps: 2 };
+  const withGap: AcrossScenario = { ...scenario, quality: { REF: quality(0), OUTAGE: gap } };
+  assert.equal(convergenceOf(withGap), 'not-converged');
+  assert.equal(convergenceOf({ ...scenario, quality: { REF: quality(0), OUTAGE: { ...gap, missing_steps: 0 } } }), 'converged');
 });

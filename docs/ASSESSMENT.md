@@ -17,8 +17,10 @@
 ## Limits, large analyses, bookmarks (phase 3b)
 
 - **Limits** (header): the thresholds of this evaluation (loading bands, voltage band and margin, thermal reserve,
-  aggravation) can be changed for this browser; saving reloads the dashboard so every band, legend and verdict uses
-  them. Defaults stay in `frontend/src/config/`. The hours above the limit in the n-1 charts and the counts of the time-point view use the limits set
+  aggravation) form a versioned criteria profile of the results database (`<database>.criteria.json`,
+  `GET/POST /api/simulation/criteria`): every save is a new immutable version with name and time, an earlier version
+  can be made active again, and every browser that opens the database uses the active version (the button shows it,
+  e.g. *Limits · v3*). A server that does not allow changes keeps them in the browser only and says so. Defaults stay in `frontend/src/config/`. The hours above the limit in the n-1 charts and the counts of the time-point view use the limits set
   for the run in PowerFactory instead.
 - **Large analyses** (more than 5,000 elements per scenario): only the relevant elements are listed, with a note
   saying how many of how many; verdicts and key figures are complete.
@@ -41,16 +43,18 @@ The navigation and the page follow the path of an assessment:
 
 | Section | Question |
 |---|---|
-| Assessment overview | What verdicts, extremes and calculation context apply to all included scenarios or the selected scenario? |
-| Assessment | Verdict per scenario with reasons, outage, timeline, distribution |
-| Profile, scenario details | When and for how long is the chosen scenario critical? |
+| Scenario catalogue | Which scenarios, outages, windows and calculation states are there? |
+| Assessment overview | What verdicts, extremes and calculation context apply; network state matrix and verdict per grid |
+| Outage analysis | Key figures of the chosen scenario |
+| Loading analysis | Verdict per scenario with its statements, distribution over the period, change against REF, which elements |
+| Scenario comparison | Matrix, ranked charts and the detail table of the comparison cases |
 | Voltage | Which busbar leaves the band? |
 | Matrix | Which equipment is loaded how much in which scenario? |
 | Scenario comparison | Ranked loading, overload duration and loading change for the chosen comparison cases, with a configurable limit per plot |
 | Detail table | Every number, sortable |
 
 The **Grid** dropdown in the filter bar restricts the whole page to one PowerFactory grid (ElmNet),
-e.g. *D7 Grid*: the equipment dropdown, key figures, verdicts, profile, voltage, matrix, charts,
+e.g. *D7 Grid*: the equipment dropdown, key figures, verdicts, distributions, voltage, matrix, charts,
 detail table and the added scenario charts. The grid of an element comes from its stored PowerFactory
 path, so it works for databases written before the filter existed. The choice is remembered per browser.
 
@@ -67,7 +71,7 @@ header of every workspace; added time series are drawn under **Charts** (elsewhe
 | View | Grid | Voltage level |
 |---|---|---|
 | Assessment, matrix, comparison, detail table, scenario charts of **Add chart** | yes | yes |
-| Network at a time, network map (elements outside are greyed), loading profile | yes | yes |
+| Network at a time, network map (elements outside are greyed) | yes | yes |
 | n-1 review and n-1 charts | the overloaded branch lies there (the failing one may lie anywhere) | yes |
 | Compare A against B (elements) | yes | yes |
 | Equipment list of the header, asset view | yes | yes |
@@ -109,12 +113,18 @@ All templates are registered in `frontend/src/components/charts/chartTemplates.t
 
 - **Scenario value:** maximum OUTAGE loading in the outage window of the scenario.
 - **Base:** maximum REF loading over the whole period.
-- **Δ loading:** scenario value minus REF in the same window, in percentage points (pp).
+- **Δ loading (at the same time):** the coincident change OUTAGE(t) − REF(t) of largest magnitude inside the outage
+  windows, in percentage points (pp), from the stored values of both runs; only time steps where both have a value
+  count (`delta`, its time `delta_time`, the largest increase `delta_up`, the compared steps `delta_pairs`).
+- **Difference of maxima:** scenario value minus the REF maximum in the same windows (`maxima_delta`); the two maxima
+  may lie at different times, so it is printed apart and never called a change.
+  Example: REF 55, 105, 60, 75, 60 and the case 60, 95, 110, 85, 65 % give a difference of maxima of +5 pp, at the same
+  time +50 pp at most and −10 pp at least.
 - **Overload rate:** time above 100 % in the worst scenario, relative to the **simulation period**
   (not to the number of scenarios).
 - **Excess:** `max(loading − 100 %, 0)` in pp; sum, maximum and mean are in the table.
 - **Cause** against REF in the same window: *caused* (REF ≤ 100 %, above with the outage),
-  *aggravated* (already above, at least 2 pp higher), *pre-existing* (unchanged), *unknown* (no REF value: the
+  *aggravated* (already above, at least 2 pp higher at the same time step), *pre-existing* (unchanged), *unknown* (no REF value: the
   violation stands, its cause cannot be told; a missing REF value is never read as "caused").
 - Equipment switched off in a scenario is not assessed there ("OFF").
 
@@ -161,14 +171,13 @@ dictionary per value, and are sent without a second encoding pass: a year at 15 
 3. Per scenario two grouped SQL passes over the loading series (REF and OUTAGE) plus a few for voltage
    are enough. The result is cached in the server; saved scenarios never change, so a refresh only
    loads new scenarios.
-4. Sections below the assessment (profile, details, voltage, matrix, charts, table) mount only
+4. Sections below the assessment (details, distributions, voltage, matrix, charts, table) mount only
    when they come close to the viewport or the navigation jumps to them. Only then are their code and
-   data loaded. `GET .../{id}/profile` reduces a time series to at most 300 points (maximum per
-   bucket, peaks are kept).
+   data loaded.
 5. Matrix and table first show the most conspicuous equipment and page on. Above 60 rows (all equipment of a large
    grid, many busbars, a long detail table) only the rows around the visible part are rendered; the browser's page
    search then finds only those rows, the table filters find all of them.
-6. Profiles are cached in the server as well; choosing a scenario again reads nothing. The status of the PowerFactory
+6. Distributions are cached in the server as well; the same filter again reads nothing. The status of the PowerFactory
    script (`/outage-management`, asked every 3 s) carries an ETag: unchanged, the server answers with an empty 304.
 
 Not measured: behaviour with millions of rows per run on the real PC. The split is prepared for it;
@@ -189,7 +198,6 @@ please check timings there.
 | `GET /api/simulation/across-scenarios/index?analysis=` | scenarios of one analysis (default: the newest), outages, period |
 | `GET /api/simulation/across-scenarios/cells?ids=a&ids=b&over=…&warning=&band_lower=&band_upper=&margin=` | reduced values of up to 50 scenarios in one answer (`null` for an unknown one); a large scenario lists its relevant elements (`listing`) |
 | `GET /api/simulation/across-scenarios/{id}/cells` | reduced values of one scenario (cached) |
-| `GET /api/simulation/across-scenarios/{id}/profile?grid=` | loading profile of the most critical equipment (of one grid) |
 | `GET /api/simulation/grids` | grids of the stored elements with their element count |
 | `GET /api/simulation/across-scenarios` | everything together (index plus all scenarios) |
 | `GET /api/simulation/outage-management` | catalog, jobs, saved scenarios and the script's progress (ETag, 304 when unchanged) |
@@ -207,3 +215,89 @@ while the server is not exposed to the network).
 | Assessment logic | `frontend/src/util/outageAssessment.ts` |
 | Loading in parts | `frontend/src/hooks/useAcrossData.ts`, `frontend/src/util/acrossLoad.ts` |
 | Aggregation, cache | `backend/app/simulation/across.py` |
+
+## Distribution over the period
+
+The **Loading** workspace shows, for REF and every scenario in the evaluation scope, a time-weighted histogram and the
+cumulative duration curve (`GET /api/simulation/across-scenarios/distribution`), side by side or one below the other,
+for loading (full range in %, overload beyond the limit in pp) or voltage (full range in p.u., distance below and above
+the band of each busbar). Class width, range and the thresholds of the curve are set on the card and kept in the
+browser.
+
+- Counted on the server from every stored value (SQLite or the run's Parquet file through DuckDB), never from values
+  reduced for a chart. The duration of a value is the time step of its run; several elements add up as element-hours.
+- Classes are right-closed: (a, b] holds the values above a up to and including b; the first class holds everything up
+  to the lower end, the last everything above the upper end, so the classes of a series sum to its time with a value.
+- A point of a cumulative curve is the exact duration beyond the threshold, counted from the values, not from the
+  classes. The area under the overload curve is the overload intensity (PP·h).
+- Grid, voltage level, scenarios and time range of the evaluation apply; equipment a scenario switches off is not
+  counted there. A value PowerFactory did not deliver adds nothing; the table under the charts gives the
+  element-hours with and without a value per series and whether the classes sum to the time with a value.
+- An answer for an older filter state is dropped; the card says while it updates.
+
+## Network state matrix and verdict per grid
+
+- **Network state matrix** (Assessment, chosen scenario): n-0 (REF), n-0' (planning case), n-1 (REF with contingencies)
+  and (n-1)' (planning case with contingencies), each assessed on its own (its equipment beyond the limit), and the four
+  comparisons: n-0 → n-0' (caused or aggravated by the outage, relieved), n-1 → (n-1)' (new or worse, better or
+  resolved, same branch, worst contingency), n-0 → n-1 and n-0' → (n-1)' (critical only with a contingency). A click
+  lists the equipment. n-1 comes from `GET /api/simulation/scenarios/{id}/n1-states` (branches PowerFactory recorded
+  above the recording limit, in the evaluation scope and time range); equipment the scenario switches off is no finding
+  of it. A sweep that was not calculated reads "not calculated", never "within limits".
+- **Verdict per grid and scenario** (Assessment): the same verdict as for the whole network, restricted to the branches
+  and busbars of one grid; convergence and missing results concern the whole run and stay in every grid. The scope of
+  the header is not changed by it.
+
+## Time range of the evaluation
+
+The time range of the toolbar applies to the whole evaluation, not only to time courses: the reduced values of every
+scenario (`GET /api/simulation/across-scenarios/cells?…&start=…&end=…`) are formed inside it. The outage windows are
+cut to the range; a scenario whose windows lie outside it has no window time step and therefore no value and no verdict
+there; maxima, hours above the limits, intensities and the period cover only the range. Prepared cells of the import
+apply only without a range. The range is a filter of the header next to grids, voltage levels and cases (*Time range
+(UTC)*: from/to, the outage windows of every scenario as quick choices, *Whole period*); *Use as time range* in the
+scenario catalogue sets it to one outage window and, pressed again, back to the whole period; *Evaluate everything*
+resets it with the other filters. The timeline of the catalogue always shows the whole study period. While a new range is
+evaluated the figures of the previous one stay on screen and are replaced in one step, never mixed. The redispatch costs
+follow the same range (whole delivered hours).
+
+## Intensity and coincident voltage change
+
+- **Intensity** (detail table, column *Intensity PP·h*): sum of (loading − first limit) × hours over the time steps above
+  it inside the outage windows, the largest over the scenarios, REF in the same windows in brackets (`window_intensity`,
+  `ref_window_intensity`; `intensity` over the whole period).
+- **ΔU** is the change at the same time step on the side closer to the band: the largest drop (`delta_down`) for the
+  lower side, the largest rise (`delta_up`) for the upper side. A busbar outside the band counts as aggravated only when
+  the case is at least the aggravation tolerance further outside than REF at the same time step.
+
+## Which elements: drill-down from the distribution
+
+A click on a bar of a histogram or a point of a cumulative curve, or the button *Elements above 100 %* (voltage: *Below
+the band*, *Above the band*), lists the elements behind it (`GET /api/simulation/across-scenarios/distribution/elements`):
+name, PowerFactory element ID, grid, nominal voltage, in how many results (REF and scenarios) the element lies in that
+class, and per result the hours there and the highest value. Elements that appear in several scenarios show how the
+cases act together. Same scope, time range and switched-off equipment as the charts, so the hours of the listed elements
+sum to the bar or the curve point. Searchable by name, ID or grid; CSV with the full IDs.
+
+## Change against REF at the same time step
+
+`GET /api/simulation/across-scenarios/change-distribution` (Loading workspace, card *Change against REF at the same time
+step*): every element and time step inside the outage windows where REF and the case both have a value is one pair. The
+histogram gives the element-hours per class of OUTAGE(t) − REF(t) (negative: relief, positive: worsening), the curves
+the exact element-hours with a worsening above q and a relief below −q; the coverage gives the pairs against the case
+values in the windows. Never the difference of two independently sorted duration curves.
+
+## Technical verdict and redispatch cost
+
+The redispatch workspace puts the technical verdict, the caused and aggravated findings and the overload intensity of
+each scenario next to its known redispatch cost and the change against REF. They are never merged into one score: a
+lower cost never makes a violation admissible, and the technical figures are from the network calculation before
+redispatch.
+
+## Data quality: expected time steps and n-1 coverage
+
+*Result quality* counts per run the time steps the study expects (the analysis period on the run's grid, the period end
+itself not expected), the steps without a row (before the first, between rows, after the last) and, as before, the
+non-converged steps and steps with single missing series. A step without a row makes the result incomplete: no positive
+verdict. Per scenario the n-1 and (n-1)' sweep show the study times calculated against requested, missing ones, cells
+that could not be read and the recording limits (cells inside them are not recorded: OK only where the limit proves it).

@@ -35,6 +35,8 @@ export default memo(function ResultQuality({ scenarios, codeOf }: { scenarios: A
     { key: 'failed', label: 'not converged', type: 'number', value: (r) => r.quality?.not_converged },
     { key: 'share', label: 'converged share %', type: 'number', value: (r) => (r.quality && r.quality.converged !== null && r.quality.steps ? Math.round((r.quality.converged / r.quality.steps) * 10000) / 100 : null) },
     { key: 'missing', label: 'with missing values', type: 'number', value: (r) => r.quality?.steps_with_missing },
+    { key: 'expected', label: `expected ${unit}`, type: 'number', value: (r) => r.quality?.expected_steps ?? null },
+    { key: 'absent', label: `${unit} without a row`, type: 'number', value: (r) => r.quality?.missing_steps ?? null },
     { key: 'first', label: 'not converged at', type: 'number', value: (r) => r.quality?.not_converged_times[0] ?? null },
   ], [unit]);
   const table = useColumnFilters(searched, columns);
@@ -50,16 +52,16 @@ export default memo(function ResultQuality({ scenarios, codeOf }: { scenarios: A
       ? `${count.format(summary.notConverged)} of ${count.format(summary.steps)} ${unit} did not converge (${share.format(summary.notConverged / summary.steps)}) in ${summary.affectedRuns} of ${summary.judged} runs. These ${unit} have no results; they count neither as OK nor as violation.`
       : 'Convergence cannot be judged: the runs record no line or transformer loading.';
   const exportCsv = () => downloadText('result-quality.csv', toCsv(
-    ['Run', 'Name', 'Time steps', 'Converged', 'Not converged', 'Converged share', 'Steps with missing values', 'Not converged at (UTC)'],
+    ['Run', 'Name', 'Time steps', 'Converged', 'Not converged', 'Converged share', 'Steps with missing values', 'Expected steps', 'Steps without a row', 'Not converged at (UTC)'],
     listed.map((r) => [r.code, r.name, r.quality?.steps ?? null, r.quality?.converged ?? null, r.quality?.not_converged ?? null,
       r.quality && r.quality.converged !== null && r.quality.steps ? r.quality.converged / r.quality.steps : null,
-      r.quality?.steps_with_missing ?? null, (r.quality?.not_converged_times ?? []).map((t) => new Date(t * 1000).toISOString()).join(' ')])));
+      r.quality?.steps_with_missing ?? null, r.quality?.expected_steps ?? null, r.quality?.missing_steps ?? null, (r.quality?.not_converged_times ?? []).map((t) => new Date(t * 1000).toISOString()).join(' ')])));
   return (
     <SectionCard
       title="Result quality · load-flow convergence"
       summary={summary.tone === 'ok' ? `${count.format(summary.converged)} / ${count.format(summary.steps)} ${unit} converged`
         : summary.tone === 'warning' ? `${count.format(summary.notConverged)} ${unit} not converged` : 'not judgeable'}
-      hint="A time step without any line or transformer value means the load flow failed there (same criterion as the PowerFactory evaluation). Its values are missing, not zero. Steps with missing values: single series without a valid value, e.g. de-energised parts."
+      hint="A time step without any line or transformer value means the load flow failed there (same criterion as the PowerFactory evaluation). Its values are missing, not zero. Steps with missing values: single series without a valid value, e.g. de-energised parts. Expected steps come from the study period on the grid of the run; a step without a row makes the result incomplete (no positive verdict). n-1: study times requested against calculated, unreadable cells and the recording limits (cells inside them are not recorded)."
       actions={<>
         <TableFilter value={query} onChange={setQuery} label="Filter runs" placeholder="Filter runs" shown={listed.length} total={rows.length} />
         <FilterStatus table={table} noun="runs" />
@@ -73,6 +75,7 @@ export default memo(function ResultQuality({ scenarios, codeOf }: { scenarios: A
             <FilterTh table={table} column="code" /><FilterTh table={table} column="name" /><FilterTh table={table} column="steps" className="ab-num" />
             <FilterTh table={table} column="converged" className="ab-num" /><FilterTh table={table} column="failed" className="ab-num" />
             <FilterTh table={table} column="share" /><FilterTh table={table} column="missing" className="ab-num" />
+            <FilterTh table={table} column="expected" className="ab-num" /><FilterTh table={table} column="absent" className="ab-num" />
             <th scope="col"><FilterHead table={table} column="first" format={(v) => stamp(Number(v))} /></th>
           </tr></thead>
           <tbody>
@@ -93,6 +96,10 @@ export default memo(function ResultQuality({ scenarios, codeOf }: { scenarios: A
                       <span style={{ display: 'block', width: `${ratio * 100}%`, height: '100%', borderRadius: 3, background: ratio < 1 ? 'var(--ab-severe)' : 'var(--ab-ok, #3d8b5a)' }} />
                     </span>{share.format(ratio)}</span>}</td>
                   <td className="ab-num">{q ? count.format(q.steps_with_missing) : '–'}</td>
+                  <td className="ab-num" title={q?.expected_from ? `expected from the ${q.expected_from}` : undefined}>{q?.expected_steps === undefined ? '–' : count.format(q.expected_steps)}</td>
+                  <td className="ab-num" style={q?.missing_steps ? { color: 'var(--ab-severe)', fontWeight: 600 } : undefined}
+                    title={q?.missing_steps ? `before the first row ${q.missing_before ?? 0}, between rows ${q.missing_inside ?? 0}, after the last row ${q.missing_after ?? 0}` : undefined}>
+                    {q?.missing_steps === undefined ? '–' : count.format(q.missing_steps)}</td>
                   <td>{times.length === 0 ? '–' : <>
                     {stamp(times[0])}{times.length > 1 && <> <button type="button" className="ab-chip" aria-expanded={open === r.key}
                       onClick={() => setOpen(open === r.key ? null : r.key)}>{open === r.key ? 'hide' : `+${count.format(times.length - 1)} more`}</button></>}
@@ -105,6 +112,29 @@ export default memo(function ResultQuality({ scenarios, codeOf }: { scenarios: A
         </table>
         {listed.length === 0 && <div className="ab-empty">No run matches the filter.</div>}
       </div>
+      {scenarios.some((s) => s.n1_quality && Object.keys(s.n1_quality).length > 0) && (
+        <div className="ab-scroll mt-3">
+          <table className="ab-table" aria-label="n-1 coverage per scenario">
+            <thead><tr>
+              <th>Scenario</th><th>Sweep</th><th>Status</th><th className="ab-num">Study times calculated</th>
+              <th className="ab-num">missing</th><th className="ab-num">Unreadable cells</th><th>Recording limit (loading / voltage)</th>
+            </tr></thead>
+            <tbody>{scenarios.flatMap((s) => (["n-1", "(n-1)'"] as const).map((kind) => {
+              const n1 = s.n1_quality?.[kind];
+              if (!n1) return null;
+              const incomplete = n1.missing > 0 || n1.unreadable_cells > 0;
+              return <tr key={`${s.id}|${kind}`}>
+                <td><span className="ab-code">{codeOf(s.id)}</span> {s.name}</td><td>{kind}</td>
+                <td title={n1.reason ?? undefined}>{n1.status ?? '–'}</td>
+                <td className="ab-num">{count.format(n1.calculated)} / {count.format(n1.requested)}</td>
+                <td className="ab-num" style={incomplete ? { color: 'var(--ab-severe)', fontWeight: 600 } : undefined}>{count.format(n1.missing)}</td>
+                <td className="ab-num">{count.format(n1.unreadable_cells)}</td>
+                <td>{n1.recording_limits ? `${(n1.recording_limits.loading ?? []).join(', ') || '–'} % / ${(n1.recording_limits.voltage ?? []).join(' – ') || '–'} p.u.` : 'not recorded'}</td>
+              </tr>;
+            }))}</tbody>
+          </table>
+        </div>
+      )}
     </SectionCard>
   );
 });

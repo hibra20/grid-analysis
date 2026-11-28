@@ -5,6 +5,7 @@ import { clearLocalView, loadLocalView, saveLocalView, type SavedView } from '..
 import { readOverrides, saveOverrides, sanitize } from '../config/overrides';
 import { useAnalysis } from '../hooks/useAnalysis';
 import AnimatedButton from './ui/AnimatedButton';
+import CoffeeLoader from './ui/CoffeeLoader';
 import ValidationDetails from './ValidationDetails';
 import { loadError, type ValidationReport } from '../util/loadError';
 import { useDataValidation } from '../hooks/useDataValidation';
@@ -165,12 +166,12 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
           <input autoFocus required value={path} onChange={event => setPath(event.target.value)}
             disabled={busy} className="grid-form-input w-full" placeholder="/…/outage-assessment.sqlite3" />
         </label>}
-        {mode === 'contents' && contentsLoading && <p role="status">Loading database contents …</p>}
+        {mode === 'contents' && contentsLoading && <CoffeeLoader label="Loading database contents …" />}
         {mode === 'contents' && contents && <DatabaseContents data={contents} selected={analysis} onSelect={(id) => {
           setAnalysis(id); dialog.current?.close();
         }} />}
         {message && <p role="status" className="text-sm">{message}</p>}
-        {busy && mode !== 'database' && <p role="status" className="text-sm">Streaming and validating data. Large analyses may take several minutes.</p>}
+        {busy && <CoffeeLoader label={mode === 'database' ? 'Loading database …' : 'Streaming and validating data. Large analyses may take several minutes.'} />}
         {validation && <ValidationDetails report={validation} />}
         {error && <p role="alert" className="text-sm text-[var(--grid-danger)]">{error}</p>}
         <div className="flex justify-end gap-2">

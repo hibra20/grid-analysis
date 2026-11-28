@@ -7,7 +7,12 @@ severity bands happens in the frontend (frontend/src/config/loadingBands.ts).
 Definitions
 - scenario value: maximum OUTAGE loading inside the scenario's outage windows.
 - window base:    maximum REF loading inside the same windows (like for like).
-- delta:          scenario value minus window base, in percentage points.
+- delta:          the coincident change of largest magnitude inside the windows: max over the time steps of
+                  |OUTAGE(t) - REF(t)| with its sign, in percentage points; only time steps where both runs have a
+                  value count. `delta_up` is the largest coincident increase, `delta_time` the time of `delta`,
+                  `delta_pairs` the number of time steps compared. None when no time step has both values.
+- maxima_delta:   scenario value minus window base: the difference of two maxima that may lie at different times,
+                  never a coincident change.
 - base:           maximum REF loading over the full period (per line).
 - hours_over:     time above each limit in the OUTAGE run, related to the whole
                   simulation period (not to the number of scenarios).
@@ -41,10 +46,10 @@ from app.simulation.store import database_revision, outage_key
 LOADING = "loading"
 VOLTAGE = "voltage"
 DEFAULT_LIMITS = (100.0, 110.0, 120.0)
+# Version of the reduced cells of a scenario (pf_scenario_cells): cells of another version are reduced again.
+CELLS_VERSION = 3
 # Results of a saved scenario never change; the caches only spare repeated reads.
 _CELLS_CACHE = TTLCache(max_entries=256, ttl_seconds=3600)
-# Profiles are read again whenever a scenario is chosen; a few dozen kB each.
-_PROFILE_CACHE = TTLCache(max_entries=128, ttl_seconds=3600)
 # Calculation states of a run, best first (pf_run_notes / analysis_runs.status).
 RUN_STATUS_ORDER = {"completed": 0, "incomplete": 1, "not_converged": 2, "failed": 3}
 # The group of scenarios saved without an analysis.
@@ -60,6 +65,36 @@ _VALUES = (
     " FROM analysis_series se JOIN analysis_values v ON v.series_id = se.id"
     " WHERE se.run_id=? AND se.metric_id=? AND v.value IS NOT NULL"
 )
+
+
+def _span_clause(span):
+    """SQL bound of the values to a time range [start, end] (epoch seconds, either may be None)."""
+    if not span:
+        return "", []
+    start, end = span
+    sql, params = "", []
+    if start is not None:
+        sql += " AND v.t>=?"
+        params.append(start)
+    if end is not None:
+        sql += " AND v.t<=?"
+        params.append(end)
+    return sql, params
+
+
+def clip_windows(windows, span):
+    """The outage windows inside a time range. A scenario whose windows all lie outside it keeps one window that holds
+    no time step, so that nothing of it is read as an assessment of the range (no window would mean every step)."""
+    if not span:
+        return windows
+    start, end = span
+    clipped = [(max(lo, start) if start is not None else lo, min(hi, end) if end is not None else hi) for lo, hi in windows]
+    clipped = [(lo, hi) for lo, hi in clipped if lo <= hi]
+    if windows and not clipped:
+        return [(1, 0)]
+    if not windows and span:
+        return [(start if start is not None else -62135596800, end if end is not None else 253402300799)]
+    return clipped
 
 
 def _window_expr(windows):
@@ -114,30 +149,34 @@ def _voltage_unit(db, run_id):
     return row["unit"] if row else None
 
 
-def _hours_outside(db, run_id):
-    """Per busbar: hours outside the stored voltage band over the whole simulation period."""
+def _hours_outside(db, run_id, span=None):
+    """Per busbar: hours outside the stored voltage band over the whole simulation period (or the time range)."""
+    bound, bound_params = _span_clause(span)
     rows = values.query(
         db, run_id,
         "SELECT se.element_id, COUNT(*) n, MIN(v.t) t0, MAX(v.t) t1, "
         "SUM(CASE WHEN v.value < COALESCE(l.lower,-1e9) OR v.value > COALESCE(l.upper,1e9) THEN 1 ELSE 0 END) bad"
         + _VALUES.replace(" WHERE", " JOIN pf_element_limits l"
                           " ON l.run_id=se.run_id AND l.element_id=se.element_id AND l.metric_id=se.metric_id WHERE")
-        + " GROUP BY se.element_id ORDER BY se.element_id",
-        (run_id, VOLTAGE),
+        + bound + " GROUP BY se.element_id ORDER BY se.element_id",
+        (run_id, VOLTAGE, *bound_params),
     )
     # Unpacked by position: 100,000 rows read by column name cost more than the query.
     return {element_id: (bad or 0) * _step_hours(n, t0, t1) for element_id, n, t0, t1, bad in rows}
 
 
-def _loading_stats(db, run_id, windows, limits):
-    """One grouped pass per run: full and in-window maximum, hours above each limit, period."""
+def _loading_stats(db, run_id, windows, limits, span=None):
+    """One grouped pass per run: full and in-window maximum, hours above each limit, period (all within the time range
+    when one is given)."""
     expr, wparams = _window_expr(windows)
+    bound, bound_params = _span_clause(span)
     over = ",".join("SUM(CASE WHEN v.value>? THEN 1 ELSE 0 END)" for _ in limits)
     rows = values.query(
         db, run_id,
         "SELECT se.element_id, COUNT(*) n, MIN(v.t) t0, MAX(v.t) t1, MAX(v.value) full_max, "
-        "MAX(CASE WHEN " + expr + " THEN v.value END) win_max, " + over + _VALUES + " GROUP BY se.element_id ORDER BY se.element_id",
-        (*wparams, *limits, run_id, LOADING),
+        "MAX(CASE WHEN " + expr + " THEN v.value END) win_max, " + over + _VALUES + bound
+        + " GROUP BY se.element_id ORDER BY se.element_id",
+        (*wparams, *limits, run_id, LOADING, *bound_params),
     )
     result = {}
     for element_id, n, t0, t1, full_max, win_max, *counts in rows:
@@ -321,6 +360,7 @@ def scenario_index(store, analysis=None):
                 "lodf_note": undefined.get(outage_key(ids)),
                 # How many time steps of each run converged (see app/simulation/quality.py).
                 "quality": {kind: quality.run_quality(db, runs[kind]) if kind in runs else None for kind in ("REF", "OUTAGE")},
+                "n1_quality": quality.n1_quality(db, row["id"]),
             }
         )
     return {
@@ -341,6 +381,22 @@ def _scenario_lodf_stamp(db, scenario_id):
     return db.execute("SELECT MAX(computed_at) FROM pf_lodf WHERE outage_key=?", (key,)).fetchone()[0]
 
 
+def _reintensify(db, scenario_id, cells, limit):
+    """The intensities of prepared cells above another first limit, read from the stored values."""
+    runs = _runs(db, scenario_id)
+    windows = [tuple(window) for window in cells.get("windows") or []]
+    out = loading_intensity(db, runs["OUTAGE"], windows, limit) if "OUTAGE" in runs else {}
+    ref = loading_intensity(db, runs["REF"], windows, limit) if "REF" in runs else {}
+    for line in cells["lines"]:
+        cell = line["cell"]
+        if cell.get("outaged"):
+            continue
+        found = out.get(line["id"])
+        cell["intensity"], cell["window_intensity"] = found if found else (None, None)
+        cell["ref_window_intensity"] = ref[line["id"]][1] if line["id"] in ref else None
+    cells["intensity_limit"] = limit
+
+
 def _prepared_cells(db, scenario_id, limits, *, decode=json.loads):
     """Reuse the imported evaluation while its LODF is current, including for custom loading limits."""
     row = db.execute(
@@ -350,6 +406,10 @@ def _prepared_cells(db, scenario_id, limits, *, decode=json.loads):
     if row is None:
         return None
     stored, cells = json.loads(row[0]), decode(row[1])
+    if cells.get("cells_version") != CELLS_VERSION:
+        return None  # prepared before the coincident changes and intensities existed
+    if cells.get("intensity_limit") != limits[0]:
+        _reintensify(db, scenario_id, cells, limits[0])
     if list(limits) == stored:
         return cells
 
@@ -381,13 +441,18 @@ def _prepared_cells(db, scenario_id, limits, *, decode=json.loads):
     return cells
 
 
-def scenario_cells(store, scenario_id, limits=DEFAULT_LIMITS):
+def scenario_cells(store, scenario_id, limits=DEFAULT_LIMITS, span=None):
     """Per element the reduced values of one scenario (cached); None for an unknown scenario.
 
-    Read from pf_scenario_cells when the script prepared it, otherwise reduced from the stored values.
+    Read from pf_scenario_cells when the script prepared it, otherwise reduced from the stored values. With a time
+    range `span` (start, end) everything is reduced within it: the outage windows are cut to it and the whole-period
+    figures cover only the range; prepared cells do not apply then.
     """
     db = store.db
-    key = (store.path, database_revision(store.db), scenario_id, tuple(limits))
+    key = (store.path, database_revision(store.db), scenario_id, tuple(limits), span)
+    if span:
+        return _CELLS_CACHE.get_or_compute(
+            key, lambda: _with_nominal_kv(db, scenario_id, _scenario_cells(store, scenario_id, limits, span=span)))
     return _CELLS_CACHE.get_or_compute(
         key,
         lambda: _with_nominal_kv(db, scenario_id,
@@ -478,8 +543,81 @@ def prepare_cells(store, scenario_id, limits=DEFAULT_LIMITS, stats=None):
     return True
 
 
-def _branch_rows(elements, ref, out, equipment, lodf):
+def _window_table(db, run_id, windows, metric=LOADING):
+    """Every value of one metric of a run inside the windows as an Arrow table (element_id, t, value)."""
+    import pyarrow as pa
+    clause, params = _window_clause(windows)
+    sql = "SELECT se.element_id AS element_id, v.t AS t, v.value AS value" + _VALUES + clause
+    table = values.query_arrow(db, run_id, sql, (run_id, metric, *params))
+    if table is not None:
+        return table.select(["element_id", "t", "value"])
+    rows = values.query(db, run_id, sql, (run_id, metric, *params), named=False)
+    return pa.table({"element_id": pa.array([row[0] for row in rows], pa.string()),
+                     "t": pa.array([row[1] for row in rows], pa.float64()),
+                     "value": pa.array([row[2] for row in rows], pa.float64())})
+
+
+def coincident_changes(db, ref_run, out_run, windows, metric=LOADING):
+    """Per element the coincident change OUTAGE(t) - REF(t) of a metric (loading in pp, voltage in its unit) inside the
+    outage windows, only where both runs have a value at the same time step: {element: (largest increase, its time,
+    largest decrease, its time, pairs)}. Empty without windows: a scenario without a known window has no time steps to
+    compare."""
+    if not windows:
+        return {}
+    import pyarrow.compute as pc
+    ref = _window_table(db, ref_run, windows, metric).rename_columns(["element_id", "t", "ref"])
+    out = _window_table(db, out_run, windows, metric)
+    joined = out.join(ref, keys=["element_id", "t"], join_type="inner")
+    if joined.num_rows == 0:
+        return {}
+    joined = joined.append_column("change", pc.subtract(joined["value"], joined["ref"]))
+    grouped = joined.group_by("element_id").aggregate([("change", "max"), ("change", "min"), ("change", "count")])
+    # The first time step of each extreme, without a Python loop over the time steps.
+    extremes = joined.join(grouped.select(["element_id", "change_max", "change_min"]), keys="element_id")
+    first = {}
+    for column in ("change_max", "change_min"):
+        at = extremes.filter(pc.equal(extremes["change"], extremes[column])).group_by("element_id").aggregate(
+            [("t", "min")])
+        first[column] = dict(zip(at["element_id"].to_pylist(), at["t_min"].to_pylist()))
+    return {element: (high, first["change_max"].get(element), low, first["change_min"].get(element), count)
+            for element, high, low, count in zip(grouped["element_id"].to_pylist(), grouped["change_max"].to_pylist(),
+                                                 grouped["change_min"].to_pylist(), grouped["change_count"].to_pylist())}
+
+
+def _coincident_fields(change):
+    """The cell fields of a coincident change (coincident_changes) or of none."""
+    if change is None:
+        return {"delta": None, "delta_up": None, "delta_time": None, "delta_pairs": 0}
+    high, high_t, low, low_t, pairs = change
+    larger_up = abs(high) >= abs(low)
+    moment = high_t if larger_up else low_t
+    return {"delta": high if larger_up else low, "delta_up": high,
+            "delta_time": None if moment is None else _iso(moment), "delta_pairs": pairs}
+
+
+def loading_intensity(db, run_id, windows, limit, span=None):
+    """Per branch the overload intensity above `limit` in PP·h: sum of (loading - limit) over the time steps above it,
+    times the time step of the series; over the whole period and inside the outage windows. A step without a value adds
+    nothing (the intensity is then a lower bound: `hours_over` and the quality view name the missing steps)."""
+    expr, wparams = _window_expr(windows)
+    bound, bound_params = _span_clause(span)
+    rows = values.query(
+        db, run_id,
+        "SELECT se.element_id, COUNT(*) n, MIN(v.t) t0, MAX(v.t) t1, "
+        "SUM(CASE WHEN v.value>? THEN v.value-? ELSE 0 END), "
+        "SUM(CASE WHEN (" + expr + ") AND v.value>? THEN v.value-? ELSE 0 END)" + _VALUES + bound + " GROUP BY se.element_id",
+        (limit, limit, *wparams, limit, limit, run_id, LOADING, *bound_params), named=False)
+    found = {}
+    for element_id, n, t0, t1, whole, window in rows:
+        step = _step_hours(n, t0, t1)
+        found[element_id] = ((whole or 0.0) * step, (window or 0.0) * step)
+    return found
+
+
+def _branch_rows(elements, ref, out, equipment, lodf, changes=None, intensity=None):
     """Branch cells of one scenario and the simulated period; busbars are handled separately."""
+    changes = changes or {}
+    out_intensity, ref_intensity = intensity or ({}, {})
     lines, period_hours = [], 0.0
     for element_id, ref_stats in ref.items():
         element = elements.get(element_id)
@@ -503,7 +641,12 @@ def _branch_rows(elements, ref, out, equipment, lodf):
                     "hours_over": None if outaged or not mine else mine["hours_over"],
                     "value": None if outaged else value,
                     "window_base": base,
-                    "delta": None if outaged or value is None or base is None else value - base,
+                    "maxima_delta": None if outaged or value is None or base is None else value - base,
+                    **_coincident_fields(None if outaged else changes.get(element_id)),
+                    "intensity": None if outaged or element_id not in out_intensity else out_intensity[element_id][0],
+                    "window_intensity": None if outaged or element_id not in out_intensity
+                    else out_intensity[element_id][1],
+                    "ref_window_intensity": ref_intensity[element_id][1] if element_id in ref_intensity else None,
                     "lodf": lodf.get(element_id),
                 },
             }
@@ -517,14 +660,25 @@ def _prepared(stats, run_id, figure, *args):
     return None if found is None else getattr(found, figure)(*args)
 
 
-def _bus_rows(db, runs, windows, elements, equipment, unit, stats=None):
+def _voltage_change_fields(change):
+    """The coincident voltage change of a busbar (coincident_changes on VOLTAGE): the largest rise and drop at the same
+    time step and their times; None without a pair."""
+    if change is None:
+        return {"delta_up": None, "delta_up_time": None, "delta_down": None, "delta_down_time": None, "delta_pairs": 0}
+    high, high_t, low, low_t, pairs = change
+    return {"delta_up": high, "delta_up_time": None if high_t is None else _iso(high_t), "delta_down": low,
+            "delta_down_time": None if low_t is None else _iso(low_t), "delta_pairs": pairs}
+
+
+def _bus_rows(db, runs, windows, elements, equipment, unit, stats=None, span=None):
     volt_ref = _prepared(stats, runs["REF"], "voltage_range", windows)
     volt_ref = _voltage_range(db, runs["REF"], windows) if volt_ref is None else volt_ref
     volt_out = _prepared(stats, runs["OUTAGE"], "voltage_range", windows)
     volt_out = _voltage_range(db, runs["OUTAGE"], windows) if volt_out is None else volt_out
     volt_hours = _prepared(stats, runs["OUTAGE"], "hours_outside")
-    volt_hours = _hours_outside(db, runs["OUTAGE"]) if volt_hours is None else volt_hours
+    volt_hours = _hours_outside(db, runs["OUTAGE"], span) if volt_hours is None else volt_hours
     band = _voltage_limits(db, runs["OUTAGE"])
+    changes = coincident_changes(db, runs["REF"], runs["OUTAGE"], windows, VOLTAGE)
     buses = []
     for element_id, rng in volt_out.items():
         element = elements.get(element_id)
@@ -544,19 +698,22 @@ def _bus_rows(db, runs, windows, elements, equipment, unit, stats=None):
                     "ref": volt_ref.get(element_id),
                     "out": rng,
                     "hours_outside": volt_hours.get(element_id),
+                    **_voltage_change_fields(None if element["name"] in equipment else changes.get(element_id)),
                 },
             }
         )
     return buses
 
 
-def _scenario_cells(store, scenario_id, limits, stats=None):
+def _scenario_cells(store, scenario_id, limits, stats=None, span=None):
     db = store.db
     row = db.execute("SELECT * FROM pf_scenarios WHERE id=?", (scenario_id,)).fetchone()
     runs = _runs(db, scenario_id) if row else {}
     if row is None or "REF" not in runs or "OUTAGE" not in runs:
         return None
     ids, _chosen, windows, equipment = _outage_context(store, row)
+    if span:
+        windows, stats = clip_windows(windows, span), None
     lodf = {
         r["element_id"]: r["lodf"]
         for r in db.execute("SELECT element_id, lodf FROM pf_lodf WHERE outage_key=?", (outage_key(ids),))
@@ -566,17 +723,24 @@ def _scenario_cells(store, scenario_id, limits, stats=None):
         for e in db.execute("SELECT id, name, className, type, path FROM analysis_elements WHERE run_id=?", (runs["OUTAGE"],))
     }
     ref = _prepared(stats, runs["REF"], "loading_stats", windows, limits)
-    ref = _loading_stats(db, runs["REF"], windows, limits) if ref is None else ref
+    ref = _loading_stats(db, runs["REF"], windows, limits, span) if ref is None else ref
     out = _prepared(stats, runs["OUTAGE"], "loading_stats", windows, limits)
-    out = _loading_stats(db, runs["OUTAGE"], windows, limits) if out is None else out
-    lines, period_hours = _branch_rows(elements, ref, out, equipment, lodf)
+    out = _loading_stats(db, runs["OUTAGE"], windows, limits, span) if out is None else out
+    changes = coincident_changes(db, runs["REF"], runs["OUTAGE"], windows)
+    intensity = (loading_intensity(db, runs["OUTAGE"], windows, limits[0], span),
+                 loading_intensity(db, runs["REF"], windows, limits[0], span))
+    lines, period_hours = _branch_rows(elements, ref, out, equipment, lodf, changes, intensity)
     unit = _voltage_unit(db, runs["OUTAGE"])
     return {
+        "cells_version": CELLS_VERSION,
+        "intensity_limit": limits[0],
+        "windows": [list(window) for window in windows],
         "scenario_id": scenario_id,
         "period_hours": period_hours,
         "voltage_unit": unit,
         "lines": lines,
-        "buses": _bus_rows(db, runs, windows, elements, equipment, unit, stats),
+        "buses": _bus_rows(db, runs, windows, elements, equipment, unit, stats, span),
+        "span": list(span) if span else None,
     }
 
 
@@ -623,131 +787,3 @@ def across_scenarios(store, limits=DEFAULT_LIMITS, analysis=None):
     index = scenario_index(store, analysis)
     cells = {s["id"]: scenario_cells(store, s["id"], limits) for s in index["scenarios"] if s["qds"]}
     return merge_cells(index, cells, limits)
-
-
-class _NoProfile(Exception):
-    """An unknown scenario: answered with None and never cached, it may be saved later."""
-
-
-def scenario_profile(store, scenario_id, top=5, points=240, grid=None, kv=None, scope=FULL_SCOPE, start=None, end=None, bucket_seconds=None):
-    """Loading over time of the most critical branches of one scenario (of one grid and nominal voltage, when
-    `grid` / `kv` are given), cached.
-
-    The elements switched off in the scenario are left out. Series are reduced to at
-    most `points` buckets by their maximum, so short peaks are never averaged away.
-    """
-    def compute():
-        result = _scenario_profile(store, scenario_id, top, points, grid, kv, scope, start, end, bucket_seconds)
-        if result is None:
-            raise _NoProfile()
-        return result
-
-    try:
-        return _PROFILE_CACHE.get_or_compute((getattr(store, "path", None), scenario_id, top, points, grid, kv, scope, start, end, bucket_seconds), compute)
-    except _NoProfile:
-        return None
-
-
-def _scenario_profile(store, scenario_id, top, points, grid, kv=None, scope=FULL_SCOPE, start=None, end=None, bucket_seconds=None):
-    db = store.db
-    row = db.execute("SELECT * FROM pf_scenarios WHERE id=?", (scenario_id,)).fetchone()
-    if row is None:
-        return None
-    runs = {
-        r["kind"]: r["run_id"]
-        for r in db.execute("SELECT run_id, kind FROM pf_scenario_runs WHERE scenario_id=?", (scenario_id,))
-    }
-    if "REF" not in runs or "OUTAGE" not in runs:
-        return None
-    _ids, _chosen, windows, equipment = _outage_context(store, row)
-    elements = {
-        e["id"]: e
-        for e in db.execute(
-            "SELECT e.id, e.name, e.className, e.type, e.path, g.nominal_kv FROM analysis_elements e "
-            "LEFT JOIN gl_elements g ON g.assessment_id=? AND g.element_id=e.id WHERE e.run_id=?",
-            (row["analysis_id"], runs["OUTAGE"]),
-        )
-        if e["type"] not in ("bus", "load", "generator", "external") and e["name"] not in equipment
-        and (grid is None or grid_name(e["path"]) == grid) and (kv is None or e["nominal_kv"] == kv)
-        and in_scope(grid_name(e["path"]), e["nominal_kv"], scope)
-    }
-    ranking_windows = windows
-    bounds, bound_params = '', []
-    if start is not None:
-        bounds += ' AND v.t>=?'
-        bound_params.append(start)
-    if end is not None:
-        bounds += ' AND v.t<=?'
-        bound_params.append(end)
-    if start is not None or end is not None:
-        ranking_windows = [(max(lo, start if start is not None else lo), min(hi, end if end is not None else hi))
-                           for lo, hi in (windows or [(-62135596800, 253402300799)])]
-        ranking_windows = [(lo, hi) for lo, hi in ranking_windows if lo <= hi]
-        if not ranking_windows:
-            return {"scenario_id": scenario_id, "times": [], "windows": windows, "series": []}
-    peaks = _extremes(db, runs["OUTAGE"], ranking_windows)
-    ranked = sorted((i for i in peaks if i in elements), key=lambda i: peaks[i], reverse=True)[: max(1, top)]
-    if not ranked:
-        return {"scenario_id": scenario_id, "times": [], "windows": windows, "series": []}
-
-    marks = ",".join("?" for _ in ranked)
-    # The time grid of the first series decides the buckets; per bucket the highest value of each series is kept.
-    stamps = [
-        r[0]
-        for r in values.query(
-            db, runs["OUTAGE"],
-            "SELECT v.t FROM analysis_series se JOIN analysis_values v ON v.series_id = se.id "
-            "WHERE se.run_id=? AND se.metric_id=? AND se.element_id=?" + bounds + " ORDER BY v.t",
-            (runs["OUTAGE"], LOADING, ranked[0], *bound_params),
-        )
-    ]
-    size = max(1, -(-len(stamps) // max(points, 1)))
-    times = [stamps[i] for i in range(0, len(stamps), size)]
-    bucket_of = {t: i // size for i, t in enumerate(stamps)}
-    if bucket_seconds and stamps:
-        # A chosen resolution (UTC buckets of bucket_seconds) replaces the `points` reduction; no point cap applies.
-        groups = {}
-        times, bucket_of = [], {}
-        for t in stamps:
-            bucket = t // bucket_seconds
-            if bucket not in groups:
-                groups[bucket] = len(times)
-                times.append(t)
-            bucket_of[t] = groups[bucket]
-
-    def reduced(run_id):
-        """{element: [maximum per bucket, None where a bucket has no value]}"""
-        result = {}
-        for element_id, t, value in values.query(
-            db, run_id,
-            "SELECT se.element_id, v.t, v.value FROM analysis_series se JOIN analysis_values v ON v.series_id = se.id "
-            "WHERE se.run_id=? AND se.metric_id=? AND se.element_id IN (" + marks + ") AND v.value IS NOT NULL" + bounds,
-            (run_id, LOADING, *ranked, *bound_params),
-        ):
-            bucket = bucket_of.get(t)
-            if bucket is None:
-                continue
-            peaks_of = result.setdefault(element_id, [None] * len(times))
-            if peaks_of[bucket] is None or value > peaks_of[bucket]:
-                peaks_of[bucket] = value
-        return result
-
-    out, ref = reduced(runs["OUTAGE"]), reduced(runs["REF"])
-    empty = [None] * len(times)
-
-    series = [
-        {
-            "id": i,
-            "name": elements[i]["name"],
-            "type": elements[i]["type"],
-            "max": peaks[i],
-            "out": out.get(i, empty),
-            "ref": ref.get(i, empty),
-        }
-        for i in ranked
-    ]
-    # How the course was reduced, so the chart can say it: the maximum per bucket, never a mean.
-    reduction = {"aggregate": "max", "samples": len(stamps), "buckets": len(times),
-                 "bucket_seconds": bucket_seconds or None, "steps_per_bucket": None if bucket_seconds else size}
-    return {"scenario_id": scenario_id, "times": [_iso(t) for t in times], "windows": windows, "series": series,
-            "reduction": reduction}

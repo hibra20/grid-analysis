@@ -62,11 +62,14 @@ export function busValue(bus: AcrossBus, cell: AcrossBusCell | undefined): BusVa
   else side = 'low';
   const value = side === 'low' ? low : high;
   const ref = cell.ref ? (side === 'low' ? cell.ref[0] : cell.ref[1]) : null;
+  // The change at the same time step on the side closer to the band (the drop below, the rise above); servers before
+  // the coincident change send none, then the difference of the two extremes stands in.
+  const coincident = side === 'low' ? cell.delta_down : cell.delta_up;
   return {
     value,
     side,
     ref,
-    delta: ref === null ? null : value - ref,
+    delta: coincident !== undefined ? coincident : ref === null ? null : value - ref,
     margin: side === 'low' ? lowMargin : highMargin,
   };
 }

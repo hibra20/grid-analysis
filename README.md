@@ -101,7 +101,8 @@ per plot. The comparison also offers an equipment matrix and detail table.
 - Thresholds and criteria are central in `frontend/src/config/`.
 - The page scrolls continuously; the left navigation highlights the visible section and jumps to it on click.
 - n-1 pair charts load after **Load n-1 results**.
-- The loading profile supports time/loading sliders, Ctrl + mouse wheel, dragging to pan and **Reset zoom**.
+- Histograms and duration curves open the list of the elements behind a bar or a point (**Elements above 100 %**);
+  their time series are then added under **Custom Charts**.
 - Light and dark themes; the database button in the header loads another results file (only when
   the server is not exposed to the network).
 

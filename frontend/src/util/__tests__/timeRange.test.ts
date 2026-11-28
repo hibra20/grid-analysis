@@ -24,3 +24,9 @@ test('a zoom is read from slider and inside events, and a full view is no range'
   assert.equal(zoomedRange({ start: 0, end: 100 }, 0, 400), null);
   assert.equal(zoomedRange({}, 0, 400), null);
 });
+
+test('time range: an outage window that ends at hh:59:59 keeps its seconds in the address', () => {
+  assert.equal(formatUtc(1744610399), '2025-04-14T05:59:59');
+  assert.equal(formatUtc(1744351200), '2025-04-11T06:00');
+  assert.equal(parseUtc(formatUtc(1744610399)), 1744610399);
+});

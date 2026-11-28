@@ -107,38 +107,6 @@ def test_busbars_carry_voltage_ranges_limits_and_hours_outside_the_band(tmp_path
     assert east["out"][1] > 1.1 >= east["ref"][1]  # overvoltage
 
 
-def test_profile_lists_the_most_critical_in_service_branches(tmp_path):
-    from app.simulation.across import scenario_profile
-
-    store = ScenarioStore(str(create_dummy_database(tmp_path / "demo.sqlite3")))
-    scenario = next(s for s in across_scenarios(store)["scenarios"] if s["name"] == "Outage Transformer South")
-    profile = scenario_profile(store, scenario["id"], top=3, points=100)
-    assert [s["name"] for s in profile["series"]][0] == "Line South–West"
-    assert "Transformer South T2" not in [s["name"] for s in profile["series"]]  # switched off in this scenario
-    assert len(profile["times"]) <= 100 and len(profile["series"][0]["out"]) == len(profile["times"])
-    assert max(v for v in profile["series"][0]["out"] if v is not None) > 100
-    assert len(profile["windows"]) == 1
-    assert scenario_profile(store, "missing") is None
-    store.close()
-
-
-def test_a_profile_is_read_once_and_an_unknown_scenario_is_never_remembered(tmp_path):
-    from app.simulation import across
-
-    store = ScenarioStore(str(create_dummy_database(tmp_path / "demo.sqlite3")))
-    scenario_id = across.scenario_index(store)["scenarios"][0]["id"]
-    first = across.scenario_profile(store, scenario_id, top=3, points=100)
-    statements = []
-    store.db.set_trace_callback(statements.append)
-    assert across.scenario_profile(store, scenario_id, top=3, points=100) is first
-    assert not any("analysis_values" in sql for sql in statements)  # choosing it again reads nothing
-    store.db.set_trace_callback(None)
-    assert across.scenario_profile(store, scenario_id, top=2, points=100) is not first  # other parameters: own entry
-    assert across.scenario_profile(store, "later") is None
-    assert not any(key[1] == "later" for key in across._PROFILE_CACHE._store)  # may still be saved later
-    store.close()
-
-
 def test_store_can_be_closed_from_another_thread(tmp_path):
     """FastAPI opens a request-scoped store in one worker thread and may close it in another."""
     import threading
@@ -251,11 +219,6 @@ def test_grid_filter_data_lists_lines_buses_components_and_profile(tmp_path, mon
         run_id = client.get("/api/simulation/facilities").json()[0]["id"]
         components = client.get(f"/api/simulation/facilities/{run_id}/components").json()
         assert {c["grid"] for c in components} == {"D7 Grid", "D8 Grid"}
-        scenario = next(s for s in body["scenarios"] if s["name"] == "Outage Line South")
-        profile = client.get(
-            f"/api/simulation/across-scenarios/{scenario['id']}/profile", params={"grid": "D7 Grid", "top": 10}
-        ).json()
-        assert profile["series"] and all(s["id"] in north for s in profile["series"])
 
 
 def test_the_summary_prepared_by_the_script_is_read_instead_of_reducing_every_value(tmp_path, monkeypatch):
@@ -365,3 +328,102 @@ def test_cached_evaluation_tracks_wal_commits_and_response_encoding(tmp_path, mo
             assert client.get(url, headers=validator).json()["period_hours"] == 9876
     finally:
         store.close()
+
+
+def _two_runs(ref_values, out_values):
+    """A minimal results file: one loading series per run, hourly from t=0."""
+    import sqlite3
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE analysis_series (id INTEGER, run_id TEXT, metric_id TEXT, element_id TEXT)")
+    db.execute("CREATE TABLE analysis_values (series_id INTEGER, t REAL, value REAL)")
+    for series_id, (run, series) in enumerate((("REF", ref_values), ("OUT", out_values)), 1):
+        db.execute("INSERT INTO analysis_series VALUES (?,?,?,?)", (series_id, run, "loading", "L1"))
+        db.executemany("INSERT INTO analysis_values VALUES (?,?,?)",
+                       [(series_id, 3600.0 * hour, value) for hour, value in enumerate(series)])
+    return db
+
+
+def test_the_change_is_coincident_not_the_difference_of_two_maxima():
+    from app.simulation.across import _coincident_fields, coincident_changes
+    # REF 55, 105, 60, 75, 60 and the case 60, 95, 110, 85, 65: the maxima differ by +5 pp, at the same time the
+    # case is up to 50 pp higher (third hour) and up to 10 pp lower (second hour).
+    db = _two_runs([55, 105, 60, 75, 60], [60, 95, 110, 85, 65])
+    changes = coincident_changes(db, "REF", "OUT", [(0.0, 4 * 3600.0)])
+    high, high_t, low, low_t, pairs = changes["L1"]
+    assert (high, high_t, low, low_t, pairs) == (50.0, 7200.0, -10.0, 3600.0, 5)
+    fields = _coincident_fields(changes["L1"])
+    assert fields["delta"] == 50.0 and fields["delta_up"] == 50.0 and fields["delta_time"].startswith("1970-01-01T02")
+
+
+def test_a_time_step_without_a_value_on_one_side_is_not_compared():
+    from app.simulation.across import coincident_changes
+    db = _two_runs([55, None, 60], [60, 120, 65])
+    assert coincident_changes(db, "REF", "OUT", [(0.0, 2 * 3600.0)])["L1"][::2] == (5.0, 5.0, 2)
+    assert coincident_changes(db, "REF", "OUT", []) == {}, "no window, no time step to compare"
+
+
+def test_the_cell_keeps_the_difference_of_the_maxima_apart(tmp_path):
+    _, ids, lines = load(tmp_path)
+    cell = lines["Line North–East"]["cells"][ids["Outage Line North"]]
+    assert {"delta", "delta_up", "delta_time", "delta_pairs", "maxima_delta"} <= set(cell)
+    assert cell["delta_pairs"] > 0 and cell["delta"] is not None
+
+
+def test_the_overload_intensity_is_the_sum_beyond_the_limit_times_the_step():
+    from app.simulation.across import loading_intensity
+    # 110 % for 3 h and 120 % for 1 h, hourly: 3 x 10 + 1 x 20 = 50 PP·h; inside the window [1 h, 3 h]: 10 + 10 + 20.
+    db = _two_runs([110, 110, 110, 120, 50], [110, 110, 110, 120, 50])
+    whole, window = loading_intensity(db, "OUT", [(3600.0, 3 * 3600.0)], 100.0)["L1"]
+    assert (whole, window) == (50.0, 40.0)
+
+
+def test_the_voltage_change_is_coincident():
+    import sqlite3
+    from app.simulation.across import _voltage_change_fields, coincident_changes
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE analysis_series (id INTEGER, run_id TEXT, metric_id TEXT, element_id TEXT)")
+    db.execute("CREATE TABLE analysis_values (series_id INTEGER, t REAL, value REAL)")
+    # REF lowest 0.95 at 0 h, the case lowest 0.96 at 2 h: the minima differ by +0.01, at the same time the case is
+    # 0.04 lower (2 h, REF 1.00) and 0.01 higher (0 h).
+    for series_id, (run, series) in enumerate((("REF", [0.95, 0.99, 1.00]), ("OUT", [0.96, 0.99, 0.96])), 1):
+        db.execute("INSERT INTO analysis_series VALUES (?,?,?,?)", (series_id, run, "voltage", "B1"))
+        db.executemany("INSERT INTO analysis_values VALUES (?,?,?)",
+                       [(series_id, 3600.0 * hour, value) for hour, value in enumerate(series)])
+    fields = _voltage_change_fields(coincident_changes(db, "REF", "OUT", [(0.0, 2 * 3600.0)], "voltage")["B1"])
+    assert round(fields["delta_down"], 6) == -0.04 and fields["delta_down_time"].startswith("1970-01-01T02")
+    assert round(fields["delta_up"], 6) == 0.01 and fields["delta_pairs"] == 3
+
+
+def test_cells_carry_intensities_and_voltage_changes(tmp_path):
+    result, ids, lines = load(tmp_path)
+    cell = lines["Line North–East"]["cells"][ids["Outage Line North"]]
+    assert {"intensity", "window_intensity", "ref_window_intensity"} <= set(cell)
+    bus = next(iter(result["buses"]), None)
+    if bus:
+        assert {"delta_up", "delta_down", "delta_pairs"} <= set(next(iter(bus["cells"].values())))
+
+
+def test_a_time_range_cuts_the_windows_and_the_period():
+    from app.simulation.across import clip_windows
+    assert clip_windows([(0, 100), (200, 300)], (50, 250)) == [(50, 100), (200, 250)]
+    assert clip_windows([(0, 100)], (150, 250)) == [(1, 0)], "a window outside the range holds no time step"
+    assert clip_windows([(0, 100)], None) == [(0, 100)]
+
+
+def test_cells_of_a_time_range_cover_only_that_range(tmp_path):
+    from app.simulation.across import scenario_cells
+    store = ScenarioStore(str(create_dummy_database(tmp_path / "demo.sqlite3")))
+    ids = {row["name"]: row["id"] for row in store.db.execute("SELECT id, name FROM pf_scenarios")}
+    scenario = ids["Outage Line North"]
+    whole = scenario_cells(store, scenario)
+    first = whole["lines"][0]
+    windows = whole.get("windows") or []
+    start = windows[0][0] if windows else None
+    assert start is not None
+    # A range before every outage window: no window time step, so no scenario value, and a shorter period.
+    before = scenario_cells(store, scenario, span=(start - 7200, start - 3600))
+    line = next(item for item in before["lines"] if item["id"] == first["id"])
+    assert line["cell"]["value"] is None or line["cell"]["outaged"]
+    assert before["period_hours"] < whole["period_hours"]
+    assert before["span"] == [start - 7200, start - 3600]
+    store.close()

@@ -1,6 +1,8 @@
 import { useScenarioSelection } from '../../hooks/useScenarioSelection';
 import { ElementComparison } from '../CompareDialog';
 import RedispatchComparison from '../network/RedispatchComparison';
+import RedispatchProfile from '../network/RedispatchProfile';
+import TechnicalEconomicTable from '../network/TechnicalEconomicTable';
 import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import TimeRangeControl from '../TimeRangeControl';
 import { useAcrossData } from '../../hooks/useAcrossData';
@@ -24,10 +26,13 @@ import DashboardSection from '../DashboardSection';
 
 const N1PairsChart = lazy(() => import('./N1PairsChart'));
 const AcrossCharts = lazy(() => import('./AcrossCharts'));
-const ScenarioProfile = lazy(() => import('./ScenarioProfile'));
+const DistributionCharts = lazy(() => import('./DistributionCharts'));
+const GridScenarioMatrix = lazy(() => import('./GridScenarioMatrix'));
+const StateMatrix = lazy(() => import('./StateMatrix'));
+const ChangeDistribution = lazy(() => import('./ChangeDistribution'));
 const TimePointView = lazy(() => import('../views/TimePointView'));
 const AssetExplorer = lazy(() => import('../views/AssetExplorer'));
-const ScenarioOverview = lazy(() => import('./ScenarioOverview'));
+const ScenarioVerdicts = lazy(() => import('./ScenarioVerdicts'));
 const VoltageMatrix = lazy(() => import('./VoltageMatrix'));
 const LineScenarioHeatmap = lazy(() => import('./LineScenarioHeatmap'));
 const LineSummaryTable = lazy(() => import('./LineSummaryTable'));
@@ -209,6 +214,9 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
   return (
     <HelpContext.Provider value={help}>
       <div className="across-scope grid gap-3" aria-label="Across-scenarios evaluation">
+        {shows('scenarios') && <DashboardSection workspace="scenarios" lazy>
+          <ScenarioInfo scenarios={scenarioList} codeOf={codeOf} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} period={data!.period} />
+        </DashboardSection>}
         {shows('assessment') && <DashboardSection workspace="assessment">
         {progress}
         {failures.length > 0 && <details open className="ab-progress" role="alert"><summary>Unvollständige Auswertung: {failed} Szenarien konnten nicht geladen werden.</summary><ul>{failures.map(message => <li key={message}>{message}</li>)}</ul></details>}
@@ -263,14 +271,62 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
               {calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}
             </div>
           </SectionCard>
+          {selectedScenario && <ErrorBoundary label="Network state matrix">
+            <Suspense fallback={null}>
+              <StateMatrix scenarioId={selectedScenario.scenario.id} label={`${selectedScenario.code} ${selectedScenario.scenario.name}`} lines={data!.lines} buses={buses}
+                switchedOff={selectedScenario.scenario.outaged_element_ids} />
+            </Suspense>
+          </ErrorBoundary>}
+          <ErrorBoundary label="Verdict per grid">
+            <Suspense fallback={null}>
+              <GridScenarioMatrix scenarios={scenarioList} lines={data!.lines} buses={buses} codeOf={codeOf} />
+            </Suspense>
+          </ErrorBoundary>
 
         </DashboardSection>}
-        {shows('scenarios') && <DashboardSection workspace="scenarios" lazy>
-          <ScenarioInfo scenarios={scenarioList} codeOf={codeOf} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} period={data!.period} />
-        </DashboardSection>}
         {shows('outages') && <DashboardSection workspace="outages" lazy>
-          <Suspense fallback={<p>Freischaltungsbewertung wird geladen …</p>}><ScenarioOverview scenarios={full.scenarios} assessments={assessments} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} /></Suspense>
           <ScenarioDetails scenarios={full.scenarios} selectedId={selectedId} onSelect={setSelected} />
+        </DashboardSection>}
+        {shows('loading') && <DashboardSection workspace="loading" lazy>
+          <ErrorBoundary label="Verdict per scenario">
+            <Suspense fallback={null}><ScenarioVerdicts scenarios={full.scenarios} assessments={assessments} /></Suspense>
+          </ErrorBoundary>
+          <ErrorBoundary label="Distribution">
+            <Suspense fallback={<div className="ab-empty" aria-busy>Loading the distribution …</div>}>
+              <DistributionCharts scenarioIds={scenarioList.map(scenario => scenario.id)} />
+            </Suspense>
+          </ErrorBoundary>
+          <ErrorBoundary label="Change against REF">
+            <Suspense fallback={null}>
+              <ChangeDistribution scenarioIds={scenarioList.map(scenario => scenario.id)} />
+            </Suspense>
+          </ErrorBoundary>
+
+          <p className="ab-sub">Matrizen, sortierbare Tabellen und Referenzdiagramme stehen im Szenariovergleich. Betriebsmitteldetails öffnen einzelne Zeitreihen.</p>
+        </DashboardSection>}
+        {shows('assets') && <DashboardSection workspace="assets" lazy>
+          <ErrorBoundary label="Asset">
+            <Suspense fallback={<div className="ab-empty" aria-busy>Loading asset view …</div>}>
+              <AssetExplorer items={assetItems} defaultId={worstBranch} codes={scenarioCodes} requested={assetRequest} />
+            </Suspense>
+          </ErrorBoundary>
+        </DashboardSection>}
+        {shows('network') && <DashboardSection workspace="network" lazy>
+          {selectedScenario && <>
+            <div className="ab-toolbar">
+              <label className="ab-chips">Scenario for network view
+                <select className="ab-control" value={selectedScenario.scenario.id} onChange={e => setSelected(e.target.value)}>
+                  {full.scenarios.map(({ code, scenario }) => <option key={scenario.id} value={scenario.id}>{code} {scenario.name}</option>)}
+                </select>
+              </label>
+              <TimeRangeControl />
+            </div>
+            <ErrorBoundary label="Network at a time">
+              <Suspense fallback={<div className="ab-empty" aria-busy>Loading network view …</div>}>
+                <TimePointView scenarioId={selectedScenario.scenario.id} label={`${selectedScenario.code} ${selectedScenario.scenario.name}`} refreshKey={refreshKey} onPickAsset={pickAsset} />
+              </Suspense>
+            </ErrorBoundary>
+          </>}
         </DashboardSection>}
         {shows('compare') && <DashboardSection workspace="compare" lazy>
             {reference && <><p className="ab-sub">Gewählte Referenz: {scenarioList.find(s => s.id === reference)?.name ?? reference}. Der technische Freischaltungsentscheid behält seine native REF-Basis.</p>{(comparisons ?? scenarioList.map(s => s.id)).filter(id => id !== reference).map(id => <SectionCard key={`${reference}|${id}`} title={`Referenzvergleich · ${scenarioList.find(s => s.id === id)?.name ?? id}`} defaultOpen={false}><ElementComparison a={reference} b={id} /></SectionCard>)}</>}
@@ -307,41 +363,6 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
               </Suspense>
             </OnDemandPanel>
         </DashboardSection>}
-        {shows('loading') && <DashboardSection workspace="loading" lazy>
-          {selectedScenario && (
-            <ErrorBoundary label="Loading profile">
-              <Suspense fallback={<div className="ab-empty" aria-busy>Loading profile …</div>}>
-                <ScenarioProfile scenarioId={selectedScenario.scenario.id} label={`${selectedScenario.code} ${selectedScenario.scenario.name}`} refreshKey={refreshKey} />
-              </Suspense>
-            </ErrorBoundary>
-          )}
-
-          <p className="ab-sub">Matrizen, sortierbare Tabellen und Referenzdiagramme stehen im Szenariovergleich. Betriebsmitteldetails öffnen einzelne Zeitreihen.</p>
-        </DashboardSection>}
-        {shows('assets') && <DashboardSection workspace="assets" lazy>
-          <ErrorBoundary label="Asset">
-            <Suspense fallback={<div className="ab-empty" aria-busy>Loading asset view …</div>}>
-              <AssetExplorer items={assetItems} defaultId={worstBranch} codes={scenarioCodes} requested={assetRequest} />
-            </Suspense>
-          </ErrorBoundary>
-        </DashboardSection>}
-        {shows('network') && <DashboardSection workspace="network" lazy>
-          {selectedScenario && <>
-            <div className="ab-toolbar">
-              <label className="ab-chips">Scenario for network view
-                <select className="ab-control" value={selectedScenario.scenario.id} onChange={e => setSelected(e.target.value)}>
-                  {full.scenarios.map(({ code, scenario }) => <option key={scenario.id} value={scenario.id}>{code} {scenario.name}</option>)}
-                </select>
-              </label>
-              <TimeRangeControl />
-            </div>
-            <ErrorBoundary label="Network at a time">
-              <Suspense fallback={<div className="ab-empty" aria-busy>Loading network view …</div>}>
-                <TimePointView scenarioId={selectedScenario.scenario.id} label={`${selectedScenario.code} ${selectedScenario.scenario.name}`} refreshKey={refreshKey} onPickAsset={pickAsset} />
-              </Suspense>
-            </ErrorBoundary>
-          </>}
-        </DashboardSection>}
         {shows('voltage') && <DashboardSection workspace="voltage" lazy>
             {buses.length > 0 && (
               <OnDemandPanel
@@ -362,6 +383,10 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
         </DashboardSection>}
         {shows('redispatch') && <DashboardSection workspace="redispatch" lazy>
           <RedispatchComparison revision={refreshKey} visibleIds={costScenarioIds} />
+          <ErrorBoundary label="Redispatch profile"><RedispatchProfile revision={refreshKey} /></ErrorBoundary>
+          <ErrorBoundary label="Technical verdict and cost">
+            <TechnicalEconomicTable scenarios={scenarioList} assessments={assessments} lines={data!.lines} codeOf={codeOf} revision={refreshKey} />
+          </ErrorBoundary>
           <p className="ab-sub">Kosten beruhen ausschließlich auf explizit importierten Energiemengen und Preisen. Ohne Lieferung bleiben Mengen und Kosten unbekannt.</p>
           <a className="ab-chip" href={`/network?${new URLSearchParams({ analysis: readParam('analysis') ?? '', layer: 'cost', ...(selectedId ? { scenario: selectedId } : {}) })}`}>Stündliche Mengen, Kraftwerkstabelle und Redispatch-Import öffnen</a>
         </DashboardSection>}

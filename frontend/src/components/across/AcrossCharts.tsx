@@ -333,7 +333,7 @@ export function LodfChart({ lines, scenarios, hasLodf }: { lines: LineStats[]; s
         { ...zoomSlider(theme), yAxisIndex: 0, right: 4, width: 14 },
       ],
       xAxis: xValue(theme, '', { min: 0, max: xMax, name: '|LODF|', nameLocation: 'middle', nameGap: 24, nameTextStyle: { color: theme.mutedText }, axisLabel: { color: theme.mutedText, fontSize: 10, formatter: (v: number) => fmtLodf(v) } }),
-      yAxis: xValue(theme, '', { min: yMin, max: yMax, name: 'Δ Loading (pp)', nameTextStyle: { color: theme.mutedText, align: 'left' }, axisLabel: { color: theme.mutedText, fontSize: 10, formatter: (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)}` } }),
+      yAxis: xValue(theme, '', { min: yMin, max: yMax, name: 'Δ loading, same time (pp)', nameTextStyle: { color: theme.mutedText, align: 'left' }, axisLabel: { color: theme.mutedText, fontSize: 10, formatter: (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)}` } }),
       // One point per line and scenario: tens of thousands on a large grid. The points are plain [x, y] pairs with the
       // colour from a callback; an option object per point would make ECharts build a model for every point, on every
       // update (theme, filter). The few labels sit on an invisible copy of their points on top.
@@ -388,7 +388,7 @@ export function LodfBarsChart({ lines, scenarios, hasLodf }: { lines: LineStats[
           return [
             `<strong>${escapeHtml(r.name)}</strong>`,
             `LODF: <strong>${r.lodf > 0 ? '+' : ''}${fmtLodf(r.lodf)}</strong> (share of the lost flow it takes over; the sign is the direction)`,
-            `Loading: ${fmtPct(r.value)} · Δ Loading: ${fmtPp(r.delta)}`,
+            `Loading: ${fmtPct(r.value)} · Δ loading at the same time: ${fmtPp(r.delta)}`,
           ].join('<br/>');
         },
       },

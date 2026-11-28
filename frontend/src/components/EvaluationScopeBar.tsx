@@ -5,7 +5,9 @@ import { analysisParams, useAnalysis } from '../hooks/useAnalysis';
 import { useGridFilter } from '../hooks/useGridFilter';
 import { FULL_SCOPE, gridLabel, isNarrowed, type GridInfo } from '../util/grids';
 import { useScenarioSelection } from '../hooks/useScenarioSelection';
-import TimeRangeControl from './TimeRangeControl';
+import TimeScope, { type WindowChoice } from './TimeScope';
+import { setTimeRange, useTimeRange } from '../hooks/useTimeRange';
+import { isWhole, WHOLE_PERIOD } from '../util/timeRange';
 import { gridlens } from '../api/gridlens';
 
 interface Option<T> { value: T; label: string; count?: number }
@@ -80,7 +82,8 @@ export default function EvaluationScopeBar({ refreshKey, scenarioSelect = true }
   const selection = useScenarioSelection();
   const [grids, setGrids] = useState<{ key: string; items: GridInfo[] } | null>(null);
   const [levels, setLevels] = useState<{ key: string; items: { kv: number; elements: number }[] } | null>(null);
-  const [cases, setCases] = useState<{ key: string; items: { id: string; name: string; qds?: boolean }[] } | null>(null);
+  const [cases, setCases] = useState<{ key: string; items: { id: string; name: string; qds?: boolean; outages?: { name: string; equipment_name: string | null; start: number | null; end: number | null }[] }[] } | null>(null);
+  const range = useTimeRange();
   const [n1Cases, setN1Cases] = useState<{ key: string; items: { id: string; name: string }[] } | null>(null);
   const key = `${analysis}|${refreshKey}`;
   useEffect(() => {
@@ -90,7 +93,7 @@ export default function EvaluationScopeBar({ refreshKey, scenarioSelect = true }
       .then((r) => setGrids({ key, items: Array.isArray(r.data) ? r.data : [] })).catch(() => undefined);
     api.get<{ kv: number; elements: number }[]>('/voltage-levels', { params, signal: controller.signal })
       .then((r) => setLevels({ key, items: Array.isArray(r.data) ? r.data : [] })).catch(() => undefined);
-    api.get<{ scenarios: { id: string; name: string; qds?: boolean }[] }>('/across-scenarios/index', { params, signal: controller.signal })
+    api.get<{ scenarios: { id: string; name: string; qds?: boolean; outages?: { name: string; equipment_name: string | null; start: number | null; end: number | null }[] }[] }>('/across-scenarios/index', { params, signal: controller.signal })
       .then((r) => setCases({ key, items: r.data.scenarios ?? [] })).catch(() => undefined);
     // The index marks n-1-only scenarios (qds false); native n-1 cases without a scenario record come from the sweeps.
     gridlens.sweeps(analysis, controller.signal)
@@ -108,6 +111,9 @@ export default function EvaluationScopeBar({ refreshKey, scenarioSelect = true }
     const swept = n1Cases?.key === key ? n1Cases.items.filter((x) => !listed.some((c) => c.id === x.id)) : [];
     return [...own, ...swept];
   }, [listed, n1Cases, key]);
+  const windows = useMemo<WindowChoice[]>(() => (caseItems ?? []).flatMap((c, i) => (c.outages ?? [])
+    .filter((o) => o.start !== null && o.end !== null)
+    .map((o) => ({ label: `S${String(i + 1).padStart(2, '0')} · ${o.equipment_name ?? o.name}`, start: o.start as number, end: o.end as number }))), [caseItems]);
   return (
     <>
       {scenarioSelect && <label className="global-filter"><span className="grid-form-label">Szenario · Übersicht &amp; Details</span><select className="grid-form-input" aria-label="Globales Szenario" value={selection.scenario ?? ''} onChange={e => selection.setScenario(e.target.value || null)}>
@@ -123,21 +129,21 @@ export default function EvaluationScopeBar({ refreshKey, scenarioSelect = true }
       <ExcludeList label="Cases" noun="cases" loading={!caseItems} excluded={scope.cases}
         options={(caseItems ?? []).map((c, i) => ({ value: c.id, label: `S${String(i + 1).padStart(2, '0')} · ${c.name}` }))}
         onChange={(next) => setScope({ ...scope, cases: next })} />
-      <details className="global-filter__advanced"><summary className="ab-chip">Referenz, Vergleich & Zeit</summary><div className="global-filter__panel">
+      <TimeScope windows={windows} />
+      <details className="global-filter__advanced"><summary className="ab-chip">Referenz, Vergleich & Auflösung</summary><div className="global-filter__panel">
         <label className="global-filter"><span className="grid-form-label">Referenz für Szenariovergleich</span><select className="grid-form-input" value={selection.reference ?? ''} onChange={e => selection.setReference(e.target.value || null)} aria-label="Referenzszenario"><option value="">Native REF je Fall</option>{(caseItems ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <ExcludeList label="Vergleichsszenarien" noun="Vergleichsfälle" loading={!caseItems}
           options={(caseItems ?? []).map(c => ({ value: c.id, label: c.name }))}
           excluded={selection.comparisons !== null ? (caseItems ?? []).filter(c => !selection.comparisons?.includes(c.id)).map(c => c.id) : []}
           onChange={excluded => selection.setComparisons(excluded.length ? (caseItems ?? []).filter(c => !excluded.includes(c.id)).map(c => c.id) : null)} />
-        <TimeRangeControl />
         <label className="global-filter"><span className="grid-form-label">Zielauflösung · Zeitverläufe</span><select className="grid-form-input" aria-label="Globale Zeitauflösung" value={selection.resolution} onChange={e => selection.setResolution(Number(e.target.value))}><option value={0}>Native / automatische Darstellung</option><option value={60}>1 Stunde</option><option value={240}>4 Stunden</option><option value={1440}>1 Tag</option></select></label>
-        <p className="ab-sub">Zeitraum und Auflösung steuern Zeitverläufe und Kontingenzabfragen. Gesamtbewertung und Kostenübersicht beziehen sich auf den gesamten gespeicherten Lauf. Die technische Bewertung behält die gespeicherte native REF. Custom Charts verwenden eigene Einstellungen.</p>
+        <p className="ab-sub">Die Auflösung steuert die Zeitverläufe. Der Zeitraum steht als eigener Filter in der Leiste und gilt für die gesamte Bewertung. Die technische Bewertung behält die gespeicherte native REF. Custom Charts verwenden eigene Einstellungen.</p>
       </div></details>
-      {isNarrowed(scope) && (
+      {(isNarrowed(scope) || !isWhole(range)) && (
         <div className="flex flex-col">
           <span aria-hidden className="mb-1 block h-4 text-xs">&nbsp;</span>
-          <button type="button" className="ab-chip h-10" onClick={() => setScope(FULL_SCOPE)}
-            title="Evaluate every grid, voltage level and case again">Evaluate everything</button>
+          <button type="button" className="ab-chip h-10" onClick={() => { setScope(FULL_SCOPE); setTimeRange(WHOLE_PERIOD); }}
+            title="Evaluate every grid, voltage level and case over the whole period again">Evaluate everything</button>
         </div>
       )}
     </>

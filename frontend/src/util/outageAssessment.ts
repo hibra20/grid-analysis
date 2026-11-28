@@ -68,7 +68,10 @@ export function causeOf(cell: AcrossCell | undefined): Cause | null {
   const base = cell.window_base;
   if (base === null) return 'unknown';
   if (base <= LOADING_LIMITS.overload) return 'caused';
-  return (cell.delta ?? 0) >= ASSESSMENT.aggravationPp ? 'aggravated' : 'preexisting';
+  // Aggravated only by a coincident increase: the same time step in the case and in REF. The difference of the two
+  // window maxima (maxima_delta) may compare different times and proves nothing.
+  const increase = cell.delta_up !== undefined ? cell.delta_up : cell.delta;
+  return (increase ?? 0) >= ASSESSMENT.aggravationPp ? 'aggravated' : 'preexisting';
 }
 
 // -- Convergence -------------------------------------------------------------------
@@ -89,7 +92,8 @@ const FAILED_STATUSES = ['failed', 'not_converged', 'incomplete', 'partial'];
 export function convergenceOf(scenario: AcrossScenario): Convergence {
   if (FAILED_STATUSES.includes(scenario.status ?? '')) return 'not-converged';
   const runs = [scenario.quality?.REF, scenario.quality?.OUTAGE];
-  if (runs.some((q) => q && ((q.not_converged ?? 0) > 0 || q.steps_with_missing > 0))) return 'not-converged';
+  // Time steps the study expects but the run has no row for make the result incomplete as well: no positive verdict.
+  if (runs.some((q) => q && ((q.not_converged ?? 0) > 0 || q.steps_with_missing > 0 || (q.missing_steps ?? 0) > 0))) return 'not-converged';
   if (runs.some((q) => !q || q.not_converged === null || q.not_converged === undefined)) return 'unassessable';
   if (runs.some((q) => q?.convergence_source !== 'solver')) return 'unassessable';
   return 'converged';
@@ -112,7 +116,7 @@ export function busBand(bus: AcrossBus): [number | null, number | null] | null {
   return bus.limits;
 }
 
-const marginOf = (range: [number, number], limits: [number | null, number | null]): number | null => {
+export const marginOf = (range: [number, number], limits: [number | null, number | null]): number | null => {
   const [lower, upper] = limits;
   const distances: number[] = [];
   if (lower !== null) distances.push(range[0] - lower);
@@ -129,8 +133,14 @@ export function voltageResult(bus: AcrossBus, cell: AcrossBusCell | undefined): 
   // Without a REF range the violation stands, but its cause cannot be told.
   const refMargin = cell.ref ? marginOf(cell.ref, band) : null;
   if (refMargin === null) return { state: 'violated', cause: 'unknown', margin };
-  const cause: Cause = refMargin >= 0 ? 'caused'
-    : margin < refMargin - ASSESSMENT.voltageAggravationPu ? 'aggravated' : 'preexisting';
+  // Aggravated only by a change at the same time step towards the violated side of the band; servers without the
+  // coincident change fall back to the difference of the margins.
+  const below = band[0] !== null && cell.out[0] < band[0];
+  const coincident = below ? cell.delta_down : cell.delta_up;
+  const worse = coincident !== undefined
+    ? (coincident !== null && (below ? -coincident : coincident) > ASSESSMENT.voltageAggravationPu)
+    : margin < refMargin - ASSESSMENT.voltageAggravationPu;
+  const cause: Cause = refMargin >= 0 ? 'caused' : worse ? 'aggravated' : 'preexisting';
   return { state: 'violated', cause, margin };
 }
 
