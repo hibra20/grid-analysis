@@ -1,8 +1,8 @@
-# Master-Prompt: Outage Assessment → PowerFactory-Analyseplattform
+# Master-Prompt: GridLens → PowerFactory-Analyseplattform
 
 ## 0. Auftrag und Arbeitsweise
 
-Erweitere das **bestehende** Outage-Assessment-Dashboard in diesem Repository schrittweise zu einer
+Erweitere die **bestehende** GridLens-Anwendung in diesem Repository schrittweise zu einer
 performanten Analyseplattform für Berechnungsergebnisse aus DIgSILENT PowerFactory (und später externen,
 CGMES-basierten Tools). **Kein Neubau:** Backend, Datenbank-Layout, Import-Bridge, Frontend und Tests in diesem
 Repository sind die Basis. Ersetze eine vorhandene Komponente nur, wenn ein Benchmark oder eine Anforderung
@@ -26,7 +26,7 @@ Lies vor jeder Planung diese Dateien: `README.md`, `docs/GRIDLENS.md`, `docs/DAT
 
 - Einstieg: `powerfactory/start_assessment.py` (ComPython in PowerFactory 2026, nur Standardbibliothek).
 - Ablauf: Vorabprüfung (Ordner schreibbar, ≥ 2 GB frei, DB-Schema) → Dashboard-Server startet im Hintergrund →
-  **Case Manager** von GridLensAssessment `main.py` 8.1 (tkinter) → REF- und Fall-QDS, n-1 und (n-1)' nativ in
+  **Case Manager** des integrierten GridLens-PowerFactory-Moduls → REF- und Fall-QDS, n-1 und (n-1)' nativ in
   PowerFactory → Wiederherstellung aller geänderten Einstellungen (verifiziert) → Import.
 - `powerfactory/gridlens_runtime.py` ist eine Kopie von main.py mit **einem** Hook (`result_consumer`) nach der
   Wiederherstellung, statt Report-Auswertung und PDF. Pflege laut `powerfactory/SOURCE.md`.
@@ -54,8 +54,9 @@ Lies vor jeder Planung diese Dateien: `README.md`, `docs/GRIDLENS.md`, `docs/DAT
 - Zusammenfassung: Key figures (KPIs), Bewertung je Szenario, Lastprofil, Szenariodetails, Spannungsmatrix,
   Betriebsmittel×Szenario-Matrix, Vergleichs-Charts, Detailtabelle (virtualisiert), **n-1-Auswertung (Vorher → Nachher, Sankey)**
   (je Leitung: Auslastung vor/nach n-1 und auslösender Ausfall).
-- „Added charts“: 20 Vorlagen in 5 Kategorien (Zeitreihen, Verteilung inkl. Boxplot/Dauerlinie,
-  Grenzwerte, Korrelation inkl. 3D, Szenariobewertung), PNG-Export.
+- „Added charts“: 23 konsolidierte Vorlagen in fünf fachlichen Kategorien. Serverbasierte vollständige
+  Zeitgewichtung, Violin/Boxplot, Profile, Kalender, Episoden, Hexbin, Kontingenzen und Redispatch-Diagramme,
+  modale Erklärungen, verschiebbare und skalierbare Karten, PNG-Export. Methodik: [CUSTOM_CHARTS.md](CUSTOM_CHARTS.md).
 - Filter: Grid, Szenario, Betriebsmittel, Messgröße, Betriebsmittelart. Ansicht wird lokal gespeichert
   (`frontend/src/util/savedView.ts`). Hell/Dunkel. Fortschrittsbanner während der Rechnung.
 - Grenzwerte/Bänder zentral in `frontend/src/config/`; die Bridge zählt n-1-Verletzungen mit den
@@ -220,9 +221,9 @@ Geprüft in Phase 1 (2026-11-07) gegen den Code; Diagramme, Messwerte und Belege
 | n-1-Auswertung | **umgebaut (2026-11-15):** Arbeitsbereich „n-1 review“ und „Add chart“: Vorher → Nachher je Paar „überlastete Leitung ← Ausfall“ und Sankey Ausfall → überlastete Leitungen; der Gantt ist entfernt | Zeitverlauf eines Paars per Klick, Spannung |
 | Zeitpunkt-Ansicht (Netzzustand zu t) | **vorhanden (Phase 3):** Zeitverlauf je Szenario gegen REF, kritische Zeitpunkte, alle Elemente zu t (seitenweise, CSV); Verdichtung `pf_run_times` beim Import | Zeitverlauf bei 15-min-Daten reduziert ausliefern |
 | Asset-Explorer | **vorhanden (Phase 3):** Stammdaten, Kennzahlen je Szenario, n-1 je Fall, Zeitreihe gegen REF, CSV | Vergleich eines Assets über mehrere Analysen |
-| Globale Filter (Analyse, Referenz, Szenario, Zeitraum, Zeitpunkt, Grid, Spannungsebene, Asset-Typ, Variable, Status) | vorhanden: Analyse, Grid, **Spannungsebene (Phase 3)**, Szenario, Betriebsmittel, Messgröße, Art; Zeitpunkt in der Zeitpunkt-Ansicht; **Phase 3b:** Berechnungsstatus (alle / vollständig / mit Problemen) und Zeitraum (UTC) für Zeitverlauf und Asset-Zeitreihe, beide in der Adresse | Zeitraum auch für n-1-n-1-Diagramme und „Added charts“ |
+| Globale Filter (Analyse, Referenz, Szenario, Zeitraum, Zeitpunkt, Grid, Spannungsebene, Asset-Typ, Variable, Status) | vorhanden: Analyse, Grid, **Spannungsebene (Phase 3)**, Szenario, Betriebsmittel, Messgröße, Art; Zeitpunkt in der Zeitpunkt-Ansicht; **Phase 3b:** Berechnungsstatus (alle / vollständig / mit Problemen) und Zeitraum (UTC) für Zeitverlauf und Asset-Zeitreihe, beide in der Adresse | Zeitraum für „Added charts“ umgesetzt; native Sonderfälle siehe CUSTOM_CHARTS.md |
 | Bookmarks für Filter/Layouts | **vorhanden (Phase 3b):** benannte Bookmarks (Analyse gepinnt, Grid, Spannungsebene, Szenario), als Link und als Datei teilbar; die Adresszeile ist immer die aktuelle Ansicht | Abschnitt und Diagramm-Layout im Bookmark |
-| Diagramme konfigurierbar, PNG-Export | **vorhanden (Phase 3):** 20 Vorlagen, PNG für jedes Diagramm, CSV für Detailtabelle, Zeitpunkt und Asset, JSON für das Restore-Paket | CSV der Diagrammdaten in „Added charts“ |
+| Diagramme konfigurierbar, PNG-Export | **erweitert (28.11.2026):** 23 konsolidierte Vorlagen mit Erklärungen und Migration, PNG für jedes Diagramm, CSV für Detailtabelle, Zeitpunkt und Asset, JSON für das Restore-Paket | CSV der Diagrammdaten in „Added charts“ |
 | Fehlende Werte sichtbar, Downsampling erhält Spitzen | **behoben (Phase 2):** Lücken mit Zustand, `MINMAX` als Standard, Zustandskatalog `/states` | Anzeige des Zustands im Tooltip (Phase 3) |
 | Last- und Erzeugungsanalyse | **per API:** Last, Erzeugung, Saldo, Gebietsflüsse und Transit gegen REF bei aufgezeichneter Wirkleistung (`docs/AREAS.md`) | Gruppierung nach PowerFactory-Areas/-Zonen und Erzeugungstyp |
 | Grenzwerte konfigurierbar | **vorhanden (Phase 3b):** Dialog „Limits“ (Lastbänder, Spannungsband, Abstand, Reserve, Verschärfung), je Browser; Quelle im Dialog benannt | zentral für alle Nutzer (nur mit E1) |

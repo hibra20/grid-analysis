@@ -148,7 +148,7 @@ test('navigation outline follows the reading order of an GridLens assessment, wi
   const sections = summarySections(analyse(data), 2);
   const expected: string[] = [
     SUMMARY_IDS.kpis, SUMMARY_IDS.verdicts, SUMMARY_IDS.details,
-    SUMMARY_IDS.voltage, SUMMARY_IDS.heatmap, SUMMARY_IDS.charts,
+    SUMMARY_IDS.voltage, SUMMARY_IDS.heatmap, SUMMARY_IDS.charts, SUMMARY_IDS.table,
   ];
   // Further sections may be added; the listed ones keep their relative reading order.
   assert.deepEqual(sections.map((s) => s.id).filter((id) => expected.includes(id)), expected);

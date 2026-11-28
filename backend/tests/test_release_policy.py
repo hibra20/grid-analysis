@@ -213,6 +213,113 @@ def test_unverified_candidate_cannot_trigger_remote_publish(
         release.publish(product, archive)
 
 
+@pytest.fixture
+def publication(product, tmp_path, monkeypatch):
+    head = "a" * 40
+    monkeypatch.setattr(release, "repository_policy", lambda root: None)
+    monkeypatch.setattr(
+        release,
+        "git_output",
+        lambda root, *args: (
+            "" if args[0] == "status" else "unknown" if args[0] == "rev-list" else head
+        ),
+    )
+    monkeypatch.setattr(release, "verify_extracted_runtime", lambda *args: None)
+    archive = release.build(
+        product,
+        tmp_path / "out",
+        verified=True,
+        quality_source=release.source_state(product),
+    )
+    calls = []
+    state = {"existing": "", "fail_lookup": False}
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command[:3] == ["gh", "api", "repos/{owner}/{repo}/releases"]:
+            if state["fail_lookup"]:
+                raise subprocess.CalledProcessError(1, command)
+            return subprocess.CompletedProcess(command, 0, stdout=state["existing"])
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(release.subprocess, "run", run)
+    return product, archive, calls, state
+
+
+def test_new_release_tags_the_tested_commit_using_github_token(publication):
+    root, archive, calls, _ = publication
+    release.publish(root, archive, skip_existing=True)
+    assert [
+        "gh",
+        "api",
+        "repos/{owner}/{repo}/git/refs",
+        "-f",
+        "ref=refs/tags/v1.2.3",
+        "-f",
+        "sha=" + "a" * 40,
+    ] in calls
+    create = next(
+        command for command in calls if command[:3] == ["gh", "release", "create"]
+    )
+    assert create[3:7] == [
+        "v1.2.3",
+        str(archive),
+        str(archive.with_suffix(".sha256")),
+        str(archive.with_suffix(".manifest.json")),
+    ]
+    assert "--verify-tag" in create
+    assert all(command[0] == "gh" for command in calls)
+
+
+def test_existing_version_is_reported_without_any_remote_write(
+    publication, tmp_path, monkeypatch
+):
+    root, archive, calls, state = publication
+    state["existing"] = json.dumps(
+        {"draft": False, "html_url": "https://example.test/v1.2.3"}
+    )
+    summary = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    release.publish(root, archive, skip_existing=True)
+    assert len(calls) == 2
+    assert "already published" in summary.read_text()
+    assert "Bump the product version" in summary.read_text()
+
+
+@pytest.mark.parametrize("draft,skip_existing", [(True, True), (False, False)])
+def test_existing_release_is_never_overwritten(publication, draft, skip_existing):
+    root, archive, calls, state = publication
+    state["existing"] = json.dumps(
+        {"draft": draft, "html_url": "https://example.test/release"}
+    )
+    with pytest.raises(SystemExit, match="Refusing to overwrite"):
+        release.publish(root, archive, skip_existing=skip_existing)
+    assert len(calls) == 2
+
+
+def test_remote_lookup_error_aborts_before_creating_tag(publication):
+    root, archive, calls, state = publication
+    state["fail_lookup"] = True
+    with pytest.raises(subprocess.CalledProcessError):
+        release.publish(root, archive, skip_existing=True)
+    assert len(calls) == 2
+
+
+def test_unreleased_tag_at_another_commit_cannot_be_published(publication, monkeypatch):
+    root, archive, calls, _ = publication
+    original = release.git_output
+    monkeypatch.setattr(
+        release,
+        "git_output",
+        lambda root, *args: (
+            "b" * 40 if args[0] == "rev-list" else original(root, *args)
+        ),
+    )
+    with pytest.raises(SystemExit, match="different commit"):
+        release.publish(root, archive, skip_existing=True)
+    assert len(calls) == 2
+
+
 def test_same_inputs_produce_identical_zip_bytes(product, tmp_path, monkeypatch):
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "1735689600")
     first = release.build(product, tmp_path / "a", candidate=True)

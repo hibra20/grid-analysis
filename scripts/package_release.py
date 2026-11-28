@@ -498,7 +498,7 @@ def build(
     return paths[0]
 
 
-def publish(root=ROOT, target=None):
+def publish(root=ROOT, target=None, *, skip_existing=False):
     repository_policy(root)
     product, _ = versions(root)
     if git_output(root, "status", "--porcelain") != "":
@@ -525,26 +525,52 @@ def publish(root=ROOT, target=None):
     ).read_text().split()[0] != sha256(archive):
         raise SystemExit("Missing or mismatched checksum file.")
     tag = "v" + product
-    tag_commit = git_output(root, "rev-list", "-n", "1", tag)
     head = git_output(root, "rev-parse", "HEAD")
-    if tag_commit not in ("unknown", head):
-        raise SystemExit("Version tag belongs to a different commit.")
     subprocess.run(["gh", "auth", "status"], cwd=root, check=True)
     existing = subprocess.run(
-        ["gh", "release", "view", tag],
+        [
+            "gh",
+            "api",
+            "repos/{owner}/{repo}/releases",
+            "--paginate",
+            "--jq",
+            f'.[] | select(.tag_name == "{tag}")',
+        ],
         cwd=root,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        check=True,
+        capture_output=True,
+        text=True,
     )
-    if existing.returncode == 0:
+    if existing.stdout.strip():
+        published = json.loads(existing.stdout)
+        if skip_existing and not published["draft"]:
+            message = (
+                f"{tag} is already published: {published['html_url']}. "
+                "Existing assets are unchanged. Bump the product version for a new release."
+            )
+            print(message)
+            if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+                with Path(summary).open("a", encoding="utf-8") as stream:
+                    stream.write(message + "\n")
+            return
         raise SystemExit("GitHub Release already exists. Refusing to overwrite.")
+    tag_commit = git_output(root, "rev-list", "-n", "1", tag)
+    if tag_commit not in ("unknown", head):
+        raise SystemExit("Version tag belongs to a different commit.")
     if tag_commit == "unknown":
         subprocess.run(
-            ["git", "tag", "-a", tag, "-m", f"{PRODUCT_TITLE} {product}"],
+            [
+                "gh",
+                "api",
+                "repos/{owner}/{repo}/git/refs",
+                "-f",
+                f"ref=refs/tags/{tag}",
+                "-f",
+                f"sha={head}",
+            ],
             cwd=root,
             check=True,
         )
-        subprocess.run(["git", "push", "origin", tag], cwd=root, check=True)
     command = [
         "gh",
         "release",
@@ -569,6 +595,11 @@ def publish(root=ROOT, target=None):
             ]
         )
     subprocess.run(command, cwd=root, check=True)
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(summary).open("a", encoding="utf-8") as stream:
+            stream.write(
+                f"Published **{tag}** with runtime ZIP, checksum and inventory.\n"
+            )
 
 
 def main():
@@ -585,15 +616,18 @@ def main():
         action.add_argument("--" + flag, action="store_true")
     parser.add_argument("--wheelhouse", action="store_true")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--skip-existing", action="store_true")
     parser.add_argument("--out-dir", type=Path)
     args = parser.parse_args()
+    if args.skip_existing and not args.publish:
+        parser.error("--skip-existing requires --publish")
     if args.inventory:
         versions(ROOT)
         repository_policy(ROOT)
         print("\n".join(str(relative) for _, relative in files(ROOT)))
         return
     if args.publish:
-        publish(ROOT)
+        publish(ROOT, skip_existing=args.skip_existing)
         return
     if args.build_publish and git_output(ROOT, "status", "--porcelain") != "":
         raise SystemExit(

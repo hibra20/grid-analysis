@@ -31,6 +31,7 @@ const StateMatrix = lazy(() => import('./StateMatrix'));
 const ScenarioVerdicts = lazy(() => import('./ScenarioVerdicts'));
 const VoltageMatrix = lazy(() => import('./VoltageMatrix'));
 const LineScenarioHeatmap = lazy(() => import('./LineScenarioHeatmap'));
+const LineSummaryTable = lazy(() => import('./LineSummaryTable'));
 
 const HELP_KEY = 'across-help';
 const COMPARISON_SIZES = [12, 25, 50, 100];
@@ -293,6 +294,14 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
             >
               <Suspense fallback={<CoffeeLoader size="md" label="Loading equipment matrix …" />}>
                 <LineScenarioHeatmap lines={analysis.lines} scenarios={analysis.scenarios} selectedId={selectedId} onSelect={setSelected} />
+              </Suspense>
+            </OnDemandPanel>
+            <OnDemandPanel
+              title="Detailed equipment table"
+              description="Every calculated value and scenario relationship for audit or export work."
+            >
+              <Suspense fallback={<CoffeeLoader size="md" label="Loading detail table …" />}>
+                <LineSummaryTable lines={analysis.lines} scenarios={analysis.scenarios} hasLodf={data!.has_lodf} periodHours={periodHours} />
               </Suspense>
             </OnDemandPanel>
         </DashboardSection>}

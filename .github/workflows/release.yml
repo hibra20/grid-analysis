@@ -107,11 +107,16 @@ jobs:
           retention-days: 30
 
   publish:
-    name: Publish version tag
-    if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') && github.event_name != 'pull_request'
+    name: Publish GitHub Release
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: gridlens-release-publication
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -130,4 +135,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: python scripts/package_release.py --publish
+        run: python scripts/package_release.py --publish --skip-existing

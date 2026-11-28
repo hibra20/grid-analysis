@@ -531,6 +531,7 @@ export const SUMMARY_IDS = {
   charts: 'across-charts',
   heatmap: 'across-heatmap',
   voltage: 'across-voltage',
+  table: 'across-table',
   details: 'across-details',
   timepoint: 'across-timepoint',
   asset: 'across-asset',
@@ -558,6 +559,7 @@ export function summarySections(
     ...(busCount > 0 ? [{ id: SUMMARY_IDS.voltage, label: 'Voltage', count: busCount }] : []),
     { id: SUMMARY_IDS.heatmap, label: 'Matrix', count: a.lines.length },
     { id: SUMMARY_IDS.charts, label: 'Comparison', count: 3 },
+    { id: SUMMARY_IDS.table, label: 'Detail table' },
   ];
 }
 
