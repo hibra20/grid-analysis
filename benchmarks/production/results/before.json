@@ -1,0 +1,74 @@
+{
+  "database": "network-stress.sqlite3",
+  "mode": "production readers; SQLite snapshot; fresh processes and warm repeats; OS cache uncontrolled; no HTTP/browser",
+  "environment": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.13 (main, Apr  7 2026, 21:09:58) [Clang 22.1.1 ]",
+    "duckdb": "2.0.1",
+    "pyarrow": "26.0.1",
+    "sqlite": "3.50.4",
+    "cpus": 10
+  },
+  "sqlite_bytes": 1518301184,
+  "measurements": {
+    "map_hours": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 1.4691699169998174,
+              "cpu_seconds": 2.850586,
+              "json_bytes": 17151991,
+              "digest": "bd13fbf180c8d2b2ab7b094ff98b36292e5200a1f06214ef7b119a629ff3576b"
+            },
+            {
+              "seconds": 1.179695584000001,
+              "cpu_seconds": 2.4475859999999994,
+              "json_bytes": 17151991,
+              "digest": "bd13fbf180c8d2b2ab7b094ff98b36292e5200a1f06214ef7b119a629ff3576b"
+            }
+          ],
+          "peak_rss_bytes": 241041408
+        },
+        {
+          "samples": [
+            {
+              "seconds": 1.536977959000069,
+              "cpu_seconds": 2.880661,
+              "json_bytes": 17151991,
+              "digest": "33a180085ef672a03fc6f6a49abc6a7724bb54ce6b87ffe97d073d5d80a8aec6"
+            },
+            {
+              "seconds": 1.1329199169995263,
+              "cpu_seconds": 2.5434650000000003,
+              "json_bytes": 17151991,
+              "digest": "33a180085ef672a03fc6f6a49abc6a7724bb54ce6b87ffe97d073d5d80a8aec6"
+            }
+          ],
+          "peak_rss_bytes": 265584640
+        },
+        {
+          "samples": [
+            {
+              "seconds": 1.8402305839990731,
+              "cpu_seconds": 2.711977,
+              "json_bytes": 17151991,
+              "digest": "297354b43a4bf5ad36a0185edba0292a53a635f21115811971a1b811bd003269"
+            },
+            {
+              "seconds": 1.0991491660024622,
+              "cpu_seconds": 2.40354,
+              "json_bytes": 17151991,
+              "digest": "297354b43a4bf5ad36a0185edba0292a53a635f21115811971a1b811bd003269"
+            }
+          ],
+          "peak_rss_bytes": 260669440
+        }
+      ],
+      "fresh_process_p50_s": 1.536977959000069,
+      "p50_s": 1.3244327504999092,
+      "p95_s": 1.8402305839990731,
+      "p99_s": 1.8402305839990731
+    }
+  }
+}
