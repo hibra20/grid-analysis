@@ -29,7 +29,11 @@ export default function ScenarioOptions({ kind, config, onChange, compact = fals
   const bus = isVoltageKind(kind);
   const { data } = useAcrossData(0, { grid: config.grid, kv: config.kv });
   const [query, setQuery] = useState('');
-  const mode = config.elementMode ?? 'auto';
+  const mode = kind === 'acrossDelta' ? 'selected' : config.elementMode ?? 'auto';
+  const modes: { id: 'auto' | 'selected'; text: string }[] = [
+    ...(kind === 'acrossDelta' ? [] : [{ id: 'auto' as const, text: `Automatic (top ${config.topN ?? 12})` }]),
+    { id: 'selected', text: `Selected${mode === 'selected' ? ` (${config.elementIds?.length ?? 0})` : ''}` },
+  ];
   const topN = config.topN ?? 12;
   const equipment = config.equipment ?? 'all';
   const chosen = useMemo(() => new Set(config.elementIds ?? []), [config.elementIds]);
@@ -62,7 +66,7 @@ export default function ScenarioOptions({ kind, config, onChange, compact = fals
         <div>
           <span className={label}>{bus ? 'Busbars' : 'Equipment'}</span>
           <div className="inline-flex overflow-hidden rounded border border-[var(--grid-border)] text-xs" role="group" aria-label="Selection mode">
-            {([['auto', `Automatic (top ${topN})`], ['selected', `Selected${mode === 'selected' ? ` (${chosen.size})` : ''}`]] as const).map(([id, text]) => (
+            {modes.map(({ id, text }) => (
               <button key={id} type="button" aria-pressed={mode === id} onClick={() => onChange({ elementMode: id })}
                 className={`px-2.5 py-1 transition-colors ${mode === id ? 'bg-[var(--grid-primary)] text-white' : 'bg-[var(--grid-control)] text-[var(--grid-text-soft)] hover:bg-[var(--grid-control-hover)]'}`}>
                 {text}

@@ -122,12 +122,11 @@ Then delete the folder `ieee39-example`. What this test does not cover: a real P
 The environment variables `OA_DATABASE`, `OA_HOST`, `OA_PORT` take precedence. The same file applies
 to the PowerShell script, the PowerFactory script and the autostart, so all use the same database.
 
-### Optional: other PCs
+### Local access
 
-Other PCs can reach the dashboard only if the server listens beyond the local PC. That is deliberately
-not set up by the installer, because it needs a Windows Firewall permission (administrator rights).
-If your IT department allows it, set `"host": "0.0.0.0"` and let IT open the port for the internal
-subnet. The server then runs read-only (see "Security"). Never forward the port to the internet.
+The application accepts loopback connections only (`127.0.0.1`, `localhost`, `::1`).
+Network bind addresses are rejected by the launchers. The API also rejects remote peers,
+foreign Host headers and browser requests from external origins. No firewall opening is needed.
 
 ## Operation and maintenance
 
@@ -151,17 +150,17 @@ subnet. The server then runs read-only (see "Security"). Never forward the port 
 | Warning "Dashboard not started: Backend is missing" or "Frontend build is missing" | the calculation still runs; only the dashboard is skipped. The message names the missing file. `frontend\dist` is not in git: run `scripts/setup.ps1 -RebuildFrontend` in this copy of the project, or use the complete release package |
 | Script reports "not writable" or "not enough free space" | check the database folder; at least 2 GB free |
 | Note "Port is in use" | another process uses the port; change `port` in the configuration |
-| Message "read-only" or 403 | intended in network mode: nobody can switch the database |
+| HTTP 403 | use the local dashboard URL; remote peers, foreign hostnames and external browser origins are rejected |
 | The database cannot be deleted or replaced | a dashboard server still has it open; run `scripts/stop-dashboard.cmd` (with autostart the task would otherwise start the server again) |
 | Server stops after logoff | without autostart the server started by the script is tied to the PowerFactory process; use `-Autostart` |
 
 ## Security
 
-- The dashboard has **no login**. By default it is reachable on this PC only.
-- When the host is not `127.0.0.1` the backend runs with `APP_ENV=production`: no database switching
-  and protective headers. The API has no write endpoints for visitors.
-- If a login is needed, put a reverse proxy with authentication in front and keep `host` at
-  `127.0.0.1`.
+- The dashboard is a local application. The launchers and API reject network access.
+- Local database selection, archive operations and imports remain available on this PC.
+- SVG maps are sanitized and cannot load external resources; dynamic tooltip text is escaped.
+- Browser security headers restrict scripts and connections to the local application.
+- Spreadsheet CSV exports neutralize formula text while preserving numeric values.
 
 ## Not verified on the real environment
 

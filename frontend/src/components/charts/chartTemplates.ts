@@ -40,7 +40,6 @@ export const ARITY_LABELS: Record<SignalArity, string> = {
 export type ChartKind =
   // Across-scenarios evaluation (no signals needed; reads the saved scenario results):
   | 'acrossLoading'
-  | 'acrossTime'
   | 'acrossDelta'
   | 'acrossLodf'
   | 'acrossLodfBars'
@@ -130,17 +129,6 @@ export const CHART_TEMPLATES: ChartTemplate[] = [
     kind: 'acrossLoading',
     name: 'Highest loading per equipment',
     question: 'Which equipment reaches the highest loading across all scenarios (base to maximum)?',
-    category: 'scenarioEvaluation',
-    measurements: [],
-    arity: 'none',
-    scenarioLevel: true,
-    needsScenarioOptions: true,
-  },
-  {
-    id: 'across-overload-time',
-    kind: 'acrossTime',
-    name: 'Overload duration (overload rate)',
-    question: 'How long and how strongly is equipment overloaded during the simulation period?',
     category: 'scenarioEvaluation',
     measurements: [],
     arity: 'none',

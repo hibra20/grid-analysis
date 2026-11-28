@@ -824,9 +824,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
         <WorkspaceRail page={page} value={workspace} onChange={setWorkspace} mapHref={mapHref} />
         <main className="workspace-main">
           <section className="analysis-context-bar" aria-label={page === 'evaluation' ? 'What the evaluation covers' : 'Calculation'}>
-            <span className="grid-form-label">{page === 'evaluation'
-              ? 'What the evaluation covers · unticked grids, voltage levels and cases are left out of every section'
-              : 'Calculation · each chart chooses its own equipment, grid and voltage level'}</span>
+            {page === 'charts' && <span className="grid-form-label">Calculation · each chart chooses its own equipment, grid and voltage level</span>}
             <div className="flex flex-wrap items-start gap-3">
               <AnalysisPicker refreshKey={refreshNonce} />
               {page === 'evaluation' && <EvaluationScopeBar refreshKey={refreshNonce} />}

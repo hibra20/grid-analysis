@@ -8,7 +8,7 @@ const scenario = CHART_TEMPLATES.filter((t) => t.scenarioLevel);
 
 test('the scenario evaluation charts are offered in "Add chart" and need no signals', () => {
   const evaluation = scenario.filter((t) => t.category === 'scenarioEvaluation');
-  assert.deepEqual(evaluation.map((t) => t.kind).sort(), ['acrossDelta', 'acrossLoading', 'acrossLodf', 'acrossLodfBars', 'acrossTime', 'acrossVoltage', 'acrossVoltageDelta']);
+  assert.deepEqual(evaluation.map((t) => t.kind).sort(), ['acrossDelta', 'acrossLoading', 'acrossLodf', 'acrossLodfBars', 'acrossVoltage', 'acrossVoltageDelta']);
   for (const template of evaluation) {
     assert.equal(template.arity, 'none');
     assert.deepEqual(template.measurements, []);

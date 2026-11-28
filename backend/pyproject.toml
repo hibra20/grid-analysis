@@ -14,10 +14,11 @@ dependencies = [
     # Raw values are stored per run in Parquet (written by the bridge) and read with DuckDB (decision E2).
     "pyarrow>=18",
     "duckdb>=1.1",
+    "certifi>=2026.10.19",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3.3,<9", "httpx>=0.28.1,<1", "ruff>=0.11,<1"]
+dev = ["pytest>=9.0.3,<10", "httpx>=0.28.1,<1", "ruff>=0.11,<1"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]

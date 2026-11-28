@@ -62,10 +62,10 @@ def test_configuration_precedence_environment_file_defaults(tmp_path, monkeypatc
     defaults = appconfig.load(tmp_path)
     assert defaults["port"] == 8765 and defaults["host"] == "127.0.0.1" and defaults["production"] is False
     assert defaults["database"] == tmp_path / "backend/data/outage-assessment.sqlite3"
-    (tmp_path / appconfig.CONFIG_NAME).write_text(json.dumps({"database": "data/x.sqlite3", "host": "0.0.0.0", "port": 9000}))
+    (tmp_path / appconfig.CONFIG_NAME).write_text(json.dumps({"database": "data/x.sqlite3", "host": "localhost", "port": 9000}))
     from_file = appconfig.load(tmp_path)
     assert from_file["database"] == tmp_path / "data/x.sqlite3"  # relative paths start at the project folder
-    assert (from_file["host"], from_file["port"], from_file["production"]) == ("0.0.0.0", 9000, True)
+    assert (from_file["host"], from_file["port"], from_file["production"]) == ("localhost", 9000, False)
     monkeypatch.setenv("OA_PORT", "9100")
     monkeypatch.setenv("OA_DATABASE", str(tmp_path / "env.sqlite3"))
     from_env = appconfig.load(tmp_path)
@@ -348,3 +348,12 @@ def test_release_build_refuses_without_the_frontend_build(tmp_path):
 
 
 
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.10"])
+def test_network_binding_is_rejected(tmp_path, host):
+    (tmp_path / appconfig.CONFIG_NAME).write_text(json.dumps({"host": host}))
+    with pytest.raises(ValueError, match="local application"):
+        appconfig.load(tmp_path)
+    with pytest.raises(ValueError, match="local only"):
+        launcher.start_dashboard(tmp_path / "unused.sqlite3", host=host)

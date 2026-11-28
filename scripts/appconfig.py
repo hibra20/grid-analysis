@@ -30,6 +30,8 @@ def load(root=ROOT, *, database=None, host="127.0.0.1", port=DEFAULT_PORT):
     if not chosen.is_absolute():
         chosen = Path(root) / chosen
     chosen_host = str(env.get("OA_HOST") or data.get("host") or host)
+    if chosen_host not in LOOPBACK:
+        raise ValueError("The dashboard is a local application. Use host 127.0.0.1, localhost or ::1.")
     try:
         chosen_port = int(env.get("OA_PORT") or data.get("port") or port)
     except ValueError:

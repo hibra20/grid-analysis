@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../util/acrossColors';
 import ReactECharts from './ReactECharts';
 import * as echarts from 'echarts/core';
 import { ScatterChart } from 'echarts/charts';
@@ -64,9 +65,9 @@ export default function CorrelationChart({ data, ...yScale }: Props & YAxisScale
       borderColor: theme.tooltipBorder,
       textStyle: { color: theme.text },
       formatter: (params: { value: number[] }) => {
-        const base = `${labelX}: ${formatChartNumber(params.value[0])} ${data.unit_x}<br/>${labelY}: ${formatChartNumber(params.value[1])} ${data.unit_y}`;
+        const base = `${escapeHtml(labelX)}: ${formatChartNumber(params.value[0])} ${escapeHtml(data.unit_x)}<br/>${escapeHtml(labelY)}: ${formatChartNumber(params.value[1])} ${escapeHtml(data.unit_y)}`;
         return withZ
-          ? `${base}<br/>${labelZ}: ${formatChartNumber(params.value[2])} ${data.unit_z}`
+          ? `${base}<br/>${escapeHtml(labelZ ?? '')}: ${formatChartNumber(params.value[2])} ${escapeHtml(data.unit_z)}`
           : base;
       },
     },

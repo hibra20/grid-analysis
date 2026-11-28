@@ -20,6 +20,7 @@ from app.core.validation import report, schema_errors
 from app.analysis.validation import inspect_database
 from fastapi.exceptions import RequestValidationError
 from pydantic import TypeAdapter
+from app.core.security import LocalOnlyMiddleware
 
 
 def _warm_caches(path):
@@ -93,7 +94,15 @@ async def request_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers.setdefault("Content-Security-Policy", (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
+        "object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'self'"
+    ))
     return response
+
+
+app.add_middleware(LocalOnlyMiddleware)
 
 
 @app.exception_handler(DashboardError)

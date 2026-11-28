@@ -21,6 +21,7 @@ from app.simulation import across, areas, criteria, gridlens_store, compare, dat
 from app.simulation.store import ScenarioStore, catalog_signature, database_revision, now
 from app.analysis.validation import inspect_database
 from app.core.validation import DataValidationError, require_valid
+from app.core.csv import spreadsheet_cell
 
 router = APIRouter(prefix="/api/simulation", tags=["PowerFactory scenarios"])
 
@@ -658,7 +659,9 @@ def network_map_mapping(name: str, catalogue: bool = False, analysis: str | None
     chosen = across.resolve_analysis(db.db, analysis)
     output = io.StringIO(newline="")
     try:
-        csv.writer(output).writerows(maps.mapping_rows(db.db, name, chosen, catalogue=catalogue))
+        csv.writer(output).writerows(
+            [spreadsheet_cell(value) for value in row]
+            for row in maps.mapping_rows(db.db, name, chosen, catalogue=catalogue))
     except FileNotFoundError:
         raise HTTPException(404, "Map not found.") from None
     except ValueError as error:

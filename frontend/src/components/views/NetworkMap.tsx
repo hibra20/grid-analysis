@@ -1,3 +1,4 @@
+import { sanitizeSvg } from '../../util/sanitizeSvg';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import api from '../../api/client';
 import { ASSESSMENT } from '../../config/assessment';
@@ -65,33 +66,8 @@ interface Paint { offline?: boolean; dimmed?: boolean; filtered?: boolean; strok
 interface MapTimings { fetchMs?:number; buildMs?:number; valuesMs?:number; drawMs?:number; hoverMs?:number; labelsMs?:number; shapes?:number; svgBytes?:number }
 
 const SHAPES = 'path,line,polyline,polygon,rect,circle,ellipse';
-const DROP = 'script,foreignObject,iframe,object,embed,audio,video';
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 40;
-
-/** The SVG of a map as DOM, without anything that could run: scripts, embedded documents, handlers, links out. */
-function sanitize(text: string): SVGSVGElement | null {
-  const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
-  const svg = doc.documentElement;
-  if (doc.querySelector('parsererror') || svg.nodeName.toLowerCase() !== 'svg') return null;
-  svg.querySelectorAll(DROP).forEach((node) => node.remove());
-  const walker = doc.createTreeWalker(svg, NodeFilter.SHOW_ELEMENT);
-  do {
-    const node = walker.currentNode as Element;
-    for (const attribute of node.getAttributeNames()) {
-      const name = attribute.toLowerCase();
-      if (name.startsWith('on')) node.removeAttribute(attribute);
-      else if (name === 'href' || name === 'xlink:href') {
-        const value = node.getAttribute(attribute)!.trim().toLowerCase();
-        if (!value.startsWith('#') && !value.startsWith('data:image/')) node.removeAttribute(attribute);
-      }
-    }
-  } while (walker.nextNode());
-  svg.removeAttribute('width');
-  svg.removeAttribute('height');
-  svg.setAttribute('class', 'ab-map__svg');
-  return document.adoptNode(svg) as unknown as SVGSVGElement;
-}
 
 /** Marks every matched layer (one pass over all ids, not one search per layer) and collects its colour shapes. */
 const SVG_UUID = /^_(?:[\da-f]{32}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
@@ -290,7 +266,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
   const values = loaded?.map === mapKey ? loaded.data : null;
   const drawing = useMemo(() => {
     if (!shownMap) return null;
-    const svg = sanitize(shownMap.svg);
+    const svg = sanitizeSvg(shownMap.svg);
     if (!svg) return 'invalid' as const;
     const paints = prepare(svg, shownMap.match.layers, shownMap.match.elements.length, shownMap.match.uuid_layers > 0);
     return { svg, paints, groups: groupPaths(svg, paints) };

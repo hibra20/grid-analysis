@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../util/acrossColors';
 import ReactECharts from './ReactECharts';
 import * as echarts from 'echarts/core';
 import { LineChart } from 'echarts/charts';
@@ -65,11 +66,11 @@ export default function DurationCurveChart({ data, series, ...yScale }: Props & 
         if (multi) {
           const unitByName = new Map(series!.map((s) => [s.label, s.unit ?? data.unit]));
           const lines = params
-            .map((p) => `${p.marker ?? ''} ${p.seriesName}: ≥ ${formatChartNumber(p.value[1])} ${unitByName.get(p.seriesName ?? '') ?? ''}`)
+            .map((p) => `${p.marker ?? ''} ${escapeHtml(p.seriesName ?? '')}: ≥ ${formatChartNumber(p.value[1])} ${escapeHtml(unitByName.get(p.seriesName ?? '') ?? '')}`)
             .join('<br/>');
           return `${pct} of the time<br/>${lines}`;
         }
-        return `${pct} of the time<br/>≥ ${formatChartNumber(params[0].value[1])} ${data.unit}`;
+        return `${pct} of the time<br/>≥ ${formatChartNumber(params[0].value[1])} ${escapeHtml(data.unit)}`;
       },
     },
     legend: multi

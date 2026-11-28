@@ -1,6 +1,6 @@
 """Permanent dashboard server: run it with the backend's Python (Autostart / scheduled task / by hand).
 
-It serves the results database read-only to every PC that can reach the port, with or without
+It serves the results database on this PC only, with or without
 PowerFactory running. Scenarios saved by the PowerFactory script appear without a restart.
 
     backend/.venv/Scripts/python.exe scripts/serve.py            (settings from outage-assessment.config.json)
@@ -23,15 +23,16 @@ import appconfig
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--db", type=Path, help="results database (otherwise from the configuration)")
-    parser.add_argument("--host", help="0.0.0.0 = reachable from the network (firewall rule needed), 127.0.0.1 = this PC only")
+    parser.add_argument("--host", help="Loopback host: 127.0.0.1, localhost or ::1")
     parser.add_argument("--port", type=int)
     args = parser.parse_args(argv)
 
     config = appconfig.load(ROOT)
     database = (args.db or config["database"]).expanduser().resolve()
     host = args.host or config["host"]
+    if host not in appconfig.LOOPBACK:
+        parser.error("The dashboard is local only; use --host 127.0.0.1, localhost or ::1.")
     port = args.port or config["port"]
-    production = host not in appconfig.LOOPBACK
 
     database.parent.mkdir(parents=True, exist_ok=True)
     log_path = database.parent / (database.stem + ".server.log")
@@ -41,8 +42,6 @@ def main(argv=None):
 
     os.environ["ANALYSIS_MODE"] = "sqlite"
     os.environ["ANALYSIS_DB_PATH"] = str(database)
-    if production:
-        os.environ["APP_ENV"] = "production"
     from app.simulation.store import ScenarioStore  # creates an empty database on first start
 
     ScenarioStore(str(database)).close()
@@ -52,14 +51,8 @@ def main(argv=None):
     import uvicorn
 
     logging.getLogger("outage-assessment").info(
-        "Dashboard on %s:%s, database %s, %s", host, port, database, "read-only in the network" if production else "this PC only"
+        "Dashboard on %s:%s, database %s, %s", host, port, database, "this PC only"
     )
-    if production:
-        # Network mode only locks the write functions; it adds no login, no HTTPS and no client allow-list.
-        logging.getLogger("outage-assessment").warning(
-            "Network mode: every client that reaches %s:%s can read all results. There is no user authentication and "
-            "no HTTPS; expose it only inside a trusted network segment, or use host 127.0.0.1.", host, port
-        )
     uvicorn.run("app.main:app", host=host, port=port, log_config=None, access_log=False)
 
 

@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { ASSESSMENT } from '../../config/assessment';
 import { LOADING_LIMITS } from '../../config/loadingBands';
-import { DeltaChart, LoadingRangeChart, LodfBarsChart, LodfChart, OverloadTimeChart } from './AcrossCharts';
+import { DeltaChart, LoadingRangeChart, LodfBarsChart, LodfChart } from './AcrossCharts';
 import GroupedBars, { type GroupedMarkLine } from './GroupedBars';
 import { useAcrossData } from '../../hooks/useAcrossData';
 import { analyse, fmtPct, fmtPp, scenarioCode } from '../../util/acrossScenarios';
@@ -50,7 +50,7 @@ function VoltageBars({ buses, groups, delta, colors }: { buses: Bus[]; groups: G
 }
 
 /** Branch charts for exactly the chosen equipment: one group of bars per branch, one bar per scenario. */
-function ChosenBranchBars({ kind, chosen, groups, period, colors }: { kind: ChartKind; chosen: Line[]; groups: Group[]; period: number; colors: Colors }) {
+function ChosenBranchBars({ kind, chosen, groups, colors }: { kind: ChartKind; chosen: Line[]; groups: Group[]; colors: Colors }) {
   const rows = chosen.map((l) => ({ id: l.id, name: l.name }));
   const byId = useMemo(() => new Map(chosen.map((l) => [l.id, l])), [chosen]);
   const cell = (rowId: string, scenarioId: string) => byId.get(rowId)?.cells[scenarioId];
@@ -60,12 +60,6 @@ function ChosenBranchBars({ kind, chosen, groups, period, colors }: { kind: Char
       <GroupedBars {...common} unit="Loading in %" format={fmtPct} min={0}
         valueOf={(r, s) => { const c = cell(r, s); return c && !c.outaged ? c.value : null; }}
         markLines={[{ value: LOADING_LIMITS.overload, label: '100 %', color: colors.bands.severe }, { value: LOADING_LIMITS.warning, label: '80 %', color: colors.bands.high }]} />
-    );
-  }
-  if (kind === 'acrossTime') {
-    return (
-      <GroupedBars {...common} unit="Time above 100 % in % of the period" format={fmtPct} min={0}
-        valueOf={(r, s) => { const c = cell(r, s); return c && !c.outaged && c.hours_over && period > 0 ? (c.hours_over[0] / period) * 100 : null; }} />
     );
   }
   return (
@@ -90,7 +84,8 @@ export default function AcrossChartBody({ kind, config }: { kind: ChartKind; con
   const colors = useMemo(() => readAcrossColors(theme.isLight), [theme.isLight]);
   const top = config.topN && config.topN > 0 ? config.topN : 12;
   const equipment = config.equipment ?? 'all';
-  const selecting = isSelecting(config);
+  const selection = useMemo(() => kind === 'acrossDelta' ? { ...config, elementMode: 'selected' as const } : config, [config, kind]);
+  const selecting = isSelecting(selection);
 
   // Codes stay those of the full list (S03 stays S03), also when only some scenarios are shown.
   const codes = useMemo(() => new Map((data?.scenarios ?? []).map((s, i) => [s.id, scenarioCode(i)])), [data]);
@@ -106,8 +101,8 @@ export default function AcrossChartBody({ kind, config }: { kind: ChartKind; con
     [restricted, codes],
   );
   const chosen = useMemo(
-    () => (restricted ? chosenLines(filterByEquipment(restricted.lines, equipment), config) : null),
-    [restricted, equipment, config],
+    () => (restricted ? chosenLines(filterByEquipment(restricted.lines, equipment), selection) : null),
+    [restricted, equipment, selection],
   );
   const buses = useMemo(
     () => (restricted && isVoltageKind(kind) ? pickBuses(restricted.buses ?? [], restricted.scenarios, config) : []),
@@ -120,7 +115,6 @@ export default function AcrossChartBody({ kind, config }: { kind: ChartKind; con
   }
   const progress = loading && shown < total && <div className="ab-progress" role="status">Scenarios {shown} / {total}</div>;
   const noChoice = (config.elementIds?.length ?? 0) === 0;
-  const period = data!.period_hours;
 
   let content: ReactNode;
   if (isVoltageKind(kind)) {
@@ -130,7 +124,7 @@ export default function AcrossChartBody({ kind, config }: { kind: ChartKind; con
   } else if (selecting && kind !== 'acrossLodf' && kind !== 'acrossLodfBars') {
     if (noChoice) return NEED_CHOICE;
     if (!chosen || chosen.length === 0) return <Empty>The chosen equipment does not match the type filter.</Empty>;
-    content = <ChosenBranchBars kind={kind} chosen={chosen} groups={groups} period={period} colors={colors} />;
+    content = <ChosenBranchBars kind={kind} chosen={chosen} groups={groups} colors={colors} />;
   } else {
     // Automatic top N (or the chosen branches in the LODF charts).
     if (selecting && noChoice) return NEED_CHOICE;
@@ -138,7 +132,6 @@ export default function AcrossChartBody({ kind, config }: { kind: ChartKind; con
     content = (
       <>
         {kind === 'acrossLoading' && <LoadingRangeChart lines={lines} scenarios={analysis.scenarios} top={top} />}
-        {kind === 'acrossTime' && <OverloadTimeChart lines={lines} scenarios={analysis.scenarios} periodHours={period} top={top} />}
         {kind === 'acrossDelta' && <DeltaChart lines={lines} scenarios={analysis.scenarios} top={top} />}
         {kind === 'acrossLodf' && <LodfChart lines={lines} scenarios={analysis.scenarios} hasLodf={data!.has_lodf} />}
         {kind === 'acrossLodfBars' && <LodfBarsChart lines={lines} scenarios={analysis.scenarios} hasLodf={data!.has_lodf} />}

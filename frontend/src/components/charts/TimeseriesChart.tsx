@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../util/acrossColors';
 import { useMemo, useState } from 'react';
 import ReactECharts from './ReactECharts';
 import * as echarts from 'echarts/core';
@@ -293,7 +294,7 @@ export default function TimeseriesChart({
           axisPointer: { animation: false },
           formatter: (params: { marker?: string; seriesName?: string; value?: unknown }[]) => {
             const lines = params.map((p) => (
-              `${p.marker ?? ''} ${p.seriesName ?? ''}: ${formatChartValue(p.value)}`
+              `${p.marker ?? ''} ${escapeHtml(p.seriesName ?? '')}: ${escapeHtml(formatChartValue(p.value))}`
             ));
             if (sortedThresholds.length > 0) {
               lines.push(
@@ -301,7 +302,7 @@ export default function TimeseriesChart({
                 ...sortedThresholds.map((level, index) => {
                   const label = thresholdEntries[index]?.name ?? 'Threshold';
                   const color = thresholdColor(index);
-                  return `<span style="display:inline-block;width:8px;height:8px;border-radius:999px;background:${color};margin-right:5px"></span>${label}: ${formatChartNumber(level)}`;
+                  return `<span style="display:inline-block;width:8px;height:8px;border-radius:999px;background:${color};margin-right:5px"></span>${escapeHtml(label)}: ${formatChartNumber(level)}`;
                 }),
               );
             }

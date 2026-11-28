@@ -333,7 +333,6 @@ type PreviewFn = () => React.JSX.Element;
 
 const PREVIEW_MAP: Record<ChartKind, PreviewFn> = {
   acrossLoading:      BarsPreview,
-  acrossTime:         ExceedancePreview,
   acrossDelta:        BarsPreview,
   acrossLodf:         CorrelationScatterPreview,
   acrossLodfBars:     BarsPreview,

@@ -166,6 +166,8 @@ def start_dashboard(
     the same database is kept (it follows new results by itself) instead of starting a second one. A busy
     fixed port for a different server falls back to a free one and says so in `notes`.
     """
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError("The dashboard is local only; use a loopback host.")
     interpreter = validate_installation(root, python)
     database = Path(database_path).expanduser().resolve()
     if not database.is_file():

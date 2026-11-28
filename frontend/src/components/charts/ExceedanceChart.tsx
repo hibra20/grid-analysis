@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../util/acrossColors';
 import { useState } from 'react';
 import ReactECharts from './ReactECharts';
 import TableFilter from '../TableFilter';
@@ -65,11 +66,11 @@ export default function ExceedanceChart({ data, ...yScale }: Props & YAxisScaleP
         const m = Math.round(day.minutes_above % 60);
         const duration = h > 0 ? `${h}h ${m}m` : `${m}m`;
         return [
-          `<strong>${day.day}</strong>`,
+          `<strong>${escapeHtml(day.day)}</strong>`,
           `${params[0]?.marker ?? ''} Duration: ${duration}`,
-          `${params[1]?.marker ?? ''} Max: ${formatChartNumber(day.max_value)} ${data.unit}`,
-          `Mean: ${formatChartNumber(day.mean_value)} ${data.unit}`,
-          `Threshold: ${formatChartNumber(data.threshold)} ${data.unit}`,
+          `${params[1]?.marker ?? ''} Max: ${formatChartNumber(day.max_value)} ${escapeHtml(data.unit)}`,
+          `Mean: ${formatChartNumber(day.mean_value)} ${escapeHtml(data.unit)}`,
+          `Threshold: ${formatChartNumber(data.threshold)} ${escapeHtml(data.unit)}`,
         ].join('<br/>');
       },
     },

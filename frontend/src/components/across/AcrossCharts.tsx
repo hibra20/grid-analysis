@@ -8,12 +8,10 @@ import { useChartTheme } from '../../hooks/useChartTheme';
 import { ANALYSIS, BAND_ORDER, LOADING_LIMITS, LOADING_BANDS, bandOf, type BandId } from '../../config/loadingBands';
 import { escapeHtml, readAcrossColors, withAlpha } from '../../util/acrossColors';
 import {
-  fmtHours,
   fmtLodf,
   fmtNum,
   fmtPct,
   fmtPp,
-  fmtShare,
   type LineStats,
   type ScenarioStats,
 } from '../../util/acrossScenarios';
@@ -168,56 +166,7 @@ export function LoadingRangeChart({ lines, scenarios, top = TOP }: { lines: Line
   return <ReactECharts echarts={echarts} option={option} notMerge wheelZoomModifier="ctrl" style={{ height: rows.length * ROW + 40 + ZOOM_SPACE }} />;
 }
 
-/** Time above the limits, as share of the simulation period (worst scenario per line). */
-export function OverloadTimeChart({ lines, scenarios, periodHours, top = TOP }: { lines: LineStats[]; scenarios: ScenarioStats[]; periodHours: number; top?: number }) {
-  const { theme, colors } = useAcrossTheme();
-  const rows = useMemo(() => [...lines].filter((s) => s.overloadHours > 0).sort((a, b) => b.overloadHours - a.overloadHours).slice(0, top), [lines, top]);
-  const option = useMemo(() => {
-    const names = rows.map((r) => r.line.name);
-    const pct = (h: number) => (periodHours > 0 ? (h / periodHours) * 100 : 0);
-    const seg = (pick: (r: LineStats) => number, id: BandId) => ({
-      type: 'bar' as const, stack: 'time', barWidth: 12, name: LOADING_BANDS.find((b) => b.id === id)!.range.replace('%', '').trim() + ' %',
-      itemStyle: { color: colors.bands[id] }, data: rows.map((r) => pct(pick(r))),
-    });
-    return {
-      ...common(theme),
-      legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: theme.mutedText, fontSize: 11 } },
-      tooltip: {
-        ...common(theme).tooltip,
-        trigger: 'axis',
-        axisPointer: { type: 'shadow' },
-        formatter: (params: { dataIndex: number }[]) => {
-          const r = rows[params[0]?.dataIndex ?? 0];
-          if (!r) return '';
-          const [a, b, c] = r.overloadHoursBands;
-          return [
-            `<strong>${escapeHtml(r.line.name)}</strong> · ${escapeHtml(scenarioName(scenarios, r.overloadScenarioId))}`,
-            `Overload Rate: <strong>${fmtShare(r.overloadShare)}</strong> of the simulation period`,
-            `&gt; 100 %: ${fmtHours(a)} · &gt; 110 %: ${fmtHours(b)} · &gt; 120 %: ${fmtHours(c)}`,
-            `Simulation period: ${fmtHours(periodHours)}`,
-          ].join('<br/>');
-        },
-      },
-      grid: { left: 8, right: 96, top: 28, bottom: 22, containLabel: true },
-      xAxis: xValue(theme, ' %', { min: 0 }),
-      yAxis: yCategory(theme, names),
-      series: [
-        seg((r) => r.overloadHoursBands[0] - r.overloadHoursBands[1], 'light'),
-        seg((r) => r.overloadHoursBands[1] - r.overloadHoursBands[2], 'clear'),
-        seg((r) => r.overloadHoursBands[2], 'severe'),
-        {
-          type: 'scatter', symbolSize: 0, silent: true, tooltip: { show: false },
-          label: { show: true, position: 'right', color: theme.text, fontSize: 11, fontWeight: 600, formatter: (p: { dataIndex: number }) => `${fmtShare(rows[p.dataIndex].overloadShare)} · ${fmtHours(rows[p.dataIndex].overloadHours)}` },
-          data: rows.map((r) => ({ value: [pct(r.overloadHours), r.line.name] })),
-        },
-      ],
-    };
-  }, [rows, theme, colors, scenarios, periodHours]);
-  if (rows.length === 0) return <div className="ab-empty">No line exceeds 100 % in the simulation period.</div>;
-  return <ReactECharts echarts={echarts} option={option} notMerge style={{ height: rows.length * ROW + 64 }} />;
-}
-
-/** Largest changes of loading against REF in the same window, both directions. */
+/** Largest coincident loading change against the reference. */
 export function DeltaChart({ lines, scenarios, top = TOP }: { lines: LineStats[]; scenarios: ScenarioStats[]; top?: number }) {
   const { theme, colors } = useAcrossTheme();
   const rows = useMemo(() => [...lines].filter((s) => s.maxDelta !== null).sort((a, b) => Math.abs(b.maxDelta ?? 0) - Math.abs(a.maxDelta ?? 0)).slice(0, top), [lines, top]);
@@ -432,17 +381,11 @@ export function LodfBarsChart({ lines, scenarios, hasLodf }: { lines: LineStats[
   );
 }
 
-export default memo(function AcrossCharts({ lines, scenarios, periodHours, top }: Props) {
+export default memo(function AcrossCharts({ lines, scenarios, top }: Props) {
   return (
     <div className="ab-charts">
       <SectionCard title="Highest loading per equipment" hint="Base (REF) → maximum over all scenarios on the loading bands. The most conspicuous equipment. Zoom with the sliders or Ctrl + mouse wheel; drag to move.">
         <LoadingRangeChart lines={lines} scenarios={scenarios} top={top} />
-      </SectionCard>
-      <SectionCard title="Overload duration (overload rate)" hint="Time above 100 % in the worst scenario, relative to the simulation period.">
-        <OverloadTimeChart lines={lines} scenarios={scenarios} periodHours={periodHours} top={top} />
-      </SectionCard>
-      <SectionCard title="Change of loading" hint="Largest change against REF in the same outage window in percentage points (pp): relief on the left, additional load on the right.">
-        <DeltaChart lines={lines} scenarios={scenarios} top={top} />
       </SectionCard>
       {/* LODF charts are added on demand through "Add chart" (across-lodf, across-lodf-bars). */}
     </div>

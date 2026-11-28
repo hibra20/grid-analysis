@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../util/acrossColors';
 /**
  * CorrelationMatrixChart - NxN heatmap of Pearson correlations.
  *
@@ -57,7 +58,7 @@ export default function CorrelationMatrixChart({ data }: Props) {
       formatter: (params: { value: [number, number, number | null] }) => {
         const [x, y, r] = params.value;
         const rText = r == null ? 'no data' : formatChartNumber(r);
-        return `${labels[y]} vs ${labels[x]}<br/>r = <b>${rText}</b>`;
+        return `${escapeHtml(labels[y])} vs ${escapeHtml(labels[x])}<br/>r = <b>${rText}</b>`;
       },
     },
     grid: { left: 100, right: 104, top: 20, bottom: 60 },

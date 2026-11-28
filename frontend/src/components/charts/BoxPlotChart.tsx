@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../util/acrossColors';
 /**
  * BoxPlotChart - Hourly distribution as box-and-whisker plot.
  *
@@ -89,7 +90,7 @@ export default function BoxPlotChart({ data, ...yScale }: Props & YAxisScaleProp
       textStyle: { color: theme.text },
       formatter: (params: { name: string; value: number[] }) => {
         const v = params.value;
-        return `<b>${params.name}</b><br/>
+        return `<b>${escapeHtml(params.name)}</b><br/>
           Max: ${formatChartNumber(v[5] ?? v[4])}<br/>
           Q3: ${formatChartNumber(v[4] ?? v[3])}<br/>
           Median: ${formatChartNumber(v[3] ?? v[2])}<br/>

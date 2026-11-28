@@ -15,6 +15,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 @pytest.fixture(autouse=True)
+def local_test_transport(monkeypatch):
+    """Exercise the same loopback host and peer used by the desktop launcher."""
+    from fastapi.testclient import TestClient
+
+    original = TestClient.__init__
+
+    def initialize(self, *args, **kwargs):
+        kwargs.setdefault("base_url", "http://127.0.0.1")
+        kwargs.setdefault("client", ("127.0.0.1", 50000))
+        original(self, *args, **kwargs)
+
+    monkeypatch.setattr(TestClient, "__init__", initialize)
+
+
+@pytest.fixture(autouse=True)
 def _clear_analytics_cache():
     """The analytics LRU is module-level; isolate tests so a hit from one
     doesn't shadow a different FakeRepo wired up by the next."""

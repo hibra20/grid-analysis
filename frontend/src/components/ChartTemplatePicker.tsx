@@ -159,7 +159,7 @@ export default function ChartTemplatePicker({
     setVoltageMaxPct(selected.voltageMaxPercentDefault ?? 110);
     setAggregation('MINMAX');
     setResolutionMinutes(defaultResolution);
-    setScenarioConfigState({ topN: 12, equipment: 'all', elementMode: 'auto', elementIds: [], scenarioIds: [] });
+    setScenarioConfigState({ topN: 12, equipment: 'all', elementMode: selected.kind === 'acrossDelta' ? 'selected' : 'auto', elementIds: [], scenarioIds: [] });
     setPrimaryKey(sourceOptionsRef.current[0]?.key ?? null);
     setSecondaryKey(sourceOptionsRef.current[1]?.key ?? null);
     setTertiaryKey(sourceOptionsRef.current[2]?.key ?? null);

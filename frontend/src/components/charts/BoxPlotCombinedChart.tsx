@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../util/acrossColors';
 /**
  * BoxPlotCombinedChart — overlays several signals' boxplots in one chart,
  * one boxplot series per signal, grouped side-by-side per category (hour /
@@ -91,8 +92,8 @@ export default function BoxPlotCombinedChart({ seriesList, ...yScale }: Props & 
       textStyle: { color: theme.text },
       formatter: (params: { seriesName: string; name: string; value: (number | null)[] }) => {
         const v = params.value;
-        if (!v || v[1] == null) return `<b>${params.seriesName} · ${params.name}</b><br/>No data`;
-        return `<b>${params.seriesName} · ${params.name}</b><br/>
+        if (!v || v[1] == null) return `<b>${escapeHtml(params.seriesName)} · ${escapeHtml(params.name)}</b><br/>No data`;
+        return `<b>${escapeHtml(params.seriesName)} · ${escapeHtml(params.name)}</b><br/>
           Max: ${formatChartNumber(v[5] ?? v[4])}<br/>
           Q3: ${formatChartNumber(v[4] ?? v[3])}<br/>
           Median: ${formatChartNumber(v[3] ?? v[2])}<br/>

@@ -15,7 +15,6 @@ import { assessScenario, compareVerdict, equipmentKind, filterByEquipment, type 
 import ErrorBoundary from '../ErrorBoundary';
 import EquipmentFilter, { type EquipmentFilterValue } from './EquipmentFilter';
 import AcrossKpis from './AcrossKpis';
-import ScenarioDetails from './ScenarioDetails';
 import ScenarioInfo from './ScenarioInfo';
 import ResultQuality from './ResultQuality';
 import { HelpContext } from './help';
@@ -31,7 +30,6 @@ const GridScenarioMatrix = lazy(() => import('./GridScenarioMatrix'));
 const StateMatrix = lazy(() => import('./StateMatrix'));
 const ChangeDistribution = lazy(() => import('./ChangeDistribution'));
 const TimePointView = lazy(() => import('../views/TimePointView'));
-const AssetExplorer = lazy(() => import('../views/AssetExplorer'));
 const ScenarioVerdicts = lazy(() => import('./ScenarioVerdicts'));
 const VoltageMatrix = lazy(() => import('./VoltageMatrix'));
 const LineScenarioHeatmap = lazy(() => import('./LineScenarioHeatmap'));
@@ -68,7 +66,7 @@ function OnDemandPanel({ title, description, children }: {
   );
 }
 
-export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, progress, calculation, onWorkspaceChange, onSectionsChange }: {
+export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, progress, calculation, onSectionsChange }: {
   /** The sections of this page are rendered: the evaluation, or the asset view of the charts page. */
   page?: DashboardPageId;
   refreshKey: number;
@@ -93,24 +91,6 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
   }, []);
   const data = useMemo(
     () => (loaded && status !== 'all' ? { ...loaded, scenarios: byStatus(loaded.scenarios, status) } : loaded), [loaded, status]);
-  // An element clicked on the network map, shown in the asset view.
-  // An element to show in the asset view: from the address (?asset=…, a link from the evaluation) or a map click.
-  const [assetRequest, setAssetRequest] = useState<{ id: string; at: number } | null>(() => {
-    const id = readParam('asset');
-    return id ? { id, at: 0 } : null;
-  });
-  const pickAsset = useCallback((id: string) => {
-    if (page === 'charts') {
-      // The asset view lives on the charts page: open the element there.
-      const query = new URLSearchParams({ view: 'assets', asset: id });
-      const analysisId = readParam('analysis');
-      if (analysisId) query.set('analysis', analysisId);
-      window.location.assign(`/?${query}`);
-      return;
-    }
-    setAssetRequest({ id, at: Date.now() });
-    onWorkspaceChange?.('assets');
-  }, [page, onWorkspaceChange]);
   const problemCount = useMemo(() => byStatus(loaded?.scenarios ?? [], 'problems').length, [loaded]);
   const { grid, scope } = useGridFilter();
   const shows = useCallback((workspace: WorkspaceId) => workspacesOf(page).some((w) => w.id === workspace), [page]);
@@ -159,13 +139,6 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
     [full, assessments],
   );
   const selectedId = selected && full?.scenarios.some((s) => s.scenario.id === selected) ? selected : defaultId;
-  // The asset view: every branch and busbar of the analysis, starting with the branch of the highest loading.
-  const assetItems = useMemo(() => [
-    ...(full?.lines ?? []).map((s) => ({ id: s.line.id, name: s.line.name, class_name: s.line.class_name, type: s.line.type, nominal_kv: s.line.nominal_kv })),
-    ...buses.map((b) => ({ id: b.id, name: b.name, class_name: b.class_name, type: b.type, nominal_kv: b.nominal_kv })),
-  ].sort((a, b) => a.name.localeCompare(b.name, 'en')), [full, buses]);
-  const worstBranch = useMemo(
-    () => [...(full?.lines ?? [])].sort((a, b) => (b.max ?? -Infinity) - (a.max ?? -Infinity))[0]?.line.id ?? null, [full]);
   const scenarioCodes = useMemo(() => new Map((full?.scenarios ?? []).map((s) => [s.scenario.id, s.code])), [full]);
   const codeOf = useCallback((id: string) => scenarioCodes.get(id) ?? id, [scenarioCodes]);
   const scenarioList = useMemo(() => (full?.scenarios ?? []).map((s) => s.scenario), [full]);
@@ -200,12 +173,8 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
       ? 'No scenario matches the status filter.' : 'No calculated scenarios yet.';
     return <>{workspacesOf(page).map(meta => <DashboardSection key={meta.id} workspace={meta.id} lazy={meta.id !== 'assessment'}>
       {meta.id === 'quality' ? <ResultQuality scenarios={[]} codeOf={id => id} /> : <p role={error ? 'alert' : 'status'}>{message}</p>}
-      {meta.id === 'assessment' && <>
-        {progress}
-        {calculation && <SectionCard id={SUMMARY_IDS.kpis} title="Assessment overview">
-          <CalculationContext {...calculation} scenarioIds={contextIds} />
-        </SectionCard>}
-      </>}
+      {meta.id === 'assessment' && progress}
+      {meta.id === 'scenarios' && calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}
       {meta.id === 'contingencies' && <Suspense fallback={<p>Kontingenzen werden geladen …</p>}><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>}
       {loaded && status !== 'all' && <button type="button" className="ab-chip" onClick={() => setStatus('all')}>Show all scenarios</button>}
     </DashboardSection>)}</>;
@@ -215,6 +184,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
     <HelpContext.Provider value={help}>
       <div className="across-scope grid gap-3" aria-label="Across-scenarios evaluation">
         {shows('scenarios') && <DashboardSection workspace="scenarios" lazy>
+          {calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}
           <ScenarioInfo scenarios={scenarioList} codeOf={codeOf} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} period={data!.period} />
         </DashboardSection>}
         {shows('assessment') && <DashboardSection workspace="assessment">
@@ -268,7 +238,6 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
               {overviewStats ? <AcrossKpis {...overviewStats} /> : <p className="ab-empty" role="status">
                 {loading ? 'Loading scenario assessment …' : 'No assessment results for this scenario within the current scope.'}
               </p>}
-              {calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}
             </div>
           </SectionCard>
           {selectedScenario && <ErrorBoundary label="Network state matrix">
@@ -283,9 +252,6 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
             </Suspense>
           </ErrorBoundary>
 
-        </DashboardSection>}
-        {shows('outages') && <DashboardSection workspace="outages" lazy>
-          <ScenarioDetails scenarios={full.scenarios} selectedId={selectedId} onSelect={setSelected} />
         </DashboardSection>}
         {shows('loading') && <DashboardSection workspace="loading" lazy>
           <ErrorBoundary label="Verdict per scenario">
@@ -302,14 +268,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
             </Suspense>
           </ErrorBoundary>
 
-          <p className="ab-sub">Matrizen, sortierbare Tabellen und Referenzdiagramme stehen im Szenariovergleich. Betriebsmitteldetails öffnen einzelne Zeitreihen.</p>
-        </DashboardSection>}
-        {shows('assets') && <DashboardSection workspace="assets" lazy>
-          <ErrorBoundary label="Asset">
-            <Suspense fallback={<div className="ab-empty" aria-busy>Loading asset view …</div>}>
-              <AssetExplorer items={assetItems} defaultId={worstBranch} codes={scenarioCodes} requested={assetRequest} />
-            </Suspense>
-          </ErrorBoundary>
+          <p className="ab-sub">Matrizen, sortierbare Tabellen und Referenzdiagramme stehen im Szenariovergleich.</p>
         </DashboardSection>}
         {shows('network') && <DashboardSection workspace="network" lazy>
           {selectedScenario && <>
@@ -323,7 +282,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
             </div>
             <ErrorBoundary label="Network at a time">
               <Suspense fallback={<div className="ab-empty" aria-busy>Loading network view …</div>}>
-                <TimePointView scenarioId={selectedScenario.scenario.id} label={`${selectedScenario.code} ${selectedScenario.scenario.name}`} refreshKey={refreshKey} onPickAsset={pickAsset} />
+                <TimePointView scenarioId={selectedScenario.scenario.id} label={`${selectedScenario.code} ${selectedScenario.scenario.name}`} refreshKey={refreshKey} />
               </Suspense>
             </ErrorBoundary>
           </>}

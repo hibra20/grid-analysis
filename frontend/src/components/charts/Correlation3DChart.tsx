@@ -1,3 +1,4 @@
+import { escapeHtml } from '../../util/acrossColors';
 import { useRef } from 'react';
 import ReactECharts, { type ReactEChartsHandle } from './ReactECharts';
 import * as echarts from 'echarts/core';
@@ -84,9 +85,9 @@ export default function Correlation3DChart({ data, ...yScale }: Props & YAxisSca
       borderColor: theme.tooltipBorder,
       textStyle: { color: theme.text },
       formatter: (params: { value: number[] }) => (
-        `${labelX}: ${formatChartNumber(params.value[0])} ${data.unit_x}<br/>` +
-        `${labelY}: ${formatChartNumber(params.value[1])} ${data.unit_y}<br/>` +
-        `${labelZ}: ${formatChartNumber(params.value[2])} ${data.unit_z}`
+        `${escapeHtml(labelX)}: ${formatChartNumber(params.value[0])} ${escapeHtml(data.unit_x)}<br/>` +
+        `${escapeHtml(labelY)}: ${formatChartNumber(params.value[1])} ${escapeHtml(data.unit_y)}<br/>` +
+        `${escapeHtml(labelZ)}: ${formatChartNumber(params.value[2])} ${escapeHtml(data.unit_z)}`
       ),
     },
     visualMap: {
