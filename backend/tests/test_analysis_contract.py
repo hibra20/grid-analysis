@@ -170,7 +170,7 @@ def test_the_time_axis_stays_unique_and_evenly_spaced_across_the_change_to_summe
         time.tzset()
 
 
-def test_a_file_of_the_previous_layout_is_brought_up_to_date_with_its_analyses(tmp_path):
+def test_a_historical_layout_is_read_without_migration_and_upgraded_only_on_write(tmp_path):
     path = tmp_path / 'layout9.sqlite3'
     first, second = two_imports(path)
     # Make it a layout-9 file again: no analysis on the scenarios, no import facts, no master data.
@@ -184,14 +184,19 @@ def test_a_file_of_the_previous_layout_is_brought_up_to_date_with_its_analyses(t
         PRAGMA user_version = 9;
     ''')
     db.close()
+    before = path.read_bytes()
     store = ScenarioStore(str(path))
     try:
-        assert store.db.execute('PRAGMA user_version').fetchone()[0] == LAYOUT_VERSION
+        assert store.db.execute('PRAGMA user_version').fetchone()[0] == 9
         assert {row[0] for row in store.db.execute('SELECT DISTINCT analysis_id FROM pf_scenarios')} == {first, second}
         listed = {a['id']: a for a in across.analyses(store.db)}
         assert listed[first]['status'] == 'complete' and listed[first]['calculation_types'] == ['(n-1)\'', 'QDS', 'n-1']
         assert listed[first]['period_start'] is not None
         assert len(across.scenario_index(store, first)['scenarios']) == 2
         assert store.db.execute('SELECT COUNT(*) FROM gl_elements').fetchone()[0] == 0  # not invented afterwards
+        assert path.read_bytes() == before
+        store.ensure_current_layout()
+        assert store.db.execute('PRAGMA user_version').fetchone()[0] == LAYOUT_VERSION
+        assert store.db.execute("SELECT 1 FROM sqlite_master WHERE name='gl_elements'").fetchone()
     finally:
         store.close()

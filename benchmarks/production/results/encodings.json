@@ -1,0 +1,101 @@
+{
+  "mode": "identical dense native values; same static layout reference; fresh process per encoding; gzip level 3",
+  "formats": [
+    {
+      "format": "columns",
+      "read_query_arrow_s": 0.28570608300651656,
+      "values": 4800000,
+      "source_values": 1752000000,
+      "source_float64_sha256": "ebd4cae8dc7f9b6dce56080482f4108cd910fa5ff6ce9c510546ea2423614372",
+      "nulls": 68,
+      "samples": [
+        {
+          "serialize_s": 0.00536337499943329,
+          "cpu_s": 0.005364000000000035,
+          "raw_bytes": 48000656,
+          "gzip_bytes": 19966177,
+          "gzip_s": 0.5570224580005743
+        },
+        {
+          "serialize_s": 0.005062750002252869,
+          "cpu_s": 0.005058000000000007,
+          "raw_bytes": 48000656,
+          "gzip_bytes": 19966177,
+          "gzip_s": 0.5682759579940466
+        },
+        {
+          "serialize_s": 0.004820709000341594,
+          "cpu_s": 0.0048200000000000465,
+          "raw_bytes": 48000656,
+          "gzip_bytes": 19966177,
+          "gzip_s": 0.5909212500046124
+        }
+      ],
+      "peak_rss_bytes": 675446784
+    },
+    {
+      "format": "arrow",
+      "read_query_arrow_s": 0.26681341699440964,
+      "values": 4800000,
+      "source_values": 1752000000,
+      "source_float64_sha256": "ebd4cae8dc7f9b6dce56080482f4108cd910fa5ff6ce9c510546ea2423614372",
+      "nulls": 68,
+      "samples": [
+        {
+          "serialize_s": 0.010830334002093878,
+          "cpu_s": 0.008252999999999955,
+          "raw_bytes": 43638488,
+          "gzip_bytes": 19977002,
+          "gzip_s": 0.5646999579985277
+        },
+        {
+          "serialize_s": 0.008468665997497737,
+          "cpu_s": 0.006024000000000029,
+          "raw_bytes": 43638488,
+          "gzip_bytes": 19977002,
+          "gzip_s": 0.5871712500011199
+        },
+        {
+          "serialize_s": 0.005196208003326319,
+          "cpu_s": 0.00518799999999997,
+          "raw_bytes": 43638488,
+          "gzip_bytes": 19977002,
+          "gzip_s": 0.555549874996359
+        }
+      ],
+      "peak_rss_bytes": 743571456
+    },
+    {
+      "format": "json",
+      "read_query_arrow_s": 0.2625685410021106,
+      "values": 4800000,
+      "source_values": 1752000000,
+      "source_float64_sha256": "ebd4cae8dc7f9b6dce56080482f4108cd910fa5ff6ce9c510546ea2423614372",
+      "nulls": 68,
+      "samples": [
+        {
+          "serialize_s": 1.090042124997126,
+          "cpu_s": 1.0881040000000002,
+          "raw_bytes": 99932289,
+          "gzip_bytes": 41086070,
+          "gzip_s": 1.165205707999121
+        },
+        {
+          "serialize_s": 1.0825325420009904,
+          "cpu_s": 1.0805160000000003,
+          "raw_bytes": 99932289,
+          "gzip_bytes": 41086070,
+          "gzip_s": 1.2177594589957152
+        },
+        {
+          "serialize_s": 1.0988235000040731,
+          "cpu_s": 1.094932,
+          "raw_bytes": 99932289,
+          "gzip_bytes": 41086070,
+          "gzip_s": 1.1671445829997538
+        }
+      ],
+      "peak_rss_bytes": 1376321536
+    }
+  ]
+}

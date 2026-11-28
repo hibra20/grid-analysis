@@ -177,7 +177,7 @@ def main():
     if SHOW_DASHBOARD:
         validate_installation(PROJECT_DIR, DASHBOARD_PYTHON)
     preflight(Path(database))
-    store = ScenarioStore(str(database))
+    store = ScenarioStore(str(database), migrate=True)
     # No dashboard process receives PowerFactory objects or performs PF API calls.
     dashboard = Dashboard(database, config, logger)
 

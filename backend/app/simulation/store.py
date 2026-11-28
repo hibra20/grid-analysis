@@ -230,8 +230,7 @@ VIEWS = """
     FROM pf_catalog c, json_each(c.payload, '$.outages') o;
 """.format(grid=GRID_SQL)
 
-# PRAGMA user_version after set-up. Raise it whenever PF_TABLES or VIEWS change, so every existing
-# database is brought up to date once when it is next opened.
+# PRAGMA user_version after an explicit schema write. Readers adapt older layouts on their own connection.
 LAYOUT_VERSION = 24
 
 MAP_LINKS = """
@@ -286,10 +285,30 @@ BACKFILL = """
     -- Elements by name within a run: the equipment list in name order and the switched-off equipment of a scenario.
     CREATE INDEX IF NOT EXISTS analysis_elements_name ON analysis_elements(run_id, name);
 """
+def prepare_write(db):
+    """Bring metadata to the supported layout at an explicit write boundary."""
+    if schema.needs_setup(db, LAYOUT_VERSION):
+        from app.simulation.legacy import detach
+        detach(db)
+        _set_up_connection(db)
 
 
+def _set_up_connection(db):
+    """Create what is missing and bring an earlier layout up to date; runs once per database file."""
+    if schema.needs_setup(db, 18):
+        db.execute("PRAGMA journal_mode=WAL")
+        schema.apply(db)
+        db.executescript(PF_TABLES + values.TABLE + GRIDLENS_TABLES + REDISPATCH_TABLES)
+        for table, column, declaration in ADDED_COLUMNS:
+            if column not in {row[1] for row in db.execute("PRAGMA table_info(" + table + ")")}:
+                db.execute("ALTER TABLE {} ADD COLUMN {} {}".format(table, column, declaration))
+        db.executescript(BACKFILL + VIEWS)
+    if schema.needs_setup(db, 19):
+        db.executescript(HOUR_INDEXES)
+    db.executescript(MAP_LINKS + REFERENCE_TABLE + N1_PAIRS_TABLE + ASSET_TABLES)
+    schema.mark_set_up(db, LAYOUT_VERSION)
 class ScenarioStore:
-    def __init__(self, path):
+    def __init__(self, path, *, migrate=False):
         Path(path).resolve().parent.mkdir(parents=True, exist_ok=True)
         self.path = str(path)
         # One store per request or per script run; FastAPI may close it from another worker thread.
@@ -301,28 +320,21 @@ class ScenarioStore:
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.execute("PRAGMA temp_store=MEMORY")
         try:
-            schema.check_version(self.db)
+            version = schema.check_version(self.db)
         except schema.OutdatedDatabaseError:
             self.db.close()
             raise
         if schema.needs_setup(self.db, LAYOUT_VERSION):
-            self._set_up()
+            if version is None or migrate:
+                _set_up_connection(self.db)
+            else:
+                from app.simulation.legacy import adapt
+                adapt(self.db)
         textfilter.register(self.db)  # text_match(query, text, ...) for server-filtered tables, once per connection
 
-    def _set_up(self):
-        """Create what is missing and bring an earlier layout up to date; runs once per database file."""
-        if schema.needs_setup(self.db, 18):
-            self.db.execute("PRAGMA journal_mode=WAL")
-            schema.apply(self.db)
-            self.db.executescript(PF_TABLES + values.TABLE + GRIDLENS_TABLES + REDISPATCH_TABLES)
-            for table, column, declaration in ADDED_COLUMNS:
-                if column not in {row[1] for row in self.db.execute("PRAGMA table_info(" + table + ")")}:
-                    self.db.execute("ALTER TABLE {} ADD COLUMN {} {}".format(table, column, declaration))
-            self.db.executescript(BACKFILL + VIEWS)
-        if schema.needs_setup(self.db, 19):
-            self.db.executescript(HOUR_INDEXES)
-        self.db.executescript(MAP_LINKS + REFERENCE_TABLE + N1_PAIRS_TABLE + ASSET_TABLES)
-        schema.mark_set_up(self.db, LAYOUT_VERSION)
+    def ensure_current_layout(self):
+        """Called only at a controlled write boundary, never by a reader."""
+        prepare_write(self.db)
 
     def close(self):
         self.db.close()
@@ -336,6 +348,7 @@ class ScenarioStore:
         )
 
     def publish_catalog(self, catalog):
+        self.ensure_current_layout()
         with self.db:
             self.db.execute(
                 "INSERT INTO pf_catalog VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at",
@@ -348,6 +361,7 @@ class ScenarioStore:
         `restart` starts a new run (its start time is remembered). Written often and read by the dashboard
         every few seconds; it is a single row, so it costs nothing.
         """
+        self.ensure_current_layout()
         stamp = now()
         with self.db:
             row = self.db.execute("SELECT started_at FROM pf_progress WHERE id=1").fetchone()
@@ -371,6 +385,7 @@ class ScenarioStore:
         `undefined` maps an outage_key whose LODF is not defined to the reason; such an outage keeps no
         values, so an earlier calculation can never show next to the reason.
         """
+        self.ensure_current_layout()
         rows = list(rows)
         undefined = dict(undefined or {})
         stamp = now()
@@ -388,6 +403,7 @@ class ScenarioStore:
             )
 
     def enqueue(self, kind, payload):
+        self.ensure_current_layout()
         job_id = uuid.uuid4().hex
         self.db.execute("BEGIN IMMEDIATE")
         try:
@@ -406,6 +422,7 @@ class ScenarioStore:
         return job_id
 
     def claim(self):
+        self.ensure_current_layout()
         self.db.execute("BEGIN IMMEDIATE")
         try:
             # A worker interrupted during native calculation must never rerun a job implicitly.
@@ -430,6 +447,7 @@ class ScenarioStore:
         return {**dict(row), "payload": json.loads(row["payload"])} if row else None
 
     def finish(self, job_id, message, failed=False):
+        self.ensure_current_layout()
         with self.db:
             self.db.execute(
                 "UPDATE pf_jobs SET status=?,finished_at=?,message=? WHERE id=?",
@@ -466,6 +484,7 @@ class ScenarioStore:
         Runs that no scenario links to (the reference of an earlier, aborted assessment) are removed first.
         The scenarios later link to this run (`shared` in save_scenario).
         """
+        self.ensure_current_layout()
         with self.db:
             self.discard_unlinked_runs()
             self._write_run(run["run_id"], run, catalog, run.get("name") or "Reference")
@@ -495,6 +514,7 @@ class ScenarioStore:
         further scenario of the batch is linked to it (the reference with all planned outages disabled).
         Samples are (element_id, metric_id, time, value) with time in epoch seconds (or ISO text).
         """
+        self.ensure_current_layout()
         with self.db:
             self.db.execute(
                 "INSERT INTO pf_scenarios(id,name,project,study_case,outages,created_at,analysis_id) VALUES(?,?,?,?,?,?,?)",

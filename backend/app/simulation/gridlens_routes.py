@@ -1,11 +1,12 @@
 """Read-only raw-result API for GridLens widgets."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 
 from app.core import textfilter
 from app.simulation import gridlens_store as raw
+from app.simulation import columnar
 from app.simulation.routes import store
 
 router = APIRouter(prefix='/api/simulation/gridlens', tags=['GridLens native results'])
@@ -75,7 +76,8 @@ def times(identifier: str, offset: int = Query(0, ge=0), limit: int = Query(1000
 @router.get('/results/{identifier}/series')
 def series(identifier: str, column_id: int = Query(..., ge=0), contingency_id: str = '',
            start: int | None = None, end: int | None = None,
-           offset: int = Query(0, ge=0), limit: int = Query(1000, ge=1, le=5000), db=Depends(store)):
+           offset: int = Query(0, ge=0), limit: int = Query(1000, ge=1, le=5000),
+           format: str = Query('json', pattern='^(json|columns)$'), db=Depends(store)):
     native = required_result(db.db, identifier)
     if start is not None and end is not None and start >= end:
         raise HTTPException(422, 'end must be after start (end exclusive).')
@@ -87,6 +89,9 @@ def series(identifier: str, column_id: int = Query(..., ge=0), contingency_id: s
             raise HTTPException(404, 'Contingency not found in this result.')
     elif contingency_id:
         raise HTTPException(422, 'A QDS series has no additional contingency.')
+    if format == 'columns':
+        return Response(raw.series_columns(db.db, identifier, column_id, contingency_id, start, end, limit, offset),
+                        media_type=columnar.MEDIA_TYPE, headers={'Cache-Control':'private, no-store'})
     return {'result_id': identifier, 'column': dict(column), 'contingency_id': contingency_id or None,
             'metadata': native['metadata'], 'offset': offset, 'limit': limit,
             'points': raw.series(db.db, identifier, column_id, contingency_id, start, end, limit, offset)}

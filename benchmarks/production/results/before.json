@@ -69,6 +69,76 @@
       "p50_s": 1.3244327504999092,
       "p95_s": 1.8402305839990731,
       "p99_s": 1.8402305839990731
+    },
+    "coverage": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 20.451474125002278,
+              "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.1 MiB/488.2 MiB used)"
+            }
+          ],
+          "peak_rss_bytes": 848969728
+        },
+        {
+          "samples": [
+            {
+              "seconds": 19.69539033300316,
+              "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.1 MiB/488.2 MiB used)"
+            }
+          ],
+          "peak_rss_bytes": 973799424
+        },
+        {
+          "samples": [
+            {
+              "seconds": 18.893137374998332,
+              "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.1 MiB/488.2 MiB used)"
+            }
+          ],
+          "peak_rss_bytes": 966819840
+        }
+      ],
+      "fresh_process_p50_s": null,
+      "p50_s": null,
+      "p95_s": null,
+      "p99_s": null
+    },
+    "panels": {
+      "runs": [
+        {
+          "timeout_seconds": 65
+        },
+        {
+          "timeout_seconds": 65
+        },
+        {
+          "timeout_seconds": 65
+        }
+      ],
+      "fresh_process_p50_s": null,
+      "p50_s": null,
+      "p95_s": null,
+      "p99_s": null
+    },
+    "chart": {
+      "runs": [
+        {
+          "timeout_seconds": 65
+        },
+        {
+          "timeout_seconds": 65
+        },
+        {
+          "timeout_seconds": 65
+        }
+      ],
+      "fresh_process_p50_s": null,
+      "p50_s": null,
+      "p95_s": null,
+      "p99_s": null
     }
-  }
+  },
+  "conditions": "Excluded from improvement claims: concurrent Rust/Python benchmark consumed most CPU cores. Retained for diagnostics only."
 }

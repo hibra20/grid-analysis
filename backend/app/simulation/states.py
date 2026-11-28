@@ -6,6 +6,13 @@ states one import. The catalogue holds only states the code produces; a new stat
 """
 
 STATES_VERSION = 2
+MAP_QUALITY_VERSION = 1
+MAP_QUALITY = {
+    'value': 'A finite native number, including zero; no claim about the actual electrical state.',
+    'invalid_or_missing': 'A NULL, absent or nonfinite sample in a recorded series at a stored study time.',
+    'series_not_recorded': 'No series for the map element and its displayed measurement.',
+    'missing_study_time': 'The requested exact time is absent from the stored study clock.',
+}
 
 # QDS value the bridge stored as NULL: PowerFactory wrote no valid number (de-energised node, invalid cell).
 INVALID_OR_MISSING = "invalid_or_missing"
@@ -54,4 +61,5 @@ def catalogue():
         "result": RESULT_STATES,
         "case": CASE_STATES,
         "analysis": ANALYSIS_STATES,
+        "columnar_map": {"version":MAP_QUALITY_VERSION,"quality":MAP_QUALITY},
     }

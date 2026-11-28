@@ -1,0 +1,53 @@
+{
+  "mode": "storage experiment, fresh process per scale; scale repeats native values at shifted study times",
+  "runs": [
+    {
+      "scale": 1,
+      "rows": {
+        "gl_values": 2705302,
+        "gl_pairs": 4032,
+        "gl_time_columns": 5006400,
+        "gl_times": 168,
+        "gl_n1_hourly": 968856,
+        "gl_columns": 357600,
+        "gl_contingencies": 288,
+        "gl_n1_columns": 137407,
+        "gl_n1_pairs": 335672
+      },
+      "bytes": 37327709,
+      "write_s": 8.408533333000378,
+      "write_cpu_s": 5.477148,
+      "write_peak_rss_bytes": 209600512,
+      "full_native_equivalence": true,
+      "verify_s": 4.58092462499917,
+      "archive_copy_s": 0.03340841599856503,
+      "restore_copy_verify_s": 0.04528879199642688,
+      "scope": "streamed n-1 facts/metadata and byte-identical file-bundle recovery; no application database restore",
+      "batch_rows": 50000
+    },
+    {
+      "scale": 4,
+      "rows": {
+        "gl_values": 10821208,
+        "gl_pairs": 16128,
+        "gl_time_columns": 20025600,
+        "gl_times": 672,
+        "gl_n1_hourly": 3875424,
+        "gl_columns": 357600,
+        "gl_contingencies": 288,
+        "gl_n1_columns": 137407,
+        "gl_n1_pairs": 335672
+      },
+      "bytes": 98532289,
+      "write_s": 17.89651687500009,
+      "write_cpu_s": 17.819637,
+      "write_peak_rss_bytes": 235487232,
+      "full_native_equivalence": true,
+      "verify_s": 16.078741958001046,
+      "archive_copy_s": 0.053065291001985315,
+      "restore_copy_verify_s": 0.07593749999796273,
+      "scope": "streamed n-1 facts/metadata and byte-identical file-bundle recovery; no application database restore",
+      "batch_rows": 50000
+    }
+  ]
+}

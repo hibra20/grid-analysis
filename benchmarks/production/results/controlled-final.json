@@ -1,0 +1,381 @@
+{
+  "database": "network-stress.sqlite3",
+  "conditions": "Rust/Python benchmark paused; own browser blank; test server stopped; OS file cache warm/uncontrolled",
+  "mode": "production readers; SQLite snapshot; fresh processes and warm repeats; OS cache uncontrolled; no HTTP/browser",
+  "environment": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.13 (main, Apr  7 2026, 21:09:58) [Clang 22.1.1 ]",
+    "duckdb": "2.0.1",
+    "pyarrow": "26.0.1",
+    "sqlite": "3.50.4",
+    "cpus": 10
+  },
+  "sqlite_bytes": 1599467520,
+  "index_added_to_copy": true,
+  "code_sha256": "22f584c554651f38a5260ff8a0a42548f1e896cd939f9c2d9c99c416dfab2ca7",
+  "measurements": {
+    "block_1": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 0.3571041660034098,
+              "cpu_seconds": 0.398681,
+              "json_bytes": 95,
+              "digest": "7810ab53574df6592f850c158a4a901f8b31dec4777a9a36c41902cafef9ef50"
+            }
+          ],
+          "peak_rss_bytes": 196608000
+        },
+        {
+          "samples": [
+            {
+              "seconds": 0.3550990000003367,
+              "cpu_seconds": 0.39424000000000003,
+              "json_bytes": 95,
+              "digest": "114bd18516d22f80eb83b0549764a37191062cca1ac4fbade411b1026dea2b8f"
+            }
+          ],
+          "peak_rss_bytes": 194543616
+        },
+        {
+          "samples": [
+            {
+              "seconds": 0.3564862909988733,
+              "cpu_seconds": 0.396497,
+              "json_bytes": 95,
+              "digest": "4088d6d3ce76b671224a0c25e2eaecf97e9af29f2b53f6737125e15c95c0fc99"
+            }
+          ],
+          "peak_rss_bytes": 193888256
+        }
+      ],
+      "fresh_process_p50_s": 0.3564862909988733,
+      "p50_s": 0.3564862909988733,
+      "p95_s": 0.3571041660034098,
+      "p99_s": 0.3571041660034098
+    },
+    "block_6": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 0.3626074170024367,
+              "cpu_seconds": 0.407857,
+              "json_bytes": 96,
+              "digest": "ba10efdf64b7933cf9bd147a61b0591afd597263bc1742f5cd057362b69a22a4"
+            }
+          ],
+          "peak_rss_bytes": 214925312
+        },
+        {
+          "samples": [
+            {
+              "seconds": 0.35979662500176346,
+              "cpu_seconds": 0.404008,
+              "json_bytes": 96,
+              "digest": "3bd02bee2e3154da572375eca20054d8300e4b44a93230c68cec79ad19d7bb71"
+            }
+          ],
+          "peak_rss_bytes": 214319104
+        },
+        {
+          "samples": [
+            {
+              "seconds": 0.43968479199975263,
+              "cpu_seconds": 0.457797,
+              "json_bytes": 96,
+              "digest": "8d5ae091d86e619b6a98d3e95c8a27a6325ad01f1b2c63b92f18be84fd92bc2c"
+            }
+          ],
+          "peak_rss_bytes": 215138304
+        }
+      ],
+      "fresh_process_p50_s": 0.3626074170024367,
+      "p50_s": 0.3626074170024367,
+      "p95_s": 0.43968479199975263,
+      "p99_s": 0.43968479199975263
+    },
+    "block_12": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 0.37634499999694526,
+              "cpu_seconds": 0.42311400000000005,
+              "json_bytes": 96,
+              "digest": "d07e6bd95a7bb6b11683325dda212a6fe2b2842a80553eb1b603c5029eaa541e"
+            }
+          ],
+          "peak_rss_bytes": 244056064
+        },
+        {
+          "samples": [
+            {
+              "seconds": 0.374186875000305,
+              "cpu_seconds": 0.421931,
+              "json_bytes": 96,
+              "digest": "b2d02ed746823f3a2045283d8f2f6ff3cc33fc80fc84d77333f88980da2a6a40"
+            }
+          ],
+          "peak_rss_bytes": 243695616
+        },
+        {
+          "samples": [
+            {
+              "seconds": 0.3747923749979236,
+              "cpu_seconds": 0.422572,
+              "json_bytes": 96,
+              "digest": "a4ea80664f1befe5ce9c6566c0cd46ca00560c7dd78ac4da79a3f4869a5e2a4e"
+            }
+          ],
+          "peak_rss_bytes": 243744768
+        }
+      ],
+      "fresh_process_p50_s": 0.3747923749979236,
+      "p50_s": 0.3747923749979236,
+      "p95_s": 0.37634499999694526,
+      "p99_s": 0.37634499999694526
+    },
+    "block_24": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 0.3830845419943216,
+              "cpu_seconds": 0.432397,
+              "json_bytes": 96,
+              "digest": "952dd67cc894773cabbf033f98d71c6cd8e9a2f04c0602186ea53028dea63455"
+            }
+          ],
+          "peak_rss_bytes": 308887552
+        },
+        {
+          "samples": [
+            {
+              "seconds": 0.38752245800424134,
+              "cpu_seconds": 0.436359,
+              "json_bytes": 96,
+              "digest": "0c9cead7e1bcf8a645fd9933fb680cdea0991e4444312f00c421ec5a812d2662"
+            }
+          ],
+          "peak_rss_bytes": 310001664
+        },
+        {
+          "samples": [
+            {
+              "seconds": 0.38221904200327117,
+              "cpu_seconds": 0.429222,
+              "json_bytes": 96,
+              "digest": "6ac9ce31a7a353bb5c4183dcc575b475b21ecb5f06de652ef782b4d455f1e07a"
+            }
+          ],
+          "peak_rss_bytes": 310657024
+        }
+      ],
+      "fresh_process_p50_s": 0.3830845419943216,
+      "p50_s": 0.3830845419943216,
+      "p95_s": 0.38752245800424134,
+      "p99_s": 0.38752245800424134
+    },
+    "coverage": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 1.2811954589997185,
+              "cpu_seconds": 2.150421,
+              "json_bytes": 203,
+              "digest": "97760fe71c8fa579d71adac6f55a8900a6601c40a08f635027dca5f9c37ba2d3"
+            }
+          ],
+          "peak_rss_bytes": 196739072
+        },
+        {
+          "samples": [
+            {
+              "seconds": 1.2980408750008792,
+              "cpu_seconds": 2.180082,
+              "json_bytes": 203,
+              "digest": "97760fe71c8fa579d71adac6f55a8900a6601c40a08f635027dca5f9c37ba2d3"
+            }
+          ],
+          "peak_rss_bytes": 196952064
+        },
+        {
+          "samples": [
+            {
+              "seconds": 1.2773825410040445,
+              "cpu_seconds": 2.145234,
+              "json_bytes": 203,
+              "digest": "97760fe71c8fa579d71adac6f55a8900a6601c40a08f635027dca5f9c37ba2d3"
+            }
+          ],
+          "peak_rss_bytes": 196493312
+        }
+      ],
+      "fresh_process_p50_s": 1.2811954589997185,
+      "p50_s": 1.2811954589997185,
+      "p95_s": 1.2980408750008792,
+      "p99_s": 1.2980408750008792
+    },
+    "panels": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 1.4088307499987422,
+              "cpu_seconds": 1.4258,
+              "json_bytes": 215184,
+              "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+            }
+          ],
+          "peak_rss_bytes": 372703232
+        },
+        {
+          "samples": [
+            {
+              "seconds": 1.410051625003689,
+              "cpu_seconds": 1.425828,
+              "json_bytes": 215184,
+              "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+            }
+          ],
+          "peak_rss_bytes": 369360896
+        },
+        {
+          "samples": [
+            {
+              "seconds": 1.3881804999982705,
+              "cpu_seconds": 1.4124809999999999,
+              "json_bytes": 215184,
+              "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+            }
+          ],
+          "peak_rss_bytes": 369000448
+        }
+      ],
+      "fresh_process_p50_s": 1.4088307499987422,
+      "p50_s": 1.4088307499987422,
+      "p95_s": 1.410051625003689,
+      "p99_s": 1.410051625003689
+    },
+    "chart": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 2.2656570420003845,
+              "cpu_seconds": 3.159777,
+              "json_bytes": 215861,
+              "digest": "4f0403a67437318143e240fd21fb498721bc72d770387c0694fb8717a0e7e8de"
+            }
+          ],
+          "peak_rss_bytes": 379994112
+        },
+        {
+          "samples": [
+            {
+              "seconds": 2.280578500001866,
+              "cpu_seconds": 3.1741230000000002,
+              "json_bytes": 215861,
+              "digest": "4f0403a67437318143e240fd21fb498721bc72d770387c0694fb8717a0e7e8de"
+            }
+          ],
+          "peak_rss_bytes": 381550592
+        },
+        {
+          "samples": [
+            {
+              "seconds": 2.2678699169991887,
+              "cpu_seconds": 3.162058,
+              "json_bytes": 215861,
+              "digest": "4f0403a67437318143e240fd21fb498721bc72d770387c0694fb8717a0e7e8de"
+            }
+          ],
+          "peak_rss_bytes": 379994112
+        }
+      ],
+      "fresh_process_p50_s": 2.2678699169991887,
+      "p50_s": 2.2678699169991887,
+      "p95_s": 2.280578500001866,
+      "p99_s": 2.280578500001866
+    },
+    "histogram": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 6.710418749993551,
+              "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.1 MiB/488.2 MiB used)"
+            }
+          ],
+          "peak_rss_bytes": 766459904
+        },
+        {
+          "samples": [
+            {
+              "seconds": 6.803692292000051,
+              "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.1 MiB/488.2 MiB used)"
+            }
+          ],
+          "peak_rss_bytes": 912867328
+        },
+        {
+          "samples": [
+            {
+              "seconds": 6.9802389169999515,
+              "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.1 MiB/488.2 MiB used)"
+            }
+          ],
+          "peak_rss_bytes": 914374656
+        }
+      ],
+      "fresh_process_p50_s": null,
+      "p50_s": null,
+      "p95_s": null,
+      "p99_s": null
+    },
+    "chart_all": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 14.442339332999836,
+              "cpu_seconds": 16.51237,
+              "json_bytes": 1092096,
+              "digest": "4bccf59e6bf59b76b5a4b093e1f24914e6401822ca0f28d09b8b8e5b6e573047"
+            }
+          ],
+          "peak_rss_bytes": 973307904
+        },
+        {
+          "samples": [
+            {
+              "seconds": 11.006367915993906,
+              "cpu_seconds": 16.34527,
+              "json_bytes": 1092096,
+              "digest": "4bccf59e6bf59b76b5a4b093e1f24914e6401822ca0f28d09b8b8e5b6e573047"
+            }
+          ],
+          "peak_rss_bytes": 963002368
+        },
+        {
+          "samples": [
+            {
+              "seconds": 10.789552666996315,
+              "cpu_seconds": 16.13684,
+              "json_bytes": 1092096,
+              "digest": "4bccf59e6bf59b76b5a4b093e1f24914e6401822ca0f28d09b8b8e5b6e573047"
+            }
+          ],
+          "peak_rss_bytes": 963493888
+        }
+      ],
+      "fresh_process_p50_s": 11.006367915993906,
+      "p50_s": 11.006367915993906,
+      "p95_s": 14.442339332999836,
+      "p99_s": 14.442339332999836
+    }
+  }
+}

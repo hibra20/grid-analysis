@@ -97,6 +97,7 @@ def import_rows(store, analysis, source, quantity_kind, stream, max_rows=None):
         raise ValueError('CSV columns must be: ' + ','.join(FIELDS))
     identifier = uuid.uuid4().hex
     with serialized(store.path), store.db:
+        store.ensure_current_layout()
         store.db.execute('INSERT INTO rd_imports VALUES(?,?,?,?,?,?,?)', (
             identifier, analysis, source, quantity_kind, datetime.now(timezone.utc).isoformat(), 1, 0))
         count = 0

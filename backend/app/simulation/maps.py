@@ -11,13 +11,16 @@ import os
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from bisect import bisect_left
 from uuid import uuid4
 from pathlib import Path
+from time import perf_counter
 
 from app.core.cache import TTLCache
 from app.simulation import across, settings, states, timepoint
 from app.simulation.store import database_revision
 from app.simulation.values import samples_at
+from app.simulation import columnar, values as raw_values
 
 MAX_BYTES = 20 * 1024 * 1024
 # The optional assignment file next to `<name>.svg`.
@@ -434,7 +437,11 @@ def import_mapping(db, name, analysis, content):
 
 _LAYOUT_CACHE = TTLCache(max_entries=16, ttl_seconds=3600)
 _REFERENCE_IDS = TTLCache(max_entries=16, ttl_seconds=3600)
+_NUMERIC_BLOCKS = TTLCache(max_entries=32, ttl_seconds=900, max_bytes=64*1024*1024,
+                         size_of=lambda table: table.nbytes)
+_CLOCKS = TTLCache(max_entries=32, ttl_seconds=900)
 METRICS = ("loading", "voltage", "active_power")
+MAX_BLOCK_CELLS = 1_200_000
 
 
 @dataclass
@@ -515,3 +522,112 @@ def values(store, name, scenario_id, t, *, display=False, known_layout=None):
     else:
         result["r"] = _reference_column(store.db, runs.get("REF"), t, layout)
     return result
+
+
+def block(store, name, scenario_id, t, *, steps=12, known_layout=None):
+    """Exact native values in bounded study-time blocks, in the match's element order.
+
+    A compact numeric key aligns Arrow columns; no Python object is allocated per numeric cell.
+    Planned switching is a separate flag, never evidence of the actual electrical state.
+    """
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    from app.simulation.chart_data import run_clock
+
+    started = perf_counter()
+    phases = {'metadata': 0.0, 'query': 0.0, 'mapping': 0.0, 'serialization': 0.0}
+    if not 1 <= steps <= 24:
+        raise ValueError('A map block must contain between 1 and 24 study times.')
+    scenario, runs = timepoint._scenario(store, scenario_id)
+    if scenario is None:
+        if store.db.execute('SELECT 1 FROM pf_scenarios WHERE id=?', (scenario_id,)).fetchone():
+            raise NoTimeSeries(scenario_id)
+        return None
+    matched = match(store.db, name, scenario['analysis_id'])
+    if matched is None:
+        return None
+    revision = database_revision(store.db)
+    run = runs['OUTAGE']
+    layout = _layout(store, matched, run)
+    file = raw_values.file_of(store.db, store.path, run)
+    identity = _stat(file) if file else None
+    size = len(layout.series_ids)
+    if size > MAX_BLOCK_CELLS:
+        raise ValueError('This map exceeds the block cell limit.')
+    steps = min(steps, max(1, MAX_BLOCK_CELLS // max(1, size)))
+    clock = _CLOCKS.get_or_compute((revision, identity, run), lambda: [row[1] for row in run_clock(store, run)[0]])
+    position = bisect_left(clock, t)
+    if position < len(clock) and clock[position] == t:
+        start = position // steps * steps
+        stamps = clock[start:start+steps]
+        next_t = clock[start+steps] if start+steps < len(clock) else None
+    else:
+        stamps, next_t = [t], None  # arbitrary jumps never silently snap to a calculated hour
+    key = (revision, identity, layout.token, tuple(stamps))
+
+    phases['metadata'] = (perf_counter()-started)*1000
+    def read():
+        began = perf_counter()
+        source = raw_values.numeric_block(store.db, run, stamps, layout.series_ids)
+        phases['query'] = (perf_counter()-began)*1000
+        began = perf_counter()
+        ids = pc.unique(pa.array([sid for sid in layout.series_ids if sid is not None], pa.int64()))
+        time_ids = pa.array(stamps, pa.int64())
+        source_keys = pc.add(pc.multiply(pc.index_in(source['series_id'], value_set=ids), len(stamps)),
+                             pc.index_in(source['t'], value_set=time_ids))
+        mapped = pc.multiply(pc.index_in(pa.array(layout.series_ids, pa.int64()), value_set=ids), len(stamps))
+        lookup = pa.concat_arrays([pc.add(mapped,index) for index in range(len(stamps))])
+        indices = pc.index_in(lookup, value_set=source_keys)
+        column = pc.take(source['value'],indices).combine_chunks()
+        status = pc.fill_null(pc.if_else(pc.is_finite(column),0,1),1)
+        status = pc.if_else(pc.is_null(lookup),2,status)
+        if len(stamps)==1 and stamps[0] not in clock:
+            status = pa.repeat(pa.scalar(3,pa.int64()),size)
+        result = pa.table({'v':column,'q':pc.cast(status,pa.uint8())})
+        phases['mapping'] = (perf_counter()-began)*1000
+        return result
+
+    values = _NUMERIC_BLOCKS.get_or_compute(key, read)
+    state_started = perf_counter()
+    _ids, chosen, _windows, _equipment = across._outage_context(store, scenario)
+    # Local PowerFactory paths identify the equipment of this scenario. Repeated names
+    # are never used to assign switching flags or reconcile assets across analyses.
+    by_path = {}
+    for element_id,path in store.db.execute('SELECT element_id,path FROM gl_elements WHERE assessment_id=?',(scenario['analysis_id'],)):
+        by_path.setdefault(path,[]).append(element_id)
+    plans, unresolved = [], 0
+    for outage in chosen:
+        paths = outage.get('equipment_paths') or []
+        ids = {by_path[path][0] for path in paths if len(by_path.get(path,[]))==1}
+        a,b = outage.get('start'),outage.get('end')
+        if not paths or len(ids)!=len(set(paths)) or a is None or b is None:
+            unresolved += 1
+        if a is not None and b is not None:
+            plans.append((a,b,pa.array([int(element[0] in ids) for element in matched['elements']],pa.uint8())))
+    zeros = pa.repeat(pa.scalar(0, pa.uint8()), size)
+    planned_columns = []
+    for stamp in stamps:
+        flags = zeros
+        for a,b,mask in plans:
+            if a <= stamp <= b:
+                flags = pc.bit_wise_or(flags,mask)
+        planned_columns.append(flags)
+    buffers = {'t': pa.array(stamps, pa.int64()), 'v': values['v'], 'q': values['q'],
+               'planned': pa.concat_arrays(planned_columns)}
+    meta = dict(kind='map_block', layout=layout.token, scenario_id=scenario_id, analysis=scenario['analysis_id'],
+                run_id=run, elements=size, steps=len(stamps), next_t=next_t, states_version=states.STATES_VERSION,
+                order='time,element', time_unit='epoch_seconds_utc',
+                quality=list(states.MAP_QUALITY), quality_version=states.MAP_QUALITY_VERSION,
+                planned_state='planned_switching_only', planned_coverage='partial' if unresolved else 'complete',
+                unresolved_planned_outages=unresolved, terminal_side=None, electrical_state='unknown_in_legacy_results')
+    if known_layout != layout.token:
+        units = dict(store.db.execute('SELECT id,unit FROM analysis_metrics WHERE run_id=?', (run,)))
+        meta['metrics'] = [dict(id=metric, quantity=metric, unit=units.get(metric)) for metric in METRICS]
+        meta['sides'] = []  # historical series have no verified terminal-side dimension
+        buffers.update(m=pa.array(layout.metrics, pa.int32()), lo=pa.array(layout.lower, pa.float64()),
+                       up=pa.array(layout.upper, pa.float64()))
+    phases['state_flags'] = (perf_counter()-state_started)*1000
+    began = perf_counter()
+    body = columnar.encode(meta, buffers)
+    phases['serialization'] = (perf_counter()-began)*1000
+    return body, {**meta, 'timings': phases}

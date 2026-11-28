@@ -13,7 +13,7 @@ The SQLite file uses WAL mode, so reading never blocks the script and the script
 Layout version: **24** (`PRAGMA user_version`; results schema 2 in `schema_migrations`). The tables are defined in
 `backend/app/analysis/migrations/002_analysis.sql` (results), `backend/app/simulation/store.py` (PowerFactory bridge,
 summaries, views) and `backend/app/simulation/gridlens_store.py` (analyses, master data, native results). An older
-file is brought up to date once when it is opened. Layout 24 adds `gl_assets` and `gl_element_assets` (durable equipment identity across analyses, see Identity below); they are filled for analyses imported from then on, nothing older is changed. Layout 22 adds `gl_n1_pairs` (per sweep, contingency and overloaded branch: highest loading after the contingency, its time and the study times above the limit; written at import so the n-1 pairs chart never aggregates raw cells; results carry `metadata.n1_pairs = 1`); layout 23 its rank index. Layout 21 adds `rd_reference_hours` for explicit reference-run Redispatch costs. Layout 20 adds the cross-analysis table `map_element_links(map_id, figma_id, element_id)` with a composite primary key on the first two columns. [Figma mapping guide](FIGMA-ZUORDNUNG.md). Layout 19 indexes generator lookups and hourly Redispatch reads. Layout 18 adds `rd_imports` and `rd_hours`, defined in
+file is read through connection-local TEMP adapters without changing its schema, rows or layout number. Persistent extensions occur only at a controlled write boundary (import/worker), or an explicitly requested migration. Unknown SQLite files are refused and never initialized as results databases. Layout 24 adds `gl_assets` and `gl_element_assets` (durable equipment identity across analyses, see Identity below); they are filled for analyses imported from then on, nothing older is changed. Layout 22 adds `gl_n1_pairs` (per sweep, contingency and overloaded branch: highest loading after the contingency, its time and the study times above the limit; written at import so the n-1 pairs chart never aggregates raw cells; results carry `metadata.n1_pairs = 1`); layout 23 its rank index. Layout 21 adds `rd_reference_hours` for explicit reference-run Redispatch costs. Layout 20 adds the cross-analysis table `map_element_links(map_id, figma_id, element_id)` with a composite primary key on the first two columns. [Figma mapping guide](FIGMA-ZUORDNUNG.md). Layout 19 indexes generator lookups and hourly Redispatch reads. Layout 18 adds `rd_imports` and `rd_hours`, defined in
 `backend/app/simulation/redispatch.py`: immutable delivery revisions and supplied hourly MWh, EUR/MWh and exact
 signed costs. These are distinct from native power-flow measurements and included in analysis archives.
 The import contract is described in [REDISPATCH.md](REDISPATCH.md).
@@ -269,9 +269,9 @@ of the period the runs covered) and `result_schema_version` (4; 1/2/3 for earlie
 `name`, `class_name`, `path`, `grid`, `nominal_kv` and `mrid`. `mrid` is the PowerFactory object's CIM RDF ID (`cimRdfId`, since 28.11.2026; to be
 confirmed on a real project) and NULL when it has none or several different ones; nothing is guessed.
 
-A file of layout 9 is brought to layout 10 when it is opened: the new columns are added, every scenario gets the
-analysis named in its provenance, and each analysis gets its result kinds, paths, period and a status inferred from
-its cases (`failed` when a case is marked `IMPORT FAILED`). Master data is not invented for earlier imports.
+A file of layout 9 is read without migration. Connection-local views derive scenario ownership and analysis facts
+from the recorded provenance, result kinds and case status. Missing master-data tables remain empty. The original
+rows and `PRAGMA user_version` stay unchanged. An import may explicitly persist these extensions before writing.
 
 ### Time summary (layout 11)
 
@@ -473,7 +473,7 @@ Copying the SQLite file while the dashboard runs is not safe (WAL). Use
 
 ## Rebuilding
 
-The results can always be calculated again from PowerFactory, so the file is never migrated:
+Results-schema compatibility and metadata-layout compatibility are separate:
 
 - A file written by an earlier schema version is refused with a clear message, by the PowerFactory
   script before it calculates anything and by the dashboard.
@@ -481,7 +481,7 @@ The results can always be calculated again from PowerFactory, so the file is nev
   a confirmation), then run `start_assessment.py` in PowerFactory. It creates a new, empty file.
 - When the schema changes, `SCHEMA_VERSION` in `backend/app/analysis/schema.py` is raised together
   with the schema file; views and bridge tables are versioned by `LAYOUT_VERSION` in
-  `backend/app/simulation/store.py` and are brought up to date automatically when a file is opened.
+  `backend/app/simulation/store.py`. Opening and selecting a file use read adapters; controlled writes call `prepare_write`. No automatic layout migration runs on opening.
 
 ## Interrupted imports
 
@@ -520,3 +520,7 @@ These are native contingency rows with unreadable identities, kept independently
 `unresolved_rows`; the original n-1 evaluation stays NOT EVALUATED. Archives include the diagnostic rows;
 contract-2/3 archives without this optional table remain compatible. Names of complete calculations are
 stored in `gl_assessments.configuration.analysis_name` and exposed as `name` by the analysis APIs.
+
+## Optional numeric transfer and bounded caches
+
+See [the production data path and measurements](PERFORMANCE_ARCHITECTURE.md) and the [numeric protocol](NUMERIC_API.md). The persistent layout stays at 24; the numerical API is independently versioned.

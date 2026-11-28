@@ -782,7 +782,7 @@ def _import_results(bundle, database, on_saved=None):
         if on_saved is not None:
             on_saved(progress['done'], total, detail, progress['scenarios'])
 
-    store = ScenarioStore(str(database))
+    store = ScenarioStore(str(database), migrate=True)
     db = store.db
     imports.recover(db, database)
     # An import writes anyway: an older database gets the indexes of this version now.

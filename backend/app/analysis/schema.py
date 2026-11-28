@@ -1,8 +1,7 @@
 """The results schema, set up once per database file by the web app and by the PowerFactory script.
 
-Set-up runs only when `PRAGMA user_version` is below the layout version of the caller, so opening a
-database that is already set up never asks for the write lock: the dashboard keeps answering while the
-PowerFactory script saves a scenario.
+Set-up runs at creation or a controlled write boundary. Historical metadata layouts are adapted on
+the reader connection; opening a results file never upgrades its persistent layout.
 """
 
 import sqlite3
@@ -28,6 +27,8 @@ def stored_version(db):
 
 def check_version(db):
     version = stored_version(db)
+    if version is None and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").fetchone():
+        raise OutdatedDatabaseError('This file is not a versioned GridLens results database and is not changed.')
     if version is None or version == SCHEMA_VERSION:
         return version
     if version < SCHEMA_VERSION:

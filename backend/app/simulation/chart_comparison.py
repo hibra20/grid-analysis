@@ -387,22 +387,12 @@ def contingency(store, con, q, context):
         "CREATE TEMP TABLE native_cells(scenario VARCHAR,scenario_name VARCHAR,contingency VARCHAR,contingency_name VARCHAR,element VARCHAR,element_name VARCHAR,unit VARCHAR,t BIGINT,value DOUBLE,ref DOUBLE,excess DOUBLE,hours DOUBLE)"
     )
     metric = "voltage" if q.metric == "voltage" else "loading"
-    schema = (
-        [
-            (k, pa.string())
-            for k in (
-                "scenario",
-                "scenario_name",
-                "contingency",
-                "contingency_name",
-                "element",
-                "element_name",
-                "unit",
-            )
-        ]
-        + [("t", pa.int64())]
-        + [(k, pa.float64()) for k in ("value", "ref", "excess", "hours")]
-    )
+    batch_schema = [
+        ('contingency', pa.string()), ('contingency_name', pa.string()),
+        ('element', pa.string()), ('element_name', pa.string()), ('unit', pa.string()),
+        ('t', pa.int64()), ('value', pa.float64()), ('ref', pa.float64()),
+        ('lower', pa.float64()), ('upper', pa.float64()), ('state', pa.string()),
+    ]
     inferred = False
     for scenario in context["scenarios"]:
         assessment, _, case = scenario["id"].rpartition("-")
@@ -436,77 +426,46 @@ def contingency(store, con, q, context):
             t: min(stamps[i + 1], t + step) if i + 1 < len(stamps) else t + step
             for i, t in enumerate(stamps)
         }
-        batch = []
-        for r in store.db.execute(
-            N1_COMPARISON_SQL,
-            (reference[0] if reference else None, result["id"], metric),
-        ):
-            if (
-                context["allowed"] is not None
-                and r["element_id"] not in context["allowed"]
-            ):
-                continue
-            if q.equipment == "line" and r["element_id"] not in context.get(
-                "equipment_ids", set()
-            ):
-                continue
-            a = max(r["t"], q.start) if q.start is not None else r["t"]
-            b = (
-                min(clock.get(r["t"], r["t"]), q.end + 1)
-                if q.end is not None
-                else clock.get(r["t"], r["t"])
-            )
-            if q.start is not None and b <= q.start or q.end is not None and a > q.end:
-                continue
-            lower, upper = r["lower"], r["upper"]
-            if metric == "loading":
-                upper = q.loading_limit
-            elif r["unit"] in ("pu", "p.u.", "p.u"):
-                lower, upper = q.voltage_lower, q.voltage_upper
-            value = (
-                r["value"]
-                if r["value"] is not None
-                and math.isfinite(r["value"])
-                and r["state"] == "value"
-                else None
-            )
-            excess = (
-                max(
-                    0,
-                    lower - value if lower is not None else 0,
-                    value - upper if upper is not None else 0,
-                )
-                if value is not None and (lower is not None or upper is not None)
-                else None
-            )
-            batch.append(
-                dict(
-                    zip(
-                        [k for k, _ in schema],
-                        (
-                            scenario["id"],
-                            scenario["name"],
-                            r["contingency_id"],
-                            r["contingency_name"],
-                            r["element_id"],
-                            r["name"],
-                            r["unit"],
-                            a,
-                            value,
-                            r["reference_value"],
-                            excess,
-                            (b - a) / 3600 if b > a else None,
-                        ),
-                    )
-                )
-            )
-            if len(batch) >= 16384:
-                register(con, "native_batch", batch, schema)
-                con.execute("INSERT INTO native_cells SELECT * FROM native_batch")
-                batch.clear()
-        if batch:
-            register(con, "native_batch", batch, schema)
-            con.execute("INSERT INTO native_cells SELECT * FROM native_batch")
+        # SQLite keeps the historical sparse cells. Copy bounded columns to Arrow, then
+        # clip intervals, apply validity and compute excess inside DuckDB.
+        from app.simulation.chart_data import register_columns
+        from app.simulation.values import sqlite_in
+
+        register(con, 'native_clock', [dict(t=t, stop=stop) for t,stop in clock.items()],
+                 [('t', pa.int64()), ('stop', pa.int64())])
+        sql = N1_COMPARISON_SQL.replace(
+            'SELECT v.*,c.element_id,c.name,c.unit,ct.name AS contingency_name,n.lower,n.upper,r.value AS reference_value',
+            'SELECT v.contingency_id,ct.name,c.element_id,c.name,c.unit,v.t,v.value,r.value,n.lower,n.upper,v.state')
+        params = [reference[0] if reference else None, result['id'], metric]
+        if context['allowed'] is not None:
+            sql += ' AND ' + sqlite_in('c.element_id')
+            params.append(json.dumps(sorted(context['allowed'])))
+        if q.end is not None:
+            sql += ' AND v.t<=?'
+            params.append(q.end)
+        cursor = store.db.execute(sql, params)
+        lower = str(float(q.voltage_lower))
+        upper = str(float(q.loading_limit)) if metric == 'loading' else "CASE WHEN unit IN ('pu','p.u.','p.u') THEN " + str(float(q.voltage_upper)) + ' ELSE "upper" END'
+        low = '"lower"' if metric == 'loading' else "CASE WHEN unit IN ('pu','p.u.','p.u') THEN " + lower + ' ELSE "lower" END'
+        start = str(q.start) if q.start is not None else '-62135596800'
+        finish = str(q.end+1) if q.end is not None else '253402300799'
+        insert = f'''INSERT INTO native_cells WITH clipped AS (
+            SELECT b.*,GREATEST(b.t,{start}) AS a,LEAST(c.stop,{finish}) AS stop,
+                CASE WHEN state='value' AND isfinite(value) THEN value END AS valid,
+                {low} AS lo,{upper} AS hi
+            FROM native_batch b JOIN native_clock c ON c.t=b.t
+            WHERE c.stop>{start} AND b.t<{finish}
+        ) SELECT {quote(scenario['id'])},{quote(scenario['name'])},contingency,contingency_name,
+            element,element_name,unit,a,valid,ref,
+            CASE WHEN valid IS NOT NULL AND (lo IS NOT NULL OR hi IS NOT NULL)
+                THEN GREATEST(0,COALESCE(lo-valid,0),COALESCE(valid-hi,0)) END,
+            CASE WHEN stop>a THEN (stop-a)/3600.0 END FROM clipped'''
+        try:
+            while batch := cursor.fetchmany(16384):
+                register_columns(con, 'native_batch', batch, batch_schema)
+                con.execute(insert)
+        finally:
+            cursor.close()
     expression = {
         "minimum": "MIN(value)",
         "delta": "arg_max(value-ref,abs(value-ref))",

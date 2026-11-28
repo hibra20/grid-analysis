@@ -21,6 +21,10 @@ class AnalysisRepository:
         # Another schema version is refused, never read with the wrong layout.
         if schema.check_version(self.db) is None:  # only a new file is set up; an existing one is not written
             schema.apply(self.db)
+        from app.simulation.store import LAYOUT_VERSION
+        if schema.needs_setup(self.db, LAYOUT_VERSION):
+            from app.simulation.legacy import adapt
+            adapt(self.db)
 
     def close(self):
         self.db.close()
@@ -53,6 +57,8 @@ class AnalysisRepository:
         from app.analysis.validation import validate_bundle
         bundle = validate_bundle(bundle.model_dump() if isinstance(bundle, RunBundle) else bundle, str(self.db.execute('PRAGMA database_list').fetchone()[2]) or 'RunBundle')
         with self._lock, self.db:
+            from app.simulation.store import prepare_write
+            prepare_write(self.db)
             r = bundle.run
             self.db.execute(
                 "INSERT INTO analysis_runs VALUES (?,?,?,?,?,?)",

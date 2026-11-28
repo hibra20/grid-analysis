@@ -185,7 +185,7 @@ def calculate(store, q):
             result = finite_json(
                 dict(
                     panels=panels,
-                    coverage=statistics.coverage(con),
+                    coverage=statistics.coverage(con, context['coverage_key']),
                     analysis=context["analysis"],
                     inferred_clocks=context["inferred_clocks"],
                     weighting="Valid left-held study intervals, clipped to scope; no interpolation over gaps.",

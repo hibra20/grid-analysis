@@ -10,6 +10,8 @@ import uuid
 import tempfile
 from functools import partial
 from datetime import datetime
+from time import perf_counter
+from threading import BoundedSemaphore
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic_core import from_json
@@ -17,13 +19,14 @@ from pydantic import BaseModel, Field, ConfigDict
 from app.core.cache import TTLCache
 from app.analysis.bootstrap import get_repository, select_database
 from app.analysis.schema import OutdatedDatabaseError
-from app.simulation import across, areas, criteria, files, gridlens_store, compare, data, distribution, grids,inventory, maps, network, redispatch, settings, states, timepoint
+from app.simulation import across, areas, columnar, criteria, files, gridlens_store, compare, data, distribution, grids,inventory, maps, network, redispatch, settings, states, timepoint
 from app.simulation.store import ScenarioStore, catalog_signature, database_revision, now
 from app.analysis.validation import inspect_database
 from app.core.validation import DataValidationError, require_valid
 from app.core.csv import spreadsheet_cell
 
 router = APIRouter(prefix="/api/simulation", tags=["PowerFactory scenarios"])
+MAP_WORKERS = BoundedSemaphore(4)
 
 from app.simulation.chart_data import ChartQuery
 
@@ -773,6 +776,38 @@ def network_map_values(name: str, scenario: str = Query(..., max_length=200), t:
     if result is None:
         raise HTTPException(404, "Map or scenario not found.")
     return JSONResponse(result)
+
+
+@router.get('/maps/{name}/block')
+def network_map_block(request: Request, name: str, scenario: str = Query(..., max_length=200),
+                      t: int = Query(...), steps: int = Query(12, ge=1, le=24),
+                      known_layout: str | None = Query(None, max_length=64), db=Depends(store)):
+    """Optional native Float64 time blocks. The JSON single-time endpoint remains available."""
+    started = perf_counter()
+    try:
+        with MAP_WORKERS:
+            result = maps.block(db, name, scenario, t, steps=steps, known_layout=known_layout)
+    except maps.NoTimeSeries:
+        raise HTTPException(409, 'This scenario has no QDS time series (n-1 only).') from None
+    except FileNotFoundError:
+        raise HTTPException(404, 'Map not found.') from None
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    if result is None:
+        raise HTTPException(404, 'Map or scenario not found.')
+    body, meta = result
+    tag = _revision_etag(('map-block-v1', hashlib.sha256(body).hexdigest()))
+    headers = {'ETag': tag, 'Cache-Control': 'private, no-cache', 'Vary': 'Accept-Encoding',
+               'Server-Timing': ','.join(f'{stage};dur={ms:.3f}' for stage,ms in meta['timings'].items()) +
+                                f',block;dur={(perf_counter()-started)*1000:.3f}', 'X-Raw-Bytes': str(len(body))}
+    if _matches_etag(request, tag):
+        return Response(status_code=304, headers=headers)
+    if _accepts_gzip(request):
+        began = perf_counter()
+        body = gzip.compress(body, compresslevel=3, mtime=0)
+        headers['Content-Encoding'] = 'gzip'
+        headers['Server-Timing'] += f',gzip;dur={(perf_counter()-began)*1000:.3f}'
+    return Response(body, media_type=columnar.MEDIA_TYPE, headers=headers)
 
 
 @router.get("/compare/analyses")

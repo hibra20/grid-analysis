@@ -600,3 +600,28 @@ Eine Zeile ist eine Schemaversion. Technische Versionsnummer des Ergebnisschemas
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
 | `version` | integer | Primärschlüssel | Version des Ergebnisschemas. |
+
+## API- und Cache-Puffer (nicht persistent)
+
+### `HTTP numeric buffers (RAM)`
+
+Eine Zeile ist ein Feld des optionalen numerischen Übertragungsformats (HTTP/RAM, keine persistierte Tabelle). Kartenblöcke und native Zeitreihen verwenden versionierte, ausgerichtete Spaltenpuffer. Layout 24 bleibt bestehen. Statische Metadaten werden bei bekannter Layout-Kennung nicht erneut übertragen.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `layout` | string | Verweis | Kurzlebige Kennung der konkreten Reihenfolge von Elementen, Messgrößen und Grenzwerten. Kein Asset-Schlüssel. |
+| `scenario_id` | string | Verweis | Szenario dieses Ergebnisblocks. Nie zwischen Analysen oder Berechnungsläufen wiederverwenden. |
+| `run_id` | string | Verweis | QDS-Berechnungslauf; statische Zuordnung bleibt getrennt von den dynamischen Werten. |
+| `t` | int64 |  | Studienzeitpunkte als Epoch-Sekunden UTC. Keine Interpolation oder automatische Verschiebung auf Nachbarstunden. |
+| `v` | float64 |  | Native Ergebniswerte, zeitpunktweise in der Reihenfolge des Mappings. Keine Rundung; Null ist nicht NULL. |
+| `validity` | uint8 |  | Separater Byte-Puffer: 0 bedeutet NULL, 1 bedeutet vorhandene Zahlenbits. Auch bei nativer Null bleibt die Gültigkeit eindeutig. |
+| `q` | uint8 |  | Index in quality, versioniert durch quality_version: Zahl, ungültig/fehlend, Reihe nicht aufgezeichnet oder Studienzeitpunkt fehlt. |
+| `planned` | uint8 |  | Geplante Freischaltung am Studienzeitpunkt, zugeordnet über eindeutige lokale PowerFactory-Pfade. Kein Nachweis eines tatsächlichen elektrischen Zustands. |
+| `m` | int32 |  | Statischer Messgrößenindex je Kartenelement; aktuelle automatische Auswahl: loading, voltage, active_power. |
+| `lo` | float64 |  | Statische untere native Grenze je Kartenelement; NULL bedeutet keine gespeicherte Grenze. |
+| `up` | float64 |  | Statische obere native Grenze je Kartenelement; NULL bedeutet keine gespeicherte Grenze. |
+| `terminal_side` | string/null |  | Historische Ergebnisreihen ohne explizite Anschlussdimension melden unbekannt; keine Ableitung einer bestätigten Seite aus Namen. |
+| `code` | int64 |  | Nur native Zeitreihen: unveränderter, vorzeichenbehafteter PowerFactory-Rückgabecode; NULL bleibt NULL. |
+| `state` | int32 |  | Nur native Zeitreihen: Index in das mitgelieferte Wörterbuch der ursprünglichen Zellzustände. |
+| `row_present` | uint8 |  | Nur n-1-Zeitreihen: native Kontingenzzeile vorhanden, unabhängig von Spaltenpräsenz und Zellwert. |
+| `column_present` | uint8 |  | Nur n-1-Zeitreihen: native Spalte zu diesem Zeitpunkt vorhanden. Impliziter Code 3 setzt Zeile UND Spalte voraus. |

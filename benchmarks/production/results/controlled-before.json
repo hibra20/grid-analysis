@@ -1,0 +1,242 @@
+{
+  "database": "network-stress.sqlite3",
+  "conditions": "Rust/Python benchmark paused; own browser blank; test server stopped; OS file cache warm/uncontrolled",
+  "mode": "production readers; SQLite snapshot; fresh processes and warm repeats; OS cache uncontrolled; no HTTP/browser",
+  "environment": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.13 (main, Apr  7 2026, 21:09:58) [Clang 22.1.1 ]",
+    "duckdb": "2.0.1",
+    "pyarrow": "26.0.1",
+    "sqlite": "3.50.4",
+    "cpus": 10
+  },
+  "sqlite_bytes": 1599467520,
+  "index_added_to_copy": true,
+  "code_sha256": "9fa708c4828af015d0a35b482c4c8ca1d2353c6fe38d6de8682be9ed596c84a1",
+  "measurements": {
+    "map_hours": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 0.9572250839992194,
+              "cpu_seconds": 3.1248519999999997,
+              "json_bytes": 17151991,
+              "digest": "a03b52eeccb7bc994a74ec6442d76b7f517b9b2421939ce4bbe7829273bd3cfb"
+            },
+            {
+              "seconds": 0.7217523329964024,
+              "cpu_seconds": 2.8904080000000003,
+              "json_bytes": 17151991,
+              "digest": "a03b52eeccb7bc994a74ec6442d76b7f517b9b2421939ce4bbe7829273bd3cfb"
+            },
+            {
+              "seconds": 0.7282310420050635,
+              "cpu_seconds": 2.922039999999999,
+              "json_bytes": 17151991,
+              "digest": "a03b52eeccb7bc994a74ec6442d76b7f517b9b2421939ce4bbe7829273bd3cfb"
+            }
+          ],
+          "peak_rss_bytes": 268795904
+        },
+        {
+          "samples": [
+            {
+              "seconds": 0.9573048749953159,
+              "cpu_seconds": 3.030802,
+              "json_bytes": 17151991,
+              "digest": "8ba4b838117a1ce65f827775ef63efb5d4b3a9029677478c3e27ee2a10b4021a"
+            },
+            {
+              "seconds": 0.7105143329972634,
+              "cpu_seconds": 2.8719060000000005,
+              "json_bytes": 17151991,
+              "digest": "8ba4b838117a1ce65f827775ef63efb5d4b3a9029677478c3e27ee2a10b4021a"
+            },
+            {
+              "seconds": 0.7182730420026928,
+              "cpu_seconds": 2.893046,
+              "json_bytes": 17151991,
+              "digest": "8ba4b838117a1ce65f827775ef63efb5d4b3a9029677478c3e27ee2a10b4021a"
+            }
+          ],
+          "peak_rss_bytes": 271433728
+        },
+        {
+          "samples": [
+            {
+              "seconds": 0.9420002500046394,
+              "cpu_seconds": 3.109749,
+              "json_bytes": 17151991,
+              "digest": "ff8a9b9f8dd29be4eaeeaae0aead89186e5b80ff522feddb11e36641bf8106cb"
+            },
+            {
+              "seconds": 0.7432643749998533,
+              "cpu_seconds": 2.786034,
+              "json_bytes": 17151991,
+              "digest": "ff8a9b9f8dd29be4eaeeaae0aead89186e5b80ff522feddb11e36641bf8106cb"
+            },
+            {
+              "seconds": 0.726655957994808,
+              "cpu_seconds": 2.858707999999999,
+              "json_bytes": 17151991,
+              "digest": "ff8a9b9f8dd29be4eaeeaae0aead89186e5b80ff522feddb11e36641bf8106cb"
+            }
+          ],
+          "peak_rss_bytes": 268353536
+        }
+      ],
+      "fresh_process_p50_s": 0.9572250839992194,
+      "p50_s": 0.7282310420050635,
+      "p95_s": 0.9573048749953159,
+      "p99_s": 0.9573048749953159
+    },
+    "coverage": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 16.208711207997112,
+              "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.1 MiB/488.2 MiB used)"
+            }
+          ],
+          "peak_rss_bytes": 831356928
+        },
+        {
+          "samples": [
+            {
+              "seconds": 16.031087875002413,
+              "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.1 MiB/488.2 MiB used)"
+            }
+          ],
+          "peak_rss_bytes": 971440128
+        },
+        {
+          "samples": [
+            {
+              "seconds": 15.760856374996365,
+              "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.1 MiB/488.2 MiB used)"
+            }
+          ],
+          "peak_rss_bytes": 972816384
+        }
+      ],
+      "fresh_process_p50_s": null,
+      "p50_s": null,
+      "p95_s": null,
+      "p99_s": null
+    },
+    "panels": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 2.8662288330015144,
+              "cpu_seconds": 1.976751,
+              "json_bytes": 215184,
+              "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+            },
+            {
+              "seconds": 1.8007196249964181,
+              "cpu_seconds": 1.8209110000000002,
+              "json_bytes": 215184,
+              "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+            },
+            {
+              "seconds": 1.7972655420016963,
+              "cpu_seconds": 1.8178389999999998,
+              "json_bytes": 215184,
+              "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+            }
+          ],
+          "peak_rss_bytes": 395657216
+        },
+        {
+          "samples": [
+            {
+              "seconds": 1.8590906669996912,
+              "cpu_seconds": 1.8795760000000001,
+              "json_bytes": 215184,
+              "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+            },
+            {
+              "seconds": 1.7990659999995842,
+              "cpu_seconds": 1.819801,
+              "json_bytes": 215184,
+              "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+            },
+            {
+              "seconds": 1.7910087919954094,
+              "cpu_seconds": 1.8132989999999998,
+              "json_bytes": 215184,
+              "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+            }
+          ],
+          "peak_rss_bytes": 395591680
+        },
+        {
+          "samples": [
+            {
+              "seconds": 1.8848147079988848,
+              "cpu_seconds": 1.9059409999999999,
+              "json_bytes": 215184,
+              "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+            },
+            {
+              "seconds": 1.8994170410005609,
+              "cpu_seconds": 1.8953550000000001,
+              "json_bytes": 215184,
+              "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+            },
+            {
+              "seconds": 1.8421503329955158,
+              "cpu_seconds": 1.8587789999999997,
+              "json_bytes": 215184,
+              "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+            }
+          ],
+          "peak_rss_bytes": 404815872
+        }
+      ],
+      "fresh_process_p50_s": 1.8848147079988848,
+      "p50_s": 1.8421503329955158,
+      "p95_s": 2.8662288330015144,
+      "p99_s": 2.8662288330015144
+    },
+    "chart": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 17.052367750002304,
+              "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.0 MiB/488.2 MiB used)"
+            }
+          ],
+          "peak_rss_bytes": 1008287744
+        },
+        {
+          "samples": [
+            {
+              "seconds": 18.320791874997667,
+              "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.0 MiB/488.2 MiB used)"
+            }
+          ],
+          "peak_rss_bytes": 1012137984
+        },
+        {
+          "samples": [
+            {
+              "seconds": 18.109998917003395,
+              "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.0 MiB/488.2 MiB used)"
+            }
+          ],
+          "peak_rss_bytes": 1009352704
+        }
+      ],
+      "fresh_process_p50_s": null,
+      "p50_s": null,
+      "p95_s": null,
+      "p99_s": null
+    }
+  }
+}

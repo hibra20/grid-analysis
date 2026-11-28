@@ -87,3 +87,30 @@ def test_byte_budget_evicts_lru_and_bypasses_oversize_values():
     assert cache.get_or_compute("b", lambda: None) == b"defg"
     assert cache.get_or_compute("a", lambda: b"xy") == b"xy"
     assert cache.get_or_compute("large", lambda: b"new") == b"new"
+
+
+def test_clear_during_compute_never_repopulates_the_old_generation():
+    cache = TTLCache(max_entries=2, ttl_seconds=60, max_bytes=20)
+    started, release = threading.Event(), threading.Event()
+    def old():
+        started.set()
+        assert release.wait(2)
+        return b'old'
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = pool.submit(cache.get_or_compute, 'k', old)
+        assert started.wait(2)
+        cache.clear()
+        assert cache.get_or_compute('k', lambda: b'fresh') == b'fresh'
+        release.set()
+        assert pending.result(2) == b'old'
+    assert cache.get_or_compute('k', lambda: b'wrong') == b'fresh'
+    assert cache.info()['bytes'] == 5 and cache.info()['inflight'] == 0
+
+
+def test_arrow_cache_enforces_its_payload_budget():
+    import pyarrow as pa
+    cache = TTLCache(max_entries=8, ttl_seconds=60, max_bytes=24, size_of=lambda t:t.nbytes)
+    a = pa.table({'v':[1.0,2.0]})
+    cache.get_or_compute('a',lambda:a)
+    cache.get_or_compute('b',lambda:a)
+    assert cache.info()['entries'] == 1 and cache.info()['bytes'] == 16

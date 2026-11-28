@@ -18,6 +18,7 @@ import os
 import sqlite3
 import stat
 import threading
+import tempfile
 import uuid
 from contextlib import contextmanager, nullcontext
 from collections import namedtuple
@@ -213,10 +214,12 @@ _ENGINES = TTLCache(max_entries=32, ttl_seconds=3600)
 # Small selections (the generators of the map, one equipment) at one time: the row group of that week is decoded anyway,
 # so its whole block is kept and the next hours of the week (time slider, arrow keys) are answered from memory.
 # Keyed by the file's identity, so a replaced run file is never answered from an old block.
-_BLOCKS = TTLCache(max_entries=96, ttl_seconds=900)
+_BLOCKS = TTLCache(max_entries=96, ttl_seconds=900, max_bytes=32*1024*1024,
+                   size_of=lambda block: 64+sum(64+144*len(row) for row in block.values()))
 BLOCK_CACHE_IDS = 1000
 _INSTANCE_LOCK = threading.Lock()
 _INSTANCE = None
+_INSTANCE_TEMP = None
 _METADATA_COLUMNS = {
     "analysis_series": ("id", "run_id", "metric_id", "element_id"),
     "analysis_elements": ("run_id", "id", "name", "className", "type", "path"),
@@ -272,11 +275,13 @@ def _bind_id_lists(sql, params, sqlite):
 
 def _instance():
     """One DuckDB instance, with a shared memory/thread budget, for every cached run."""
-    global _INSTANCE
+    global _INSTANCE, _INSTANCE_TEMP
     with _INSTANCE_LOCK:
         if _INSTANCE is None:
             import duckdb
-            _INSTANCE = duckdb.connect()
+            _INSTANCE_TEMP = tempfile.TemporaryDirectory(prefix='grid-values-')
+            _INSTANCE = duckdb.connect(config={'threads':min(4,os.cpu_count() or 1), 'memory_limit':'512MB',
+                                              'temp_directory':_INSTANCE_TEMP.name})
     return _INSTANCE
 
 
@@ -391,6 +396,29 @@ def query_arrow(db, run_id, sql, params=()):
         cursor.close()
 
 
+def numeric_block(db, run_id, timestamps, series_ids):
+    """Native samples as Arrow columns on both storage generations, bounded to the requested block."""
+    pa, _ = _arrow()
+    schema = pa.schema([('series_id', pa.int64()), ('t', pa.int64()), ('value', pa.float64())])
+    ids = sorted(set(sid for sid in series_ids if sid is not None))
+    if not ids or not timestamps:
+        return pa.Table.from_batches([], schema=schema)
+    sql = ('SELECT series_id,t,value FROM analysis_values WHERE t BETWEEN ? AND ? AND t IN ' + IDS +
+           ' AND series_id BETWEEN ? AND ? AND series_id IN ' + IDS)
+    params = (min(timestamps), max(timestamps), IdList(timestamps), ids[0], ids[-1], IdList(ids))
+    file = file_of(db, database_of(db), run_id)
+    if file is not None:
+        text, bound = _bind_id_lists(sql.replace('analysis_values', 'read_parquet(?)'), (str(file), *params), False)
+        with _instance().cursor() as cursor:
+            return cursor.sql(text, params=list(bound)).to_arrow_table()
+    with _query_cursor(db, run_id, sql, params, None) as (cursor, sqlite):
+        batches = []
+        while batch := cursor.fetchmany(16384):
+            batches.append(pa.RecordBatch.from_arrays(
+                [pa.array(c, type=f.type) for c, f in zip(zip(*batch), schema)], schema=schema))
+        return pa.Table.from_batches(batches, schema=schema)
+
+
 def file_of(db, database, run_id):
     """Path of the run's value file, or None when its values are in SQLite."""
     path = _location(db, run_id)
@@ -467,7 +495,7 @@ def _block_samples(file, t, ids):
     ids = sorted(set(ids))
     identity = os.stat(file)
     block = t // BLOCK_SECONDS
-    key = (str(file), identity.st_ino, identity.st_mtime_ns, identity.st_size, block, hash(tuple(ids)), len(ids))
+    key = (str(file), identity.st_ino, identity.st_mtime_ns, identity.st_size, block, tuple(ids))
 
     def read():
         by_time = {}

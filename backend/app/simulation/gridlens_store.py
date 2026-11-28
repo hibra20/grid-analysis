@@ -245,22 +245,7 @@ def series(db, identifier, column, contingency, start=None, end=None, limit=1000
     native = result(db, identifier)
     if native['kind'] == 'QDS':
         return qds_series(db, native, column, start, end, limit, offset)
-    condition, params = '', [identifier]
-    if start is not None:
-        condition += ' AND tm.t>=?'
-        params.append(start)
-    if end is not None:
-        condition += ' AND tm.t<?'
-        params.append(end)
-    rows = db.execute(
-        'SELECT tm.t, p.t AS pair_time, c.t AS column_time, v.value, v.code, v.state '
-        'FROM gl_times tm '
-        'LEFT JOIN gl_pairs p ON p.result_id=tm.result_id AND p.t=tm.t AND p.contingency_id=? '
-        'LEFT JOIN gl_time_columns c ON c.result_id=tm.result_id AND c.t=tm.t AND c.column_id=? '
-        'LEFT JOIN gl_values v ON v.result_id=tm.result_id AND v.t=tm.t '
-        'AND v.contingency_id=? AND v.column_id=? '
-        'WHERE tm.result_id=?' + condition + ' ORDER BY tm.t LIMIT ? OFFSET ?',
-        (contingency, column, contingency, column, *params, limit, offset))
+    rows = _n1_series_rows(db, identifier, column, contingency, start, end, limit, offset)
     found = []
     for row in rows:
         if row['pair_time'] is None:
@@ -274,6 +259,57 @@ def series(db, identifier, column, contingency, start=None, end=None, limit=1000
         found.append({'timestamp': row['t'], 'value': row['value'], 'code': code, 'state': state})
     return found
 
+
+
+def _n1_series_rows(db, identifier, column, contingency, start, end, limit, offset):
+    condition, params = '', [identifier]
+    if start is not None:
+        condition += ' AND tm.t>=?'
+        params.append(start)
+    if end is not None:
+        condition += ' AND tm.t<?'
+        params.append(end)
+    return db.execute(
+        'SELECT tm.t, p.t AS pair_time, c.t AS column_time, v.value, v.code, v.state '
+        'FROM gl_times tm '
+        'LEFT JOIN gl_pairs p ON p.result_id=tm.result_id AND p.t=tm.t AND p.contingency_id=? '
+        'LEFT JOIN gl_time_columns c ON c.result_id=tm.result_id AND c.t=tm.t AND c.column_id=? '
+        'LEFT JOIN gl_values v ON v.result_id=tm.result_id AND v.t=tm.t '
+        'AND v.contingency_id=? AND v.column_id=? '
+        'WHERE tm.result_id=?' + condition + ' ORDER BY tm.t LIMIT ? OFFSET ?',
+        (contingency, column, contingency, column, *params, limit, offset))
+
+
+def series_columns(db, identifier, column, contingency, start=None, end=None, limit=1000, offset=0):
+    """Bounded numeric columns, retaining native codes and independent sparse presence flags."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    from app.simulation import columnar
+    native = result(db, identifier)
+    if native['kind'] == 'QDS':
+        points = qds_series(db, native, column, start, end, limit, offset)
+        stamps = pa.array([p['timestamp'] for p in points], pa.int64())
+        vals = pa.array([p['value'] for p in points], pa.float64())
+        codes = pa.array([p['code'] for p in points], pa.int64())
+        state = pa.array([p['state'] for p in points], pa.string())
+        presence = {}
+    else:
+        rows = _n1_series_rows(db, identifier, column, contingency, start, end, limit, offset).fetchall()
+        schema = [('t',pa.int64()),('row',pa.int64()),('column',pa.int64()),('v',pa.float64()),('code',pa.int64()),('state',pa.string())]
+        columns = zip(*rows) if rows else [[] for _ in schema]
+        table = pa.table({name:pa.array(c,kind) for c,(name,kind) in zip(columns,schema)})
+        row = pc.is_valid(table['row'])
+        recorded = pc.is_valid(table['column'])
+        state = pc.if_else(pc.invert(row), 'missing_row', pc.if_else(pc.invert(recorded), 'missing_column',
+                          pc.fill_null(table['state'], 'not_recorded')))
+        codes = pc.if_else(pc.and_(row,recorded),pc.if_else(pc.is_null(table['state']),3,table['code']),None)
+        stamps, vals = table['t'],table['v']
+        presence = {'row_present':pc.cast(row,pa.uint8()),'column_present':pc.cast(recorded,pa.uint8())}
+    dictionary = pc.unique(state).to_pylist()
+    state_ids = pc.cast(pc.index_in(state,value_set=pa.array(dictionary,pa.string())),pa.int32())
+    meta = dict(kind='native_series',result_id=identifier,column_id=column,contingency_id=contingency or None,
+                offset=offset,limit=limit,states=dictionary,time_unit='epoch_seconds_utc')
+    return columnar.encode(meta, {'t':stamps,'v':vals,'code':codes,'state':state_ids,**presence})
 
 def qds_series(db, native, column, start, end, limit, offset):
     condition, params = '', [native['id']]

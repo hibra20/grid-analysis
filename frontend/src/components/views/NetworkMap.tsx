@@ -1,6 +1,7 @@
 import { sanitizeSvg } from '../../util/sanitizeSvg';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import api from '../../api/client';
+import { MapBlockCache } from '../../util/mapBlocks';
 import { ASSESSMENT } from '../../config/assessment';
 import { LOADING_LIMITS } from '../../config/loadingBands';
 import { useAnalysis } from '../../hooks/useAnalysis';
@@ -53,18 +54,19 @@ interface MapValues {
   scenario_id:string;
   t: number;
   in_window: boolean;
-  m: (0 | 1 | 2 | null)[];
-  v: (number | null)[];
-  lo: (number | null)[];
-  up: (number | null)[];
-  off: number[];
+  m: ArrayLike<number | null>;
+  v: ArrayLike<number | null>;
+  valid?: Uint8Array | null;
+  planned?: Uint8Array;
+  lo: ArrayLike<number | null>;
+  up: ArrayLike<number | null>;
+  off?: number[];
 }
 /** Keep the original drawing separate from the result background. */
-type MapColumns = Pick<MapValues, 'm' | 'lo' | 'up'>;
-type DisplayValues = Omit<MapValues, keyof MapColumns> & Partial<MapColumns> & { layout: string };
 
-interface Paint { offline?: boolean; dimmed?: boolean; filtered?: boolean; strokes: SVGElement[]; dashes: string[]; all: SVGElement[]; opacity: string[]; nodes:SVGGraphicsElement[]; heat: SVGGElement | null; hit:SVGGElement|null; visible:boolean }
-interface MapTimings { fetchMs?:number; buildMs?:number; valuesMs?:number; drawMs?:number; hoverMs?:number; labelsMs?:number; shapes?:number; svgBytes?:number }
+
+interface Paint { heatColour?:string; heatDisplay?:string; heatOpacity?:string; offline?: boolean; dimmed?: boolean; filtered?: boolean; strokes: SVGElement[]; dashes: string[]; all: SVGElement[]; opacity: string[]; nodes:SVGGraphicsElement[]; heat: SVGGElement | null; hit:SVGGElement|null; visible:boolean }
+interface MapTimings { fetchMs?:number; buildMs?:number; valuesMs?:number; decodeMs?:number; mappingMs?:number; svgMs?:number; cacheBytes?:number; drawMs?:number; hoverMs?:number; labelsMs?:number; shapes?:number; svgBytes?:number }
 
 const SHAPES = 'path,line,polyline,polygon,rect,circle,ellipse';
 const MIN_ZOOM = 0.5;
@@ -120,8 +122,17 @@ function groupPaths(svg: SVGSVGElement, paints: Paint[]): string[][] {
   });
 }
 
+function sampleAt(values: MapValues, i: number): number | null {
+  const value = values.v[i];
+  return (values.valid && !values.valid[i]) || value == null || !Number.isFinite(value) ? null : value;
+}
+function limitAt(column: ArrayLike<number | null>, i: number, fallback: number): number {
+  const value = column[i];
+  return value != null && Number.isFinite(value) ? value : fallback;
+}
+
 function colourOf(values: MapValues, i: number, colors: AcrossColors, muted: string): string {
-  const v = values.v[i];
+  const v = sampleAt(values, i);
   if (v === null) return muted;
   if (values.m[i] === 0) {
     const l = LOADING_LIMITS;
@@ -129,16 +140,16 @@ function colourOf(values: MapValues, i: number, colors: AcrossColors, muted: str
       ? colors.bands.light : v >= l.warning ? colors.bands.high : colors.bands.ok;
   }
   if (values.m[i] === 2) return colors.lodf;
-  const lower = values.lo[i] ?? ASSESSMENT.voltageBandPu.lower;
-  const upper = values.up[i] ?? ASSESSMENT.voltageBandPu.upper;
+  const lower = limitAt(values.lo,i,ASSESSMENT.voltageBandPu.lower);
+  const upper = limitAt(values.up,i,ASSESSMENT.voltageBandPu.upper);
   if (v < lower || v > upper) return colors.bands.severe;
   return v < lower + ASSESSMENT.voltageMarginPu || v > upper - ASSESSMENT.voltageMarginPu ? colors.bands.high : colors.bands.ok;
 }
 
 function criticalValue(values:MapValues,i:number):boolean {
-  const value=values.v[i];
+  const value=sampleAt(values,i);
   return value!=null&&(values.m[i]===0?value>=LOADING_LIMITS.warning:values.m[i]===1&&
-    (value<(values.lo[i]??ASSESSMENT.voltageBandPu.lower)+ASSESSMENT.voltageMarginPu || value>(values.up[i]??ASSESSMENT.voltageBandPu.upper)-ASSESSMENT.voltageMarginPu));
+    (value<(limitAt(values.lo,i,ASSESSMENT.voltageBandPu.lower))+ASSESSMENT.voltageMarginPu || value>(limitAt(values.up,i,ASSESSMENT.voltageBandPu.upper))-ASSESSMENT.voltageMarginPu));
 }
 
 /**
@@ -177,7 +188,6 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
   const [listError,setListError]=useState('');
   const [map, setMap] = useState<{ key: string; svg: string; match: MapMatch } | null>(null);
   const [loaded, setValues] = useState<{ map: string; data: MapValues } | null>(null);
-  const layout = useRef<{ map: string; token: string; columns: MapColumns } | null>(null);
   const [error, setError] = useState('');
   const [contrast,setContrast]=useState(()=>readParam('contrast')==='strong'?'strong':'normal');
   const [hovered,setHovered]=useState<{mapKey:string;index:number}|null>(null);
@@ -211,7 +221,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     return () => controller.abort();
   }, [mapRevision]);
   const name = list?.maps.some(m=>m.name===chosen)?chosen:list?.maps[0]?.name ?? null;
-  const mapKey = `${name}|${analysis}|${mapRevision}`;
+  const mapKey = `${name}|${analysis}|${mapRevision}|${dataRevision}`;
   const hoveredIndex=hovered?.mapKey===mapKey?hovered.index:null;
   // Selecting an asset refreshes page details; unchanged cost deliveries must not repaint 30,000 loading halos.
   const activeCosts=mode==='redispatch'?costs:undefined;
@@ -237,29 +247,32 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     return () => controller.abort();
   }, [name, analysis, mapKey,recordTiming]);
 
-  // Without a scenario, a time or a single assigned layer there are no values to colour the drawing with.
+  const blocks = useMemo(() => new MapBlockCache(async (scenario, time, knownLayout, signal) => {
+    const { data } = await api.get<ArrayBuffer>(`/maps/${encodeURIComponent(name ?? '')}/block`, {
+      signal, responseType: 'arraybuffer', headers: { Accept: 'application/vnd.gridlens.columns.v1' },
+      params: { scenario, t: time, steps: 12, known_layout: knownLayout },
+    });
+    return data;
+  // A new analysis, database revision or mapping has another numerical context.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [name, mapKey]);
+  useEffect(() => () => blocks.clear(), [blocks]);
   const matchedCount = map?.key === mapKey ? map.match.counts.matched : null;
   const hasResults = scenarioId !== null && t !== null;
-  // The previous time's colours stay until the next time has arrived.
   useEffect(() => {
     if (!name || scenarioId === null || t === null || matchedCount === 0) return;
     const controller = new AbortController();
-    const started=performance.now();
-    const previous = layout.current?.map === mapKey ? layout.current : null;
-    api.get<DisplayValues>(`/maps/${encodeURIComponent(name)}/values`, {
-      signal: controller.signal,
-      params: { scenario: scenarioId, t, display: true, known_layout: previous?.token },
-    }).then(({ data }) => {
+    blocks.load(scenarioId, t, controller.signal).then(({ frame, next, timing }) => {
       if (controller.signal.aborted) return;
-      const columns = data.m && data.lo && data.up ? { m: data.m, lo: data.lo, up: data.up }
-        : previous?.token === data.layout ? previous.columns : null;
-      if (!columns) throw new Error('Missing map layout');
-      layout.current = { map: mapKey, token: data.layout, columns };
-      setValues({ map: mapKey, data: { ...data, ...columns } });
-      recordTiming({ valuesMs: performance.now() - started });
+      setValues({ map: mapKey, data: frame }); setError('');
+      recordTiming({ valuesMs: timing.requestMs, decodeMs: timing.decodeMs, mappingMs: timing.mappingMs, cacheBytes: blocks.info().bytes });
+      // Prefetch one adjacent block only near the boundary, so jumps do not download a year.
+      if (next !== null && next - t <= 3 * 3600) {
+        void blocks.load(scenarioId, next, controller.signal).catch(() => undefined);
+      }
     }).catch(() => { if (!controller.signal.aborted) setError('The values of this time could not be loaded.'); });
     return () => controller.abort();
-  }, [name, scenarioId, t, mapKey, matchedCount, recordTiming]);
+  }, [name, scenarioId, t, mapKey, matchedCount, recordTiming, blocks]);
 
   const shownMap = map?.key === mapKey ? map : null;
   const elementIndex=useMemo(()=>new Map(shownMap?.match.elements.map((element,i)=>[element[0],i])??[]),[shownMap]);
@@ -369,7 +382,8 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
   useEffect(() => {
     if (!drawing || drawing === 'invalid' || !values) return;
     let first=0,second=0;
-    const off = new Set(values.off);
+    const off = new Set(values.off ?? []);
+    const isPlanned = (i:number) => values.planned ? Boolean(values.planned[i]) : off.has(i);
     const paint=(indices?:Set<number>)=>{
     const started=performance.now();
     const elements = shownMap?.match.elements ?? [];
@@ -387,21 +401,25 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
       const isPlant=['ElmSym','ElmGenstat','ElmPvsys'].includes(elements[i]?.[4]??'');
       const colour = mode==='redispatch'
         ? costHeatColour(cost,maxCost,colors.bands.severe,colors.neg,theme.mutedText)
-        : off.has(i) ? theme.mutedText : colourOf(values, i, colors, theme.mutedText);
-      let hasHeat = !outside && !off.has(i) && (mode==='redispatch'
-        ? isPlant && cost != null : values.v[i] != null && (values.m[i]===0 || values.m[i]===1));
+        : isPlanned(i) && !criticalValue(values,i) ? theme.mutedText : colourOf(values, i, colors, theme.mutedText);
+      let hasHeat = !outside && (!isPlanned(i) || criticalValue(values,i)) && (mode==='redispatch'
+        ? isPlant && cost != null : sampleAt(values,i) != null && (values.m[i]===0 || values.m[i]===1));
       if (paint.heat) {
-        paint.heat.style.color = colour;
+        if (paint.heatColour !== colour) { paint.heat.style.color = colour; paint.heatColour = colour; }
         const critical=criticalValue(values,i);
         if(viewport.current?.overview)hasHeat=hasHeat&&(mode==='redispatch'?cost!==0:critical);
-        paint.heat.style.display = hasHeat ? '' : 'none';
+        const display = hasHeat ? '' : 'none';
+        if (paint.heatDisplay !== display) { paint.heat.style.display = display; paint.heatDisplay = display; }
         const opacity=mode==='redispatch'
           ? contrast==='normal'?'0.35':'0.52'
           : critical ? contrast==='normal'?'0.32':'0.50' : contrast==='normal'?'0.16':'0.26';
-        if (paint.heat.style.strokeOpacity) paint.heat.style.strokeOpacity = opacity;
-        else paint.heat.style.opacity = opacity;
+        if (paint.heatOpacity !== opacity) {
+          if (paint.heat.style.strokeOpacity) paint.heat.style.strokeOpacity = opacity;
+          else paint.heat.style.opacity = opacity;
+          paint.heatOpacity = opacity;
+        }
       }
-      const offline = off.has(i);
+      const offline = isPlanned(i);
       if (offline !== Boolean(paint.offline)) {
         paint.strokes.forEach((shape,j) => { shape.style.strokeDasharray = offline ? '6 5' : paint.dashes[j]; });
         paint.offline = offline;
@@ -410,6 +428,11 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
         paint.all.forEach((shape,j) => { shape.style.opacity = outside ? '0.18' : paint.opacity[j]; });
         paint.dimmed = outside;
       }
+    }
+    recordTiming({svgMs:performance.now()-started});
+    if (frame.current) {
+      frame.current.dataset.renderedTime = String(values.t);
+      frame.current.dataset.renderedScenario = values.scenario_id;
     }
     cancelAnimationFrame(first);cancelAnimationFrame(second);
     if(profiling)first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>recordTiming({drawMs:performance.now()-started}));});
@@ -594,7 +617,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
           [colors.bands.clear, `${l.clear}–${l.severe} %`], [colors.bands.severe, `≥ ${l.severe} %`]].map(([color, text]) => (
           <span key={text} className="ab-map__key"><i style={{ background: color }} />{text}</span>
         ))}
-        <span className="ab-sub">Sammelschienen: Spannungsband · gestrichelt = abgeschaltet</span></>:<>
+        <span className="ab-sub">Sammelschienen: Spannungsband · gestrichelt = geplante Freischaltung</span></>:<>
           <span className="ab-map__cost-scale" aria-label={`Kostenskala von minus bis plus ${maxCost.toLocaleString('de-DE')} Euro je Stunde`}>
             <span>−{maxCost.toLocaleString('de-DE',{maximumFractionDigits:2})} €</span>
             <i style={{background:`linear-gradient(to right, ${colors.neg}, #e8eef2, ${colors.bands.severe})`}}/>
@@ -610,7 +633,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
       </div>
       {profiling&&<details className="ab-map__performance" open>
         <summary>Performance · {(m?.counts.matched??0).toLocaleString('de-DE')} Betriebsmittel · {(timings.shapes??0).toLocaleString('de-DE')} Originalformen · {((timings.svgBytes??0)/1e6).toLocaleString('de-DE',{maximumFractionDigits:2})} MB SVG</summary>
-        <div>{([['Karte laden',timings.fetchMs],['SVG-Ebenen aufbauen',timings.buildMs],['Stundenwerte laden',timings.valuesMs],['Werte bis zum Zeichenframe',timings.drawMs],['Hover-Daten',timings.hoverMs]] as const).map(([label,ms])=><span key={label}>{label}: <b>{ms==null?'—':`${ms.toLocaleString('de-DE',{maximumFractionDigits:0})} ms`}</b></span>)}</div>
+        <div>{([['Karte laden',timings.fetchMs],['SVG-Ebenen aufbauen',timings.buildMs],['Werte übertragen',timings.valuesMs],['Binär dekodieren',timings.decodeMs],['Arrays zuordnen',timings.mappingMs],['SVG aktualisieren',timings.svgMs],['Sichtbarer Zeichenframe',timings.drawMs],['Hover-Daten',timings.hoverMs]] as const).map(([label,ms])=><span key={label}>{label}: <b>{ms==null?'—':`${ms.toLocaleString('de-DE',{maximumFractionDigits:0})} ms`}</b></span>)}</div>
         {mode==='redispatch'&&<div>Kostenlabels aufbauen: <b>{timings.labelsMs==null?'—':`${timings.labelsMs.toLocaleString('de-DE',{maximumFractionDigits:0})} ms`}</b></div>}
         <small>Messung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen.</small>
       </details>}

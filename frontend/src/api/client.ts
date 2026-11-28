@@ -42,6 +42,7 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
+    if (axios.isCancel(error)) return Promise.reject(error);
     const config = error.config;
     const url = config ? `${config.method?.toUpperCase()} ${config.url}` : 'unknown';
     const duration = config ? Date.now() - (timed(config)._startTime ?? Date.now()) : 0;

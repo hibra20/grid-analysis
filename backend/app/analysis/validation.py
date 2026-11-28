@@ -41,7 +41,7 @@ def structure(db, source, *, upgrade=False):
     from app.analysis.schema import SCHEMA_VERSION
     from app.simulation.store import ADDED_COLUMNS, LAYOUT_VERSION
     result = report(source)
-    actual = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    actual = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' UNION SELECT name FROM sqlite_temp_master WHERE type IN ('table','view')")}
     layout = db.execute("PRAGMA user_version").fetchone()[0]
     older = upgrade and layout < LAYOUT_VERSION
     added = {(table, name) for table, name, _ in ADDED_COLUMNS}
@@ -53,7 +53,10 @@ def structure(db, source, *, upgrade=False):
                   "Die vollständige Ergebnisdatenbank bzw. das vollständige Archiv verwenden; fehlende Tabellen erneut exportieren.", code="missing_table")
             continue
         columns = {row[1]: row[2].upper() for row in db.execute(f'PRAGMA table_info("{table}")')}
+        adapted = db.execute("SELECT 1 FROM sqlite_temp_master WHERE type='view' AND name=?", (table,)).fetchone()
         for _, name, declared, *_ in fields:
+            if adapted and (table, name) in added and columns.get(name) == '':
+                continue  # SQLite reports no declared type for a derived compatibility expression.
             if older and (table, name) in added and name not in columns:
                 continue
             if name not in columns or columns[name] != declared.upper():
@@ -97,6 +100,15 @@ def inspect_database(source, analysis=None, *, all_analyses=False, upgrade=False
             with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
                 db.row_factory = sqlite3.Row
                 db.execute('PRAGMA busy_timeout=5000')
+                from app.simulation.store import LAYOUT_VERSION
+                if not upgrade and db.execute('PRAGMA user_version').fetchone()[0] < LAYOUT_VERSION:
+                    # Check the actual structure before installing connection-local read adapters.
+                    actual = structure(db, path, upgrade=True)
+                    if actual['errors']:
+                        actual['analysis'] = analysis
+                        return actual
+                    from app.simulation.legacy import adapt
+                    adapt(db)
                 result = structure(db, path, upgrade=upgrade)
                 result['analysis'] = analysis
                 if result['errors']:

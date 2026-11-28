@@ -31,6 +31,20 @@ def version_1_database(path):
     return path
 
 
+def test_unknown_sqlite_file_is_never_initialized_as_results_on_open(tmp_path):
+    from app.analysis.repository import AnalysisRepository
+    from app.analysis.schema import OutdatedDatabaseError
+    path=tmp_path/'foreign.sqlite3'
+    with sqlite3.connect(path) as db:
+        db.execute('CREATE TABLE measurements(t INTEGER,value REAL)')
+        db.execute('INSERT INTO measurements VALUES(0,0)')
+    before=path.read_bytes()
+    for factory in (ScenarioStore,AnalysisRepository):
+        with pytest.raises(OutdatedDatabaseError,match='not changed'):
+            factory(str(path))
+        assert path.read_bytes()==before
+
+
 def test_values_are_stored_compactly_in_key_order(tmp_path):
     store = ScenarioStore(str(create_dummy_database(tmp_path / "new.sqlite3")))
     db = store.db
@@ -177,7 +191,7 @@ def test_layout_18_gains_hourly_lookup_indexes(tmp_path):
         for name in indexes:
             db.execute(f"DROP INDEX {name}")
         db.execute("PRAGMA user_version=18")
-    store = ScenarioStore(path)
+    store = ScenarioStore(path, migrate=True)
     try:
         assert store.db.execute("PRAGMA user_version").fetchone()[0] == LAYOUT_VERSION
         for name in indexes:

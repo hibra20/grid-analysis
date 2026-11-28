@@ -12,6 +12,7 @@ import json
 import os
 import platform
 import resource
+import shutil
 import sqlite3
 import statistics
 import subprocess
@@ -25,6 +26,9 @@ sys.path.insert(0, str(ROOT / 'backend'))
 
 
 def child(database, case, repeats):
+    snapshot_backend = database.parent / 'backend'
+    if snapshot_backend.is_dir():
+        sys.path.insert(0, str(snapshot_backend))
     from app.simulation import chart_analysis, chart_comparison, chart_statistics, maps, settings
     from app.simulation.chart_data import ChartQuery, analytical_data
     from app.simulation.store import ScenarioStore
@@ -34,7 +38,8 @@ def child(database, case, repeats):
         scenario = store.db.execute('SELECT id FROM pf_scenarios ORDER BY id LIMIT 1').fetchone()[0]
         run = store.db.execute("SELECT run_id FROM pf_scenario_runs WHERE scenario_id=? AND kind='OUTAGE'", (scenario,)).fetchone()[0]
         stamps = [r[0] for r in store.db.execute('SELECT t FROM pf_run_times WHERE run_id=? ORDER BY t LIMIT 24', (run,))]
-        q = ChartQuery(kind='contingency', scenarios=[scenario])
+        q = ChartQuery(kind='contingency', scenarios=[] if case.endswith('_all') else [scenario])
+        case = case.removesuffix('_all')
         name = maps.available()[0]['name'] if maps.available() else None
         measurements = []
         for _ in range(repeats):
@@ -50,7 +55,9 @@ def child(database, case, repeats):
                 elif case == 'panels':
                     with analytical_data(store, q) as (con, context):
                         result = chart_comparison.contingency(store, con, q, context)
-                elif case == 'chart':
+                elif case in {'chart','histogram'}:
+                    if case == 'histogram':
+                        q = q.model_copy(update={'kind':'histogram','group_by':'scenario'})
                     result = chart_analysis.calculate(store, q)
                 elif case.startswith('block_'):
                     result = maps.block(store, name, scenario, stamps[0], steps=int(case.split('_')[1]))
@@ -64,6 +71,8 @@ def child(database, case, repeats):
             except Exception as error:
                 measurements.append(dict(seconds=time.perf_counter()-start, error=f'{type(error).__name__}: {str(error).splitlines()[0]}'))
                 break
+            peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+            print(json.dumps(dict(partial_samples=measurements, peak_rss_bytes=peak if sys.platform=='darwin' else peak*1024)),flush=True)
         peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         print(json.dumps(dict(samples=measurements, peak_rss_bytes=peak if sys.platform == 'darwin' else peak*1024)))
     finally:
@@ -79,6 +88,9 @@ def main():
     parser.add_argument('--rounds', type=int, default=3)
     parser.add_argument('--repeats', type=int, default=3)
     parser.add_argument('--timeout', type=int, default=90)
+    parser.add_argument('--backend', type=Path, default=ROOT / 'backend', help='backend source directory to snapshot')
+    parser.add_argument('--index', action='store_true', help='add the comparison index to the isolated copy')
+    parser.add_argument('--conditions', default='background load not controlled', help='record concurrent load and exclusions')
     args = parser.parse_args()
     if not (1 <= args.rounds <= 100 and 1 <= args.repeats <= 100):
         parser.error('rounds and repeats must be between 1 and 100')
@@ -87,15 +99,22 @@ def main():
     target = args.work / source.name
     with closing(sqlite3.connect(source.as_uri()+'?mode=ro', uri=True)) as db, closing(sqlite3.connect(target)) as dest:
         db.backup(dest)
+        if args.index:
+            dest.execute('CREATE INDEX IF NOT EXISTS gl_columns_element ON gl_columns(result_id,element_id,metric,column_id)')
+            dest.commit()
+    shutil.copytree(args.backend / 'app', args.work / 'backend/app', ignore=shutil.ignore_patterns('__pycache__'))
     for sibling in (source.with_name(source.stem+'.values'), source.parent / 'maps'):
         if sibling.is_dir():
             (args.work / sibling.name).symlink_to(sibling, target_is_directory=True)
     import duckdb
     import pyarrow
-    report = dict(database=source.name, mode='production readers; SQLite snapshot; fresh processes and warm repeats; OS cache uncontrolled; no HTTP/browser',
+    report = dict(database=source.name, conditions=args.conditions,
+                  mode='production readers; SQLite snapshot; fresh processes and warm repeats; OS cache uncontrolled; no HTTP/browser',
                   environment=dict(platform=platform.platform(), python=sys.version, duckdb=duckdb.__version__,
                                    pyarrow=pyarrow.__version__, sqlite=sqlite3.sqlite_version, cpus=os.cpu_count()),
-                  sqlite_bytes=target.stat().st_size, measurements={})
+                  sqlite_bytes=target.stat().st_size, index_added_to_copy=args.index,
+                  code_sha256=hashlib.sha256(b''.join(p.read_bytes() for p in sorted((args.work/'backend/app').rglob('*.py')))).hexdigest(),
+                  measurements={})
     for case in args.cases:
         runs = []
         for _ in range(args.rounds):
@@ -103,8 +122,11 @@ def main():
                 done = subprocess.run([sys.executable, __file__, '--child', str(target), case, str(args.repeats)],
                                       text=True, capture_output=True, timeout=args.timeout, check=True)
                 runs.append(json.loads(done.stdout.splitlines()[-1]))
-            except subprocess.TimeoutExpired:
-                runs.append({'timeout_seconds': args.timeout})
+            except subprocess.TimeoutExpired as error:
+                output = (error.stdout or b'').decode() if isinstance(error.stdout,bytes) else error.stdout or ''
+                partial = json.loads(output.splitlines()[-1]) if output.strip() else {}
+                runs.append({'timeout_seconds': args.timeout, 'samples':partial.get('partial_samples',[]),
+                             'peak_rss_bytes':partial.get('peak_rss_bytes')})
             except subprocess.CalledProcessError as error:
                 runs.append({'process_error': error.stderr[-2000:]})
         seconds = [s['seconds'] for run in runs for s in run.get('samples', []) if 'error' not in s]

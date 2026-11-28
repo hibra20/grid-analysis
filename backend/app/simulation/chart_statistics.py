@@ -1,8 +1,12 @@
 """Full-data weighted statistics and bounded chart geometry."""
 
 from collections import defaultdict
+import json
 import math
+from app.core.cache import TTLCache
 from app.simulation.chart_data import GROUPS, panel, quote, rows
+
+_COVERAGE_CACHE = TTLCache(max_entries=48, ttl_seconds=600, max_bytes=4*1024*1024)
 
 
 def selected(con, q, hourly=False):
@@ -12,14 +16,39 @@ def selected(con, q, hourly=False):
     )
 
 
-def coverage(con):
+def coverage(con, key=None):
+    if key is None:
+        return _coverage(con)
+    return json.loads(_COVERAGE_CACHE.get_or_compute(key, lambda: json.dumps(_coverage(con)).encode()))
+
+
+def _coverage(con):
+    # Aggregate valid intervals per numeric series before attaching scenarios and names. Expanding
+    # every expected series/time pair first builds a large outer join even for a small coverage result.
+    # Expected counts come from the clock, so absent rows and explicit NULLs still count as missing.
+    # Keep text run/scenario keys out of the raw-value join and aggregation. A shared
+    # reference run is scanned once; its small per-series result can serve several owners.
+    con.execute('CREATE OR REPLACE TEMP TABLE coverage_valid(run VARCHAR,sid BIGINT,hours DOUBLE)')
+    for item in rows(con,'SELECT DISTINCT run FROM meta WHERE selected ORDER BY run'):
+        run = quote(item['run'])
+        con.execute(f'''INSERT INTO coverage_valid
+            SELECT {run},r.series_id,SUM(i.hours) FROM (SELECT series_id,t,value FROM raw WHERE run={run}) r
+            JOIN (SELECT * FROM clock_segments WHERE run={run}) i
+                ON r.t BETWEEN i.first_t AND i.last_t AND (r.t-i.first_t)%i.step=0
+            SEMI JOIN (SELECT DISTINCT sid FROM meta WHERE selected AND run={run}) m ON m.sid=r.series_id
+            WHERE isfinite(r.value) GROUP BY r.series_id''')
     return rows(
         con,
-        """SELECT unit,metric,COUNT(*) AS observations,SUM(hours) AS expected_element_hours,
-        SUM(CASE WHEN value IS NOT NULL THEN hours ELSE 0 END) AS valid_element_hours,
-        SUM(CASE WHEN value IS NULL THEN hours ELSE 0 END) AS missing_element_hours,
-        COUNT(DISTINCT element) AS elements,COUNT(DISTINCT scenario) AS scenarios
-        FROM observations WHERE selected GROUP BY unit,metric""",
+        """WITH expected AS (
+            SELECT run,COUNT(*) AS n,SUM(hours) AS hours FROM intervals GROUP BY run
+        ) SELECT m.unit,m.metric,CAST(SUM(e.n) AS BIGINT) AS observations,
+            SUM(e.hours) AS expected_element_hours,
+            SUM(COALESCE(v.hours,0)) AS valid_element_hours,
+            SUM(e.hours-COALESCE(v.hours,0)) AS missing_element_hours,
+            COUNT(DISTINCT m.element) AS elements,COUNT(DISTINCT m.scenario) AS scenarios
+        FROM meta m JOIN expected e ON e.run=m.run
+        LEFT JOIN coverage_valid v ON v.run=m.run AND v.sid=m.sid
+        WHERE m.selected GROUP BY m.unit,m.metric""",
     )
 
 
@@ -400,11 +429,26 @@ def reduce_geometry(found, limit=1500):
         grouped[item.get("group", item.get("label", ""))].append(item)
     result = []
     for group in grouped.values():
+        def condition(item):
+            value = item['y']
+            if value is None:
+                return 'missing'
+            lower,upper = item.get('lower_limit'),item.get('upper_limit')
+            if upper is not None and value>upper:
+                return 'upper'
+            if lower is not None and value<lower:
+                return 'lower'
+            return 'within'
+        boundaries = set()
+        for index in range(1,len(group)):
+            if condition(group[index-1]) != condition(group[index]):
+                boundaries.update((index-1,index))
         stride = max(1, math.ceil(len(group) / limit))
         for offset in range(0, len(group), stride):
             chunk = group[offset : offset + stride]
             valid = [(i, r) for i, r in enumerate(chunk) if r["y"] is not None]
             kept = {0, len(chunk) - 1}
+            kept.update(i-offset for i in range(offset,offset+len(chunk)) if i in boundaries)
             if valid:
                 kept.update(
                     [

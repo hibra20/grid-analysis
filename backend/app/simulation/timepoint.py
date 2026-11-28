@@ -65,7 +65,8 @@ _GROUPED_SQL = """
     GROUP BY v.t, s.g
 """
 # Keyed by the database revision, so an entry never outlives its data; kept until newer entries evict it.
-_GROUPED_CACHE = TTLCache(max_entries=32, ttl_seconds=float('inf'))
+_GROUPED_CACHE = TTLCache(max_entries=32, ttl_seconds=float('inf'), max_bytes=64*1024*1024,
+                         size_of=lambda item: item[1].nbytes if item is not None else 0)
 
 
 def _run_groups(store, run_id):
@@ -248,7 +249,7 @@ def _run_elements(store, run_id, metric, analysis):
     def compute():
         rows = store.db.execute(_ELEMENTS_SQL, {"run": run_id, "metric": metric, "analysis": analysis}).fetchall()
         return [(r[0], r[1], r[2], r[3], grid_name(r[4]), r[5], r[6], r[7]) for r in rows]
-    return _ELEMENTS_CACHE.get_or_compute((getattr(store, "path", None), run_id, metric, analysis), compute)
+    return _ELEMENTS_CACHE.get_or_compute((database_revision(store.db), run_id, metric, analysis), compute)
 
 
 def _values_at(path, run_id, metric, t):
@@ -327,7 +328,7 @@ def snapshot(store, scenario_id, t, metric="loading", limit=50, offset=0, grid=N
             values, reference = out_values.result(), ref_values.result()
         found = [(e[0], e[1], e[2], e[3], e[4], e[5], reference.get(e[0]), values.get(e[0]), e[6], e[7]) for e in elements]
         return sorted(((severity(item), item) for item in found), key=lambda pair: pair[0], reverse=True)
-    scored = _SNAPSHOT_CACHE.get_or_compute((getattr(store, "path", None), scenario_id, t, metric, grid, kv, scope), compute)
+    scored = _SNAPSHOT_CACHE.get_or_compute((database_revision(store.db), scenario_id, t, metric, grid, kv, scope), compute)
 
     def as_row(item):
         element_id, name, class_name, kind, grid_of, nominal_kv, ref, value, lower, upper = item
@@ -360,7 +361,7 @@ def voltage_levels(db, analysis):
     """Nominal voltages of the elements of one analysis with their element count, highest first (cached per
     analysis and element count: it changes only while the analysis is imported)."""
     count = db.execute("SELECT COUNT(*) FROM gl_elements WHERE assessment_id=?", (analysis,)).fetchone()[0]
-    return _LEVELS_CACHE.get_or_compute((analysis, count), lambda: _voltage_levels(db, analysis))
+    return _LEVELS_CACHE.get_or_compute((database_revision(db), analysis, count), lambda: _voltage_levels(db, analysis))
 
 
 def _voltage_levels(db, analysis):

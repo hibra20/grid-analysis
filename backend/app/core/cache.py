@@ -25,13 +25,15 @@ T = TypeVar("T")
 class TTLCache:
     """LRU + TTL. Eviction happens on get and on insert."""
 
-    def __init__(self, *, max_entries: int, ttl_seconds: float, max_bytes: int | None = None) -> None:
-        # max_bytes is for caches of encoded byte strings.
+    def __init__(self, *, max_entries: int, ttl_seconds: float, max_bytes: int | None = None,
+                 size_of: Callable[[Any], int] = len) -> None:
         self._max_bytes = max_bytes
         self._bytes = 0
+        self._size_of = size_of
+        self._generation = 0
         self._max = max_entries
         self._ttl = ttl_seconds
-        self._store: OrderedDict[Any, tuple[float, Any]] = OrderedDict()
+        self._store: OrderedDict[Any, tuple[float, Any, int]] = OrderedDict()
         self._inflight: dict[Any, threading.Event] = {}
         self._lock = threading.Lock()
         self.hits = 0
@@ -43,19 +45,20 @@ class TTLCache:
             with self._lock:
                 entry = self._store.get(key)
                 if entry is not None:
-                    expires_at, value = entry
+                    expires_at, value, size = entry
                     if expires_at > now:
                         self._store.move_to_end(key)
                         self.hits += 1
                         return value
                     self._store.pop(key)
                     if self._max_bytes is not None:
-                        self._bytes -= len(value)
+                        self._bytes -= size
 
                 pending = self._inflight.get(key)
                 if pending is None:
                     pending = threading.Event()
                     self._inflight[key] = pending
+                    generation = self._generation
                     self.misses += 1
                     break
 
@@ -66,25 +69,25 @@ class TTLCache:
         try:
             # Compute outside the lock so slow database queries don't block other tenants.
             value = compute()
+            size = self._size_of(value) if self._max_bytes is not None else 0
         except BaseException:
             with self._lock:
-                pending = self._inflight.pop(key, None)
-                if pending is not None:
+                if self._inflight.get(key) is pending:
+                    self._inflight.pop(key)
                     pending.set()
             raise
 
         with self._lock:
-            size = len(value) if self._max_bytes is not None else 0
-            if self._max_bytes is None or size <= self._max_bytes:
-                self._store[key] = (time.monotonic() + self._ttl, value)
+            if generation == self._generation and (self._max_bytes is None or size <= self._max_bytes):
+                self._store[key] = (time.monotonic() + self._ttl, value, size)
                 self._bytes += size
                 while (len(self._store) > self._max
                        or self._max_bytes is not None and self._bytes > self._max_bytes):
-                    _, (_, old) = self._store.popitem(last=False)
+                    _, (_, old, old_size) = self._store.popitem(last=False)
                     if self._max_bytes is not None:
-                        self._bytes -= len(old)
-            pending = self._inflight.pop(key, None)
-            if pending is not None:
+                        self._bytes -= old_size
+            if self._inflight.get(key) is pending:
+                self._inflight.pop(key)
                 pending.set()
         return value
 
@@ -92,6 +95,16 @@ class TTLCache:
         with self._lock:
             self._store.clear()
             self._bytes = 0
+            self._generation += 1
+            for pending in self._inflight.values():
+                pending.set()
+            self._inflight.clear()
+
+    def info(self):
+        """Cache counters and retained payload bytes; interpreter/object overhead is excluded."""
+        with self._lock:
+            return dict(entries=len(self._store), bytes=self._bytes, inflight=len(self._inflight),
+                        hits=self.hits, misses=self.misses, max_bytes=self._max_bytes)
 
 
 # Shared cache for analytics service results. 512 entries at a few KB

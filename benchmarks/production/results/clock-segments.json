@@ -1,0 +1,100 @@
+{
+  "database": "network-stress.sqlite3",
+  "conditions": "Rust/Python benchmark paused; own browser blank; test server stopped; OS cache uncontrolled",
+  "mode": "production readers; SQLite snapshot; fresh processes and warm repeats; OS cache uncontrolled; no HTTP/browser",
+  "environment": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.13 (main, Apr  7 2026, 21:09:58) [Clang 22.1.1 ]",
+    "duckdb": "2.0.1",
+    "pyarrow": "26.0.1",
+    "sqlite": "3.50.4",
+    "cpus": 10
+  },
+  "sqlite_bytes": 1599467520,
+  "index_added_to_copy": true,
+  "code_sha256": "79994b5e7cb2a0546fe7d54f5fd84c9aefd3f3d13e83305f411c1731670ee972",
+  "measurements": {
+    "histogram": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 7.87537566699757,
+              "cpu_seconds": 15.237952000000002,
+              "json_bytes": 9777,
+              "digest": "5f00d006cb07c9e345c319a073843f4a93b5885321f2aa479d5db4492b053353"
+            }
+          ],
+          "peak_rss_bytes": 195035136
+        },
+        {
+          "samples": [
+            {
+              "seconds": 8.593924666995008,
+              "cpu_seconds": 15.680695,
+              "json_bytes": 9777,
+              "digest": "5f00d006cb07c9e345c319a073843f4a93b5885321f2aa479d5db4492b053353"
+            }
+          ],
+          "peak_rss_bytes": 192626688
+        },
+        {
+          "samples": [
+            {
+              "seconds": 7.896355124998081,
+              "cpu_seconds": 15.259116,
+              "json_bytes": 9777,
+              "digest": "5f00d006cb07c9e345c319a073843f4a93b5885321f2aa479d5db4492b053353"
+            }
+          ],
+          "peak_rss_bytes": 191938560
+        }
+      ],
+      "fresh_process_p50_s": 7.896355124998081,
+      "p50_s": 7.896355124998081,
+      "p95_s": 8.593924666995008,
+      "p99_s": 8.593924666995008
+    },
+    "chart_all": {
+      "runs": [
+        {
+          "samples": [
+            {
+              "seconds": 13.653179749999254,
+              "cpu_seconds": 21.380008,
+              "json_bytes": 1092096,
+              "digest": "4bccf59e6bf59b76b5a4b093e1f24914e6401822ca0f28d09b8b8e5b6e573047"
+            }
+          ],
+          "peak_rss_bytes": 926810112
+        },
+        {
+          "samples": [
+            {
+              "seconds": 14.075307833001716,
+              "cpu_seconds": 21.731706000000003,
+              "json_bytes": 1092096,
+              "digest": "4bccf59e6bf59b76b5a4b093e1f24914e6401822ca0f28d09b8b8e5b6e573047"
+            }
+          ],
+          "peak_rss_bytes": 962297856
+        },
+        {
+          "samples": [
+            {
+              "seconds": 13.808947332996468,
+              "cpu_seconds": 21.204625999999998,
+              "json_bytes": 1092096,
+              "digest": "4bccf59e6bf59b76b5a4b093e1f24914e6401822ca0f28d09b8b8e5b6e573047"
+            }
+          ],
+          "peak_rss_bytes": 975306752
+        }
+      ],
+      "fresh_process_p50_s": 13.808947332996468,
+      "p50_s": 13.808947332996468,
+      "p95_s": 14.075307833001716,
+      "p99_s": 14.075307833001716
+    }
+  }
+}

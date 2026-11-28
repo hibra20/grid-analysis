@@ -106,14 +106,14 @@ def test_replaced_file_does_not_reuse_cached_engine(tmp_path):
     store.close()
 
 
-def test_layout_14_adds_storage_view_without_changing_values(tmp_path):
+def test_layout_14_reads_the_storage_view_without_migrating_or_changing_values(tmp_path):
     path = create_dummy_database(tmp_path / 'upgrade.sqlite3')
     with sqlite3.connect(path) as db:
         before = db.execute('SELECT COUNT(*) FROM analysis_values').fetchone()[0]
         db.execute('DROP VIEW v_run_storage')
         db.execute('PRAGMA user_version=14')
     store = ScenarioStore(path)
-    assert store.db.execute('PRAGMA user_version').fetchone()[0] == LAYOUT_VERSION
+    assert store.db.execute('PRAGMA user_version').fetchone()[0] == 14
     assert store.db.execute('SELECT COUNT(*) FROM v_run_storage').fetchone()[0] == 16
     assert store.db.execute('SELECT COUNT(*) FROM analysis_values').fetchone()[0] == before
     store.close()
@@ -135,7 +135,7 @@ def test_empty_parquet_run_and_missing_sidecars_are_readable(tmp_path):
     store.close()
 
 
-def test_layout_15_adds_original_evaluation_storage_without_inventing_verdicts(tmp_path):
+def test_layout_15_reads_empty_evaluations_without_migration_or_inventing_verdicts(tmp_path):
     from tests.qds_fixture import create_dummy_database
     path = create_dummy_database(tmp_path / 'layout15.sqlite3')
     with sqlite3.connect(path) as db:
@@ -144,7 +144,7 @@ def test_layout_15_adds_original_evaluation_storage_without_inventing_verdicts(t
         db.execute('PRAGMA user_version=15')
     store = ScenarioStore(path)
     try:
-        assert store.db.execute('PRAGMA user_version').fetchone()[0] == LAYOUT_VERSION
+        assert store.db.execute('PRAGMA user_version').fetchone()[0] == 15
         assert store.db.execute('SELECT COUNT(*) FROM gl_evaluations').fetchone()[0] == 0
         assert store.db.execute('SELECT COUNT(*) FROM analysis_values').fetchone()[0] == before
     finally:

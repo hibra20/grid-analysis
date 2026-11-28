@@ -118,6 +118,38 @@ def test_full_weighted_quantiles_and_exact_violation_hours(chart_store):
     assert len(row["density"]) == 129
 
 
+@pytest.mark.parametrize('metric',['loading','voltage','active_power'])
+@pytest.mark.parametrize('bounds',[(None,None),(1800,5399),(999999,999999)])
+def test_compact_coverage_equals_complete_outer_join(chart_store,metric,bounds):
+    from app.simulation.chart_data import analytical_data, rows
+    from app.simulation.chart_statistics import coverage
+    q = ChartQuery(kind='calendar',metric=metric,start=bounds[0],end=bounds[1])
+    with analytical_data(chart_store,q) as (con, _):
+        expected = rows(con, '''SELECT unit,metric,COUNT(*) AS observations,SUM(hours) AS expected_element_hours,
+            SUM(CASE WHEN value IS NOT NULL THEN hours ELSE 0 END) AS valid_element_hours,
+            SUM(CASE WHEN value IS NULL THEN hours ELSE 0 END) AS missing_element_hours,
+            COUNT(DISTINCT element) AS elements,COUNT(DISTINCT scenario) AS scenarios
+            FROM observations WHERE selected GROUP BY unit,metric''')
+        assert coverage(con) == expected
+
+
+def test_geometry_keeps_each_missing_and_limit_crossing_boundary():
+    from app.simulation.chart_statistics import reduce_geometry
+    points = [dict(x=i,y=y,group='line',upper_limit=100,lower_limit=None)
+              for i,y in enumerate([80,110,80,None,80,120,80,None,80,130,80])]
+    reduced = reduce_geometry(points,limit=1)
+    assert reduced == points
+
+
+def test_clock_segments_preserve_clipped_weights_and_disjoint_study_gaps():
+    from app.simulation.chart_data import clock_segments
+    clocks=[('r',0,3600),('r',3600,7200),('r',10800,14400),('r',14400,18000)]
+    segments=clock_segments(clocks,{'r':3600},1800,16200)
+    expanded=[(s['run'],t,t+s['a_offset'],t+s['b_offset']) for s in segments
+              for t in range(s['first_t'],s['last_t']+1,s['step'])]
+    assert expanded==[('r',0,1800,3600),('r',3600,3600,7200),('r',10800,10800,14400),('r',14400,14400,16200)]
+
+
 def test_histogram_duration_and_pareto_preserve_full_mass(chart_store):
     histogram = query(chart_store, "histogram")["panels"][0]
     assert sum(r["y"] for r in histogram["rows"]) == 4

@@ -9,9 +9,11 @@ from pathlib import Path
 import json
 import math
 import tempfile
+import hashlib
 
 from pydantic import BaseModel, ConfigDict, Field
 from app.simulation import across, data, grids, network, values
+from app.simulation.store import database_revision
 
 
 class Source(BaseModel):
@@ -84,6 +86,16 @@ def register(connection, name, records, schema):
     connection.register(name, pa.Table.from_pylist(records, schema=pa.schema(schema)))
 
 
+def register_columns(connection, name, records, schema):
+    """Transfer a bounded SQLite batch without allocating a dictionary for every value."""
+    import pyarrow as pa
+
+    columns = zip(*records) if records else [[] for _ in schema]
+    connection.register(name, pa.Table.from_arrays(
+        [pa.array(column, type=kind) for column, (_, kind) in zip(columns, schema)],
+        schema=pa.schema(schema)))
+
+
 def quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
@@ -124,6 +136,23 @@ def run_clock(store, run):
         bool(explicit),
         step,
     )
+
+
+def clock_segments(clocks, steps, start, finish):
+    """Exact arithmetic segments of stored intervals, preserving gaps and clipped boundary weights."""
+    result = []
+    for run,t,stop in clocks:
+        stop = int(stop)
+        a,b = max(t,start),min(stop,finish)
+        if b<=a:
+            continue
+        step = max(1,int(steps[run]))
+        offsets = (a-t,b-t)
+        if result and (last:=result[-1])['run']==run and last['last_t']+step==t and last['step']==step and (last['a_offset'],last['b_offset'])==offsets:
+            last['last_t']=t
+        else:
+            result.append(dict(run=run,first_t=t,last_t=t,step=step,a_offset=offsets[0],b_offset=offsets[1],hours=(b-a)/3600.0))
+    return result
 
 
 GROUPS = {
@@ -370,6 +399,7 @@ def analytical_data(store, query):
                 [("run", pa.string()), ("t", pa.int64()), ("stop", pa.int64())],
             )
             scans = []
+            identities = []
             for i, run in enumerate(sorted({r["run"] for r in meta})):
                 file = values.file_of(store.db, store.path, run)
                 if file:
@@ -377,6 +407,8 @@ def analytical_data(store, query):
                         values.folder(store.path).resolve()
                     ):
                         raise ValueError("Unsafe result file path.")
+                    stat = file.stat()
+                    identities.append((run, stat.st_ino, stat.st_mtime_ns, stat.st_size))
                     scans.append(
                         f"SELECT {quote(run)} AS run,series_id,t,value FROM read_parquet({quote(file)})"
                     )
@@ -395,9 +427,9 @@ def analytical_data(store, query):
                     )
                     batch = []
                     for item in stream:
-                        batch.append(dict(zip(("series_id", "t", "value"), item)))
+                        batch.append(item)
                         if len(batch) == 16384:
-                            register(
+                            register_columns(
                                 con,
                                 "batch",
                                 batch,
@@ -410,7 +442,7 @@ def analytical_data(store, query):
                             con.execute(f"INSERT INTO {table} SELECT * FROM batch")
                             batch.clear()
                     if batch:
-                        register(
+                        register_columns(
                             con,
                             "batch",
                             batch,
@@ -432,11 +464,25 @@ def analytical_data(store, query):
             )
             start = query.start if query.start is not None else -62135596800
             finish = query.end + 1 if query.end is not None else 253402300799
-            con.execute(f"""CREATE VIEW samples AS SELECT m.*,c.t,GREATEST(c.t,{start}) AS a,
-                LEAST(c.stop,{finish}) AS b,CASE WHEN isfinite(r.value) THEN r.value ELSE NULL END AS value
-                FROM meta m JOIN clock c ON c.run=m.run
-                LEFT JOIN raw r ON m.run=r.run AND m.sid=r.series_id AND c.t=r.t
-                WHERE c.stop>{start} AND c.t<{finish} AND c.stop>c.t""")
+            register(con,'clock_segments',clock_segments(clocks,run_steps,start,finish),
+                     [('run',pa.string()), *[(name,pa.int64()) for name in ('first_t','last_t','step','a_offset','b_offset')],('hours',pa.float64())])
+            con.execute(f"""CREATE VIEW intervals AS SELECT run,t,GREATEST(t,{start}) AS a,
+                LEAST(stop,{finish}) AS b,(LEAST(stop,{finish})-GREATEST(t,{start}))/3600.0 AS hours
+                FROM clock WHERE stop>{start} AND t<{finish} AND stop>t""")
+            # These statistics consume finite observations only; their expected/missing hours
+            # come from coverage(). Join the small series/clock dimensions to the scan, avoiding
+            # a huge expected-grid outer join. Gap-sensitive views keep the complete grid.
+            if query.kind in {'distribution','ridgeline','histogram','duration','fan','ramp'}:
+                con.execute('''CREATE VIEW samples AS SELECT m.*,r.t,r.t+c.a_offset AS a,r.t+c.b_offset AS b,
+                    CASE WHEN isfinite(r.value) THEN r.value ELSE NULL END AS value
+                    FROM raw r JOIN meta m ON m.run=r.run AND m.sid=r.series_id
+                    JOIN clock_segments c ON c.run=r.run AND r.t BETWEEN c.first_t AND c.last_t AND (r.t-c.first_t)%c.step=0''')
+            else:
+                con.execute(f"""CREATE VIEW samples AS SELECT m.*,c.t,GREATEST(c.t,{start}) AS a,
+                    LEAST(c.stop,{finish}) AS b,CASE WHEN isfinite(r.value) THEN r.value ELSE NULL END AS value
+                    FROM meta m JOIN clock c ON c.run=m.run
+                    LEFT JOIN raw r ON m.run=r.run AND m.sid=r.series_id AND c.t=r.t
+                    WHERE c.stop>{start} AND c.t<{finish} AND c.stop>c.t""")
             con.execute("""CREATE VIEW observations AS SELECT *, (b-a)/3600.0 AS hours,
                 CASE WHEN value IS NULL OR ("lower" IS NULL AND "upper" IS NULL) THEN NULL ELSE
                 GREATEST(COALESCE(value-"upper",0),COALESCE("lower"-value,0),0) END AS excess
@@ -463,6 +509,10 @@ def analytical_data(store, query):
                     steps=run_steps,
                     allowed=allowed,
                     equipment_ids=equipment_ids,
+                    coverage_key=(store.path, database_revision(store.db),
+                                  tuple(identities), start, finish,
+                                  hashlib.sha256(json.dumps([(m['run'],m['sid'],m['scenario'],m['unit'],m['metric'])
+                                                             for m in meta if m['selected']]).encode()).hexdigest()),
                 ),
             )
         finally:
