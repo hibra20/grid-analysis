@@ -785,6 +785,9 @@ def _import_results(bundle, database, on_saved=None):
     store = ScenarioStore(str(database))
     db = store.db
     imports.recover(db, database)
+    # An import writes anyway: an older database gets the indexes of this version now.
+    with db:
+        raw_store.create_indexes(db)
     elements = Elements(catalog['project_path'], db, assessment_id)
     loaded, stats = {}, {}
     windows_by_run = {engine.REFERENCE_CASE_ID: []}

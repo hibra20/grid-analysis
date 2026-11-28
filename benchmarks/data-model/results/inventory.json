@@ -1,0 +1,210 @@
+{
+ "ieee39-example": {
+  "analyses": 2,
+  "identity": {
+   "rows": 228,
+   "with_mrid": 0,
+   "distinct_element_ids": 114,
+   "names_used_by_several_elements_of_one_analysis": 0,
+   "pairs_first_two_analyses": {
+    "a": 114,
+    "b": 114,
+    "same_element_id": 114,
+    "same_id_but_other_name_class_or_kv": 0
+   }
+  },
+  "recorded_metrics": [
+   [
+    "active_power",
+    1050
+   ],
+   [
+    "loading",
+    644
+   ],
+   [
+    "voltage",
+    546
+   ]
+  ],
+  "variables": [
+   [
+    "c:loading",
+    1748
+   ],
+   [
+    "m:u",
+    1482
+   ],
+   [
+    "m:P:bus1",
+    882
+   ],
+   [
+    "m:P:bushv",
+    168
+   ]
+  ],
+  "volume": {
+   "classes": {
+    "ElmLne": 34,
+    "ElmLod": 19,
+    "ElmSym": 9,
+    "ElmTerm": 39,
+    "ElmTr2": 12,
+    "ElmXnet": 1
+   },
+   "runs": 14,
+   "values": 4195520,
+   "bytes": 34075667,
+   "bytes_per_value": 8.121917426207002,
+   "series_per_run_now": 160,
+   "additional_series_per_run": {
+    "P Q I, first terminal": 225,
+    "P Q I, every terminal": 363,
+    "P Q I S, every terminal": 484
+   }
+  },
+  "n1_states": [
+   [
+    "value",
+    495158
+   ]
+  ],
+  "qds_values": {
+   "values": 4195520,
+   "without_value": 0,
+   "exactly_zero": 1728
+  },
+  "unconverged_steps": 0,
+  "topology": {
+   "branch_ends": 92,
+   "columns": [
+    "assessment_id",
+    "element_id",
+    "from_grid",
+    "to_grid"
+   ]
+  },
+  "maps": [
+   {
+    "file": "ieee39.mapping.csv",
+    "assigned_lines": 85,
+    "resolved_per_analysis": [
+     85,
+     85
+    ]
+   }
+  ],
+  "present_assignment_trial": {
+   "links_before": 0,
+   "per_analysis": [
+    {
+     "new": 114
+    },
+    {
+     "element": 114
+    }
+   ],
+   "assets": 114
+  }
+ },
+ "network-stress-30000-year": {
+  "analyses": 1,
+  "identity": {
+   "rows": 30000,
+   "with_mrid": 0,
+   "distinct_element_ids": 30000,
+   "names_used_by_several_elements_of_one_analysis": 0
+  },
+  "recorded_metrics": [
+   [
+    "active_power",
+    105700
+   ],
+   [
+    "voltage",
+    104300
+   ],
+   [
+    "loading",
+    104300
+   ]
+  ],
+  "variables": [
+   [
+    "m:u",
+    283100
+   ],
+   [
+    "c:loading",
+    283100
+   ],
+   [
+    "m:P:bus1",
+    95270
+   ],
+   [
+    "m:P:bushv",
+    10430
+   ]
+  ],
+  "volume": {
+   "classes": {
+    "ElmLne": 13410,
+    "ElmSym": 200,
+    "ElmTerm": 14900,
+    "ElmTr2": 1490
+   },
+   "runs": 7,
+   "values": 2753268000,
+   "bytes": 2048892451,
+   "bytes_per_value": 0.744167458816214,
+   "series_per_run_now": 44900,
+   "additional_series_per_run": {
+    "P Q I, first terminal": 45300,
+    "P Q I, every terminal": 90000,
+    "P Q I S, every terminal": 120000
+   }
+  },
+  "n1_states": [
+   [
+    "value",
+    2705302
+   ]
+  ],
+  "qds_values": {
+   "values": 2753268000,
+   "without_value": 0,
+   "exactly_zero": 2016
+  },
+  "unconverged_steps": 0,
+  "topology": {
+   "branch_ends": 14900,
+   "columns": [
+    "assessment_id",
+    "element_id",
+    "from_grid",
+    "to_grid"
+   ]
+  },
+  "maps": [
+   {
+    "file": "stress-30000.mapping.csv",
+    "assigned_lines": 30000,
+    "resolved_per_analysis": [
+     30000
+    ]
+   }
+  ],
+  "present_assignment_trial": {
+   "links_before": 0,
+   "per_analysis": [
+    {
+     "new": 30000
+    }
+   ],
+   "assets": 30000
+  }
+ }
+}

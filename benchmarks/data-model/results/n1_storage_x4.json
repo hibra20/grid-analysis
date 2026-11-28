@@ -1,0 +1,132 @@
+{
+ "machine": {
+  "system": "macOS-27.2.1-arm64-arm-64bit",
+  "cpus": 10,
+  "sqlite": "3.50.4",
+  "duckdb": "2.0.1",
+  "pyarrow": "26.0.1"
+ },
+ "source": "network-stress.sqlite3",
+ "scales": {
+  "4": {
+   "rows": {
+    "gl_values": 10821208,
+    "gl_pairs": 16128,
+    "gl_time_columns": 20025600,
+    "gl_times": 245952,
+    "gl_n1_hourly": 3875424
+   },
+   "write_s": {
+    "today": {
+     "gl_values": 25.32325208501061,
+     "gl_pairs": 0.013164665000658715,
+     "gl_time_columns": 10.717544626015297,
+     "gl_times": 0.10561574999883305,
+     "gl_n1_hourly": 13.674443292999058,
+     "checkpoint": 0.019670207999297418
+    },
+    "integer": {
+     "gl_values": 9.648023035020742,
+     "gl_pairs": 0.006127707998530241,
+     "gl_time_columns": 7.874839545998839,
+     "gl_times": 0.0748502929964161,
+     "gl_n1_hourly": 4.12262371099132,
+     "checkpoint": 0.0019686250016093254
+    },
+    "parquet": {
+     "gl_values": 2.278403159991285,
+     "gl_pairs": 0.003587959010474151,
+     "gl_time_columns": 1.890208425003948,
+     "gl_n1_hourly": 0.9237716700117744
+    }
+   },
+   "bytes": {
+    "today": {
+     "gl_columns": 176119808,
+     "gl_contingencies": 110592,
+     "gl_n1_columns": 38838272,
+     "gl_n1_hourly": 891936768,
+     "gl_n1_pairs": 91430912,
+     "gl_pairs": 2035712,
+     "gl_time_columns": 1022484480,
+     "gl_times": 11595776,
+     "gl_values": 1544355840,
+     "sqlite_schema": 4096,
+     "total file": 3778916352
+    },
+    "integer": {
+     "gl_columns": 149483520,
+     "gl_contingencies": 65536,
+     "gl_n1_columns": 11485184,
+     "gl_n1_hourly": 158818304,
+     "gl_n1_pairs": 18644992,
+     "gl_pairs": 241664,
+     "gl_time_columns": 313643008,
+     "gl_times": 2998272,
+     "gl_values": 322248704,
+     "sqlite_schema": 4096,
+     "total file": 977633280
+    },
+    "parquet": {
+     "gl_columns": 149483520,
+     "gl_contingencies": 65536,
+     "gl_n1_columns": 11485184,
+     "gl_n1_pairs": 18644992,
+     "gl_times": 2998272,
+     "sqlite_schema": 4096,
+     "gl_time_columns": 49191618,
+     "gl_pairs": 13654,
+     "gl_n1_hourly": 53734827,
+     "gl_values": 77370606,
+     "total file": 362992305
+    }
+   },
+   "query_ms": {
+    "extra_index": {
+     "build_s": 0.54838454199853,
+     "bytes": 79015936
+    },
+    "series: one element, one contingency, all times (60 requests)": {
+     "today": 26.337209001212614,
+     "today + index": 22.305750000668922,
+     "today + mmap/cache": 34.045332999085076,
+     "integer": 18.808208998962073,
+     "parquet": 181.84487499820534,
+     "rows": 3360
+    },
+    "pairs: last 7 study times of one sweep": {
+     "today": 171.19183300019358,
+     "today + index": 183.69183400136535,
+     "today + mmap/cache": 144.83183300035307,
+     "integer": 116.54945799818961,
+     "parquet": 11.480625002150191,
+     "rows": 26856
+    },
+    "pairs: whole sweep (as written at import)": {
+     "today": 443.2543339971744,
+     "today + index": 437.50570799966226,
+     "today + mmap/cache": 429.1921660005755,
+     "integer": 349.58233300130814,
+     "parquet": 18.664374998479616,
+     "rows": 44920
+    },
+    "comparison: every loading cell with its reference sweep": {
+     "today": "stopped after 60 s",
+     "today + index": 1904.0828329998476,
+     "today + mmap/cache": "stopped after 60 s",
+     "integer": 1289.1875409986824,
+     "parquet": 245.68566599918995,
+     "rows": 1452776
+    },
+    "validation scan of every sweep": {
+     "today": 4746.833707999031,
+     "today + index": 4741.2584999983665,
+     "today + mmap/cache": 4735.624624998309,
+     "integer": 3294.435499999963,
+     "parquet": 50.75941700124531,
+     "rows": 12
+    }
+   }
+  }
+ }
+}

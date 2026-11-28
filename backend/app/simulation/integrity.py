@@ -10,7 +10,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from app.simulation import values
+from app.simulation import gridlens_store, values
 
 EXAMPLES = 5
 
@@ -96,6 +96,10 @@ def _check_sqlite(db, report, checked):
         report('error', f'foreign key {table} -> {target}', [f'rowid {r}' for r in rows], len(rows))
     checked.append('declared foreign keys')
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if 'gl_columns' in tables:
+        for name in gridlens_store.missing_indexes(db):
+            report('warning', 'index missing: ' + name, ['add with scripts/add_indexes.py <database> --apply'])
+        checked.append('indexes')
     for severity, title, needed, query in LOGICAL:
         if not set(needed) <= tables:
             continue

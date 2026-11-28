@@ -349,7 +349,7 @@ Eine Zeile ist die Originalbewertung eines Falls. Urteile und Statistiken, wie s
 
 ### `gl_columns`
 
-Eine Zeile ist eine Spalte eines Ergebnisses. Welches Betriebsmittel und welche Variable aufgezeichnet wurde, mit Messgröße und Einheit.
+Eine Zeile ist eine Spalte eines Ergebnisses. Welches Betriebsmittel und welche Variable aufgezeichnet wurde, mit Messgröße und Einheit. Der Index gl_columns_element (Ergebnis, Betriebsmittel, Messgröße, Spalte) findet beim n-1-Vergleich die Spalte desselben Betriebsmittels im Referenzergebnis; neue Datenbanken und Importe legen ihn an, bestehende erhalten ihn nur mit scripts/add_indexes.py --apply.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|

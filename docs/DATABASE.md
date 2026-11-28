@@ -292,6 +292,17 @@ all three while it imports a run, only for what PowerFactory recorded; see [AREA
 Layout 12 adds the index `analysis_elements_name (run_id, name)` for the equipment list in name order and the
 switched-off equipment of a scenario (100,000 elements: from 970 ms to 1.5 ms for the scenario index).
 
+`gl_columns_element (result_id, element_id, metric, column_id)` finds an element's column in the reference sweep of the
+n-1 comparison. Without it that query reads all columns of the sweep for every cell (30,000 elements: not finished
+within 60 s; with the index 1.2 s per sweep). A new database gets it with its tables and every import creates it;
+an existing database is **not** changed by being opened. To add it there (81 MB, 0.5 s for that database; no result,
+table or layout number changes, `DROP INDEX gl_columns_element` removes it):
+
+```
+backend/.venv/bin/python scripts/add_indexes.py <database.sqlite3>            # report only
+backend/.venv/bin/python scripts/add_indexes.py <database.sqlite3> --apply    # create, under the import lock
+```
+
 ### States
 
 Every value the API cannot give as a number carries a state from one versioned catalogue
@@ -332,7 +343,7 @@ backend/.venv/bin/python scripts/check_database.py <database.sqlite3> [--quick] 
 
 Reads only. It runs SQLite's `quick_check` and `foreign_key_check`, follows the references the schema does not
 declare (results to runs, n-1 summaries to columns and contingencies, map links, asset links), reports incomplete
-analyses and repeated mRIDs, and verifies every value file against `pf_run_values` (present, size, SHA-256, row
+analyses and repeated mRIDs, warns about a missing index, and verifies every value file against `pf_run_values` (present, size, SHA-256, row
 count) and lists files no run refers to. Exit code 1 when there are errors. `--quick` skips the checksums.
 
 The grid (ElmNet) of an element is the folder name before `.ElmNet` in its `path`

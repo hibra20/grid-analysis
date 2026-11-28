@@ -368,6 +368,17 @@ def lodf(store, con, q, context):
     ]
 
 
+# Every cell of one sweep with the value of the same element and contingency in the reference sweep. The reference
+# column (rc) is found by the index gl_columns_element (gridlens_store.INDEXES).
+N1_COMPARISON_SQL = """SELECT v.*,c.element_id,c.name,c.unit,ct.name AS contingency_name,n.lower,n.upper,r.value AS reference_value
+    FROM gl_values v JOIN gl_columns c ON c.result_id=v.result_id AND c.column_id=v.column_id
+    JOIN gl_contingencies ct ON ct.result_id=v.result_id AND ct.id=v.contingency_id
+    LEFT JOIN gl_n1_columns n ON n.result_id=v.result_id AND n.column_id=v.column_id
+    LEFT JOIN gl_columns rc ON rc.result_id=? AND rc.element_id=c.element_id AND rc.metric=c.metric
+    LEFT JOIN gl_values r ON r.result_id=rc.result_id AND r.column_id=rc.column_id AND r.contingency_id=v.contingency_id AND r.t=v.t
+    WHERE v.result_id=? AND c.metric=?"""
+
+
 def contingency(store, con, q, context):
     import pyarrow as pa
     from app.simulation.chart_data import register, quote
@@ -426,15 +437,9 @@ def contingency(store, con, q, context):
             for i, t in enumerate(stamps)
         }
         batch = []
-        sql = """SELECT v.*,c.element_id,c.name,c.unit,ct.name AS contingency_name,n.lower,n.upper,r.value AS reference_value
-            FROM gl_values v JOIN gl_columns c ON c.result_id=v.result_id AND c.column_id=v.column_id
-            JOIN gl_contingencies ct ON ct.result_id=v.result_id AND ct.id=v.contingency_id
-            LEFT JOIN gl_n1_columns n ON n.result_id=v.result_id AND n.column_id=v.column_id
-            LEFT JOIN gl_columns rc ON rc.result_id=? AND rc.element_id=c.element_id AND rc.metric=c.metric
-            LEFT JOIN gl_values r ON r.result_id=rc.result_id AND r.column_id=rc.column_id AND r.contingency_id=v.contingency_id AND r.t=v.t
-            WHERE v.result_id=? AND c.metric=?"""
         for r in store.db.execute(
-            sql, (reference[0] if reference else None, result["id"], metric)
+            N1_COMPARISON_SQL,
+            (reference[0] if reference else None, result["id"], metric),
         ):
             if (
                 context["allowed"] is not None

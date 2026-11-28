@@ -252,6 +252,8 @@ CREATE INDEX analysis_elements_name ON analysis_elements(run_id, name);
 
 CREATE INDEX analysis_series_element ON analysis_series(run_id, element_id);
 
+CREATE INDEX gl_columns_element ON gl_columns(result_id, element_id, metric, column_id);
+
 CREATE INDEX gl_element_assets_asset ON gl_element_assets(asset_id);
 
 CREATE INDEX gl_n1_pairs_rank ON gl_n1_pairs(result_id, post DESC, over_n DESC);

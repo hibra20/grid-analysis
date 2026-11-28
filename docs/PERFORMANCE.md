@@ -317,3 +317,24 @@ read. A pre-existing build warning about the mixed static/dynamic import of api/
 Further opportunities: bound evaluation payloads when almost every asset is relevant; profile ISO timestamp payloads
 and chart sampling with real annual datasets; consolidate repository connection lifetimes. Their benefit has not been
 measured here. The future raw-Parquet/DuckDB storage decision in STORAGE.md remains a separate migration.
+
+## Index des n-1-Vergleichs (28.11.2026)
+
+Kopie der synthetischen 30.000er-Jahresdatenbank, Apple Silicon mit 10 Kernen, je eigener Prozess, Median aus drei
+Läufen; ohne Index nach 60 s abgebrochen. Skript: `benchmarks/data-model/comparison_index.py`, Rohwerte unter
+`benchmarks/data-model/results/`.
+
+| Messung | ohne Index | mit `gl_columns_element` |
+|---|---:|---:|
+| Vergleichsabfrage, 1 (n-1)′-Sweep (363.194 Zeilen) | > 60 s | 1,2 s |
+| Vergleichsabfrage, 6 Sweeps (1.444.716 Zeilen) | > 60 s | 4,6 s |
+| Diagrammteil „contingency“, 1 Szenario | > 60 s | 1,9 s |
+| Diagrammteil „contingency“, 6 Szenarien | > 60 s | 7,4 s |
+| Ganze Diagrammanfrage, 1 Szenario | > 60 s | **Abbruch nach 17,5 s: DuckDB-Speichergrenze** |
+
+Der Index kostet 81 MB und 0,5 s. Auf der IEEE-39-Beispieldatenbank sind Abfrage- und Diagrammergebnisse mit und ohne
+Index identisch (Abfrage über 12 Szenarien 1,34 s → 0,57 s).
+
+**Offen:** Die ganze Anfrage auf der 30.000er-Datenbank scheitert weiterhin, an anderer Stelle: Jedem Diagramm wird die
+Datenabdeckung aller QDS-Werte der gewählten Messgröße angehängt (`chart_statistics.coverage`); dafür reichen die
+512 MB der Diagramm-Datenbank nicht. Das ist nicht Teil des Index und noch nicht behoben.

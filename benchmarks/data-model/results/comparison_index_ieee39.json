@@ -1,0 +1,130 @@
+{
+ "database": "ieee39.sqlite3",
+ "measurements": [
+  {
+   "stage": "query",
+   "case": "one scenario",
+   "without": {
+    "seconds": 0.1332257079993724,
+    "rows": 18137,
+    "digest": "36b3dfb06cca9f637a8e224d1d94870b79b2f1482c958b86906ab82e7768afc3"
+   },
+   "with": {
+    "seconds": 0.05250700000033248,
+    "rows": 18137,
+    "digest": "36b3dfb06cca9f637a8e224d1d94870b79b2f1482c958b86906ab82e7768afc3"
+   },
+   "with_all_runs_s": [
+    0.05250700000033248,
+    0.05998116699993261,
+    0.04888016599943512
+   ]
+  },
+  {
+   "stage": "query",
+   "case": "all 12 scenarios",
+   "without": {
+    "seconds": 1.3372346669966646,
+    "rows": 200364,
+    "digest": "5125ad491c4a056b56075c3c6c7b1b3db42f2ce2b2479ba1b681c115e4a471fd"
+   },
+   "with": {
+    "seconds": 0.5728527920000488,
+    "rows": 200364,
+    "digest": "5125ad491c4a056b56075c3c6c7b1b3db42f2ce2b2479ba1b681c115e4a471fd"
+   },
+   "with_all_runs_s": [
+    0.5607074999970791,
+    0.6431256249998114,
+    0.5728527920000488
+   ]
+  },
+  {
+   "stage": "panels",
+   "case": "one scenario",
+   "without": {
+    "seconds": 0.06692304100215551,
+    "rows": 0,
+    "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+   },
+   "with": {
+    "seconds": 0.07016670899974997,
+    "rows": 0,
+    "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+   },
+   "with_all_runs_s": [
+    0.07336695900085033,
+    0.06016112500219606,
+    0.07016670899974997
+   ]
+  },
+  {
+   "stage": "panels",
+   "case": "all 12 scenarios",
+   "without": {
+    "seconds": 1.070381166999141,
+    "rows": 833,
+    "digest": "138e75695aa618510d9c71420f3d1c58d3408e421901ac5791b61c89d8bd8228"
+   },
+   "with": {
+    "seconds": 0.8260498749987164,
+    "rows": 833,
+    "digest": "138e75695aa618510d9c71420f3d1c58d3408e421901ac5791b61c89d8bd8228"
+   },
+   "with_all_runs_s": [
+    0.6077276670002902,
+    0.8260498749987164,
+    0.979699666997476
+   ]
+  },
+  {
+   "stage": "chart",
+   "case": "one scenario",
+   "without": {
+    "seconds": 0.061927500002639135,
+    "rows": 0,
+    "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+   },
+   "with": {
+    "seconds": 0.06126924999989569,
+    "rows": 0,
+    "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+   },
+   "with_all_runs_s": [
+    0.06126924999989569,
+    0.08576608299699728,
+    0.06119058299736935
+   ]
+  },
+  {
+   "stage": "chart",
+   "case": "all 12 scenarios",
+   "without": {
+    "seconds": 1.1385090000003402,
+    "rows": 833,
+    "digest": "138e75695aa618510d9c71420f3d1c58d3408e421901ac5791b61c89d8bd8228"
+   },
+   "with": {
+    "seconds": 0.656926999999996,
+    "rows": 833,
+    "digest": "138e75695aa618510d9c71420f3d1c58d3408e421901ac5791b61c89d8bd8228"
+   },
+   "with_all_runs_s": [
+    0.656926999999996,
+    0.6978850000014063,
+    0.6309280839996063
+   ]
+  }
+ ],
+ "index": {
+  "command_output": [
+   "missing:",
+   "gl_columns_element",
+   "created:",
+   "gl_columns_element",
+   "0.0",
+   "s"
+  ],
+  "file_growth_bytes": 516096
+ }
+}

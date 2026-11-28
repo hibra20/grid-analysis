@@ -136,6 +136,30 @@ CREATE TABLE IF NOT EXISTS gl_n1_pairs (
 CREATE INDEX IF NOT EXISTS gl_n1_pairs_rank ON gl_n1_pairs(result_id, post DESC, over_n DESC);
 """
 
+# Indexes added after tables already existed in the field: {name: statement}. A new database gets them with its tables
+# and an import creates them; an existing database gets them only on request (scripts/add_indexes.py), never by being
+# opened. The layout number stays, so older program versions still open the file.
+#   gl_columns_element: the n-1 comparison looks up each element's column in the reference sweep; without it every column
+#   of that sweep is read for every cell (30,000 elements: not finished within 60 s, with the index 0.55 s in SQLite).
+INDEXES = {'gl_columns_element': 'CREATE INDEX IF NOT EXISTS gl_columns_element '
+                                 'ON gl_columns(result_id, element_id, metric, column_id)'}
+TABLES += ''.join(statement + ';\n' for statement in INDEXES.values())
+
+
+def missing_indexes(db):
+    """Names of INDEXES this database does not have (its tables assumed present)."""
+    present = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+    return [name for name in INDEXES if name not in present]
+
+
+def create_indexes(db):
+    """Create what is missing, inside the caller's transaction; returns the created names."""
+    created = missing_indexes(db)
+    for name in created:
+        db.execute(INDEXES[name])
+    return created
+
+
 # The aggregate behind gl_n1_pairs; also the fallback for databases written before it existed, and for a time window.
 # SQLite returns t of the row that holds the maximum (bare column next to MAX).
 _PAIRS_SQL = (

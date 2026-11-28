@@ -1,0 +1,118 @@
+{
+ "database": "network-stress.sqlite3",
+ "measurements": [
+  {
+   "stage": "query",
+   "case": "one scenario",
+   "without": {
+    "seconds": null,
+    "stopped_after_s": 60
+   },
+   "with": {
+    "seconds": 1.166118125001958,
+    "rows": 363194,
+    "digest": "d3239c6abb51b7bb8ccb5246233b0c744faa872d3f6b174b2fbbd7b3adb40f9e"
+   },
+   "with_all_runs_s": [
+    1.166118125001958,
+    1.1499797500000568,
+    1.1672833750017162
+   ]
+  },
+  {
+   "stage": "query",
+   "case": "all 6 scenarios",
+   "without": {
+    "seconds": null,
+    "stopped_after_s": 60
+   },
+   "with": {
+    "seconds": 4.602697958001954,
+    "rows": 1444716,
+    "digest": "057a0699d7a31ddf7dd364099773d5cc9d45d35da964b94672add928eec836ba"
+   },
+   "with_all_runs_s": [
+    4.595337957998709,
+    4.609061749997636,
+    4.602697958001954
+   ]
+  },
+  {
+   "stage": "panels",
+   "case": "one scenario",
+   "without": {
+    "seconds": null,
+    "stopped_after_s": 60
+   },
+   "with": {
+    "seconds": 1.8856371659967408,
+    "rows": 400,
+    "digest": "4c12a2d46b7f7ef88eda85ac684f05358727e74774629360eb6adb62d5f87d93"
+   },
+   "with_all_runs_s": [
+    1.8830138749981415,
+    1.8896538340013649,
+    1.8856371659967408
+   ]
+  },
+  {
+   "stage": "panels",
+   "case": "all 6 scenarios",
+   "without": {
+    "seconds": null,
+    "stopped_after_s": 60
+   },
+   "with": {
+    "seconds": 7.351462959002674,
+    "rows": 2064,
+    "digest": "a296a58be26962ab300c92c641a2fb1f5b37a59976c3a4fe3cf904f040446176"
+   },
+   "with_all_runs_s": [
+    7.336021041999629,
+    7.379111459002161,
+    7.351462959002674
+   ]
+  },
+  {
+   "stage": "chart",
+   "case": "one scenario",
+   "without": {
+    "seconds": null,
+    "stopped_after_s": 60
+   },
+   "with": {
+    "seconds": 17.503676542000903,
+    "error": "OutOfMemoryException: Out of Memory Error: failed to pin block of size 256.0 KiB (488.0 MiB/488.2 MiB used)"
+   },
+   "with_all_runs_s": [
+    17.503676542000903
+   ]
+  },
+  {
+   "stage": "chart",
+   "case": "all 6 scenarios",
+   "without": {
+    "seconds": null,
+    "stopped_after_s": 60
+   },
+   "with": {
+    "seconds": null,
+    "stopped_after_s": 60
+   },
+   "with_all_runs_s": [
+    null
+   ]
+  }
+ ],
+ "index": {
+  "command_output": [
+   "missing:",
+   "gl_columns_element",
+   "created:",
+   "gl_columns_element",
+   "0.5",
+   "s"
+  ],
+  "file_growth_bytes": 81166336
+ }
+}
