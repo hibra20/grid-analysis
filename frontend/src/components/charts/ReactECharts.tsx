@@ -8,8 +8,9 @@ import {
   type CSSProperties,
   type Ref,
 } from 'react';
-import { use as registerEcharts, type ECharts, type EChartsCoreOption } from 'echarts/core';
+import { connect, use as registerEcharts, type ECharts, type EChartsCoreOption } from 'echarts/core';
 import { ToolboxComponent } from 'echarts/components';
+import { useSimulationTime } from '../../hooks/useSimulationTime';
 
 // Every chart offers its picture as PNG (see withExport); registered once for all charts.
 registerEcharts([ToolboxComponent]);
@@ -59,7 +60,10 @@ function ReactECharts(
   { echarts, option: given, notMerge = false, lazyUpdate = false, theme, opts, style, className, onEvents, exportName, wheelZoomModifier }: Props,
   ref: Ref<ReactEChartsHandle>,
 ) {
-  const option = useMemo(() => withExport(given, exportName), [given, exportName]);
+  const simulation=useSimulationTime();
+  const axes=given.xAxis;
+  const timeAxis=!!axes&&given.useUTC!==false&&(Array.isArray(axes)?axes:[axes]).every(axis=>(axis as {type?:string}).type==='time');
+  const option = useMemo(() => withExport(timeAxis?{useUTC:true,...given}:given, exportName), [given, exportName,timeAxis]);
   const containerRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<ECharts | null>(null);
 
@@ -127,7 +131,20 @@ function ReactECharts(
     };
   }, [instance, onEvents]);
 
-  return <div ref={containerRef} style={style} className={className}
+  // ECharts forwards dataZoom and axis-pointer actions between compatible UTC time axes only.
+  useEffect(()=>{
+    const chart=instanceRef.current;
+    if(!chart||chart.isDisposed()||!timeAxis||!simulation.syncCharts)return;
+    chart.group='gridlens-utc-time';connect(chart.group);
+    return()=>{if(!chart.isDisposed())chart.group='';};
+  },[instance,timeAxis,simulation.syncCharts]);
+  useEffect(()=>{
+    if(!instance||instance.isDisposed()||!timeAxis||!simulation.syncCharts||simulation.time===null)return;
+    const x=instance.convertToPixel({xAxisIndex:0},simulation.time*1000);
+    if(typeof x==='number'&&Number.isFinite(x))instance.dispatchAction({type:'updateAxisPointer',x,y:instance.getHeight()/2,axesInfo:[{axisDim:'x',axisIndex:0,value:simulation.time*1000}]});
+  },[instance,timeAxis,simulation.syncCharts,simulation.time,option]);
+
+  return <div ref={containerRef} style={style} className={`gridlens-echart ${className??''}`}
     onWheelCapture={wheelZoomModifier ? (event) => { if (!event.ctrlKey) event.stopPropagation(); } : undefined} />;
 }
 

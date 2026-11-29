@@ -2,14 +2,13 @@ import { sanitizeSvg } from '../../util/sanitizeSvg';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import api from '../../api/client';
 import { MapBlockCache } from '../../util/mapBlocks';
-import { ASSESSMENT } from '../../config/assessment';
 import { LOADING_LIMITS } from '../../config/loadingBands';
 import { useAnalysis } from '../../hooks/useAnalysis';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { useGridFilter } from '../../hooks/useGridFilter';
 import { readAcrossColors, type AcrossColors } from '../../util/acrossColors';
 import { readParam, writeParam } from '../../util/shareLink';
-import { costHeatColour, costMagnitude } from '../../util/mapHeat';
+import { costHeatColour, costMagnitude, mapVoltageBounds } from '../../util/mapHeat';
 import { clearMapBackground, outlineEquipment, prepareHeatBackground } from '../../util/mapBackground';
 import MapMapping from '../network/MapMapping';
 import MapEquipmentHover from '../network/MapEquipmentHover';
@@ -60,6 +59,7 @@ interface MapValues {
   planned?: Uint8Array;
   lo: ArrayLike<number | null>;
   up: ArrayLike<number | null>;
+  units?: (string|null)[];
   off?: number[];
 }
 /** Keep the original drawing separate from the result background. */
@@ -126,11 +126,6 @@ function sampleAt(values: MapValues, i: number): number | null {
   const value = values.v[i];
   return (values.valid && !values.valid[i]) || value == null || !Number.isFinite(value) ? null : value;
 }
-function limitAt(column: ArrayLike<number | null>, i: number, fallback: number): number {
-  const value = column[i];
-  return value != null && Number.isFinite(value) ? value : fallback;
-}
-
 function colourOf(values: MapValues, i: number, colors: AcrossColors, muted: string): string {
   const v = sampleAt(values, i);
   if (v === null) return muted;
@@ -140,16 +135,17 @@ function colourOf(values: MapValues, i: number, colors: AcrossColors, muted: str
       ? colors.bands.light : v >= l.warning ? colors.bands.high : colors.bands.ok;
   }
   if (values.m[i] === 2) return colors.lodf;
-  const lower = limitAt(values.lo,i,ASSESSMENT.voltageBandPu.lower);
-  const upper = limitAt(values.up,i,ASSESSMENT.voltageBandPu.upper);
-  if (v < lower || v > upper) return colors.bands.severe;
-  return v < lower + ASSESSMENT.voltageMarginPu || v > upper - ASSESSMENT.voltageMarginPu ? colors.bands.high : colors.bands.ok;
+  const {lower,upper,margin}=mapVoltageBounds(values.units?.[1],values.lo[i],values.up[i]);
+  if ((lower!==null&&v<lower)||(upper!==null&&v>upper)) return colors.bands.severe;
+  if(lower===null||upper===null)return muted;
+  return v < lower + margin || v > upper - margin ? colors.bands.high : colors.bands.ok;
 }
 
 function criticalValue(values:MapValues,i:number):boolean {
   const value=sampleAt(values,i);
+  const {lower,upper,margin}=mapVoltageBounds(values.units?.[1],values.lo[i],values.up[i]);
   return value!=null&&(values.m[i]===0?value>=LOADING_LIMITS.warning:values.m[i]===1&&
-    (value<(limitAt(values.lo,i,ASSESSMENT.voltageBandPu.lower))+ASSESSMENT.voltageMarginPu || value>(limitAt(values.up,i,ASSESSMENT.voltageBandPu.upper))-ASSESSMENT.voltageMarginPu));
+    ((lower!==null&&value<lower+margin)||(upper!==null&&value>upper-margin)));
 }
 
 /**
@@ -158,7 +154,7 @@ function criticalValue(values:MapValues,i:number):boolean {
  * asset view. Built for large maps: the drawing is inserted once, a new time only changes colours, and zooming and
  * panning update the SVG camera and visible equipment without rebuilding the React scene.
  */
-export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElementId, onElementsLoaded, mode='results', costs, costScale, dataRevision='', canImportMapping=false, filterMask=null, filterMode='hide', noResultsReason }: {
+export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElementId, onElementsLoaded, onValuesPending, mode='results', resultLayer='combined', confidence='unconfirmed', costs, costScale, dataRevision='', canImportMapping=false, filterMask=null, filterMode='hide', noResultsReason }: {
   /** The scenario and time whose results colour the map; null draws the map as a plain drawing (no QDS results). */
   scenarioId: string | null;
   t: number | null;
@@ -168,11 +164,14 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
   selectedElementId?: string | null;
   /** The matched elements (in the order of every value array) and the name of the shown map. */
   onElementsLoaded?: (elements: MapMatch['elements'], map: string, groups: string[][]) => void;
+  onValuesPending?: (pending: boolean) => void;
   /** The page's map filter: 1 keeps the element at that index of `elements`; null shows everything. */
   filterMask?: Uint8Array | null;
   /** Filtered-out equipment is removed from the drawing ('hide') or drawn faint ('dim'). */
   filterMode?: 'hide' | 'dim';
   mode?: 'results' | 'redispatch';
+  resultLayer?: 'combined' | 'voltage';
+  confidence?: 'confirmed' | 'not-converged' | 'unconfirmed';
   costs?: { element_id: string; cost_eur: number | null }[];
   costScale?: number;
   dataRevision?: string;
@@ -260,19 +259,21 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
   const matchedCount = map?.key === mapKey ? map.match.counts.matched : null;
   const hasResults = scenarioId !== null && t !== null;
   useEffect(() => {
-    if (!name || scenarioId === null || t === null || matchedCount === 0) return;
+    if (!name || scenarioId === null || t === null || matchedCount === 0) {onValuesPending?.(false);return;}
     const controller = new AbortController();
+    onValuesPending?.(true);
     blocks.load(scenarioId, t, controller.signal).then(({ frame, next, timing }) => {
       if (controller.signal.aborted) return;
       setValues({ map: mapKey, data: frame }); setError('');
+      onValuesPending?.(false);
       recordTiming({ valuesMs: timing.requestMs, decodeMs: timing.decodeMs, mappingMs: timing.mappingMs, cacheBytes: blocks.info().bytes });
       // Prefetch one adjacent block only near the boundary, so jumps do not download a year.
       if (next !== null && next - t <= 3 * 3600) {
         void blocks.load(scenarioId, next, controller.signal).catch(() => undefined);
       }
-    }).catch(() => { if (!controller.signal.aborted) setError('The values of this time could not be loaded.'); });
+    }).catch(() => { if (!controller.signal.aborted) {setError('The values of this time could not be loaded.');onValuesPending?.(false);} });
     return () => controller.abort();
-  }, [name, scenarioId, t, mapKey, matchedCount, recordTiming, blocks]);
+  }, [name, scenarioId, t, mapKey, matchedCount, recordTiming, blocks, onValuesPending]);
 
   const shownMap = map?.key === mapKey ? map : null;
   const elementIndex=useMemo(()=>new Map(shownMap?.match.elements.map((element,i)=>[element[0],i])??[]),[shownMap]);
@@ -401,9 +402,10 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
       const isPlant=['ElmSym','ElmGenstat','ElmPvsys'].includes(elements[i]?.[4]??'');
       const colour = mode==='redispatch'
         ? costHeatColour(cost,maxCost,colors.bands.severe,colors.neg,theme.mutedText)
-        : isPlanned(i) && !criticalValue(values,i) ? theme.mutedText : colourOf(values, i, colors, theme.mutedText);
+        : (isPlanned(i)||confidence!=='confirmed') && !criticalValue(values,i) ? theme.mutedText : colourOf(values, i, colors, theme.mutedText);
       let hasHeat = !outside && (!isPlanned(i) || criticalValue(values,i)) && (mode==='redispatch'
         ? isPlant && cost != null : sampleAt(values,i) != null && (values.m[i]===0 || values.m[i]===1));
+      if(mode==='results'&&resultLayer==='voltage'&&values.m[i]!==1)hasHeat=false;
       if (paint.heat) {
         if (paint.heatColour !== colour) { paint.heat.style.color = colour; paint.heatColour = colour; }
         const critical=criticalValue(values,i);
@@ -439,13 +441,27 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     };
     paintVisible.current=paint;paint();
     return ()=>{paintVisible.current=()=>undefined;cancelAnimationFrame(first);cancelAnimationFrame(second);};
-  }, [drawing, values, colors, theme.mutedText, grid, kv, shownMap,mode,costsById,maxCost,contrast,profiling,recordTiming,mask]);
+  }, [drawing, values, colors, theme.mutedText, grid, kv, shownMap,mode,resultLayer,confidence,costsById,maxCost,contrast,profiling,recordTiming,mask]);
 
   useLayoutEffect(()=>{
     if(!drawing||drawing==='invalid'||!shownMap)return;
     const i=selectedElementId?elementIndex.get(selectedElementId):undefined;
     selectedIndex.current=i;
     outlineEquipment(drawing.svg,i==null?null:drawing.paints[i]?.heat,'selected');
+    const scene=viewport.current,area=frame.current;
+    if(i===undefined||!scene||!area)return;
+    const target=scene.detail(area.clientWidth,area.clientHeight,i),from={...view.current};
+    const redraw=()=>{pending.current=0;const changed=scene.update(view.current,area.clientWidth,area.clientHeight);if(changed){if(!scene.overview&&changed.size)backgrounds.current?.ensure(changed);paintVisible.current(changed);labelVisible.current();outlineEquipment(scene.svg,scene.paints[i]?.heat??null,'selected');}};
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){view.current=target;redraw();setVisibleCount(scene.visible.size);return;}
+    let animation=0;const began=performance.now();
+    const cancel=()=>cancelAnimationFrame(animation);
+    const animate=(now:number)=>{const p=Math.min(1,(now-began)/360),ease=1-(1-p)**3;
+      view.current={x:from.x+(target.x-from.x)*ease,y:from.y+(target.y-from.y)*ease,k:from.k+(target.k-from.k)*ease};
+      if(!pending.current)pending.current=requestAnimationFrame(redraw);
+      if(p<1)animation=requestAnimationFrame(animate);else setVisibleCount(scene.visible.size);
+    };
+    animation=requestAnimationFrame(animate);area.addEventListener('pointerdown',cancel,{once:true});area.addEventListener('wheel',cancel,{once:true});
+    return()=>{cancel();area.removeEventListener('pointerdown',cancel);area.removeEventListener('wheel',cancel);};
   },[drawing,shownMap,selectedElementId,elementIndex]);
 
   useEffect(()=>{
@@ -601,6 +617,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     );
   }
   const m = shownMap?.match;
+  const mappingComplete=m&&m.counts.matched>0&&m.counts.matched===m.counts.layers&&m.counts.elements_without_layer===0&&!m.unmatched_layers.length&&!m.duplicate_layers?.length&&m.mapping?.file.state==='read'&&Object.values(m.mapping.file.issues).every(issues=>!issues.length);
   const l = LOADING_LIMITS;
   return (
     <div className="ab-map" aria-label="Network map">
@@ -612,12 +629,12 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
         )}
         <span className="ab-sub">{hasResults ? "Linienfarben = Spannungsebene · Heatmap im Hintergrund" : "Originalzeichnung ohne Ergebnisfarben"}</span>
         {hasResults&&<label className="ab-map__contrast">Heatmap-Kontrast <select className="ab-control" aria-label="Heatmap-Kontrast" value={contrast} onChange={e=>{setContrast(e.target.value);writeParam('contrast',e.target.value);}}><option value="strong">Stark</option><option value="normal">Dezent</option></select></label>}
-        {!hasResults?null:mode==='results'?<><span className="ab-sub">Hintergrund Auslastung:</span>
+        {!hasResults?null:mode==='results'?<>{resultLayer!=='voltage'&&<><span className="ab-sub">Hintergrund Auslastung:</span>
         {[[colors.bands.ok, `< ${l.warning} %`], [colors.bands.high, `${l.warning}–${l.overload} %`], [colors.bands.light, `${l.overload}–${l.clear} %`],
           [colors.bands.clear, `${l.clear}–${l.severe} %`], [colors.bands.severe, `≥ ${l.severe} %`]].map(([color, text]) => (
           <span key={text} className="ab-map__key"><i style={{ background: color }} />{text}</span>
         ))}
-        <span className="ab-sub">Sammelschienen: Spannungsband · gestrichelt = geplante Freischaltung</span></>:<>
+        </>}<span className="ab-sub">Sammelschienen: Spannungsband ({values?.units?.[1]??'Einheit nicht gespeichert'}) · fehlende Grenzen neutral · gestrichelt = geplante Freischaltung{confidence!=='confirmed'?' · Konvergenz unbelegt: neutrale Werte ohne Zulässigkeitsurteil':''}</span></>:<>
           <span className="ab-map__cost-scale" aria-label={`Kostenskala von minus bis plus ${maxCost.toLocaleString('de-DE')} Euro je Stunde`}>
             <span>−{maxCost.toLocaleString('de-DE',{maximumFractionDigits:2})} €</span>
             <i style={{background:`linear-gradient(to right, ${colors.neg}, #e8eef2, ${colors.bands.severe})`}}/>
@@ -638,7 +655,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
         <small>Messung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen.</small>
       </details>}
       {mapFiles}
-      {m && <MapStatus match={m} hasResults={hasResults} noResultsReason={noResultsReason} />}
+      {m&&(mappingComplete&&hasResults?<details className="lp-map-mapping-status"><summary>{m.counts.matched.toLocaleString('de')} Betriebsmittel zugeordnet · Datenherkunft</summary><MapStatus match={m} hasResults={hasResults} noResultsReason={noResultsReason}/></details>:<MapStatus match={m} hasResults={hasResults} noResultsReason={noResultsReason}/>)}
       {(error || drawing === 'invalid') && <div className="ab-empty" role="alert">{error || 'The map is not valid SVG.'}</div>}
       {!shownMap && !error && <CoffeeLoader size="lg" label="Loading network map …" />}
       <div ref={frame} className="ab-map__frame" title="Wheel or pinch: zoom · drag: move · double-click: zoom in (Shift: out)"

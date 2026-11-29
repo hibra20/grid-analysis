@@ -1,3 +1,14 @@
+import { ASSESSMENT } from '../config/assessment.ts';
+import { isPerUnit } from './voltage.ts';
+
+/** p.u. follows the active criteria; other units require explicit stored bounds. */
+export function mapVoltageBounds(unit:string|null|undefined,lower:number|null|undefined,upper:number|null|undefined) {
+  const pu=isPerUnit(unit);
+  return {lower:pu?ASSESSMENT.voltageBandPu.lower:typeof lower==='number'&&Number.isFinite(lower)?lower:null,
+    upper:pu?ASSESSMENT.voltageBandPu.upper:typeof upper==='number'&&Number.isFinite(upper)?upper:null,
+    margin:pu?ASSESSMENT.voltageMarginPu:0};
+}
+
 /** A shared signed cost scale keeps colours comparable when switching scenarios at the same hour. */
 export function costMagnitude(values: readonly (number | null | undefined)[]): number {
   return values.reduce<number>((max,value)=>typeof value==='number'&&Number.isFinite(value)?Math.max(max,Math.abs(value)):max,0);

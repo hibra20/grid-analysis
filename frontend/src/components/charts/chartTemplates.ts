@@ -125,6 +125,7 @@ const entry = (id: string, kind: ChartKind, name: string, question: string, cate
 });
 
 export const CHART_TEMPLATES: ChartTemplate[] = [
+  entry('scenario-timeseries', 'overlay', 'Szenario-Zeitreihen', 'Gespeicherte Zeitreihen ausgewählter Betriebsmittel und Szenarien mit Grenzwerten vergleichen.', 'timeseries', 'none', { scenarioLevel: true }),
   entry('timeseries-overlay', 'overlay', 'Zeitreihe', 'Rohwerte, Überlagerung, Aggregation, gleitender Mittelwert und kombinierbare Grenz- und Spannungsbänder.', 'timeseries', 'multi'),
   entry('fan-profile', 'fan', 'Fan Chart', 'Wie unterscheiden sich typische Tages-, Wochen- und Jahresprofile einschließlich Perzentilbändern?', 'timeseries', 'multi'),
   entry('calendar-heatmap', 'calendar', 'Calendar Heatmap', 'An welchen Tagen treten Verletzungen, hohe Kosten oder fehlende Ergebnisse auf?', 'timeseries'),

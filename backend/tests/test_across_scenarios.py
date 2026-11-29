@@ -292,10 +292,11 @@ def test_custom_limits_on_prepared_cells_match_full_reduction(tmp_path):
 
     store = ScenarioStore(create_dummy_database(tmp_path / "thresholds.sqlite3"))
     try:
-        scenario = store.db.execute("SELECT id FROM pf_scenarios LIMIT 1").fetchone()[0]
-        across.prepare_cells(store, scenario)
-        for limits in [(120.0, 100.0, 120.0), (77.5, 83.0, 110.0)]:
-            assert across._prepared_cells(store.db, scenario, limits) == across._scenario_cells(store, scenario, limits)
+        scenarios = [row[0] for row in store.db.execute("SELECT id FROM pf_scenarios")]
+        for scenario in scenarios:
+            across.prepare_cells(store, scenario)
+            for limits in [(120.0, 100.0, 120.0), (77.5, 83.0, 110.0)]:
+                assert across._prepared_cells(store.db, scenario, limits) == across._scenario_cells(store, scenario, limits)
     finally:
         store.close()
 

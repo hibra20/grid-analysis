@@ -439,6 +439,8 @@ _LAYOUT_CACHE = TTLCache(max_entries=16, ttl_seconds=3600)
 _REFERENCE_IDS = TTLCache(max_entries=16, ttl_seconds=3600)
 _NUMERIC_BLOCKS = TTLCache(max_entries=32, ttl_seconds=900, max_bytes=64*1024*1024,
                          size_of=lambda table: table.nbytes)
+_PLAN_MASKS = TTLCache(max_entries=64, ttl_seconds=900, max_bytes=8*1024*1024,
+                      size_of=lambda result: 256+sum(128+mask.nbytes for _a,_b,mask in result[0]))
 _CLOCKS = TTLCache(max_entries=32, ttl_seconds=900)
 METRICS = ("loading", "voltage", "active_power")
 MAX_BLOCK_CELLS = 1_200_000
@@ -589,21 +591,25 @@ def block(store, name, scenario_id, t, *, steps=12, known_layout=None):
 
     values = _NUMERIC_BLOCKS.get_or_compute(key, read)
     state_started = perf_counter()
-    _ids, chosen, _windows, _equipment = across._outage_context(store, scenario)
-    # Local PowerFactory paths identify the equipment of this scenario. Repeated names
-    # are never used to assign switching flags or reconcile assets across analyses.
-    by_path = {}
-    for element_id,path in store.db.execute('SELECT element_id,path FROM gl_elements WHERE assessment_id=?',(scenario['analysis_id'],)):
-        by_path.setdefault(path,[]).append(element_id)
-    plans, unresolved = [], 0
-    for outage in chosen:
-        paths = outage.get('equipment_paths') or []
-        ids = {by_path[path][0] for path in paths if len(by_path.get(path,[]))==1}
-        a,b = outage.get('start'),outage.get('end')
-        if not paths or len(ids)!=len(set(paths)) or a is None or b is None:
-            unresolved += 1
-        if a is not None and b is not None:
-            plans.append((a,b,pa.array([int(element[0] in ids) for element in matched['elements']],pa.uint8())))
+    def planning_masks():
+        _ids, chosen, _windows, _equipment = across._outage_context(store, scenario)
+        # Local PowerFactory paths identify equipment only within this analysis.
+        # Repeated names never reconcile assets or assign switching flags.
+        by_path = {}
+        for element_id,path in store.db.execute('SELECT element_id,path FROM gl_elements WHERE assessment_id=?',(scenario['analysis_id'],)):
+            by_path.setdefault(path,[]).append(element_id)
+        plans, unresolved = [], 0
+        for outage in chosen:
+            paths = outage.get('equipment_paths') or []
+            ids = {by_path[path][0] for path in paths if len(by_path.get(path,[]))==1}
+            a,b = outage.get('start'),outage.get('end')
+            if not paths or len(ids)!=len(set(paths)) or a is None or b is None:
+                unresolved += 1
+            if a is not None and b is not None:
+                plans.append((a,b,pa.array([int(element[0] in ids) for element in matched['elements']],pa.uint8())))
+        return plans, unresolved
+
+    plans, unresolved = _PLAN_MASKS.get_or_compute((revision,scenario_id,layout.token),planning_masks)
     zeros = pa.repeat(pa.scalar(0, pa.uint8()), size)
     planned_columns = []
     for stamp in stamps:

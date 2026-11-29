@@ -134,10 +134,10 @@ def trial(database, work, scale):
     for entry in files:
         if digest(work/'restored'/entry['file']) != entry['sha256']:
             raise AssertionError('File-bundle recovery differs')
-    return dict(scale=scale,rows=row_counts,bytes=sum(e['bytes'] for e in files),write_s=write_s,write_cpu_s=write_cpu,
-                write_peak_rss_bytes=write_peak if sys.platform=='darwin' else write_peak*1024,
-                full_native_equivalence=True,verify_s=verify_s,archive_copy_s=archive_s,restore_copy_verify_s=time.perf_counter()-restore_started,
-                scope='streamed n-1 facts/metadata and byte-identical file-bundle recovery; no application database restore',batch_rows=BATCH)
+    return {'scale': scale,'rows': row_counts,'bytes': sum(e['bytes'] for e in files),'write_s': write_s,'write_cpu_s': write_cpu,
+                'write_peak_rss_bytes': write_peak if sys.platform=='darwin' else write_peak*1024,
+                'full_native_equivalence': True,'verify_s': verify_s,'archive_copy_s': archive_s,'restore_copy_verify_s': time.perf_counter()-restore_started,
+                'scope': 'streamed n-1 facts/metadata and byte-identical file-bundle recovery; no application database restore','batch_rows': BATCH}
 
 
 def main():

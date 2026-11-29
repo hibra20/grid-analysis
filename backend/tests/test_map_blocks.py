@@ -122,6 +122,34 @@ def test_binary_map_route_keeps_json_and_validates_limits(api,database):
     assert api.get('/api/simulation/maps/absent/block',params=params).status_code == 404
 
 
+def test_planned_mapping_reuses_masks_and_invalidates_with_revision(database, monkeypatch):
+    monkeypatch.setattr(settings,'ANALYSIS_DB_PATH',str(database))
+    monkeypatch.delenv('OA_MAP_DIR',raising=False)
+    revision, calls = [0], []
+    monkeypatch.setattr(maps,'database_revision',lambda db: ('planned-test',revision[0]))
+    with closing(ScenarioStore(str(database))) as store:
+        scenario = store.db.execute('SELECT id FROM pf_scenarios LIMIT 1').fetchone()[0]
+        t = store.db.execute('SELECT MIN(t) FROM pf_run_times').fetchone()[0]
+        element,path = store.db.execute('SELECT element_id,path FROM gl_elements LIMIT 1').fetchone()
+        def context(*args):
+            calls.append(1)
+            paths = [path] if revision[0] == 0 else []
+            return [],[dict(equipment_paths=paths,start=t,end=t)],[],set()
+        monkeypatch.setattr(maps.across,'_outage_context',context)
+        meta, columns = decode(maps.block(store,'plant',scenario,t,steps=12)[0])
+        index = [e[0] for e in maps.match(store.db,'plant')['elements']].index(element)
+        assert columns['planned'][index] == 1
+        assert sum(columns['planned']) == 1  # the flag stays within its exact one-time window
+        assert meta['planned_coverage'] == 'complete'
+        assert decode(maps.block(store,'plant',scenario,t,steps=1)[0])[1]['planned'][index] == 1
+        assert len(calls) == 1
+        revision[0] += 1
+        changed, columns = decode(maps.block(store,'plant',scenario,t,steps=1)[0])
+        assert not any(columns['planned']) and changed['planned_coverage'] == 'partial'
+        assert len(calls) == 2
+        assert maps._PLAN_MASKS.info()['bytes'] <= maps._PLAN_MASKS.info()['max_bytes']
+
+
 @pytest.mark.parametrize('count',[1,7,12,24])
 def test_block_size_does_not_change_any_native_sample(database,monkeypatch,count):
     monkeypatch.setattr(settings,'ANALYSIS_DB_PATH',str(database))

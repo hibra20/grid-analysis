@@ -46,7 +46,10 @@ import {
 } from '../util/savedView';
 import { logError } from '../debug/debugLog';
 import CinematicThemeSwitch from '../components/ui/cinematic-theme-switcher';
-import { applyGridThemeMode, storedThemeMode, type ThemeMode } from '../util/theme';
+import { useThemeMode } from '../hooks/useThemeMode';
+import { useSimulationTime } from '../hooks/useSimulationTime';
+import { consumeChartIntent } from '../util/chartIntent';
+import { LiquidGlassSurface } from '../components/liquid/LiquidGlass';
 import AnimatedButton from '../components/ui/AnimatedButton';
 import { RunProgressNotes } from '../components/OutageManagement';
 import { useOutageManagement } from '../hooks/useOutageManagement';
@@ -220,7 +223,8 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
   const [componentsLoading, setComponentsLoading] = useState(false);
   const [measurementTypesLoading, setMeasurementTypesLoading] = useState(false);
   const [timeseriesLoadingKeys, setTimeseriesLoadingKeys] = useState<Set<string>>(() => new Set());
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => storedThemeMode());
+  const [themeMode, setThemeMode] = useThemeMode();
+  const simulation = useSimulationTime();
   const [resolutions, setResolutions] = useState<ResolutionInfo[]>([
     { minutes: 60, label: '1 hour' },
     { minutes: 240, label: '4 hours' },
@@ -327,6 +331,11 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
   // null means the n-1 availability check has not completed yet.
 
   const { analysis } = useAnalysis();
+  useEffect(()=>{
+    if(page!=='charts')return;
+    const token=readParam('chart_request'),intent=consumeChartIntent(token,analysis);
+    if(intent){setDynamicCharts(old=>old.some(chart=>chart.id===intent.id)?old:[...old,intent]);writeParam('chart_request',null);}
+  },[page,analysis]);
   const facilityRequest = useRef(0);
   const lastFacilityRefreshRef = useRef(0);
   const refreshFacilities = useCallback(() => {
@@ -357,10 +366,6 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
     return () => { requests.current++; };
   }, [refreshFacilities]);
 
-
-  useEffect(() => {
-    return applyGridThemeMode(themeMode);
-  }, [themeMode]);
 
   // Re-fetch facilities when the user returns to the tab — catches new
   // facilities added in another client. Throttled to once per 10 s.
@@ -882,6 +887,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
             )}
             {page === 'charts' && progressNotes}
             {page === 'charts' && <DashboardSection workspace="charts" lazy>
+                <LiquidGlassSurface className="lp-studio-tools"><div><strong>Interactive Chart Studio</strong><p>Gespeicherte Ergebnisse · Diagramme anordnen, vergleichen und exportieren</p></div><label><input type="checkbox" checked={simulation.syncCharts} onChange={e=>simulation.setSyncCharts(e.target.checked)}/>UTC-Zeitachsen und Crosshair verbinden</label></LiquidGlassSurface>
                 {needsSources && <section
                   className="charts-overlay"
                   aria-label="Time series charts"

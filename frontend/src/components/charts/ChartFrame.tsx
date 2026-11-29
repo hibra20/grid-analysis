@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, Maximize2, Minimize2 } from 'lucide-react';
 import { useInView } from '../../hooks/useInView';
 import type { DashboardChartConfig } from '../../util/dynamicCharts';
 import { clampPlotHeight, plotHeight } from '../../util/chartSize';
@@ -26,6 +26,15 @@ export default function ChartFrame({ chart, onResize, onMove, resizableHeight, c
   const [preview,setPreview]=useState<number|null>(null);
   const [dragged,setDragged]=useState(false);
   const [target,setTarget]=useState(false);
+  const [fullscreen,setFullscreen]=useState(false);
+  const previousBox=useRef<DOMRect|null>(null);
+  useLayoutEffect(()=>{
+    const node=frame.current;if(!node)return;const before=previousBox.current,next=node.getBoundingClientRect();previousBox.current=next;
+    if(!before||fullscreen||dragged||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const x=before.left-next.left,y=before.top-next.top;
+    if(Math.abs(x)+Math.abs(y)>2){const animation=node.animate([{transform:`translate3d(${x}px,${y}px,0)`},{transform:'translate3d(0,0,0)'}],{duration:300,easing:'cubic-bezier(.2,.8,.2,1)'});return()=>animation.cancel();}
+  });
+  useEffect(()=>{if(!fullscreen)return;const close=(event:KeyboardEvent)=>{if(event.key==='Escape')setFullscreen(false);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[fullscreen]);
   useEffect(()=>{
     const finish=()=>{const node=frame.current;if(node&&startWidth.current!==null&&Math.abs(node.offsetWidth-startWidth.current)>3)onResize({width:node.offsetWidth});startWidth.current=null;};
     window.addEventListener('pointerup',finish);
@@ -33,7 +42,7 @@ export default function ChartFrame({ chart, onResize, onMove, resizableHeight, c
   },[onResize]);
   const carriesChart=(e:DragEvent)=>e.dataTransfer.types.includes(DRAG_TYPE);
   const height=plotHeight(chart.config.plotHeight);
-  return <div ref={attach} className={`custom-chart-frame${dragged?' is-dragged':''}${target&&!dragged?' is-target':''}`}
+  return <div ref={attach} data-chart-id={chart.id} className={`custom-chart-frame${dragged?' is-dragged':''}${target&&!dragged?' is-target':''}${fullscreen?' is-fullscreen':''}`}
     style={{width:chart.config.width??'100%'}}
     onDragOver={e=>{if(carriesChart(e)){e.preventDefault();setTarget(true);}}}
     onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setTarget(false);}}
@@ -47,6 +56,7 @@ export default function ChartFrame({ chart, onResize, onMove, resizableHeight, c
         onKeyDown={e=>{if(!e.altKey||!e.key.startsWith('Arrow'))return;e.preventDefault();onMove(chart.id,undefined,e.key==='ArrowUp'||e.key==='ArrowLeft'?-1:1);}}>⠿ Verschieben</button>
       <span className="chart-frame-handle__hint">Breite: untere rechte Ecke{resizableHeight?' · Höhe: Leiste unten':''}</span>
       <span className="chart-frame-handle__moves">
+        <button type="button" aria-label={fullscreen?'Diagramm-Vollbild schließen':'Diagramm im Vollbild'} aria-pressed={fullscreen} onClick={()=>setFullscreen(old=>!old)}>{fullscreen?<Minimize2 size={14}/>:<Maximize2 size={14}/>}</button>
         {chart.config.width!==undefined&&<button type="button" title="Volle Breite" onClick={()=>onResize({width:undefined})}>Volle Breite</button>}
         <button type="button" aria-label="Diagramm nach vorne verschieben" title="Nach vorne" onClick={()=>onMove(chart.id,undefined,-1)}><ArrowLeft size={14}/></button>
         <button type="button" aria-label="Diagramm nach hinten verschieben" title="Nach hinten" onClick={()=>onMove(chart.id,undefined,1)}><ArrowRight size={14}/></button>

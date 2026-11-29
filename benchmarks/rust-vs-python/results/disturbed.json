@@ -33,5 +33,15 @@
   "reason": "data model measurements and dashboard use on the same computer, run paused several times",
   "started": "19:02:37",
   "ended": "19:32:20"
+ },
+ {
+  "from_line": 856,
+  "to_line": 1215,
+  "reason": "Concurrent production-data measurements before SIGSTOP; unfinished API run at suspension. Raw samples retained and excluded from comparative claims.",
+  "started": "19:32:20",
+  "ended": "20:21:37",
+  "pause_state": "No original process exists after session interruption; resumption was not verified.",
+  "observed_utc": "2026-11-29T07:55:00+00:00",
+  "paused_at_utc": "2026-11-28T19:21:37.845707+00:00"
  }
 ]

@@ -1,7 +1,7 @@
 import RedispatchComparison from '../components/network/RedispatchComparison';
 import { isWorkspaceId, workspaceHref } from '../util/workspaces';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Undo2, Redo2, ChevronLeft, ChevronRight, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRight, Undo2, Redo2, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X } from 'lucide-react';
 import { loadError } from '../util/loadError';
 import { ValidationGate } from '../components/ValidationDetails';
 import { useDataValidation } from '../hooks/useDataValidation';
@@ -22,7 +22,14 @@ const NO_GLOBAL_FILTER = { grid: null, kv: null, setGrid: () => {}, setKv: () =>
 import { networkApi, type NetworkHour, type NetworkTimeline, type NetworkMetric } from '../api/network';
 import api from '../api/client';
 import { readParam, writeParam } from '../util/shareLink';
-import { applyGridThemeMode, storedThemeMode } from '../util/theme';
+import { useThemeMode } from '../hooks/useThemeMode';
+import { useSimulationTime } from '../hooks/useSimulationTime';
+import SimulationTimeDock from '../components/SimulationTimeDock';
+import { views, type ScenarioTimes } from '../api/views';
+import { scenarioIndex } from '../api/scenarioIndex';
+import type { AcrossIndex } from '../util/acrossLoad';
+import { timeConfidence } from '../util/scenarioIntelligence';
+import { LiquidGlassSurface } from '../components/liquid/LiquidGlass';
 import { downloadText, toCsv } from '../util/csv';
 import { costMagnitude } from '../util/mapHeat';
 import { useInView } from '../hooks/useInView';
@@ -55,36 +62,6 @@ const compareAssets = (a: AssetChoice, b: AssetChoice) => a.name.localeCompare(b
 const NO_TIMES: number[] = [];
 const empty = <CoffeeLoader label="Ergebnisse werden geladen …" />;
 
-function SimulationClockSlider({ times, index, onPick }: {
-  times: number[]; index: number; onPick: (t: number) => void;
-}) {
-  const pointer = useRef(false);
-  const [preview, setPreview] = useState<number | null>(null);
-  const position = preview ?? Math.max(0, index);
-  const finish = (input: HTMLInputElement) => {
-    if (!pointer.current) return;
-    pointer.current = false;
-    setPreview(null);
-    const next = input.valueAsNumber;
-    if (times[next] !== undefined && next !== index) onPick(times[next]);
-  };
-  return <div className="nw-clock-slider">
-    <input aria-label="Simulationszeitpunkt" aria-valuetext={times[position] === undefined ? undefined : date(times[position])}
-      type="range" min={0} max={Math.max(0, times.length - 1)} step={1} value={position} disabled={!times.length}
-      onPointerDown={e => { pointer.current = true; e.currentTarget.setPointerCapture(e.pointerId); }}
-      onChange={e => {
-        const next = e.currentTarget.valueAsNumber;
-        if (pointer.current) setPreview(next);
-        else onPick(times[next]);
-      }}
-      onPointerUp={e => finish(e.currentTarget)} onLostPointerCapture={e => finish(e.currentTarget)}
-      onBlur={e => finish(e.currentTarget)} onPointerCancel={() => { pointer.current = false; setPreview(null); }} />
-    <div><span>{times.length ? date(times[0]) : '—'}</span>
-      <span>{index >= 0 && <>{preview !== null && date(times[position]) + ' · '}{position + 1} / {times.length} verfügbare Zeitpunkte</>}</span>
-      <span>{times.length ? date(times[times.length - 1]) : '—'}</span></div>
-  </div>;
-}
-
 export default function NetworkPage() {
   const { analysis } = useAnalysis();
   // The map page has its own map filter (voltage levels, grids, Figma groups, names); the dashboard's grid and
@@ -105,9 +82,13 @@ export default function NetworkPage() {
   const [base, setBase] = useState<{ key: string | null; data: NetworkTimeline } | null>(null);
   const [error, setError] = useState('');
   const { scenario: scenarioId, setScenario: setScenarioId } = selection;
-  const [chosenTime, setChosenTime] = useState<number | null>(()=>{
-    const raw = readParam('t'); return raw !== null && Number.isFinite(Number(raw)) ? Number(raw) : null;
-  });
+  const simulation=useSimulationTime();
+  const chosenTime=simulation.time;
+  const [mapBusy,setMapBusy]=useState(false);
+  const [eventTimes,setEventTimes]=useState<{key:string;data:ScenarioTimes}|null>(null);
+  const [qualityIndex,setQualityIndex]=useState<{key:string;data:AcrossIndex}|null>(null);
+  const qualityKey=`${analysis}|${revision}`;
+  useEffect(()=>{let active=true;scenarioIndex(analysis,revision).then(data=>{if(active)setQualityIndex({key:qualityKey,data});}).catch(()=>{});return()=>{active=false;};},[analysis,revision,qualityKey]);
   const [element, setElement] = useState<string | null>(()=>readParam('element'));
   const [mapElements, setMapElements] = useState<MapElement[]>([]);
   const [mapName, setMapName] = useState<string | null>(null);
@@ -132,6 +113,7 @@ export default function NetworkPage() {
   const [heatMetric, setHeatMetric] = useState<NetworkMetric>('loading');
   const [elementHeat, setElementHeat] = useState(false);
   const [mapMode, setMapMode] = useState<'results' | 'redispatch'>(()=>readParam('layer')==='cost'?'redispatch':'results');
+  const [resultLayer,setResultLayer]=useState<'combined'|'voltage'>(()=>readParam('map_metric')==='voltage'?'voltage':'combined');
   const [mapFocus, setMapFocus] = useState(()=>readParam('focus')==='map');
   const [inspectorVisible,setInspectorVisible]=useState(true);
   const [heat, setHeat] = useState<{ key: string; data: NetworkTimeline } | null>(null);
@@ -142,8 +124,7 @@ export default function NetworkPage() {
   const [plantScope, setPlantScope] = useState<'scenario'|'all'>('scenario');
   const [plantQuery, setPlantQuery] = useState('');
   const [plantLimit, setPlantLimit] = useState(50);
-  const [theme, setTheme] = useState(storedThemeMode);
-  useEffect(()=>applyGridThemeMode(theme),[theme]);
+  const [theme, setTheme] = useThemeMode();
   useEffect(()=>{
     const leave=()=>{setMapFocus(false);writeParam('focus',null);};
     const key=(event:KeyboardEvent)=>{if(event.key==='Escape')leave();};
@@ -208,6 +189,7 @@ export default function NetworkPage() {
     return lo>0 && Math.abs(times[lo-1]-chosenTime)<Math.abs(times[lo]-chosenTime) ? lo-1 : lo;
   },[times,chosenTime,scenario]);
   const t = timeIndex>=0 ? times[timeIndex] : null;
+  const confidence=timeConfidence(qualityIndex?.key===qualityKey?qualityIndex.data.scenarios.find(s=>s.id===scenario?.id):undefined,t);
   // The drawing needs neither results nor a Figma ↔ PowerFactory mapping; without them it is shown uncoloured, with a notice.
   // Results exist for this page: valid data with at least one case. The map itself needs none of it.
   const results = canDisplay && !!data && scenarios.length > 0;
@@ -224,7 +206,15 @@ export default function NetworkPage() {
     kv !== null ? `nur ${kv} kV` : scope.kvs.length ? `ohne ${scope.kvs.join(', ')} kV` : null,
     scope.cases.length ? `${scope.cases.length} Fall/Fälle ausgeschlossen` : null,
   ].filter(Boolean).join(' · ');
-  const pickTime = (value: number) => {setChosenTime(value);writeParam('t',value);};
+  const pickTime = simulation.setTime;
+  const eventKey=JSON.stringify([filterKey,scenario?.id,revision]);
+  useEffect(()=>{
+    if(!scenario?.has_qds)return;
+    const controller=new AbortController();
+    views.times(scenario.id,range,controller.signal,{grid,kv,scope}).then(data=>{if(!controller.signal.aborted)setEventTimes({key:eventKey,data});}).catch(()=>{/* Missing event markers never imply absence of violations. */});
+    return()=>controller.abort();
+  },[eventKey,scenario?.id,scenario?.has_qds,range,grid,kv,scope]);
+  const criticalTimes=useMemo(()=>eventTimes?.key===eventKey?eventTimes.data.times.filter((_stamp,index)=>(eventTimes.data.outage.loading_over[index]??0)>0||(eventTimes.data.outage.voltage_outside[index]??0)>0):[],[eventTimes,eventKey]);
   const pickScenario = (id: string) => setScenarioId(id);
   const pickElement = (id: string | null) => {setElement(id);writeParam('element',id);};
   const hourKey = `${filterKey}|${t}|${element}|${revision}`;
@@ -283,26 +273,14 @@ export default function NetworkPage() {
     return [...mapChoices.choices.filter(item => !extra.has(item.id)), ...extra.values()].sort(compareAssets);
   }, [mapChoices, current]);
   // The dashboard passes the section it was showing (view); the back link returns there, not to a fixed section.
-  const backQuery = new URLSearchParams(window.location.search); backQuery.delete('t'); backQuery.delete('element');
+  const backQuery = new URLSearchParams(window.location.search);
   const backView = backQuery.get('view');
-  const backHref = workspaceHref(isWorkspaceId(backView) ? backView : 'network', `?${backQuery}`);
+  const backHref = workspaceHref(isWorkspaceId(backView)&&backView!=='network' ? backView : 'intelligence', `?${backQuery}`);
   const railQuery = new URLSearchParams(backQuery); railQuery.delete('view');
   const currentUnit = current?.scenarios.find(s=>s.metric)?.metric==='voltage' ? 'p.u.' : current?.scenarios.find(s=>s.metric)?.metric==='active_power' ? 'MW' : '%';
   const generatorSelected = ['ElmSym','ElmGenstat','ElmPvsys'].includes(current?.element?.class_name ?? '');
-  const moveHour = (direction:number)=>{
-    if(t===null)return;
-    const target=t+direction*3600;
-    let lo = 0, hi = times.length;
-    while (lo < hi) {
-      const mid = Math.floor((lo + hi) / 2);
-      if (direction > 0 ? times[mid] < target : times[mid] <= target) lo = mid + 1;
-      else hi = mid;
-    }
-    const next = times[direction > 0 ? lo : lo - 1];
-    if(next!==undefined)pickTime(next);
-  };
   return <GridFilterContext.Provider value={NO_GLOBAL_FILTER}><FilterLanguage.Provider value={FILTER_TEXTS.de}><div className="grid-theme-scope nw-shell">
-    <WorkspaceRail page="network" value={null} search={`?${railQuery}`} />
+    <WorkspaceRail page="network" value="network" search={`?${railQuery}`} />
     <div className={`grid-theme-scope across-scope nw-page${mapFocus?' nw-page--map-only':''}`}>
     <header className="nw-header">
       <div className="nw-brand"><a href={backHref} className="nw-back" aria-label="Zurück zum Dashboard"><ArrowLeft size={18}/></a><MapIcon size={23}/><div><h1>Netzkarte</h1><p>Szenarien, Netzbelastung und Redispatch</p></div></div>
@@ -311,7 +289,8 @@ export default function NetworkPage() {
         <button className="nw-icon" aria-label="Wiederholen (Strg/Cmd+Umschalt+Z)" title="Wiederholen (Strg/Cmd+Umschalt+Z)" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16}/></button>
         {!mapFocus&&<a href="#network-heatmap" className="nw-button">Zeitvergleich</a>}
         {!mapFocus&&<button className="nw-button" aria-pressed={inspectorVisible} onClick={()=>setInspectorVisible(v=>!v)}>{inspectorVisible?'Details ausblenden':'Details anzeigen'}</button>}<LimitsDialog/>
-        <button className="nw-button" onClick={()=>setTheme(v=>v==='dark'?'light':'dark')}>{theme==='dark'?'Hell':'Dunkel'}</button>
+        <button className="nw-button" onClick={()=>setTheme(theme==='dark'?'light':'dark')}>{theme==='dark'?'Hell':'Dunkel'}</button>
+        <a className="nw-button" href={workspaceHref('intelligence',window.location.search)}>Scenario Intelligence</a>
         <button className="nw-icon" aria-label="Ergebnisse neu laden" onClick={()=>setRevision(n=>n+1)}><RefreshCw size={16}/></button>
         <button className="nw-icon" aria-label={mapFocus?'Vollmodus verlassen':'Karten-Vollmodus'} aria-pressed={mapFocus} onClick={()=>{
           const next=!mapFocus;setMapFocus(next);writeParam('focus',next?'map':null);
@@ -322,10 +301,10 @@ export default function NetworkPage() {
     </header>
     <div className="nw-context"><AnalysisPicker refreshKey={revision} label="Berechnung" placeholder="- Neueste Berechnung -"/>
       <label className="nw-select">Szenario<select value={scenario?.id??''} onChange={e=>pickScenario(e.target.value)} disabled={!scenarios.length}>{scenarios.map(s=><option key={s.id} value={s.id}>{codeOf(s.id)} · {s.name}</option>)}</select></label>
-      <div className="nw-segment" role="group" aria-label="Kartenfärbung"><button aria-pressed={mapMode==='results'} onClick={()=>{setMapMode('results');writeParam('layer','loading');}}>Auslastung</button><button aria-pressed={mapMode==='redispatch'} onClick={()=>{setMapMode('redispatch');writeParam('layer','cost');}}>Kosten</button></div>
+      <div className="nw-segment" role="group" aria-label="Kartenfärbung"><button aria-pressed={mapMode==='results'&&resultLayer==='combined'} onClick={()=>{setMapMode('results');setResultLayer('combined');writeParam('layer','loading');writeParam('map_metric',null);}}>Auslastung</button><button aria-pressed={mapMode==='results'&&resultLayer==='voltage'} onClick={()=>{setMapMode('results');setResultLayer('voltage');writeParam('layer','loading');writeParam('map_metric','voltage');}}>Spannung</button><button aria-pressed={mapMode==='redispatch'} onClick={()=>{setMapMode('redispatch');writeParam('layer','cost');}}>Kosten</button></div>
       {/* The scope bar edits the dashboard-wide filter; the rest of the page keeps NO_GLOBAL_FILTER because the
           page passes grid/kv/scope to its requests itself and masks the drawing with filterMask. */}
-      <GridFilterContext.Provider value={headerScope}><EvaluationScopeBar refreshKey={revision} scenarioSelect={false} /></GridFilterContext.Provider>
+      <details className="lp-map-scope"><summary className="nw-button">Auswertungsfilter</summary><LiquidGlassSurface><GridFilterContext.Provider value={headerScope}><EvaluationScopeBar refreshKey={revision} scenarioSelect={false} /></GridFilterContext.Provider></LiquidGlassSurface></details>
     </div>
     <main className="nw-main">
       <p className="nw-map-context">Aktive SVG-Karte: <strong>{mapName ?? 'wird geladen …'}</strong> · Grids in der Zeichnung: <strong>{drawnGrids.join(', ') || 'noch nicht zugeordnet'}</strong> · Auswertungsfilter: {scopeSummary}. <a href="#map-files-panel" onClick={() => { const panel = document.getElementById('map-files-panel'); if (panel instanceof HTMLDetailsElement) panel.open = true; }}>Figma-Karte laden / Zuordnung</a></p>
@@ -335,10 +314,11 @@ export default function NetworkPage() {
         <section className="nw-map-panel" aria-label="Große interaktive Netzkarte">
           <div className="nw-panel-heading">{results?<div><span className="nw-eyebrow">{codeOf(scenario?.id)} · {scenario?.name}</span><h2>{t===null?'Keine QDS-Zeitpunkte':`${date(t)} UTC`}</h2></div>
             :<div><span className="nw-eyebrow">Figma-Netzkarte</span><h2>Ohne Ergebnisse</h2></div>}
-            <span className="nw-state">{mapMode==='redispatch'?'Kosten je Kraftwerk und Stunde':'Leitungen: Auslastung · Sammelschienen: Spannung'}</span></div>
-          <MapFilterBar elements={mapElements} groups={mapGroups} filter={mapFilter} onChange={changeMapFilter} shown={filterShown} />
+            <span className="nw-state">{mapMode==='redispatch'?'Kosten je Kraftwerk und Stunde':resultLayer==='voltage'?'Spannungsband der gespeicherten Sammelschienen':'Leitungen: Auslastung · Sammelschienen: Spannung'}</span></div>
+          {results&&confidence!=='confirmed'&&<p className="nw-quality-notice" role="status">{confidence==='not-converged'?'Der Lastfluss ist für diesen Zeitpunkt nicht konvergiert.':'Native Konvergenz für diesen Zeitpunkt ist nicht vollständig belegt.'} Bekannte Grenzverletzungen bleiben sichtbar; neutrale Farben sind kein Zulässigkeitsurteil.</p>}
+          <details className="lp-map-filter-details"><summary>Kartenfilter · {filterShown.toLocaleString('de')} / {mapElements.length.toLocaleString('de')} Betriebsmittel</summary><MapFilterBar elements={mapElements} groups={mapGroups} filter={mapFilter} onChange={changeMapFilter} shown={filterShown}/></details>
           <Suspense fallback={empty}><NetworkMap canImportMapping={allowed} scenarioId={mapResults} t={mapResults === null ? null : t} noResultsReason={noResultsReason} onPickAsset={pickElement}
-            selectedElementId={element} onElementsLoaded={onMapLoaded} mode={mapMode} costs={costLabels} costScale={costScale} dataRevision={`${revision}|${data?.delivery?.id??''}`}
+            selectedElementId={element} onElementsLoaded={onMapLoaded} onValuesPending={setMapBusy} mode={mapMode} resultLayer={resultLayer} confidence={confidence} costs={costLabels} costScale={costScale} dataRevision={`${revision}|${data?.delivery?.id??''}`}
             filterMask={filterMask} filterMode={mapFilter.mode}/></Suspense>
           {results && data?.delivery && scenario && <RedispatchComparison revision={revision} scenarioId={scenario.id} filter={headerScope} />}
         </section>
@@ -393,10 +373,6 @@ export default function NetworkPage() {
       </>}
       </ValidationGate>
     </main>
-    {canDisplay && <footer className="nw-clock" aria-label="Zeitnavigation">
-      <div className="nw-clock-buttons"><button className="nw-icon" disabled={timeIndex<=0} aria-label="Eine Stunde zurück" onClick={()=>moveHour(-1)}><ChevronLeft size={20}/></button><div><span className="nw-eyebrow">Simulationszeit · UTC</span><strong>{t===null?'Keine Zeitpunkte':date(t)}</strong></div><button className="nw-icon" disabled={timeIndex<0||timeIndex>=times.length-1} aria-label="Eine Stunde weiter" onClick={()=>moveHour(1)}><ChevronRight size={20}/></button></div>
-      <SimulationClockSlider key={analysis + '|' + revision} times={times} index={timeIndex} onPick={pickTime} />
-      <label className="nw-time-input">Zu Datum / Uhrzeit<input type="datetime-local" aria-label="Zu UTC-Zeitpunkt springen" value={t===null?'':new Date(t*1000).toISOString().slice(0,16)} onChange={e=>{const target=Date.parse(e.target.value+'Z');if(Number.isFinite(target))pickTime(target/1000);}}/></label>
-    </footer>}
+    {canDisplay&&<SimulationTimeDock times={times} time={t} onPick={pickTime} criticalTimes={criticalTimes} busy={mapBusy}/>}
   </div></div></FilterLanguage.Provider></GridFilterContext.Provider>;
 }

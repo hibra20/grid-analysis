@@ -1,6 +1,6 @@
 # Backend Data Contract
 
-**Dokumentationsversion 1.0.0.** Integrationsvertrag für externe Entwickler, die Ergebnisse anderer Werkzeuge in der bestehenden Anwendung visualisieren möchten. Maßgeblich sind die versionierten Dateien [versions.json](docs/data-contract/versions.json), [schema.sql](docs/data-contract/schema.sql) und [run-bundle.schema.json](docs/data-contract/run-bundle.schema.json). Das vollständige Spaltenverzeichnis folgt unten und wird direkt aus dem Backend generiert.
+**Dokumentationsversion 1.0.0.** Integrationsvertrag für externe Entwickler, die Ergebnisse anderer Werkzeuge in der bestehenden Anwendung visualisieren möchten. Maßgeblich sind die versionierten Dateien [versions.json](data-contract/versions.json), [schema.sql](data-contract/schema.sql) und [run-bundle.schema.json](data-contract/run-bundle.schema.json). Das vollständige Spaltenverzeichnis folgt unten und wird direkt aus dem Backend generiert.
 
 Die Anwendung liest gespeicherte Berechnungsergebnisse. Sie führt keine Netzberechnung durch. Eine SVG-Karte enthält keine Messwerte und ersetzt weder Betriebsmittelstammdaten noch Szenarien. Ein lesbares SQLite-Format allein genügt nicht: Kennungen, Zuordnungen, Einheiten, Zeiten und Zustände müssen zusammenpassen.
 
@@ -154,7 +154,7 @@ Menge und Preis sind vorzeichengetreue Dezimalzahlen mit Punkt, höchstens neun 
 
 ## 7. Prüfung und Integration
 
-1. [Beispieldateien](examples/data-contract/README.md) kopieren und zunächst unverändert testen.
+1. [Beispieldateien](../examples/data-contract/README.md) kopieren und zunächst unverändert testen.
 2. Mit `backend/.venv/bin/python examples/data-contract/create_database.py --out /absolut/neue-datei.sqlite3` eine neue kompatible Beispieldatei erzeugen. Eine existierende Zieldatei wird abgewiesen.
 3. Eigene QDS-Bundles vorab prüfen:
 
@@ -175,14 +175,18 @@ Der generische QDS-Python-Import selbst ist atomar und lehnt doppelte Lauf-IDs a
 1. Den vorhandenen Netzplan in Figma als **SVG mit „Include id attribute“** exportieren. Für UUID-Zuordnung heißen Betriebsmittelgruppen `_<UUID>`; im älteren Namensformat sind sie direkte Kinder von `Elements` oder `Generators`.
 2. SVG nach `<Ordner der geöffneten SQLite-Datei>/maps/<name>.svg` kopieren; alternativ gilt der explizite Serverpfad `OA_MAP_DIR`. Die tatsächlich verwendete Position zeigt **Figma-Karte laden · Speicherort & Zuordnung** in der bestehenden Karte.
 3. Unten rechts das Figma-Symbol öffnen, **Karten neu laden** klicken und die SVG wählen. Der Server muss nicht neu gestartet werden. Das Dashboard kontaktiert Figma nicht.
-4. Bei UUID-Karten den Betriebsmittelkatalog und die Zuordnungs-CSV laden. Die CSV verknüpft `figma_id` mit der tatsächlichen `element_id`; Import über die vorhandene Zuordnungsfunktion schreibt `map_element_links`. Exakte CSV-Struktur: [MAP.md](docs/MAP.md) und exportierte Vorlagen des Endpunkts `/maps/<name>/mapping.csv` verwenden.
+4. Bei UUID-Karten den Betriebsmittelkatalog und die Zuordnungs-CSV laden. Die CSV verknüpft `figma_id` mit der tatsächlichen `element_id`; Import über die vorhandene Zuordnungsfunktion schreibt `map_element_links`. Exakte CSV-Struktur: [MAP.md](MAP.md) und exportierte Vorlagen des Endpunkts `/maps/<name>/mapping.csv` verwenden.
 5. Ein Figma-Frame- oder SVG-Dateiname definiert **kein** Netzmodell. Die Analyse kommt aus `gl_assessments`, das Grid aus den Betriebsmittelstammdaten und dem `.ElmNet`-Pfad. Die Karte zeigt die aktive SVG und die tatsächlich zugeordneten Grids; unbekannte und mehrdeutige Zuordnungen werden separat ausgewiesen. Einheiten/Farben und ungeklärte Zuordnungen dürfen nicht durch Umbenennung von Messwerten vorgetäuscht werden.
 
-SVG benötigt außerdem eine Ergebnisdatenbank mit passenden Stammdaten und für Zeitpunkte gültige Messwerte. Heatmap-Farben sind Ergebnis-Hintergründe; die originalen Spannungsebenenfarben des Netzplans bleiben erhalten. Details: [Kartenvertrag](docs/MAP.md).
+SVG benötigt außerdem eine Ergebnisdatenbank mit passenden Stammdaten und für Zeitpunkte gültige Messwerte. Heatmap-Farben sind Ergebnis-Hintergründe; die originalen Spannungsebenenfarben des Netzplans bleiben erhalten. Details: [Kartenvertrag](MAP.md).
 
 ## 9. Pflege und Kompatibilität
 
 Nach tatsächlichen Schemaänderungen `backend/.venv/bin/python scripts/export_data_contract.py` ausführen und die Änderungen an SQL, JSON-Schema, Versionsdatei und diesem Verzeichnis gemeinsam reviewen. Das Skript erzeugt die Referenz in einer In-Memory-Datenbank, nicht aus lokalen Ergebnisdateien. Bestehende Funktionen und Endpunkte bleiben erhalten; die Profil- und Zeitverlaufs-Endpunkte akzeptieren zusätzlich optionale Zeit-/Scope-Parameter, ohne bisherige Aufrufe zu ändern.
+
+## Optionale numerische Lese-API
+
+JSON bleibt kompatibel. Große Kartenblöcke und begrenzte native Ergebniszeitreihen können das unabhängig versionierte [GLC1-Protokoll](NUMERIC_API.md) verwenden. Native Zahlen, NULL-Gültigkeit und n-1-Präsenzinformationen bleiben getrennt. Dies ist kein zusätzlicher Importvertrag und kein Layoutwechsel.
 
 <!-- GENERATED SCHEMA: scripts/export_data_contract.py -->
 
@@ -190,7 +194,7 @@ Nach tatsächlichen Schemaänderungen `backend/.venv/bin/python scripts/export_d
 
 Automatisch aus dem laufenden Backend erzeugt: SQLite-Schema **2**, Layout **24**, natives Ergebnisschema **4**, Zustandskatalog **2**.
 
-Die Kennzeichnung `NOT NULL` entspricht exakt `PRAGMA table_info`; fachlich erforderliche Kennungen müssen zusätzlich nichtleere Zeichenketten sein. `DEFAULT` bedeutet, dass die SQL-Spalte beim Insert ausgelassen werden kann. Die vollständigen CHECK-Constraints und Indizes stehen in [schema.sql](docs/data-contract/schema.sql).
+Die Kennzeichnung `NOT NULL` entspricht exakt `PRAGMA table_info`; fachlich erforderliche Kennungen müssen zusätzlich nichtleere Zeichenketten sein. `DEFAULT` bedeutet, dass die SQL-Spalte beim Insert ausgelassen werden kann. Die vollständigen CHECK-Constraints und Indizes stehen in [schema.sql](data-contract/schema.sql).
 
 ### `analysis_elements`
 

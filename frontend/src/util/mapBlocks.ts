@@ -1,6 +1,6 @@
 import { decodeColumns, type ColumnarData } from './columnar.ts';
 
-export interface MapColumns { m: Int32Array; lo: Float64Array; up: Float64Array }
+export interface MapColumns { m: Int32Array; lo: Float64Array; up: Float64Array; units?: (string|null)[] }
 export interface MapFrame extends MapColumns {
   scenario_id: string; t: number; in_window: boolean;
   v: Float64Array; valid: Uint8Array | null; quality: Uint8Array; planned: Uint8Array;
@@ -64,7 +64,8 @@ export class MapBlockCache {
             if (c.lo.valid && !c.lo.valid[i]) lo[i] = NaN;
             if (c.up.valid && !c.up.valid[i]) up[i] = NaN;
           }
-          layout = { m, lo, up };
+          const units=Array.isArray(meta.metrics)?meta.metrics.map(metric=>metric&&typeof metric==='object'&&'unit' in metric&&typeof metric.unit==='string'?metric.unit:null):[];
+          layout = { m, lo, up, units };
         }
         if (!layout || layout.m.length !== count || typeof meta.layout !== 'string') throw new Error('Missing map layout');
         const times = Array.from(c.t.values, Number);

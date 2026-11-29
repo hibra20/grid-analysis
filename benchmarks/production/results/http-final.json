@@ -1,0 +1,1543 @@
+{
+  "mode": "local HTTP including body read; gzip decompression separate; no browser or rendering",
+  "conditions": "server caches shared between cases; first means first in this client case, not guaranteed cold",
+  "native_equality": "JSON map display rounds values; do not infer numerical equality or per-value speedup",
+  "map": "stress-30000",
+  "scenario": "45076ad79ac84d63813965fba56a98e2-C1",
+  "t": 1738216800,
+  "cases": {
+    "json_hour": {
+      "first": {
+        "seconds": 0.656405833000008,
+        "wire_bytes": 3569,
+        "decoded_bytes": 586039,
+        "decompress_s": 0.00014187499982654117,
+        "server_timing": null
+      },
+      "warm": {
+        "samples": [
+          {
+            "seconds": 0.04955370800007586,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.42090000535245e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.03995054200004233,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.058299997377617e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.04082787500010454,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.429200008526095e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.0402275000001282,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 8.950000005825132e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.039956125000117027,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 8.904100013751304e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.040553957999918566,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.362499986309558e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.12041054200017243,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00021091600001454935,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.08679279199986922,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.0001414169998952275,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.08551745800014032,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00014504099999612663,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.08097983299990119,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00014133300010144012,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.09677454199982094,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00014408300012291875,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.09284425000009833,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.0001452919998428115,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.10029195800007074,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.0001397500000166474,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.07853129199997966,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00014816600014455616,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.08997054199994636,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00014108300001680618,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.07002545899990764,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00014054200005375606,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.06687779200001387,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.000142625000080443,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.11197216699997625,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00014662500007034396,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.11931666700002097,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00014091700018070696,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.06309704199998123,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00010354100004406064,
+            "server_timing": null
+          }
+        ],
+        "p50_s": 0.07975556249994042,
+        "p95_s": 0.11931666700002097,
+        "p99_s": 0.12041054200017243
+      },
+      "parallel": {
+        "samples": [
+          {
+            "seconds": 0.1578772499999559,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.249999993699021e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.1340287499999704,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.212500003741297e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.1871243749999394,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.049999994203972e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.11628470900018328,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00013224999997873965,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.17169333299989376,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.412500003236346e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.1524657089998982,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.558300007483922e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.1565244169999005,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.187499995277904e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.15509833300006903,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.0001481669999066071,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.16065887500008103,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00026099999990947254,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.15891754199992647,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00021920900007899036,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.1526045000000522,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.708299990052183e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.15099587500003508,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.300000010625808e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.15842799999995805,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00014370799999596784,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.23885662500015314,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 0.00015104199997040268,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.11217958300017017,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.21249998100393e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.15552625000009357,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.404100001120241e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.1784048750000693,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.633300010136736e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.16959404199997152,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 8.699999989403295e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.15439095800002178,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.483400003773568e-05,
+            "server_timing": null
+          },
+          {
+            "seconds": 0.13165924999998424,
+            "wire_bytes": 3569,
+            "decoded_bytes": 586039,
+            "decompress_s": 9.233299988409271e-05,
+            "server_timing": null
+          }
+        ],
+        "p50_s": 0.15602533349999703,
+        "p95_s": 0.1871243749999394,
+        "p99_s": 0.23885662500015314
+      },
+      "workers": 4,
+      "parallel_wall_s": 0.8187051669999619,
+      "requests_per_second": 24.428818585923167
+    },
+    "block_1": {
+      "first": {
+        "seconds": 0.19926991700003782,
+        "wire_bytes": 10009,
+        "decoded_bytes": 961368,
+        "decompress_s": 0.00010658400015017833,
+        "server_timing": "metadata;dur=7.509,query;dur=59.790,mapping;dur=3.118,serialization;dur=0.172,state_flags;dur=125.448,block;dur=196.424,gzip;dur=0.771"
+      },
+      "warm": {
+        "samples": [
+          {
+            "seconds": 0.005167291999896406,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 9.1999999995096e-05,
+            "server_timing": "metadata;dur=0.490,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.180,state_flags;dur=0.852,block;dur=1.993,gzip;dur=0.838"
+          },
+          {
+            "seconds": 0.004916915999956473,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.675000003677269e-05,
+            "server_timing": "metadata;dur=0.812,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.148,state_flags;dur=0.866,block;dur=2.153,gzip;dur=0.852"
+          },
+          {
+            "seconds": 0.005637541999931273,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 9.895800008052902e-05,
+            "server_timing": "metadata;dur=0.312,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.208,state_flags;dur=1.199,block;dur=2.175,gzip;dur=1.521"
+          },
+          {
+            "seconds": 0.004603999999972075,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 9.15000000532018e-05,
+            "server_timing": "metadata;dur=0.379,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.141,state_flags;dur=0.847,block;dur=1.935,gzip;dur=0.803"
+          },
+          {
+            "seconds": 0.004182125000170345,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.595799999966403e-05,
+            "server_timing": "metadata;dur=0.370,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.159,state_flags;dur=0.790,block;dur=1.670,gzip;dur=0.816"
+          },
+          {
+            "seconds": 0.004309124999963387,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 9.70419998793659e-05,
+            "server_timing": "metadata;dur=0.352,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.153,state_flags;dur=0.855,block;dur=1.723,gzip;dur=0.810"
+          },
+          {
+            "seconds": 0.0038774580000335845,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.133300002555188e-05,
+            "server_timing": "metadata;dur=0.340,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.136,state_flags;dur=0.699,block;dur=1.533,gzip;dur=0.797"
+          },
+          {
+            "seconds": 0.004151207999939288,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 7.98750002104498e-05,
+            "server_timing": "metadata;dur=0.274,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.137,state_flags;dur=0.651,block;dur=1.898,gzip;dur=0.804"
+          },
+          {
+            "seconds": 0.003651499999932639,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 7.862500001465378e-05,
+            "server_timing": "metadata;dur=0.337,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.104,state_flags;dur=0.621,block;dur=1.406,gzip;dur=0.799"
+          },
+          {
+            "seconds": 0.003764374999946085,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 7.93330000306014e-05,
+            "server_timing": "metadata;dur=0.297,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.133,state_flags;dur=0.792,block;dur=1.573,gzip;dur=0.799"
+          },
+          {
+            "seconds": 0.003543375000162996,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.266700001513527e-05,
+            "server_timing": "metadata;dur=0.305,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.138,state_flags;dur=0.613,block;dur=1.392,gzip;dur=0.810"
+          },
+          {
+            "seconds": 0.0038610829999470297,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 7.729200001449499e-05,
+            "server_timing": "metadata;dur=0.275,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.118,state_flags;dur=0.615,block;dur=1.719,gzip;dur=0.792"
+          },
+          {
+            "seconds": 0.0034259589999692253,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.141700004671293e-05,
+            "server_timing": "metadata;dur=0.296,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.103,state_flags;dur=0.606,block;dur=1.338,gzip;dur=0.776"
+          },
+          {
+            "seconds": 0.0034348750000390282,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.004199980859994e-05,
+            "server_timing": "metadata;dur=0.260,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.112,state_flags;dur=0.648,block;dur=1.362,gzip;dur=0.783"
+          },
+          {
+            "seconds": 0.0036702500001410954,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.291699987239554e-05,
+            "server_timing": "metadata;dur=0.324,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.104,state_flags;dur=0.633,block;dur=1.399,gzip;dur=0.773"
+          },
+          {
+            "seconds": 0.003721625000025597,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.075000005192123e-05,
+            "server_timing": "metadata;dur=0.436,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.102,state_flags;dur=0.602,block;dur=1.658,gzip;dur=0.805"
+          },
+          {
+            "seconds": 0.008277041999917856,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.516700017935364e-05,
+            "server_timing": "metadata;dur=0.373,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.107,state_flags;dur=0.593,block;dur=1.412,gzip;dur=5.375"
+          },
+          {
+            "seconds": 0.003550749999931213,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.195899999918765e-05,
+            "server_timing": "metadata;dur=0.187,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.163,state_flags;dur=0.761,block;dur=1.424,gzip;dur=0.750"
+          },
+          {
+            "seconds": 0.0036408339999525197,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.516599996255536e-05,
+            "server_timing": "metadata;dur=0.160,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.103,state_flags;dur=0.593,block;dur=1.165,gzip;dur=1.288"
+          },
+          {
+            "seconds": 0.003591833999962546,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.116599997265439e-05,
+            "server_timing": "metadata;dur=0.191,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.108,state_flags;dur=0.671,block;dur=1.284,gzip;dur=0.758"
+          }
+        ],
+        "p50_s": 0.0038127289999465575,
+        "p95_s": 0.005637541999931273,
+        "p99_s": 0.008277041999917856
+      },
+      "parallel": {
+        "samples": [
+          {
+            "seconds": 0.024271250000083455,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 0.00014087499994275277,
+            "server_timing": "metadata;dur=2.796,query;dur=0.000,mapping;dur=0.000,serialization;dur=2.005,state_flags;dur=1.131,block;dur=6.424,gzip;dur=1.779"
+          },
+          {
+            "seconds": 0.014948834000051647,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 9.241600014320284e-05,
+            "server_timing": "metadata;dur=0.255,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.156,state_flags;dur=1.163,block;dur=1.907,gzip;dur=0.766"
+          },
+          {
+            "seconds": 0.02236354100000426,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 0.00010441700010233035,
+            "server_timing": "metadata;dur=1.808,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.466,state_flags;dur=1.907,block;dur=4.874,gzip;dur=0.768"
+          },
+          {
+            "seconds": 0.02426262499989207,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 0.00021479199995155795,
+            "server_timing": "metadata;dur=4.027,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.471,state_flags;dur=0.797,block;dur=5.683,gzip;dur=1.627"
+          },
+          {
+            "seconds": 0.01048283399995853,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.19999997929699e-05,
+            "server_timing": "metadata;dur=1.981,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.501,state_flags;dur=1.449,block;dur=4.304,gzip;dur=0.780"
+          },
+          {
+            "seconds": 0.0074931250001100125,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 8.875000003172318e-05,
+            "server_timing": "metadata;dur=1.207,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.294,state_flags;dur=0.774,block;dur=2.656,gzip;dur=0.935"
+          },
+          {
+            "seconds": 0.007157541999958994,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 0.00010308300011274696,
+            "server_timing": "metadata;dur=0.612,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.346,state_flags;dur=1.674,block;dur=2.989,gzip;dur=0.811"
+          },
+          {
+            "seconds": 0.009821290999980192,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 0.00016791699999885168,
+            "server_timing": "metadata;dur=1.291,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.433,state_flags;dur=1.809,block;dur=3.921,gzip;dur=0.741"
+          },
+          {
+            "seconds": 0.007901957999820297,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 0.0001589999999396241,
+            "server_timing": "metadata;dur=1.029,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.479,state_flags;dur=0.880,block;dur=3.057,gzip;dur=0.802"
+          },
+          {
+            "seconds": 0.009297000000060507,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 0.0001701249998404819,
+            "server_timing": "metadata;dur=2.080,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.785,state_flags;dur=0.721,block;dur=3.908,gzip;dur=0.768"
+          },
+          {
+            "seconds": 0.008274790999848847,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 0.00014291599995885917,
+            "server_timing": "metadata;dur=1.688,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.264,state_flags;dur=1.316,block;dur=4.014,gzip;dur=1.023"
+          },
+          {
+            "seconds": 0.006821542000125191,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 7.891700010986824e-05,
+            "server_timing": "metadata;dur=1.920,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.237,state_flags;dur=0.559,block;dur=3.510,gzip;dur=0.763"
+          },
+          {
+            "seconds": 0.006507790999876306,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 7.408299984490441e-05,
+            "server_timing": "metadata;dur=0.348,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.270,state_flags;dur=0.611,block;dur=1.589,gzip;dur=0.823"
+          },
+          {
+            "seconds": 0.011787750000166852,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 0.00033179100000779727,
+            "server_timing": "metadata;dur=1.472,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.231,state_flags;dur=2.633,block;dur=4.648,gzip;dur=0.802"
+          },
+          {
+            "seconds": 0.01116112499994415,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 0.00027762500008066127,
+            "server_timing": "metadata;dur=1.828,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.288,state_flags;dur=1.675,block;dur=5.106,gzip;dur=0.779"
+          },
+          {
+            "seconds": 0.01048375000004853,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 0.0001280829999359412,
+            "server_timing": "metadata;dur=1.274,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.796,state_flags;dur=0.936,block;dur=4.319,gzip;dur=0.757"
+          },
+          {
+            "seconds": 0.010284332999844992,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 0.00019425000004957838,
+            "server_timing": "metadata;dur=1.346,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.810,state_flags;dur=2.118,block;dur=4.584,gzip;dur=0.771"
+          },
+          {
+            "seconds": 0.007809833000010258,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 7.866599980843603e-05,
+            "server_timing": "metadata;dur=0.995,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.662,state_flags;dur=1.021,block;dur=3.241,gzip;dur=0.912"
+          },
+          {
+            "seconds": 0.007698500000060449,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 9.129200020652206e-05,
+            "server_timing": "metadata;dur=0.860,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.700,state_flags;dur=1.499,block;dur=3.368,gzip;dur=0.742"
+          },
+          {
+            "seconds": 0.0075840830002107396,
+            "wire_bytes": 10009,
+            "decoded_bytes": 961368,
+            "decompress_s": 7.279200008269981e-05,
+            "server_timing": "metadata;dur=0.926,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.160,state_flags;dur=1.954,block;dur=3.381,gzip;dur=0.739"
+          }
+        ],
+        "p50_s": 0.00955914550002035,
+        "p95_s": 0.02426262499989207,
+        "p99_s": 0.024271250000083455
+      },
+      "workers": 4,
+      "parallel_wall_s": 0.05964225000002443,
+      "requests_per_second": 335.3327548841938
+    },
+    "block_6": {
+      "first": {
+        "seconds": 0.07868974999996681,
+        "wire_bytes": 35848,
+        "decoded_bytes": 2461416,
+        "decompress_s": 0.00043154199988748587,
+        "server_timing": "metadata;dur=0.173,query;dur=64.128,mapping;dur=8.662,serialization;dur=0.313,state_flags;dur=0.934,block;dur=75.121,gzip;dur=2.134"
+      },
+      "warm": {
+        "samples": [
+          {
+            "seconds": 0.005656666999811932,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00032549999991715595,
+            "server_timing": "metadata;dur=0.231,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.213,state_flags;dur=0.854,block;dur=2.082,gzip;dur=2.061"
+          },
+          {
+            "seconds": 0.006181333000085942,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0005124169999817241,
+            "server_timing": "metadata;dur=0.214,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.203,state_flags;dur=0.842,block;dur=2.052,gzip;dur=2.376"
+          },
+          {
+            "seconds": 0.006494875000043976,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00022050000006856862,
+            "server_timing": "metadata;dur=0.197,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.199,state_flags;dur=1.314,block;dur=2.492,gzip;dur=2.071"
+          },
+          {
+            "seconds": 0.008396208000021943,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00021904100003666827,
+            "server_timing": "metadata;dur=0.243,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.191,state_flags;dur=0.714,block;dur=1.920,gzip;dur=2.028"
+          },
+          {
+            "seconds": 0.014665082999954393,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0004009169999790174,
+            "server_timing": "metadata;dur=0.197,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.181,state_flags;dur=0.615,block;dur=1.807,gzip;dur=2.046"
+          },
+          {
+            "seconds": 0.04112562499994965,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0002126669999142905,
+            "server_timing": "metadata;dur=0.236,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.398,state_flags;dur=1.545,block;dur=3.348,gzip;dur=2.847"
+          },
+          {
+            "seconds": 0.020562500000096406,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003811670001141465,
+            "server_timing": "metadata;dur=0.518,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.213,state_flags;dur=1.558,block;dur=3.081,gzip;dur=2.037"
+          },
+          {
+            "seconds": 0.009994542000185902,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003764580001188733,
+            "server_timing": "metadata;dur=0.403,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.355,state_flags;dur=1.848,block;dur=3.724,gzip;dur=3.986"
+          },
+          {
+            "seconds": 0.011142916999915542,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003734999997959676,
+            "server_timing": "metadata;dur=0.448,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.429,state_flags;dur=2.671,block;dur=4.687,gzip;dur=3.991"
+          },
+          {
+            "seconds": 0.010637750000114465,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.000374041999975816,
+            "server_timing": "metadata;dur=0.481,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.358,state_flags;dur=2.387,block;dur=4.347,gzip;dur=3.960"
+          },
+          {
+            "seconds": 0.009784167000134403,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003693329999805428,
+            "server_timing": "metadata;dur=0.372,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.369,state_flags;dur=1.882,block;dur=3.740,gzip;dur=3.979"
+          },
+          {
+            "seconds": 0.010605040999962512,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003649170000699087,
+            "server_timing": "metadata;dur=0.399,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.385,state_flags;dur=2.427,block;dur=4.338,gzip;dur=3.972"
+          },
+          {
+            "seconds": 0.011547958999926777,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00038141699997140677,
+            "server_timing": "metadata;dur=0.425,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.380,state_flags;dur=2.481,block;dur=4.414,gzip;dur=3.975"
+          },
+          {
+            "seconds": 0.010319291999849156,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00037516699990192137,
+            "server_timing": "metadata;dur=0.409,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.353,state_flags;dur=2.140,block;dur=4.024,gzip;dur=3.957"
+          },
+          {
+            "seconds": 0.010017249999918931,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003625409999585827,
+            "server_timing": "metadata;dur=0.382,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.332,state_flags;dur=2.057,block;dur=3.892,gzip;dur=3.936"
+          },
+          {
+            "seconds": 0.009718916999872818,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.000390917000004265,
+            "server_timing": "metadata;dur=0.395,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.354,state_flags;dur=1.725,block;dur=3.592,gzip;dur=3.988"
+          },
+          {
+            "seconds": 0.009216292000019166,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00022795899985794676,
+            "server_timing": "metadata;dur=0.396,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.374,state_flags;dur=2.406,block;dur=4.349,gzip;dur=2.383"
+          },
+          {
+            "seconds": 0.008641500000067026,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003744999999071297,
+            "server_timing": "metadata;dur=0.278,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.827,state_flags;dur=0.986,block;dur=2.884,gzip;dur=3.462"
+          },
+          {
+            "seconds": 0.010492000000112967,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00037729099994976423,
+            "server_timing": "metadata;dur=0.390,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.381,state_flags;dur=2.341,block;dur=4.230,gzip;dur=3.950"
+          },
+          {
+            "seconds": 0.010422333999940747,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003739999999652355,
+            "server_timing": "metadata;dur=0.423,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.370,state_flags;dur=2.261,block;dur=4.178,gzip;dur=3.965"
+          }
+        ],
+        "p50_s": 0.010168270999884044,
+        "p95_s": 0.020562500000096406,
+        "p99_s": 0.04112562499994965
+      },
+      "parallel": {
+        "samples": [
+          {
+            "seconds": 0.02650829200001681,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.000418416000002253,
+            "server_timing": "metadata;dur=6.125,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.901,state_flags;dur=3.801,block;dur=12.098,gzip;dur=4.920"
+          },
+          {
+            "seconds": 0.019753166000100464,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003636250000909058,
+            "server_timing": "metadata;dur=1.586,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.628,state_flags;dur=4.166,block;dur=7.555,gzip;dur=4.186"
+          },
+          {
+            "seconds": 0.026905166999995345,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00039233399979821115,
+            "server_timing": "metadata;dur=5.908,query;dur=0.000,mapping;dur=0.000,serialization;dur=3.038,state_flags;dur=2.808,block;dur=12.926,gzip;dur=4.897"
+          },
+          {
+            "seconds": 0.01890200000002551,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0005369580001115537,
+            "server_timing": "metadata;dur=1.563,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.259,state_flags;dur=2.282,block;dur=6.244,gzip;dur=5.362"
+          },
+          {
+            "seconds": 0.010087542000064786,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0004102090001651959,
+            "server_timing": "metadata;dur=0.418,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.550,state_flags;dur=2.554,block;dur=4.655,gzip;dur=2.179"
+          },
+          {
+            "seconds": 0.01773800000000847,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00038108300009298546,
+            "server_timing": "metadata;dur=2.677,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.944,state_flags;dur=1.242,block;dur=5.989,gzip;dur=4.282"
+          },
+          {
+            "seconds": 0.01595850000012433,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003745409999282856,
+            "server_timing": "metadata;dur=1.140,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.548,state_flags;dur=3.580,block;dur=6.394,gzip;dur=3.988"
+          },
+          {
+            "seconds": 0.019762000000127955,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00045770800011268875,
+            "server_timing": "metadata;dur=0.871,query;dur=0.000,mapping;dur=0.000,serialization;dur=2.396,state_flags;dur=2.148,block;dur=8.512,gzip;dur=5.992"
+          },
+          {
+            "seconds": 0.017648582999981954,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003860409999560943,
+            "server_timing": "metadata;dur=4.954,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.133,state_flags;dur=2.206,block;dur=9.509,gzip;dur=4.078"
+          },
+          {
+            "seconds": 0.014761874999976499,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00036066699999537377,
+            "server_timing": "metadata;dur=0.454,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.806,state_flags;dur=3.083,block;dur=5.715,gzip;dur=3.955"
+          },
+          {
+            "seconds": 0.027692874999956985,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003529169998728321,
+            "server_timing": "metadata;dur=8.929,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.507,state_flags;dur=1.609,block;dur=12.229,gzip;dur=4.100"
+          },
+          {
+            "seconds": 0.01921737500015297,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0006626250001318112,
+            "server_timing": "metadata;dur=2.772,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.654,state_flags;dur=4.128,block;dur=9.697,gzip;dur=4.000"
+          },
+          {
+            "seconds": 0.018533041999944544,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0006852920000710583,
+            "server_timing": "metadata;dur=2.557,query;dur=0.000,mapping;dur=0.000,serialization;dur=2.001,state_flags;dur=2.707,block;dur=9.568,gzip;dur=3.972"
+          },
+          {
+            "seconds": 0.015722082999900522,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00035375000015847036,
+            "server_timing": "metadata;dur=4.690,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.468,state_flags;dur=1.742,block;dur=9.010,gzip;dur=3.980"
+          },
+          {
+            "seconds": 0.0200924999999188,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003667500000119617,
+            "server_timing": "metadata;dur=6.722,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.325,state_flags;dur=1.631,block;dur=10.956,gzip;dur=4.021"
+          },
+          {
+            "seconds": 0.016865000000052532,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00038458299991361855,
+            "server_timing": "metadata;dur=0.812,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.829,state_flags;dur=3.345,block;dur=7.321,gzip;dur=5.266"
+          },
+          {
+            "seconds": 0.015525709000030474,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003752499999336578,
+            "server_timing": "metadata;dur=0.971,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.341,state_flags;dur=1.709,block;dur=5.630,gzip;dur=3.966"
+          },
+          {
+            "seconds": 0.022296541999821784,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003835420000086742,
+            "server_timing": "metadata;dur=3.000,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.429,state_flags;dur=1.618,block;dur=7.390,gzip;dur=6.144"
+          },
+          {
+            "seconds": 0.015108166999880268,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.0003443749999405554,
+            "server_timing": "metadata;dur=1.409,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.668,state_flags;dur=3.925,block;dur=7.123,gzip;dur=3.895"
+          },
+          {
+            "seconds": 0.013488667000046917,
+            "wire_bytes": 35848,
+            "decoded_bytes": 2461416,
+            "decompress_s": 0.00034729100002550695,
+            "server_timing": "metadata;dur=0.878,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.391,state_flags;dur=2.536,block;dur=5.503,gzip;dur=3.966"
+          }
+        ],
+        "p50_s": 0.018135520999976507,
+        "p95_s": 0.026905166999995345,
+        "p99_s": 0.027692874999956985
+      },
+      "workers": 4,
+      "parallel_wall_s": 0.10068529199998011,
+      "requests_per_second": 198.63874457456956
+    },
+    "block_12": {
+      "first": {
+        "seconds": 0.14765283299993825,
+        "wire_bytes": 66747,
+        "decoded_bytes": 4261464,
+        "decompress_s": 0.0011195409999800177,
+        "server_timing": "metadata;dur=0.420,query;dur=111.983,mapping;dur=20.368,serialization;dur=0.734,state_flags;dur=0.883,block;dur=136.077,gzip;dur=7.096"
+      },
+      "warm": {
+        "samples": [
+          {
+            "seconds": 0.01608279200013385,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006987079998452828,
+            "server_timing": "metadata;dur=0.449,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.564,state_flags;dur=2.347,block;dur=5.281,gzip;dur=6.984"
+          },
+          {
+            "seconds": 0.01567774999989524,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006905420000293816,
+            "server_timing": "metadata;dur=0.441,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.538,state_flags;dur=2.487,block;dur=5.391,gzip;dur=6.985"
+          },
+          {
+            "seconds": 0.017328625000118336,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006483750000825239,
+            "server_timing": "metadata;dur=0.414,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.513,state_flags;dur=2.368,block;dur=5.283,gzip;dur=6.989"
+          },
+          {
+            "seconds": 0.0152607090001311,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006701670001802995,
+            "server_timing": "metadata;dur=0.436,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.565,state_flags;dur=2.659,block;dur=5.586,gzip;dur=6.330"
+          },
+          {
+            "seconds": 0.016768333000072744,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0007097919999523583,
+            "server_timing": "metadata;dur=0.413,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.596,state_flags;dur=2.516,block;dur=5.450,gzip;dur=6.926"
+          },
+          {
+            "seconds": 0.013901667000027373,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006594169999516453,
+            "server_timing": "metadata;dur=0.413,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.533,state_flags;dur=2.509,block;dur=5.377,gzip;dur=4.634"
+          },
+          {
+            "seconds": 0.016546542000014597,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0008369590000256721,
+            "server_timing": "metadata;dur=0.440,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.712,state_flags;dur=2.637,block;dur=5.751,gzip;dur=7.012"
+          },
+          {
+            "seconds": 0.014471582999931343,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006522080000195274,
+            "server_timing": "metadata;dur=0.412,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.570,state_flags;dur=2.449,block;dur=5.429,gzip;dur=5.901"
+          },
+          {
+            "seconds": 0.015070292000018526,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0003819999999450374,
+            "server_timing": "metadata;dur=0.464,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.535,state_flags;dur=2.309,block;dur=5.227,gzip;dur=6.954"
+          },
+          {
+            "seconds": 0.011581375000105254,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006383340000866156,
+            "server_timing": "metadata;dur=0.211,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.269,state_flags;dur=0.790,block;dur=2.602,gzip;dur=5.458"
+          },
+          {
+            "seconds": 0.014683207999951264,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006490420000773156,
+            "server_timing": "metadata;dur=0.408,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.496,state_flags;dur=2.389,block;dur=5.207,gzip;dur=6.567"
+          },
+          {
+            "seconds": 0.015847667000116417,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006314169997949648,
+            "server_timing": "metadata;dur=0.433,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.530,state_flags;dur=2.646,block;dur=5.528,gzip;dur=5.834"
+          },
+          {
+            "seconds": 0.016039792000128728,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006546250001520093,
+            "server_timing": "metadata;dur=0.406,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.517,state_flags;dur=2.199,block;dur=5.038,gzip;dur=6.933"
+          },
+          {
+            "seconds": 0.017308624999941458,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006452089999129385,
+            "server_timing": "metadata;dur=0.406,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.511,state_flags;dur=2.327,block;dur=5.161,gzip;dur=6.953"
+          },
+          {
+            "seconds": 0.014743416999863257,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006439169999339356,
+            "server_timing": "metadata;dur=0.380,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.490,state_flags;dur=2.055,block;dur=4.835,gzip;dur=6.063"
+          },
+          {
+            "seconds": 0.01602170799992564,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006565829999090056,
+            "server_timing": "metadata;dur=0.455,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.144,state_flags;dur=2.146,block;dur=5.660,gzip;dur=6.980"
+          },
+          {
+            "seconds": 0.014752499999985957,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006229170001006423,
+            "server_timing": "metadata;dur=0.414,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.500,state_flags;dur=2.275,block;dur=5.101,gzip;dur=6.921"
+          },
+          {
+            "seconds": 0.014159042000073896,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006341669998164434,
+            "server_timing": "metadata;dur=0.420,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.527,state_flags;dur=2.124,block;dur=4.983,gzip;dur=6.332"
+          },
+          {
+            "seconds": 0.013857292000011512,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006564590000834869,
+            "server_timing": "metadata;dur=0.393,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.541,state_flags;dur=2.243,block;dur=5.093,gzip;dur=5.499"
+          },
+          {
+            "seconds": 0.014149500000030457,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006302910001068085,
+            "server_timing": "metadata;dur=0.479,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.573,state_flags;dur=2.620,block;dur=5.596,gzip;dur=5.713"
+          }
+        ],
+        "p50_s": 0.015165500500074813,
+        "p95_s": 0.017308624999941458,
+        "p99_s": 0.017328625000118336
+      },
+      "parallel": {
+        "samples": [
+          {
+            "seconds": 0.03088249999996151,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0007154579998314148,
+            "server_timing": "metadata;dur=9.441,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.805,state_flags;dur=2.290,block;dur=14.456,gzip;dur=7.896"
+          },
+          {
+            "seconds": 0.026093082999977923,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006888329999128473,
+            "server_timing": "metadata;dur=1.658,query;dur=0.000,mapping;dur=0.000,serialization;dur=3.638,state_flags;dur=2.929,block;dur=10.166,gzip;dur=6.986"
+          },
+          {
+            "seconds": 0.026945333999947252,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0014036670002042229,
+            "server_timing": "metadata;dur=1.863,query;dur=0.000,mapping;dur=0.000,serialization;dur=2.654,state_flags;dur=4.445,block;dur=12.524,gzip;dur=6.911"
+          },
+          {
+            "seconds": 0.0269705419998445,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.001475249999884909,
+            "server_timing": "metadata;dur=1.911,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.841,state_flags;dur=5.819,block;dur=12.388,gzip;dur=6.983"
+          },
+          {
+            "seconds": 0.01947991599990928,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.000627334000000701,
+            "server_timing": "metadata;dur=1.193,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.959,state_flags;dur=3.573,block;dur=8.299,gzip;dur=6.945"
+          },
+          {
+            "seconds": 0.020390040999927805,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0004015829999843845,
+            "server_timing": "metadata;dur=0.800,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.316,state_flags;dur=5.635,block;dur=10.225,gzip;dur=5.539"
+          },
+          {
+            "seconds": 0.022650958999975046,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006215000000793225,
+            "server_timing": "metadata;dur=3.618,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.478,state_flags;dur=2.744,block;dur=9.893,gzip;dur=5.250"
+          },
+          {
+            "seconds": 0.020874959000138915,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006412499999441934,
+            "server_timing": "metadata;dur=0.420,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.563,state_flags;dur=1.903,block;dur=4.513,gzip;dur=4.037"
+          },
+          {
+            "seconds": 0.017481957999962106,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0011333749998811982,
+            "server_timing": "metadata;dur=2.133,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.280,state_flags;dur=0.801,block;dur=5.115,gzip;dur=6.996"
+          },
+          {
+            "seconds": 0.01489508300005582,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0012354170000890008,
+            "server_timing": "metadata;dur=3.850,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.237,state_flags;dur=0.819,block;dur=6.282,gzip;dur=5.468"
+          },
+          {
+            "seconds": 0.013695459000018673,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006680000001324515,
+            "server_timing": "metadata;dur=0.387,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.223,state_flags;dur=1.266,block;dur=3.215,gzip;dur=3.620"
+          },
+          {
+            "seconds": 0.016258917000186557,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006223329999102134,
+            "server_timing": "metadata;dur=0.798,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.233,state_flags;dur=1.621,block;dur=4.458,gzip;dur=7.050"
+          },
+          {
+            "seconds": 0.023142917000086527,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0007446669999353617,
+            "server_timing": "metadata;dur=2.053,query;dur=0.000,mapping;dur=0.000,serialization;dur=2.611,state_flags;dur=2.403,block;dur=8.994,gzip;dur=9.590"
+          },
+          {
+            "seconds": 0.022425375000011627,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0007093749998148269,
+            "server_timing": "metadata;dur=0.902,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.148,state_flags;dur=5.016,block;dur=8.985,gzip;dur=8.551"
+          },
+          {
+            "seconds": 0.03172737499994582,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0008443340000212629,
+            "server_timing": "metadata;dur=2.638,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.503,state_flags;dur=2.148,block;dur=7.208,gzip;dur=10.412"
+          },
+          {
+            "seconds": 0.027943042000060814,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0008946670000113954,
+            "server_timing": "metadata;dur=1.204,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.241,state_flags;dur=0.703,block;dur=6.175,gzip;dur=7.409"
+          },
+          {
+            "seconds": 0.017605291999871042,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0007172499999796855,
+            "server_timing": "metadata;dur=0.504,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.530,state_flags;dur=2.491,block;dur=6.187,gzip;dur=7.375"
+          },
+          {
+            "seconds": 0.021382207999977254,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.000623249999989639,
+            "server_timing": "metadata;dur=0.471,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.040,state_flags;dur=1.800,block;dur=5.241,gzip;dur=9.244"
+          },
+          {
+            "seconds": 0.02053000000000793,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0006129160001364653,
+            "server_timing": "metadata;dur=1.569,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.652,state_flags;dur=2.814,block;dur=7.023,gzip;dur=6.955"
+          },
+          {
+            "seconds": 0.01957241700006307,
+            "wire_bytes": 66747,
+            "decoded_bytes": 4261464,
+            "decompress_s": 0.0007566669999050646,
+            "server_timing": "metadata;dur=0.426,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.272,state_flags;dur=2.269,block;dur=8.162,gzip;dur=6.883"
+          }
+        ],
+        "p50_s": 0.021128583500058085,
+        "p95_s": 0.03088249999996151,
+        "p99_s": 0.03172737499994582
+      },
+      "workers": 4,
+      "parallel_wall_s": 0.12035679200016602,
+      "requests_per_second": 166.1725912399893
+    },
+    "block_24": {
+      "first": {
+        "seconds": 0.16508316699992065,
+        "wire_bytes": 127838,
+        "decoded_bytes": 7861560,
+        "decompress_s": 0.001711125000156244,
+        "server_timing": "metadata;dur=0.443,query;dur=109.185,mapping;dur=32.680,serialization;dur=1.346,state_flags;dur=2.579,block;dur=149.447,gzip;dur=12.855"
+      },
+      "warm": {
+        "samples": [
+          {
+            "seconds": 0.02255945799993242,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.001599041999952533,
+            "server_timing": "metadata;dur=0.448,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.105,state_flags;dur=2.543,block;dur=7.613,gzip;dur=10.659"
+          },
+          {
+            "seconds": 0.020096665999972174,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0012020830001802096,
+            "server_timing": "metadata;dur=0.401,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.812,state_flags;dur=2.502,block;dur=7.216,gzip;dur=7.988"
+          },
+          {
+            "seconds": 0.020877917000007074,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0014114169998720172,
+            "server_timing": "metadata;dur=0.403,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.821,state_flags;dur=2.440,block;dur=7.161,gzip;dur=10.927"
+          },
+          {
+            "seconds": 0.018754999999828215,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0012234159999024996,
+            "server_timing": "metadata;dur=0.389,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.807,state_flags;dur=2.359,block;dur=7.048,gzip;dur=8.055"
+          },
+          {
+            "seconds": 0.020250875000101587,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0012135420001868624,
+            "server_timing": "metadata;dur=0.410,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.805,state_flags;dur=2.382,block;dur=7.161,gzip;dur=9.349"
+          },
+          {
+            "seconds": 0.024465749999990294,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0011803330000930146,
+            "server_timing": "metadata;dur=0.440,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.877,state_flags;dur=2.639,block;dur=7.671,gzip;dur=13.088"
+          },
+          {
+            "seconds": 0.02603379200013478,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0013336250001430017,
+            "server_timing": "metadata;dur=0.436,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.040,state_flags;dur=2.599,block;dur=8.185,gzip;dur=7.864"
+          },
+          {
+            "seconds": 0.02407250000010208,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007499159999042604,
+            "server_timing": "metadata;dur=0.422,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.821,state_flags;dur=2.842,block;dur=7.456,gzip;dur=12.283"
+          },
+          {
+            "seconds": 0.014531374999933178,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0008147500000177388,
+            "server_timing": "metadata;dur=0.959,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.561,state_flags;dur=1.297,block;dur=5.302,gzip;dur=6.693"
+          },
+          {
+            "seconds": 0.014302332999932332,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007575839999844902,
+            "server_timing": "metadata;dur=1.153,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.441,state_flags;dur=1.477,block;dur=5.516,gzip;dur=6.598"
+          },
+          {
+            "seconds": 0.013701708999860784,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007186249999904248,
+            "server_timing": "metadata;dur=0.661,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.518,state_flags;dur=1.281,block;dur=4.901,gzip;dur=6.691"
+          },
+          {
+            "seconds": 0.013841582999930324,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007427079999615671,
+            "server_timing": "metadata;dur=0.770,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.456,state_flags;dur=1.326,block;dur=5.000,gzip;dur=6.671"
+          },
+          {
+            "seconds": 0.013017708000006678,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007083749999310385,
+            "server_timing": "metadata;dur=0.613,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.494,state_flags;dur=1.025,block;dur=4.642,gzip;dur=6.626"
+          },
+          {
+            "seconds": 0.011603791999959867,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0006864580000183196,
+            "server_timing": "metadata;dur=0.191,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.364,state_flags;dur=0.736,block;dur=3.702,gzip;dur=6.570"
+          },
+          {
+            "seconds": 0.014558124999894062,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007375420000244048,
+            "server_timing": "metadata;dur=0.442,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.437,state_flags;dur=1.007,block;dur=4.758,gzip;dur=8.013"
+          },
+          {
+            "seconds": 0.032730749999927866,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0008101250000436266,
+            "server_timing": "metadata;dur=13.252,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.536,state_flags;dur=0.920,block;dur=17.398,gzip;dur=12.094"
+          },
+          {
+            "seconds": 0.014949999999998909,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007420829999773559,
+            "server_timing": "metadata;dur=0.455,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.466,state_flags;dur=1.380,block;dur=5.395,gzip;dur=7.573"
+          },
+          {
+            "seconds": 0.017932999999857202,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0006919580000612768,
+            "server_timing": "metadata;dur=0.478,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.435,state_flags;dur=1.041,block;dur=4.584,gzip;dur=10.578"
+          },
+          {
+            "seconds": 0.012018125000167856,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007295410000551783,
+            "server_timing": "metadata;dur=0.193,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.391,state_flags;dur=0.829,block;dur=3.829,gzip;dur=6.711"
+          },
+          {
+            "seconds": 0.013533999999935986,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007345829999394482,
+            "server_timing": "metadata;dur=0.378,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.430,state_flags;dur=0.838,block;dur=4.217,gzip;dur=7.798"
+          }
+        ],
+        "p50_s": 0.016441499999928055,
+        "p95_s": 0.02603379200013478,
+        "p99_s": 0.032730749999927866
+      },
+      "parallel": {
+        "samples": [
+          {
+            "seconds": 0.02472062500009997,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007116249998944113,
+            "server_timing": "metadata;dur=2.207,query;dur=0.000,mapping;dur=0.000,serialization;dur=2.686,state_flags;dur=3.443,block;dur=11.207,gzip;dur=7.173"
+          },
+          {
+            "seconds": 0.022525584000050003,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007786670000768936,
+            "server_timing": "metadata;dur=1.626,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.148,state_flags;dur=2.022,block;dur=7.707,gzip;dur=8.885"
+          },
+          {
+            "seconds": 0.026163207999843507,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007106670000212034,
+            "server_timing": "metadata;dur=2.140,query;dur=0.000,mapping;dur=0.000,serialization;dur=2.167,state_flags;dur=2.977,block;dur=10.026,gzip;dur=9.907"
+          },
+          {
+            "seconds": 0.022598834000064016,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0011049170000205777,
+            "server_timing": "metadata;dur=1.518,query;dur=0.000,mapping;dur=0.000,serialization;dur=2.026,state_flags;dur=2.646,block;dur=8.925,gzip;dur=7.504"
+          },
+          {
+            "seconds": 0.02350487500007148,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0017734579998887057,
+            "server_timing": "metadata;dur=2.181,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.799,state_flags;dur=2.708,block;dur=8.154,gzip;dur=11.714"
+          },
+          {
+            "seconds": 0.022792874999822743,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0016186670000024606,
+            "server_timing": "metadata;dur=1.403,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.192,state_flags;dur=2.020,block;dur=7.185,gzip;dur=12.013"
+          },
+          {
+            "seconds": 0.02162266699997417,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0018162080000365677,
+            "server_timing": "metadata;dur=1.927,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.099,state_flags;dur=3.013,block;dur=8.986,gzip;dur=9.477"
+          },
+          {
+            "seconds": 0.019694249999929525,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.001352082999801496,
+            "server_timing": "metadata;dur=2.661,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.709,state_flags;dur=2.044,block;dur=7.997,gzip;dur=9.437"
+          },
+          {
+            "seconds": 0.027885958999831928,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007487079999464186,
+            "server_timing": "metadata;dur=1.467,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.190,state_flags;dur=2.463,block;dur=13.433,gzip;dur=8.177"
+          },
+          {
+            "seconds": 0.028191291999974055,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.000986915999874327,
+            "server_timing": "metadata;dur=1.236,query;dur=0.000,mapping;dur=0.000,serialization;dur=2.119,state_flags;dur=1.591,block;dur=13.569,gzip;dur=8.693"
+          },
+          {
+            "seconds": 0.031008874999997715,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007079169999997248,
+            "server_timing": "metadata;dur=1.446,query;dur=0.000,mapping;dur=0.000,serialization;dur=11.216,state_flags;dur=2.191,block;dur=17.697,gzip;dur=7.962"
+          },
+          {
+            "seconds": 0.02834254200001851,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.000897207999969396,
+            "server_timing": "metadata;dur=1.434,query;dur=0.000,mapping;dur=0.000,serialization;dur=9.350,state_flags;dur=3.085,block;dur=16.311,gzip;dur=6.605"
+          },
+          {
+            "seconds": 0.016003416999865294,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007070829999520356,
+            "server_timing": "metadata;dur=0.952,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.651,state_flags;dur=2.201,block;dur=6.616,gzip;dur=6.610"
+          },
+          {
+            "seconds": 0.018838416999869878,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0007236250000914879,
+            "server_timing": "metadata;dur=1.673,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.173,state_flags;dur=2.461,block;dur=7.887,gzip;dur=8.739"
+          },
+          {
+            "seconds": 0.016642792000084228,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.000837125000089145,
+            "server_timing": "metadata;dur=2.438,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.657,state_flags;dur=1.856,block;dur=7.373,gzip;dur=6.923"
+          },
+          {
+            "seconds": 0.015096374999984619,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0006976250001571316,
+            "server_timing": "metadata;dur=2.196,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.397,state_flags;dur=0.830,block;dur=5.845,gzip;dur=6.646"
+          },
+          {
+            "seconds": 0.016979666999986875,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0010370420000072045,
+            "server_timing": "metadata;dur=1.659,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.457,state_flags;dur=1.289,block;dur=5.952,gzip;dur=7.310"
+          },
+          {
+            "seconds": 0.02041516600002069,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0011679579999963607,
+            "server_timing": "metadata;dur=1.909,query;dur=0.000,mapping;dur=0.000,serialization;dur=0.981,state_flags;dur=2.654,block;dur=8.334,gzip;dur=6.594"
+          },
+          {
+            "seconds": 0.020018500000105632,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0014254579998578265,
+            "server_timing": "metadata;dur=1.632,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.359,state_flags;dur=2.219,block;dur=7.809,gzip;dur=7.407"
+          },
+          {
+            "seconds": 0.018884667000065747,
+            "wire_bytes": 127838,
+            "decoded_bytes": 7861560,
+            "decompress_s": 0.0014237089999369346,
+            "server_timing": "metadata;dur=1.311,query;dur=0.000,mapping;dur=0.000,serialization;dur=1.794,state_flags;dur=1.683,block;dur=7.801,gzip;dur=7.083"
+          }
+        ],
+        "p50_s": 0.022074125500012087,
+        "p95_s": 0.02834254200001851,
+        "p99_s": 0.031008874999997715
+      },
+      "workers": 4,
+      "parallel_wall_s": 0.11785200000008444,
+      "requests_per_second": 169.70437497866536
+    }
+  },
+  "server_code_sha256": "6f4cb34dfc80e9c3ee6824bd216a393c6f6bce68eb755f248bebec3bf7fe0675",
+  "measurement_date": "2026-11-29",
+  "background_conditions": "Own browser blank; local isolated SQLite copy and 1-worker uvicorn; no separate language benchmark process; normal OS load and file cache uncontrolled"
+}

@@ -1,144 +1,429 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { BarChart3, ChevronDown, ChevronRight, Coins, Database, Layers3, LayoutDashboard, Network, X } from 'lucide-react';
-import { NAVIGATION_GROUPS, workspaceDefinition, workspaceHref, type DashboardPageId, type WorkspaceId } from '../util/workspaces';
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  BarChart3,
+  ChevronDown,
+  ChevronLeft,
+  Coins,
+  Command,
+  Database,
+  Grid2X2,
+  Layers3,
+  LayoutDashboard,
+  Map,
+  Moon,
+  Network,
+  Search,
+  ShieldCheck,
+  Sun,
+} from "lucide-react";
+import {
+  NAVIGATION_GROUPS,
+  WORKSPACES,
+  workspaceDefinition,
+  workspaceHref,
+  type PageId,
+  type WorkspaceId,
+} from "../util/workspaces";
+import { useDataValidation } from "../hooks/useDataValidation";
+import { useThemeMode } from "../hooks/useThemeMode";
+import {
+  LiquidGlassButton,
+  LiquidGlassDialog,
+  LiquidGlassSurface,
+  LiquidGlassTooltip,
+} from "./liquid/LiquidGlass";
+import LiquidSelectionIndicator from "./liquid/LiquidSelectionIndicator";
 
-const ICONS = { overview: LayoutDashboard, scenarios: Layers3, technical: Network, economy: Coins, tools: Database, charts: BarChart3 };
-/** Matches the nav-panel-out animation in index.css; the flyout unmounts once it has faded out. */
-const CLOSE_MS = 130;
-const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const ICONS = {
+  intelligence: Grid2X2,
+  map: Map,
+  overview: LayoutDashboard,
+  scenarios: Layers3,
+  technical: Network,
+  economy: Coins,
+  tools: Database,
+  charts: BarChart3,
+};
+const EXPANDED_KEY = "gridlens-rail-expanded";
 
-/**
- * The permanent icon rail of the dashboard (and the network map). Hovering a group icon with a mouse opens its
- * flyout; a click or tap pins it open until Esc, the close button, a click outside or a navigation. Keyboard: Tab or
- * the arrow keys move through icons and links, → enters the flyout, Esc closes it and returns focus to the icon.
- */
-export default function WorkspaceRail({ page, value, onChange, search }: {
-  /** The page the rail is on; links to another page (or from the map) are ordinary navigations. */
-  page: DashboardPageId | 'network';
+/** Central navigation in a floating optical shell. Expanded state does not resize the technical canvas. */
+export default function WorkspaceRail({
+  page,
+  value,
+  onChange,
+  search,
+}: {
+  page: PageId;
   value: WorkspaceId | null;
-  onChange?: (workspace: WorkspaceId) => void;
-  /** Query to keep on links (calculation, filters); defaults to the current address. */
+  onChange?: (id: WorkspaceId) => void;
   search?: string;
   mapHref?: string;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const [closing, setClosing] = useState(false);
-  const [pinned, setPinned] = useState(false);
-  const [expanded, setExpanded] = useState<WorkspaceId | null>(null);
-  const rail = useRef<HTMLElement>(null);
-  const trigger = useRef<HTMLButtonElement | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const panelId = useId();
-  const group = NAVIGATION_GROUPS.find(g => g.id === open);
-
-  const show = useCallback((id: string, pin: boolean) => {
-    window.clearTimeout(timer.current);
-    setClosing(false);
-    if (open !== id) {
-      // A newly opened group shows the third level that holds the current page, if any.
-      const holder = NAVIGATION_GROUPS.find(g => g.id === id)?.items.find(item => value !== null && item.children?.includes(value));
-      setExpanded(holder?.workspace ?? null);
-      setOpen(id);
+  const [expanded, setExpanded] = useState(() => {
+    try {
+      return localStorage.getItem(EXPANDED_KEY) === "1";
+    } catch {
+      return false;
     }
-    if (pin) setPinned(true);
-  }, [open, value]);
-  const close = useCallback(() => {
-    setPinned(false);
-    window.clearTimeout(timer.current);
-    if (reducedMotion()) { setOpen(null); setExpanded(null); setClosing(false); return; }
-    setClosing(true);
-    timer.current = window.setTimeout(() => { setOpen(null); setExpanded(null); setClosing(false); }, CLOSE_MS);
-  }, []);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  useEffect(() => {
-    if (!open || closing) return;
-    const outside = (event: PointerEvent) => { if (!rail.current?.contains(event.target as Node)) close(); };
-    // A flyout opened by hover has no focus inside the rail, so Esc is caught on the document as well.
-    const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape' || rail.current?.contains(document.activeElement)) return;
-      close();
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
-  }, [open, closing, close]);
-
-  function keys(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === 'Escape' && open) { event.preventDefault(); trigger.current?.focus(); close(); return; }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      const controls = [...(rail.current?.querySelectorAll<HTMLElement>('button, a[href]') ?? [])].filter(e => e.getClientRects().length);
-      const index = controls.indexOf(document.activeElement as HTMLElement);
-      if (index >= 0 && controls.length) { event.preventDefault(); controls[(index + (event.key === 'ArrowDown' ? 1 : controls.length - 1)) % controls.length].focus(); }
-    }
-    if (event.key === 'ArrowRight' && group && (event.target as HTMLElement).classList.contains('nav-rail__trigger')) {
-      event.preventDefault(); rail.current?.querySelector<HTMLElement>('.nav-flyout__link')?.focus();
-    }
-    if (event.key === 'ArrowLeft' && group && (event.target as HTMLElement).closest('.nav-flyout')) { event.preventDefault(); trigger.current?.focus(); }
-  }
-
-  function go(id: WorkspaceId) {
-    onChange?.(id);
-    close();
-    // Focus follows the navigation to the destination section, so keyboard and screen reader users land there.
-    window.requestAnimationFrame(() => {
-      const target = document.querySelector<HTMLElement>(`[data-workspace="${id}"]`);
-      if (!target) return;
-      if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
-      target.focus({ preventScroll: true });
+  });
+  const [closed, setClosed] = useState<Set<string>>(() => new Set());
+  const [find, setFind] = useState(false),
+    [query, setQuery] = useState("");
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(
+    null,
+  );
+  const [mode, setMode] = useThemeMode();
+  const nav = useRef<HTMLElement>(null),
+    root = useRef<HTMLDivElement>(null);
+  const validation = useDataValidation();
+  const active = value ?? (page === "network" ? "network" : null);
+  const selectedGroup = NAVIGATION_GROUPS.find((group) =>
+    group.items.some(
+      (item) =>
+        item.workspace === active ||
+        item.children?.includes(active as WorkspaceId),
+    ),
+  );
+  const toggle = () =>
+    setExpanded((old) => {
+      try {
+        localStorage.setItem(EXPANDED_KEY, old ? "0" : "1");
+      } catch {
+        /* session only */
+      }
+      return !old;
     });
+  useEffect(() => {
+    const key = (event: globalThis.KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const target = event.target as HTMLElement;
+      if (target.isContentEditable || target.closest("input,textarea,select"))
+        return;
+      if (event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setFind(true);
+      }
+      if (event.key === "\\") {
+        event.preventDefault();
+        toggle();
+      }
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
+  function keys(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === "Escape") {
+      setExpanded(false);
+      try {
+        localStorage.setItem(EXPANDED_KEY, "0");
+      } catch {
+        /* session only */
+      }
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const controls = [
+      ...(event.currentTarget.querySelectorAll<HTMLElement>("a[href],button") ??
+        []),
+    ].filter((node) => node.getClientRects().length);
+    const i = controls.indexOf(document.activeElement as HTMLElement);
+    if (i < 0) return;
+    event.preventDefault();
+    controls[
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? controls.length - 1
+          : (i + (event.key === "ArrowDown" ? 1 : controls.length - 1)) %
+            controls.length
+    ]?.focus();
   }
-
-  function destination(id: WorkspaceId) {
-    const meta = workspaceDefinition(id);
-    return <a className="nav-flyout__link" href={workspaceHref(id, search ?? window.location.search)} aria-current={value === id ? 'location' : undefined}
-      onClick={event => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-        if (meta.page === page && onChange) { event.preventDefault(); go(id); }
-      }}><span>{meta.label}</span><small>{meta.description}</small></a>;
+  function follow(event: React.MouseEvent<HTMLAnchorElement>, id: WorkspaceId) {
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0
+    )
+      return;
+    setFind(false);
+    if (workspaceDefinition(id).page === page && onChange) {
+      event.preventDefault();
+      onChange(id);
+      requestAnimationFrame(() => {
+        const section = document.querySelector<HTMLElement>(
+          `[data-workspace="${id}"]`,
+        );
+        if (section) {
+          section.tabIndex = -1;
+          section.focus({ preventScroll: true });
+        }
+      });
+    }
   }
-
-  return <aside className="workspace-rail nav-rail" ref={rail} aria-label="Analyse-Navigation" onKeyDown={keys}
-    onPointerLeave={event => { if (event.pointerType === 'mouse' && !pinned && !rail.current?.contains(document.activeElement)) close(); }}
-    onBlur={event => {
-      // Only a focus move to somewhere else closes; clicking a non-focusable part of the flyout (relatedTarget
-      // null) must not, and a click outside is handled by the pointer listener.
-      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) close();
-    }}>
-    <span className="nav-rail__brand" aria-hidden>GL</span>
-    <nav className="nav-rail__icons" aria-label="Analysegruppen">
-      {NAVIGATION_GROUPS.map(g => {
-        const Icon = ICONS[g.icon];
-        const active = value !== null && g.items.some(item => item.workspace === value || item.children?.includes(value));
-        const isOpen = open === g.id && !closing;
-        return <button type="button" key={g.id} aria-label={g.label} title={g.label} className="nav-rail__trigger" data-active={active || undefined}
-          aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} aria-haspopup="true"
-          onPointerEnter={event => { if (event.pointerType === 'mouse' && !pinned) show(g.id, false); }}
-          onFocus={event => { trigger.current = event.currentTarget; if (!pinned || open !== g.id) show(g.id, false); }}
-          onClick={event => {
-            trigger.current = event.currentTarget;
-            if (pinned && open === g.id && !closing) close(); else show(g.id, true);
-          }}>
-          <Icon size={20} strokeWidth={1.7} aria-hidden />
-        </button>;
-      })}
-    </nav>
-    {group && <section className="nav-flyout" id={panelId} aria-label={group.label} data-state={closing ? 'closed' : 'open'}
-      onPointerDown={() => { if (!pinned) setPinned(true); }}>
-      <header><div><span className="workspace-heading__eyebrow">Analysen</span><h2>{group.label}</h2></div>
-        <button type="button" className="nav-flyout__close" aria-label="Navigation schließen" onClick={() => { trigger.current?.focus(); close(); }}><X size={17} /></button></header>
-      <nav aria-label={`${group.label} – Bereiche`}>
-        {group.items.map(item => {
-          const showChildren = !!item.children && expanded === item.workspace;
-          return <div key={item.workspace} className="nav-flyout__item" onPointerEnter={event => { if (event.pointerType === 'mouse' && item.children) setExpanded(item.workspace); }}>
-            <div className="nav-flyout__row">{destination(item.workspace)}{item.children && <button type="button" aria-label={`${workspaceDefinition(item.workspace).label} – Unterbereiche`}
-              aria-expanded={showChildren} onClick={() => setExpanded(expanded === item.workspace ? null : item.workspace)}>
-              <ChevronDown size={16} style={{ transform: showChildren ? 'rotate(180deg)' : undefined, transition: 'transform 140ms ease' }} /></button>}</div>
-            {showChildren && <div className="nav-flyout__children">{item.children!.map(id => <div key={id}><ChevronRight size={13} aria-hidden />{destination(id)}</div>)}</div>}
-          </div>;
-        })}
-      </nav>
-      <p className="nav-flyout__hint">Hover öffnet, Klick fixiert · Tab / Pfeiltasten · Esc schließt</p>
-    </section>}
-  </aside>;
+  const results = WORKSPACES.filter((item) =>
+    `${item.label} ${item.shortLabel} ${item.description}`
+      .toLocaleLowerCase("de")
+      .includes(query.trim().toLocaleLowerCase("de")),
+  );
+  const status = validation.pending
+    ? "Validierung läuft"
+    : validation.error || validation.report?.status === "invalid"
+      ? "Validierung fehlgeschlagen"
+      : validation.report?.warnings
+        ? `${validation.report.warnings} Validierungswarnungen`
+        : validation.report
+          ? "Datenstruktur validiert"
+          : "Kein Validierungsbericht";
+  return (
+    <>
+      <div ref={root} className="lp-rail-anchor" data-expanded={expanded}>
+        <LiquidGlassSurface
+          className="workspace-rail nav-rail lp-rail"
+          role="complementary"
+          aria-label="Analyse-Navigation"
+          onKeyDown={keys}
+        >
+          <div className="lp-rail__brand">
+            <span className="lp-brand-mark" aria-hidden>
+              <Network size={21} />
+            </span>
+            <span className="lp-rail__text">
+              <strong>GridLens</strong>
+              <small>Engineering workspace</small>
+            </span>
+          </div>
+          <LiquidGlassButton
+            className="lp-rail__toggle"
+            aria-label={expanded ? "Sidebar einklappen" : "Sidebar ausklappen"}
+            aria-expanded={expanded}
+            title="Sidebar · ⌘/Strg + \\"
+            onClick={toggle}
+          >
+            <ChevronLeft size={15} />
+          </LiquidGlassButton>
+          <LiquidGlassButton
+            className="lp-rail__search"
+            onClick={() => {
+              setQuery("");
+              setFind(true);
+            }}
+            aria-label="Analysebereiche durchsuchen"
+            title="Analysebereiche suchen · ⌘/Strg + K"
+          >
+            <Search size={18} />
+            <span className="lp-rail__text">Bereich suchen</span>
+            <kbd className="lp-rail__text">⌘ K</kbd>
+          </LiquidGlassButton>
+          <nav ref={nav} className="lp-rail__nav" aria-label="Analysebereiche">
+            <LiquidSelectionIndicator
+              container={nav}
+              identity={`${active}|${expanded}|${[...closed].join()}`}
+            />
+            {NAVIGATION_GROUPS.map((group) => {
+              const Icon = ICONS[group.icon],
+                multiple = group.items.length > 1;
+              const isOpen = !closed.has(group.id);
+              if (!expanded || !multiple) {
+                const id = group.items[0].workspace;
+                const selected = expanded
+                  ? active === id
+                  : selectedGroup?.id === group.id;
+                return (
+                  <a
+                    key={group.id}
+                    className="lp-rail__item"
+                    href={workspaceHref(id, search ?? window.location.search)}
+                    aria-label={group.label}
+                    aria-current={selected ? "location" : undefined}
+                    data-selected={selected}
+                    onPointerEnter={(event) => {
+                      if (!expanded && event.pointerType === "mouse") {
+                        const box = event.currentTarget.getBoundingClientRect();
+                        setTip({
+                          text: group.label,
+                          x: box.right + 18,
+                          y: box.top + 6,
+                        });
+                      }
+                    }}
+                    onPointerLeave={() => setTip(null)}
+                    onFocus={(event) => {
+                      if (!expanded) {
+                        const box = event.currentTarget.getBoundingClientRect();
+                        setTip({
+                          text: group.label,
+                          x: box.right + 18,
+                          y: box.top + 6,
+                        });
+                      }
+                    }}
+                    onBlur={() => setTip(null)}
+                    onClick={(event) => {
+                      if (
+                        !expanded &&
+                        multiple &&
+                        !event.metaKey &&
+                        !event.ctrlKey
+                      ) {
+                        event.preventDefault();
+                        setExpanded(true);
+                        try {
+                          localStorage.setItem(EXPANDED_KEY, "1");
+                        } catch {
+                          /* session only */
+                        }
+                      } else follow(event, id);
+                    }}
+                  >
+                    <Icon size={19} strokeWidth={1.65} />
+                    <span className="lp-rail__text">{group.label}</span>
+                  </a>
+                );
+              }
+              return (
+                <section key={group.id} className="lp-rail__category">
+                  <button
+                    type="button"
+                    className="lp-rail__category-label"
+                    aria-expanded={isOpen}
+                    onClick={() =>
+                      setClosed((old) => {
+                        const next = new Set(old);
+                        if (next.has(group.id)) next.delete(group.id);
+                        else next.add(group.id);
+                        return next;
+                      })
+                    }
+                  >
+                    {group.label}
+                    <ChevronDown
+                      size={13}
+                      style={{
+                        transform: isOpen ? "rotate(0)" : "rotate(-90deg)",
+                      }}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="lp-rail__submenu">
+                      {group.items
+                        .flatMap((item) => [
+                          item.workspace,
+                          ...(item.children ?? []),
+                        ])
+                        .map((id) => (
+                          <a
+                            key={id}
+                            className="lp-rail__item"
+                            data-selected={active === id}
+                            aria-current={
+                              active === id ? "location" : undefined
+                            }
+                            href={workspaceHref(
+                              id,
+                              search ?? window.location.search,
+                            )}
+                            onClick={(event) => follow(event, id)}
+                          >
+                            <Icon size={17} strokeWidth={1.6} />
+                            <span>{workspaceDefinition(id).shortLabel}</span>
+                          </a>
+                        ))}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </nav>
+          <div className="lp-rail__footer">
+            <div
+              className="lp-rail__status"
+              title={status}
+              aria-label={status}
+              data-tone={validation.canDisplay ? "ready" : "unknown"}
+            >
+              <ShieldCheck size={18} />
+              <span className="lp-rail__text">{status}</span>
+            </div>
+            <LiquidGlassButton
+              className="lp-rail__theme"
+              aria-label="Farbschema wechseln"
+              title="Farbschema wechseln"
+              onClick={() => setMode(mode === "light" ? "dark" : "light")}
+            >
+              {mode === "light" ? <Moon size={18} /> : <Sun size={18} />}
+              <span className="lp-rail__text">
+                {mode === "light" ? "Dunkle Darstellung" : "Helle Darstellung"}
+              </span>
+              <span
+                className="lp-theme-switch lp-rail__text"
+                data-on={mode === "dark"}
+              />
+            </LiquidGlassButton>
+            <p className="lp-rail__text lp-rail__local">
+              <span />
+              Lokale Ergebnisanalyse
+            </p>
+          </div>
+        </LiquidGlassSurface>
+      </div>
+      {tip && !expanded && !find && <LiquidGlassTooltip {...tip} />}
+      {find && (
+        <LiquidGlassDialog
+          title="Analysebereich öffnen"
+          onClose={() => setFind(false)}
+        >
+          <label className="lp-command-search">
+            <Search size={20} />
+            <input
+              autoFocus
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Szenarien, Auslastung, Netzkarte …"
+              aria-label="Analysebereich suchen"
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  e.currentTarget
+                    .closest("dialog")
+                    ?.querySelector<HTMLElement>(".lp-command-result")
+                    ?.focus();
+                }
+              }}
+            />
+            <Command size={16} />
+          </label>
+          <nav
+            className="lp-command-results"
+            aria-label="Suchergebnisse"
+            onKeyDown={keys}
+          >
+            {results.map((item) => (
+              <a
+                className="lp-command-result"
+                key={item.id}
+                href={workspaceHref(item.id, search ?? window.location.search)}
+                onClick={(event) => follow(event, item.id)}
+              >
+                <span>
+                  {item.label}
+                  <small>{item.description}</small>
+                </span>
+                <ChevronLeft
+                  size={16}
+                  style={{ transform: "rotate(180deg)" }}
+                />
+              </a>
+            ))}
+            {!results.length && <p>Kein Analysebereich gefunden.</p>}
+          </nav>
+          <p className="lp-dialog-hint">
+            Pfeiltasten zum Navigieren · Enter zum Öffnen · Esc zum Schließen
+          </p>
+        </LiquidGlassDialog>
+      )}
+    </>
+  );
 }

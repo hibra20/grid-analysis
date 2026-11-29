@@ -23,6 +23,7 @@ export interface CellsPayload {
   }[];
   /** Only for a large scenario: how many elements it has and how many were listed (see cellsQuery). */
   listing?: Listing;
+  page?: {offset:number;limit:number;lines:number;buses:number;next:number|null};
 }
 
 export interface Listing {

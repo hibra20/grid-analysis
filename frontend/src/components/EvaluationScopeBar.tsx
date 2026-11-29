@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { scenarioIndex } from '../api/scenarioIndex';
 import { ChevronDown } from 'lucide-react';
 import api from '../api/client';
 import { analysisParams, useAnalysis } from '../hooks/useAnalysis';
@@ -95,13 +96,12 @@ export default function EvaluationScopeBar({ refreshKey, scenarioSelect = true, 
       .then((r) => setGrids({ key, items: Array.isArray(r.data) ? r.data : [] })).catch(() => undefined);
     api.get<{ kv: number; elements: number }[]>('/voltage-levels', { params, signal: controller.signal })
       .then((r) => setLevels({ key, items: Array.isArray(r.data) ? r.data : [] })).catch(() => undefined);
-    api.get<{ scenarios: { id: string; name: string; qds?: boolean; outages?: { name: string; equipment_name: string | null; start: number | null; end: number | null }[] }[] }>('/across-scenarios/index', { params, signal: controller.signal })
-      .then((r) => setCases({ key, items: r.data.scenarios ?? [] })).catch(() => undefined);
+    scenarioIndex(analysis,refreshKey).then(data=>{if(!controller.signal.aborted)setCases({key,items:data.scenarios});}).catch(()=>undefined);
     // The index marks n-1-only scenarios (qds false); native n-1 cases without a scenario record come from the sweeps.
     gridlens.sweeps(analysis, controller.signal)
       .then((index) => setN1Cases({ key, items: index.scenarios.map((x) => ({ id: x.id, name: x.name })) })).catch(() => undefined);
     return () => controller.abort();
-  }, [analysis, key]);
+  }, [analysis, key, refreshKey]);
   const gridItems = grids?.key === key ? grids.items : null;
   const levelItems = levels?.key === key ? levels.items : null;
   const listed = cases?.key === key ? cases.items : null;

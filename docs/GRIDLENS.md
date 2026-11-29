@@ -207,8 +207,11 @@ on Windows remains necessary for the installed API, native GUI and model.
 
 ## Continuous navigation and chart interaction
 
-The dashboard is one scrolling page. The left rail jumps to Assessment, Scenarios, Network, Assets, n-1 review,
-Compare and Charts, and highlights the current section while scrolling. Deferred views keep their anchors; a jump
+The floating left rail opens Scenario Intelligence, the Network Control Room, the assessment workspace and
+Chart Studio through the central navigation definitions. It highlights the current section while scrolling inside
+the assessment workspace. The scenario matrix links selected assets, native UTC extrema and scenarios to the
+map and charts; its selection is restored on return. Material, data granularity and pagination:
+[Liquid Precision](LIQUID_PRECISION.md). Deferred views keep their anchors; a jump
 stays aligned while content above it finishes loading. Normal scroll, touch and keyboard input release that alignment.
 The URL's `view` still restores a section, and `scenario` still restores the selected planning case.
 

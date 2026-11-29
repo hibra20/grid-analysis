@@ -389,11 +389,12 @@ def _reintensify(db, scenario_id, cells, limit):
     ref = loading_intensity(db, runs["REF"], windows, limit) if "REF" in runs else {}
     for line in cells["lines"]:
         cell = line["cell"]
+        # A planned disconnection masks OUTAGE values, while its REF remains a valid comparison.
+        cell["ref_window_intensity"] = ref[line["id"]][1] if line["id"] in ref else None
         if cell.get("outaged"):
             continue
         found = out.get(line["id"])
         cell["intensity"], cell["window_intensity"] = found if found else (None, None)
-        cell["ref_window_intensity"] = ref[line["id"]][1] if line["id"] in ref else None
     cells["intensity_limit"] = limit
 
 

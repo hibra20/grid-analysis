@@ -1,6 +1,6 @@
 # Externe Integrationsbeispiele
 
-Diese Dateien enthalten ausschließlich synthetische Werte. Hauptvertrag: [BACKEND_DATA_CONTRACT.md](../../BACKEND_DATA_CONTRACT.md).
+Diese Dateien enthalten ausschließlich synthetische Werte. Hauptvertrag: [BACKEND_DATA_CONTRACT.md](../../docs/BACKEND_DATA_CONTRACT.md).
 
 - `n0-run.json`: gültiger Source-neutral-QDS-Referenzlauf (REF).
 - `outage-run.json`: QDS-Falllauf (OUTAGE) bei Freischaltung von Line B.

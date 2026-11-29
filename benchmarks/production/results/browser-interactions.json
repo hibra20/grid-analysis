@@ -1,0 +1,10 @@
+{
+  "representationReusedValues": true,
+  "hoverTarget": "14907",
+  "hover": "Busbar B7453\n30.01.25, 06:00 UTC\nVergleich über alle Szenarien\n..........................\n\nStundenwerte aller Szenarien werden geladen …",
+  "scenario": "45076ad79ac84d63813965fba56a98e2-C2",
+  "renderedScenario": "45076ad79ac84d63813965fba56a98e2-C2",
+  "errors": [],
+  "alerts": [],
+  "conditions": "Single sequence on the isolated 30,000-equipment production map. Hover opening was observed; hover data were still loading at capture."
+}

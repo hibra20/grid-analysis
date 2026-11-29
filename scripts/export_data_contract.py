@@ -1,15 +1,15 @@
 """Regenerate the versioned schema reference from the application's actual DDL and Pydantic model."""
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
 from app.analysis.models import RunBundle
 from app.analysis.schema import SCHEMA_VERSION
-from app.simulation.store import ScenarioStore, LAYOUT_VERSION
 from app.simulation.gridlens_store import RESULT_SCHEMA_VERSION
 from app.simulation.states import STATES_VERSION
+from app.simulation.store import LAYOUT_VERSION, ScenarioStore
 
 MARKER = '<!-- GENERATED SCHEMA: scripts/export_data_contract.py -->'
 
@@ -29,7 +29,7 @@ def export(root=ROOT):
         (destination / 'versions.json').write_text(json.dumps(versions, indent=2) + '\n', encoding='utf-8')
         lines = [MARKER, '\n## Vollständiges Tabellen- und Spaltenverzeichnis\n',
                  f'Automatisch aus dem laufenden Backend erzeugt: SQLite-Schema **{SCHEMA_VERSION}**, Layout **{LAYOUT_VERSION}**, natives Ergebnisschema **{RESULT_SCHEMA_VERSION}**, Zustandskatalog **{STATES_VERSION}**.\n',
-                 'Die Kennzeichnung `NOT NULL` entspricht exakt `PRAGMA table_info`; fachlich erforderliche Kennungen müssen zusätzlich nichtleere Zeichenketten sein. `DEFAULT` bedeutet, dass die SQL-Spalte beim Insert ausgelassen werden kann. Die vollständigen CHECK-Constraints und Indizes stehen in [schema.sql](docs/data-contract/schema.sql).\n']
+                 'Die Kennzeichnung `NOT NULL` entspricht exakt `PRAGMA table_info`; fachlich erforderliche Kennungen müssen zusätzlich nichtleere Zeichenketten sein. `DEFAULT` bedeutet, dass die SQL-Spalte beim Insert ausgelassen werden kann. Die vollständigen CHECK-Constraints und Indizes stehen in [schema.sql](data-contract/schema.sql).\n']
         for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
             lines += [f'### `{table}`\n', '| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |', '|---|---|---|---|']
             for _, name, kind, required, default, pk in db.execute(f'PRAGMA table_info("{table}")'):
@@ -46,7 +46,7 @@ def export(root=ROOT):
         for (view,) in db.execute("SELECT name FROM sqlite_master WHERE type='view' ORDER BY name"):
             columns = ', '.join(f'`{r[1]}`' for r in db.execute(f'PRAGMA table_info("{view}")'))
             lines.append(f'- **`{view}`**: {columns}')
-        target = root / 'BACKEND_DATA_CONTRACT.md'
+        target = root / 'docs/BACKEND_DATA_CONTRACT.md'
         prefix = target.read_text(encoding='utf-8').split(MARKER)[0] if target.exists() else '# Backend Data Contract\n\n'
         target.write_text(prefix.rstrip() + '\n\n' + '\n'.join(lines) + '\n', encoding='utf-8')
     finally:

@@ -11,7 +11,7 @@ function fixture(scenario = 's', times = [0,3600], includeLayout = true): ArrayB
     : array instanceof BigInt64Array ? 'i64' : array instanceof Int32Array ? 'i32' : 'u8',
     length: array.length, bytes: array.byteLength, validity_bytes: 0 }));
   const header = new TextEncoder().encode(JSON.stringify({ version: 1, meta: { kind:'map_block',scenario_id:scenario,
-    layout:scenario,steps:times.length,elements:2,next_t:7200,order:'time,element' }, columns }));
+    layout:scenario,steps:times.length,elements:2,next_t:7200,order:'time,element',...(includeLayout?{metrics:[{unit:'%'},{unit:'kV'}]}:{}) }, columns }));
   const align = (n:number) => Math.ceil(n/8)*8;
   const size = align(8+header.length) + Object.values(arrays).reduce((n,array)=>n+align(array.byteLength),0);
   const buffer = new ArrayBuffer(size), view = new DataView(buffer);
@@ -40,6 +40,7 @@ test('adjacent times reuse the same buffers; scenarios and cleared contexts cann
   const first=await cache.load('s',0,signal), next=await cache.load('s',3600,signal);
   assert.equal(calls,1); assert.equal(next.frame.v.buffer,first.frame.v.buffer);
   assert.equal(next.timing.cacheHit,true); assert.equal(first.frame.v[0],0);
+  assert.deepEqual(first.frame.units,['%','kV']);assert.deepEqual(next.frame.units,first.frame.units);
   await cache.load('other',0,signal); assert.equal(calls,2);
   cache.clear(); await cache.load('s',0,signal); assert.equal(calls,3);
 });

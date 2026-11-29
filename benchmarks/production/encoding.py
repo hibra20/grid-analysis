@@ -36,9 +36,9 @@ def trial(data, mode, repeats, work):
         raise ValueError('The benchmark must contain all series at 24 study times')
     value=table['value']
     quality=pc.cast(pc.fill_null(pc.if_else(pc.is_finite(value),0,1),1),pa.uint8())
-    meta=dict(order='time,series',elements=manifest['elements'],series=manifest['series'],steps=24,
-              times=[start+i*3600 for i in range(24)],layout='static source series in ID order',
-              source_values=manifest['values'],quality=['value','invalid_or_missing'])
+    meta={'order': 'time,series','elements': manifest['elements'],'series': manifest['series'],'steps': 24,
+              'times': [start+i*3600 for i in range(24)],'layout': 'static source series in ID order',
+              'source_values': manifest['values'],'quality': ['value','invalid_or_missing']}
     payload=pa.table({'v':value,'q':quality}).replace_schema_metadata({b'gridlens':json.dumps(meta).encode()})
     samples=[]
     for _ in range(repeats):
@@ -56,16 +56,16 @@ def trial(data, mode, repeats, work):
         seconds=time.perf_counter()-began
         cpu_s=time.process_time()-cpu
         compressed_at=time.perf_counter(); zipped=gzip.compress(body,compresslevel=3,mtime=0)
-        samples.append(dict(serialize_s=seconds,cpu_s=cpu_s,raw_bytes=len(body),gzip_bytes=len(zipped),gzip_s=time.perf_counter()-compressed_at))
+        samples.append({'serialize_s': seconds,'cpu_s': cpu_s,'raw_bytes': len(body),'gzip_bytes': len(zipped),'gzip_s': time.perf_counter()-compressed_at})
     peak=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     work.mkdir(parents=True,exist_ok=True)
     (work/(mode+'.bin')).write_bytes(body)
     # A source fingerprint independent of its wire representation; Float64 bits and validity stay separate.
     dense=value.combine_chunks()
     signature=hashlib.sha256(memoryview(dense.buffers()[1])).hexdigest()
-    return dict(format=mode,read_query_arrow_s=read_s,values=count,source_values=manifest['values'],
-                source_float64_sha256=signature,nulls=value.null_count,samples=samples,
-                peak_rss_bytes=peak if sys.platform=='darwin' else peak*1024)
+    return {'format': mode,'read_query_arrow_s': read_s,'values': count,'source_values': manifest['values'],
+                'source_float64_sha256': signature,'nulls': value.null_count,'samples': samples,
+                'peak_rss_bytes': peak if sys.platform=='darwin' else peak*1024}
 
 
 def main():

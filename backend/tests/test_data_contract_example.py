@@ -53,9 +53,10 @@ def test_generated_contract_files_match_the_current_schema(tmp_path):
     spec = importlib.util.spec_from_file_location('export_data_contract', root / 'scripts' / 'export_data_contract.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    (tmp_path / 'BACKEND_DATA_CONTRACT.md').write_text((root / 'BACKEND_DATA_CONTRACT.md').read_text(encoding='utf-8'), encoding='utf-8')
+    (tmp_path / 'docs').mkdir()
+    (tmp_path / 'docs/BACKEND_DATA_CONTRACT.md').write_text((root / 'docs/BACKEND_DATA_CONTRACT.md').read_text(encoding='utf-8'), encoding='utf-8')
     module.export(tmp_path)
-    for name in ('BACKEND_DATA_CONTRACT.md', 'docs/data-contract/schema.sql', 'docs/data-contract/run-bundle.schema.json',
+    for name in ('docs/BACKEND_DATA_CONTRACT.md', 'docs/data-contract/schema.sql', 'docs/data-contract/run-bundle.schema.json',
                  'docs/data-contract/versions.json'):
         assert (tmp_path / name).read_text(encoding='utf-8') == (root / name).read_text(encoding='utf-8'), \
             f'{name} is stale: run scripts/export_data_contract.py'

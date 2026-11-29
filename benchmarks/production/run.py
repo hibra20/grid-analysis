@@ -29,7 +29,13 @@ def child(database, case, repeats):
     snapshot_backend = database.parent / 'backend'
     if snapshot_backend.is_dir():
         sys.path.insert(0, str(snapshot_backend))
-    from app.simulation import chart_analysis, chart_comparison, chart_statistics, maps, settings
+    from app.simulation import (
+        chart_analysis,
+        chart_comparison,
+        chart_statistics,
+        maps,
+        settings,
+    )
     from app.simulation.chart_data import ChartQuery, analytical_data
     from app.simulation.store import ScenarioStore
     settings.ANALYSIS_DB_PATH = str(database)
@@ -66,15 +72,15 @@ def child(database, case, repeats):
                     raise ValueError(case)
                 elapsed, cpu_s = time.perf_counter()-start, time.process_time()-cpu
                 encoded = json.dumps(result, sort_keys=True, default=str).encode()
-                measurements.append(dict(seconds=elapsed, cpu_seconds=cpu_s, json_bytes=len(encoded),
-                                         digest=hashlib.sha256(encoded).hexdigest()))
-            except Exception as error:
-                measurements.append(dict(seconds=time.perf_counter()-start, error=f'{type(error).__name__}: {str(error).splitlines()[0]}'))
+                measurements.append({'seconds': elapsed, 'cpu_seconds': cpu_s, 'json_bytes': len(encoded),
+                                         'digest': hashlib.sha256(encoded).hexdigest()})
+            except Exception as error:  # noqa: BLE001 -- retain every measured reader failure in the report
+                measurements.append({'seconds': time.perf_counter()-start, 'error': f'{type(error).__name__}: {str(error).splitlines()[0]}'})
                 break
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-            print(json.dumps(dict(partial_samples=measurements, peak_rss_bytes=peak if sys.platform=='darwin' else peak*1024)),flush=True)
+            print(json.dumps({'partial_samples': measurements, 'peak_rss_bytes': peak if sys.platform=='darwin' else peak*1024}),flush=True)
         peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        print(json.dumps(dict(samples=measurements, peak_rss_bytes=peak if sys.platform == 'darwin' else peak*1024)))
+        print(json.dumps({'samples': measurements, 'peak_rss_bytes': peak if sys.platform == 'darwin' else peak*1024}))
     finally:
         store.close()
 
@@ -108,13 +114,13 @@ def main():
             (args.work / sibling.name).symlink_to(sibling, target_is_directory=True)
     import duckdb
     import pyarrow
-    report = dict(database=source.name, conditions=args.conditions,
-                  mode='production readers; SQLite snapshot; fresh processes and warm repeats; OS cache uncontrolled; no HTTP/browser',
-                  environment=dict(platform=platform.platform(), python=sys.version, duckdb=duckdb.__version__,
-                                   pyarrow=pyarrow.__version__, sqlite=sqlite3.sqlite_version, cpus=os.cpu_count()),
-                  sqlite_bytes=target.stat().st_size, index_added_to_copy=args.index,
-                  code_sha256=hashlib.sha256(b''.join(p.read_bytes() for p in sorted((args.work/'backend/app').rglob('*.py')))).hexdigest(),
-                  measurements={})
+    report = {'database': source.name, 'conditions': args.conditions,
+                  'mode': 'production readers; SQLite snapshot; fresh processes and warm repeats; OS cache uncontrolled; no HTTP/browser',
+                  'environment': {'platform': platform.platform(), 'python': sys.version, 'duckdb': duckdb.__version__,
+                                   'pyarrow': pyarrow.__version__, 'sqlite': sqlite3.sqlite_version, 'cpus': os.cpu_count()},
+                  'sqlite_bytes': target.stat().st_size, 'index_added_to_copy': args.index,
+                  'code_sha256': hashlib.sha256(b''.join(p.read_bytes() for p in sorted((args.work/'backend/app').rglob('*.py')))).hexdigest(),
+                  'measurements': {}}
     for case in args.cases:
         runs = []
         for _ in range(args.rounds):
@@ -132,10 +138,10 @@ def main():
         seconds = [s['seconds'] for run in runs for s in run.get('samples', []) if 'error' not in s]
         first = [run['samples'][0]['seconds'] for run in runs if run.get('samples') and 'error' not in run['samples'][0]]
         ordered = sorted(seconds)
-        report['measurements'][case] = dict(runs=runs, fresh_process_p50_s=statistics.median(first) if first else None,
-                                           p50_s=statistics.median(seconds) if seconds else None,
-                                           p95_s=ordered[max(0, __import__('math').ceil(len(ordered)*.95)-1)] if ordered else None,
-                                           p99_s=ordered[max(0, __import__('math').ceil(len(ordered)*.99)-1)] if ordered else None)
+        report['measurements'][case] = {'runs': runs, 'fresh_process_p50_s': statistics.median(first) if first else None,
+                                           'p50_s': statistics.median(seconds) if seconds else None,
+                                           'p95_s': ordered[max(0, __import__('math').ceil(len(ordered)*.95)-1)] if ordered else None,
+                                           'p99_s': ordered[max(0, __import__('math').ceil(len(ordered)*.99)-1)] if ordered else None}
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, indent=2)+'\n')
         print(case, json.dumps({k:v for k,v in report['measurements'][case].items() if k != 'runs'}), flush=True)

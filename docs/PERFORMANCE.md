@@ -335,6 +335,10 @@ Läufen; ohne Index nach 60 s abgebrochen. Skript: `benchmarks/data-model/compar
 Der Index kostet 81 MB und 0,5 s. Auf der IEEE-39-Beispieldatenbank sind Abfrage- und Diagrammergebnisse mit und ohne
 Index identisch (Abfrage über 12 Szenarien 1,34 s → 0,57 s).
 
-**Offen:** Die ganze Anfrage auf der 30.000er-Datenbank scheitert weiterhin, an anderer Stelle: Jedem Diagramm wird die
+**Befund dieser Indexmessung:** Die ganze Anfrage auf der 30.000er-Datenbank scheiterte an anderer Stelle: Jedem Diagramm wird die
 Datenabdeckung aller QDS-Werte der gewählten Messgröße angehängt (`chart_statistics.coverage`); dafür reichen die
-512 MB der Diagramm-Datenbank nicht. Das ist nicht Teil des Index und noch nicht behoben.
+512 MB der Diagramm-Datenbank nicht. Das war nicht Teil der Indexkorrektur.
+
+Die nachfolgende Abdeckungs-/Kalendersegmentoptimierung und ihre getrennten Messungen sind im
+[Bericht zur produktiven Datenverarbeitung](PERFORMANCE_ARCHITECTURE.md) dokumentiert. Dort bleiben
+Backend-Laufzeit, Serialisierung, HTTP und sichtbares Rendering ausdrücklich getrennt.

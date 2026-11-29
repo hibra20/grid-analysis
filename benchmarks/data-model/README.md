@@ -15,3 +15,20 @@ Nur auf **Kopien** der Ergebnisdatenbanken ausführen. Keines der Skripte änder
 - `results/`: Messergebnisse vom 28.11.2026.
 
 Bewertung: [Entwurf](../../docs/superpowers/specs/2026-11-28-data-01-08-entwurf.md).
+
+## Begrenzter n-1-Writer
+
+```sh
+backend/.venv/bin/python benchmarks/data-model/n1_stream.py <quelle.sqlite3> \
+  --work /tmp/gridlens-n1-stream-new --out /tmp/n1-stream.json --scales 1 4
+```
+
+`n1_stream.py` liest die Quelle schreibgeschützt, schreibt 50.000-Zeilen-Batches und prüft sämtliche
+nativen Fakten nach dem Dekodieren. Es misst Schreiben, Peak-RSS und eine Dateibündel-Kopie mit
+Prüfsummenprüfung. Das Experiment ist keine Datenbankmigration und erzeugt kein GridLens-Archiv.
+Faktor vier vervielfacht Werte zeitversetzt; Metadaten werden ebenfalls als Parquet geschrieben.
+Die Ergebnisse sind daher nicht unmittelbar mit dem älteren Speichervergleich oder dem geplanten
+SQLite-Metadatenlayout gleichzusetzen. Je Größe liegt ein Lauf vor; produktive parallele Leser,
+Archivwiederherstellung und neue Anschluss-/Qualitätsdimensionen benötigen eigene Abnahmen.
+
+Rohwerte: `results/n1_stream.json`; Einordnung: [Produktionsmessungen](../../docs/PERFORMANCE_ARCHITECTURE.md).

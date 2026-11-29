@@ -93,10 +93,16 @@ used. With `--db` the given database is checked first and served directly; it ca
 dialog. The starter installs the dependencies, builds the frontend, never creates or overwrites a results
 database and opens the browser. **Ctrl+C** stops the server.
 
-Data model for other tools that write results: [BACKEND_DATA_CONTRACT.md](BACKEND_DATA_CONTRACT.md)
+Data model for other tools that write results: [BACKEND_DATA_CONTRACT.md](docs/BACKEND_DATA_CONTRACT.md)
 (tables, required fields, units, validation, examples in [examples/data-contract/](examples/data-contract/)).
 
 ## What the dashboard shows
+
+**Scenario Intelligence** (`/intelligence`) adds a virtualized scenario matrix, a native-value
+asset inspector, a criticality navigator and linked map/chart investigation. The floating
+Liquid Precision navigation and UTC time dock support light/dark themes and keyboard use.
+Data granularity, optional full-summary pagination and verification limits:
+[Liquid Precision](docs/LIQUID_PRECISION.md).
 
 Loading and imports validate the existing backend contract. Critical data errors explain the affected file,
 scenario, expected/actual structure and required correction; explicit gaps remain marked warnings. When validation

@@ -1,0 +1,151 @@
+{
+  "metadata": {
+    "recorded_at": "2026-11-29T09:26:15.768270+00:00",
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "source_sha256": "685edf808b75832dea0a8556b1e761d328f47cd44587dd16e604195fd6d08f53",
+    "data": "existing synthetic fixtures through the native import/API path; isolated SQLite copies; immutable values linked locally",
+    "browser": "local Chromium, headless",
+    "interpretation": "single functional/diagnostic runs; no P95/P99, controlled before/after or target-hardware FPS claim"
+  },
+  "flow": {
+    "matrixRows": "47",
+    "sidebarPersisted": true,
+    "searchResults": 1,
+    "selectedBefore": 2,
+    "selectedAfter": 2,
+    "peakTime": "1744434000",
+    "playedTime": "1744437600",
+    "mapHref": "/network?scenario=cc0091c332ee42bcb1a43fe649c56b60-C4&comparisons=%5B%22cc0091c332ee42bcb1a43fe649c56b60-C4%22%2C%22cc0091c332ee42bcb1a43fe649c56b60-C1%22%5D&view=intelligence&element=1edc38e7da7c5afaa9bdf908d47a90743a314662adb18c648fb2bf455ab5ae2c&t=1744434000",
+    "chart": {
+      "kind": "timeSeries",
+      "elements": [
+        "1edc38e7da7c5afaa9bdf908d47a90743a314662adb18c648fb2bf455ab5ae2c",
+        "afeb070bcb4143265ca0df11aa91db5749f2fecfe6746378da3e816a8360d35a"
+      ],
+      "scenarios": [
+        "cc0091c332ee42bcb1a43fe649c56b60-C4",
+        "cc0091c332ee42bcb1a43fe649c56b60-C1"
+      ],
+      "rows": 5002
+    },
+    "facts": "Referenz der Matrix\n43,166 %\nNative zeitgleiche Änderung zu REF\n150,012 pp\nGültiges Grenzband\n— … 100 %\nGrenzübertritt im Fenster\n92,258 pp\nDauer über Grenze · Zeitraum\n72 h\nQualität\nNicht vollständig belegt",
+    "errors": [],
+    "consoleErrors": [],
+    "externalRequests": []
+  },
+  "responsive": {
+    "fullRows": "47",
+    "pageRequests": [
+      {
+        "status": 200,
+        "url": "http://127.0.0.1:8873/api/simulation/across-scenarios/cells?ids=cc0091c332ee42bcb1a43fe649c56b60-C1&over=100&over=110&over=120&warning=80&band_lower=0.9&band_upper=1.1&margin=0.02&full=true&offset=0&limit=500"
+      },
+      {
+        "status": 200,
+        "url": "http://127.0.0.1:8873/api/simulation/across-scenarios/cells?ids=cc0091c332ee42bcb1a43fe649c56b60-C2&over=100&over=110&over=120&warning=80&band_lower=0.9&band_upper=1.1&margin=0.02&full=true&offset=0&limit=500"
+      },
+      {
+        "status": 200,
+        "url": "http://127.0.0.1:8873/api/simulation/across-scenarios/cells?ids=cc0091c332ee42bcb1a43fe649c56b60-C3&over=100&over=110&over=120&warning=80&band_lower=0.9&band_upper=1.1&margin=0.02&full=true&offset=0&limit=500"
+      },
+      {
+        "status": 200,
+        "url": "http://127.0.0.1:8873/api/simulation/across-scenarios/cells?ids=cc0091c332ee42bcb1a43fe649c56b60-C4&over=100&over=110&over=120&warning=80&band_lower=0.9&band_upper=1.1&margin=0.02&full=true&offset=0&limit=500"
+      },
+      {
+        "status": 200,
+        "url": "http://127.0.0.1:8873/api/simulation/across-scenarios/cells?ids=cc0091c332ee42bcb1a43fe649c56b60-C5&over=100&over=110&over=120&warning=80&band_lower=0.9&band_upper=1.1&margin=0.02&full=true&offset=0&limit=500"
+      },
+      {
+        "status": 200,
+        "url": "http://127.0.0.1:8873/api/simulation/across-scenarios/cells?ids=cc0091c332ee42bcb1a43fe649c56b60-C6&over=100&over=110&over=120&warning=80&band_lower=0.9&band_upper=1.1&margin=0.02&full=true&offset=0&limit=500"
+      }
+    ],
+    "layers": [
+      {
+        "id": "voltage_min",
+        "rows": "40",
+        "text": "Bus 16\nSammelschiene · Area East · 345 kV\n\t\n0,978\np.u.\n!\n\t\n0,946\np.u.\n!\n\t\n0,915\np.u.\n!\n\t\n0,887\np.u.\n!\n\t\n0,965\np.u.\n!\n\t\n0,986\np.u.\n!\n\n\nBus 24\nSammelsch"
+      },
+      {
+        "id": "voltage_max",
+        "rows": "40",
+        "text": "Bus 01\nSammelschiene · Area West · 345 kV\n\t\n0,989\np.u.\n!\n\t\n1,027\np.u.\n!\n\t\n1,034\np.u.\n!\n\t\n1,027\np.u.\n!\n\t\n1,013\np.u.\n!\n\t\n1,026\np.u.\n!\n\n\nBus 02\nSammelsch"
+      },
+      {
+        "id": "duration",
+        "rows": "47",
+        "text": "Line 16 - 24\nLeitung · Area East · 345 kV\n\t\n0\nh\n!\n\t\n0\nh\n!\n\t\n0\nh\n!\n\t\n72\nh\n!\n\t\n0\nh\n!\n\t\n0\nh\n!\n\n\nLine 22 - 23\nLeitung · Area East · 345 kV\n\t\n0\nh\n!\n\t\n0\nh\n!"
+      },
+      {
+        "id": "delta",
+        "rows": "47",
+        "text": "Line 01 - 02\nLeitung · Area West · 345 kV\n\t\n47\npp\n!\n\t\n-1,3\npp\n!\n\t\n-18\npp\n!\n\t\n-0\npp\n!\n\t\n15,1\npp\n!\n\t\n-0,5\npp\n!\n\n\nLine 01 - 39\nLeitung · Area West · 345 "
+      },
+      {
+        "id": "n1",
+        "rows": "3",
+        "text": "(N-1)′ · Freischaltung\nSzenario-/Laufebene\n\t\n72/72\nfehlende Paare\n\t\n72/72\nfehlende Paare\n\t\n72/72\nfehlende Paare\n\t\n72/72\nfehlende Paare\n\t\n72/72\nfehlend"
+      },
+      {
+        "id": "islands",
+        "rows": "2",
+        "text": "Inselnetz-Hinweise\nSzenario-/Laufebene\n\t\nNicht belegt\n\t\nNicht belegt\n\t\nNicht belegt\n\t\nNicht belegt\n\t\nNicht belegt\n\t\nNicht belegt"
+      },
+      {
+        "id": "energy",
+        "rows": "2",
+        "text": "Redispatch-Energie\nSzenario-/Laufebene\n\t\n—\n\t\n—\n\t\n—\n\t\n—\n\t\n—\n\t\n—"
+      },
+      {
+        "id": "cost",
+        "rows": "2",
+        "text": "Redispatch-Kosten\nSzenario-/Laufebene\n\t\n355473.7159\n€\n\t\n311522.7673\n€\n\t\n573530.8123\n€\n\t\n1037331.0814\n€\n\t\n696859.4832\n€\n\t\n0.0000\n€"
+      },
+      {
+        "id": "quality",
+        "rows": "2",
+        "text": "Qualität & Konvergenz\nSzenario-/Laufebene\n\t\nUnbelegt\nSchritte\n!\n\t\nUnbelegt\nSchritte\n!\n\t\nUnbelegt\nSchritte\n!\n\t\nUnbelegt\nSchritte\n!\n\t\nUnbelegt\nSchritte\n"
+      }
+    ],
+    "ranking": [
+      {
+        "mode": "equipment",
+        "entries": 15
+      },
+      {
+        "mode": "scenarios",
+        "entries": 5
+      }
+    ],
+    "desktopSize": {
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    "mobileSize": {
+      "width": 390,
+      "scrollWidth": 390
+    },
+    "mobileFocus": {
+      "x": 8,
+      "y": 8,
+      "width": 374,
+      "height": 828
+    },
+    "inspector": {
+      "x": 20,
+      "y": 8,
+      "width": 362,
+      "height": 828
+    },
+    "errors": []
+  },
+  "checks": {
+    "frontend_tests_passed": 158,
+    "backend_tests_passed": 465,
+    "typecheck": "passed",
+    "eslint": "passed",
+    "production_build": "passed",
+    "mobile_filter_width_px_after_visual_fix": 307.03125
+  }
+}

@@ -1,0 +1,451 @@
+{
+  "mode": "production SVG; UI action through two animation frames; rAF intervals during interactions approximate rendering cadence, not GPU completion",
+  "samples": [
+    {
+      "action": "next_hour",
+      "ms": 178,
+      "timing": "Performance · 30.000 Betriebsmittel · 33.180 Originalformen · 3,77 MB SVG\nKarte laden: 24 ms\nSVG-Ebenen aufbauen: 339 ms\nWerte übertragen: 0 ms\nBinär dekodieren: 0 ms\nArrays zuordnen: 0 ms\nSVG aktualisieren: 0 ms\nSichtbarer Zeichenframe: 17 ms\nHover-Daten: —\nMessung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen."
+    },
+    {
+      "action": "next_hour",
+      "ms": 138,
+      "timing": "Performance · 30.000 Betriebsmittel · 33.180 Originalformen · 3,77 MB SVG\nKarte laden: 24 ms\nSVG-Ebenen aufbauen: 339 ms\nWerte übertragen: 0 ms\nBinär dekodieren: 0 ms\nArrays zuordnen: 0 ms\nSVG aktualisieren: 0 ms\nSichtbarer Zeichenframe: 36 ms\nHover-Daten: —\nMessung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen."
+    },
+    {
+      "action": "next_hour",
+      "ms": 123,
+      "timing": "Performance · 30.000 Betriebsmittel · 33.180 Originalformen · 3,77 MB SVG\nKarte laden: 24 ms\nSVG-Ebenen aufbauen: 339 ms\nWerte übertragen: 0 ms\nBinär dekodieren: 0 ms\nArrays zuordnen: 0 ms\nSVG aktualisieren: 0 ms\nSichtbarer Zeichenframe: 36 ms\nHover-Daten: —\nMessung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen."
+    },
+    {
+      "action": "next_hour",
+      "ms": 141,
+      "timing": "Performance · 30.000 Betriebsmittel · 33.180 Originalformen · 3,77 MB SVG\nKarte laden: 24 ms\nSVG-Ebenen aufbauen: 339 ms\nWerte übertragen: 0 ms\nBinär dekodieren: 0 ms\nArrays zuordnen: 0 ms\nSVG aktualisieren: 0 ms\nSichtbarer Zeichenframe: 36 ms\nHover-Daten: —\nMessung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen."
+    },
+    {
+      "action": "next_hour",
+      "ms": 125,
+      "timing": "Performance · 30.000 Betriebsmittel · 33.180 Originalformen · 3,77 MB SVG\nKarte laden: 24 ms\nSVG-Ebenen aufbauen: 339 ms\nWerte übertragen: 0 ms\nBinär dekodieren: 0 ms\nArrays zuordnen: 0 ms\nSVG aktualisieren: 0 ms\nSichtbarer Zeichenframe: 36 ms\nHover-Daten: —\nMessung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen."
+    },
+    {
+      "action": "next_hour",
+      "ms": 125,
+      "timing": "Performance · 30.000 Betriebsmittel · 33.180 Originalformen · 3,77 MB SVG\nKarte laden: 24 ms\nSVG-Ebenen aufbauen: 339 ms\nWerte übertragen: 0 ms\nBinär dekodieren: 0 ms\nArrays zuordnen: 0 ms\nSVG aktualisieren: 0 ms\nSichtbarer Zeichenframe: 36 ms\nHover-Daten: —\nMessung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen."
+    },
+    {
+      "action": "next_hour",
+      "ms": 125,
+      "timing": "Performance · 30.000 Betriebsmittel · 33.180 Originalformen · 3,77 MB SVG\nKarte laden: 24 ms\nSVG-Ebenen aufbauen: 339 ms\nWerte übertragen: 0 ms\nBinär dekodieren: 0 ms\nArrays zuordnen: 0 ms\nSVG aktualisieren: 0 ms\nSichtbarer Zeichenframe: 36 ms\nHover-Daten: —\nMessung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen."
+    },
+    {
+      "action": "next_hour",
+      "ms": 125,
+      "timing": "Performance · 30.000 Betriebsmittel · 33.180 Originalformen · 3,77 MB SVG\nKarte laden: 24 ms\nSVG-Ebenen aufbauen: 339 ms\nWerte übertragen: 0 ms\nBinär dekodieren: 0 ms\nArrays zuordnen: 0 ms\nSVG aktualisieren: 0 ms\nSichtbarer Zeichenframe: 37 ms\nHover-Daten: —\nMessung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen."
+    }
+  ],
+  "filterReusedValues": true,
+  "selectedTime": "2025-11-01T09:00",
+  "scenario": "45076ad79ac84d63813965fba56a98e2-C1",
+  "resources": [
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/network/at-time?t=1738220400",
+      "ms": 13.699999999953434,
+      "wireBytes": 69747,
+      "decodedBytes": 425170,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/network/at-time?t=1738224000",
+      "ms": 10.200000000186265,
+      "wireBytes": 69719,
+      "decodedBytes": 425158,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/network/at-time?t=1738227600",
+      "ms": 16.700000000186265,
+      "wireBytes": 69863,
+      "decodedBytes": 425198,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/maps/stress-30000/block?scenario=45076ad79ac84d63813965fba56a98e2-C1&t=1738238400&steps=12&known_layout=768c50d9245c43c083e0e44e3157bc9a",
+      "ms": 123,
+      "wireBytes": 62974,
+      "decodedBytes": 3601040,
+      "server": [
+        {
+          "name": "metadata",
+          "ms": 0.578
+        },
+        {
+          "name": "query",
+          "ms": 66.077
+        },
+        {
+          "name": "mapping",
+          "ms": 13.812
+        },
+        {
+          "name": "serialization",
+          "ms": 0.227
+        },
+        {
+          "name": "state_flags",
+          "ms": 33.156
+        },
+        {
+          "name": "block",
+          "ms": 116.19
+        },
+        {
+          "name": "gzip",
+          "ms": 3.092
+        }
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/network/at-time?t=1738231200",
+      "ms": 9.600000000093132,
+      "wireBytes": 69763,
+      "decodedBytes": 425098,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/network/at-time?t=1738234800",
+      "ms": 9.899999999906868,
+      "wireBytes": 69719,
+      "decodedBytes": 425279,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/network/at-time?t=1738238400",
+      "ms": 9.799999999813735,
+      "wireBytes": 69789,
+      "decodedBytes": 425235,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/network/at-time?t=1738242000",
+      "ms": 9.900000000139698,
+      "wireBytes": 69719,
+      "decodedBytes": 425177,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/network/at-time?t=1738245600",
+      "ms": 9.699999999953434,
+      "wireBytes": 69651,
+      "decodedBytes": 425175,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/maps/stress-30000/block?scenario=45076ad79ac84d63813965fba56a98e2-C1&t=1739588400&steps=12&known_layout=768c50d9245c43c083e0e44e3157bc9a",
+      "ms": 41.5999999998603,
+      "wireBytes": 0,
+      "decodedBytes": 0,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/network/at-time?t=1739588400",
+      "ms": 41.4000000001397,
+      "wireBytes": 0,
+      "decodedBytes": 0,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/maps/stress-30000/block?scenario=45076ad79ac84d63813965fba56a98e2-C1&t=1746889200&steps=12&known_layout=768c50d9245c43c083e0e44e3157bc9a",
+      "ms": 32.699999999953434,
+      "wireBytes": 0,
+      "decodedBytes": 0,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/network/at-time?t=1746889200",
+      "ms": 32.5999999998603,
+      "wireBytes": 0,
+      "decodedBytes": 0,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/maps/stress-30000/block?scenario=45076ad79ac84d63813965fba56a98e2-C1&t=1754910000&steps=12&known_layout=768c50d9245c43c083e0e44e3157bc9a",
+      "ms": 29.9000000001397,
+      "wireBytes": 0,
+      "decodedBytes": 0,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/network/at-time?t=1754910000",
+      "ms": 29.699999999953434,
+      "wireBytes": 0,
+      "decodedBytes": 0,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/maps/stress-30000/block?scenario=45076ad79ac84d63813965fba56a98e2-C1&t=1761987600&steps=12&known_layout=768c50d9245c43c083e0e44e3157bc9a",
+      "ms": 1006,
+      "wireBytes": 55807,
+      "decodedBytes": 3601040,
+      "server": [
+        {
+          "name": "metadata",
+          "ms": 1.785
+        },
+        {
+          "name": "query",
+          "ms": 417.712
+        },
+        {
+          "name": "mapping",
+          "ms": 36.395
+        },
+        {
+          "name": "serialization",
+          "ms": 2.429
+        },
+        {
+          "name": "state_flags",
+          "ms": 507.361
+        },
+        {
+          "name": "block",
+          "ms": 969.028
+        },
+        {
+          "name": "gzip",
+          "ms": 3.577
+        }
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/network/at-time?t=1761987600",
+      "ms": 462.30000000004657,
+      "wireBytes": 69634,
+      "decodedBytes": 425212,
+      "server": []
+    },
+    {
+      "url": "http://127.0.0.1:8873/api/simulation/maps/stress-30000/block?scenario=45076ad79ac84d63813965fba56a98e2-C1&t=1761998400&steps=12&known_layout=768c50d9245c43c083e0e44e3157bc9a",
+      "ms": 105.69999999995343,
+      "wireBytes": 56568,
+      "decodedBytes": 3601040,
+      "server": [
+        {
+          "name": "metadata",
+          "ms": 0.526
+        },
+        {
+          "name": "query",
+          "ms": 56.314
+        },
+        {
+          "name": "mapping",
+          "ms": 11.769
+        },
+        {
+          "name": "serialization",
+          "ms": 0.198
+        },
+        {
+          "name": "state_flags",
+          "ms": 27.602
+        },
+        {
+          "name": "block",
+          "ms": 98.6
+        },
+        {
+          "name": "gzip",
+          "ms": 2.994
+        }
+      ]
+    }
+  ],
+  "frameIntervals": [
+    16.599999999998545,
+    16.700000000000728,
+    16.700000000000728,
+    33.29999999999927,
+    16.700000000000728,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    50,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    33.29999999999927,
+    16.400000000001455,
+    17,
+    16.700000000000728,
+    16.700000000000728,
+    16.599999999998545,
+    16.599999999998545,
+    33.30000000000291,
+    16.69999999999709,
+    16.700000000000728,
+    16.700000000000728,
+    15.599999999998545,
+    17,
+    17.400000000001455,
+    16.700000000000728,
+    33.20000000000073,
+    16.799999999999272,
+    16.599999999998545,
+    16.700000000000728,
+    16.599999999998545,
+    16.80000000000291,
+    16.599999999998545,
+    33.29999999999927,
+    16.600000000002183,
+    16.799999999999272,
+    16.700000000000728,
+    16.299999999999272,
+    16.899999999997817,
+    16.80000000000291,
+    33.29999999999927,
+    16.299999999999272,
+    17,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.599999999998545,
+    33.400000000001455,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.700000000000728,
+    16.599999999998545,
+    16.600000000002183,
+    16.69999999999709,
+    16.700000000000728,
+    16.600000000002183,
+    50.099999999998545,
+    16.599999999998545,
+    16.80000000000291,
+    16.5,
+    16.69999999999709,
+    16.5,
+    16.900000000001455,
+    16.599999999998545,
+    16.100000000002183,
+    17.299999999999272,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.700000000000728,
+    16.599999999998545,
+    16.600000000002183,
+    16.799999999999272,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.200000000000728,
+    17.099999999998545,
+    16.700000000000728,
+    16.700000000000728,
+    16.5,
+    16.799999999999272,
+    16.599999999998545,
+    16.600000000002183,
+    16.799999999999272,
+    16.599999999998545,
+    15.700000000000728,
+    17.5,
+    16.799999999999272,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.600000000002183,
+    16.799999999999272,
+    16.599999999998545,
+    16.700000000000728,
+    16.700000000000728,
+    16.299999999999272,
+    16.900000000001455,
+    16.799999999999272,
+    16.399999999997817,
+    16.700000000000728,
+    16.799999999999272,
+    16.700000000000728,
+    16.700000000000728,
+    16.700000000000728,
+    16.599999999998545,
+    16.299999999999272,
+    17.100000000002183,
+    16.599999999998545,
+    16.600000000002183,
+    16.69999999999709,
+    16.700000000000728,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.600000000002183,
+    16.69999999999709,
+    16.600000000002183,
+    16.700000000000728,
+    16.099999999998545,
+    17.299999999999272,
+    16.600000000002183,
+    16.799999999999272,
+    16.399999999997817,
+    16.600000000002183,
+    16.700000000000728,
+    17,
+    16.599999999998545,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728,
+    16.700000000000728,
+    16.700000000000728,
+    16.399999999997817,
+    16.900000000001455,
+    16.700000000000728,
+    16.700000000000728,
+    16.599999999998545,
+    16.700000000000728
+  ],
+  "errors": [],
+  "consoleErrors": [],
+  "browser": {
+    "before": {
+      "Nodes": 774395,
+      "LayoutDuration": 0,
+      "RecalcStyleDuration": 0,
+      "ScriptDuration": 0,
+      "TaskDuration": 4e-06,
+      "JSHeapUsedSize": 110115828,
+      "JSHeapTotalSize": 158253056
+    },
+    "after": {
+      "Nodes": 320016,
+      "LayoutDuration": 0.022937,
+      "RecalcStyleDuration": 0.063385,
+      "ScriptDuration": 0.097121,
+      "TaskDuration": 1.476774,
+      "JSHeapUsedSize": 60407152,
+      "JSHeapTotalSize": 139083776
+    }
+  },
+  "finalTiming": "Performance · 30.000 Betriebsmittel · 33.180 Originalformen · 3,77 MB SVG\nKarte laden: 24 ms\nSVG-Ebenen aufbauen: 339 ms\nWerte übertragen: 1.007 ms\nBinär dekodieren: 0 ms\nArrays zuordnen: 0 ms\nSVG aktualisieren: 0 ms\nSichtbarer Zeichenframe: 26 ms\nHover-Daten: —\nMessung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen.",
+  "alerts": [],
+  "conditions": "2026-11-29; rebuilt frontend; isolated SQLite copy; local server; no Rust/Python benchmark process; normal OS load and file cache uncontrolled; one interaction sequence"
+}

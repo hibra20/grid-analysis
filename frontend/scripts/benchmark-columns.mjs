@@ -1,4 +1,4 @@
-// Node/V8 decoding only. Browser fetch, rendering and Arrow IPC decoding are measured separately.
+// Node/V8 decoding only; excludes browser fetch, rendering and Arrow IPC decoding.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { decodeColumns } from '../src/util/columnar.ts';

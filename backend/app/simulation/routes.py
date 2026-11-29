@@ -429,6 +429,8 @@ def across_index(analysis: str | None = Query(None, max_length=200), db=Depends(
 # Bound retained JSON independently of the number of assets and requested threshold combinations.
 _decode_cells = partial(from_json, cache_strings='keys')
 _cells_json = TTLCache(max_entries=64, ttl_seconds=600, max_bytes=64 * 1024 * 1024)
+_full_cells = TTLCache(max_entries=4, ttl_seconds=600, max_bytes=128*1024*1024,
+                      size_of=lambda cells: 2048+2048*(len(cells['lines'])+len(cells['buses'])) if cells else 0)
 
 
 class Relevance(BaseModel):
@@ -437,10 +439,15 @@ class Relevance(BaseModel):
     band_lower: float = 0.9
     band_upper: float = 1.1
     margin: float = 0.02
+    full: bool = False
+    offset: int = Field(0, ge=0)
+    limit: int = Field(500, ge=1, le=1000)
 
     def response(self, request, store, ids, limits, *, batch, span=None):
         band = (self.band_lower, self.band_upper)
         ids = tuple(dict.fromkeys(ids))
+        if self.full and len(ids)>2:
+            raise HTTPException(422, 'Full summary pages support at most two scenarios per request.')
         marks = ','.join('?' for _ in ids)
         owners = store.db.execute(f'SELECT DISTINCT analysis_id FROM pf_scenarios WHERE id IN ({marks})', ids)
         for (owner,) in owners:
@@ -449,7 +456,8 @@ class Relevance(BaseModel):
         # preferences to the application's normal compression middleware.
         compress = _accepts_gzip(request)
         limits = tuple(limits)
-        key = (store.path, database_revision(store.db), ids, limits, self.warning, band, self.margin, batch, compress, span)
+        key = (store.path, database_revision(store.db), ids, limits, self.warning, band, self.margin, batch, compress, span,
+               self.full, self.offset if self.full else None, self.limit if self.full else None)
 
         tag = _revision_etag(("evaluation-v2", key))
         headers = {"ETag": tag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
@@ -459,13 +467,30 @@ class Relevance(BaseModel):
         def render():
             nominal = {}
             result = {}
+            def select(cells):
+                if cells is None or not self.full:
+                    return across.relevant_cells(cells, self.warning, band, self.margin)
+                lines,buses=cells['lines'],cells['buses']
+                stop=self.offset+self.limit
+                # Stable source order is shared by every page of this immutable summary.
+                return {**cells,'lines':lines[self.offset:stop],'buses':buses[self.offset:stop],
+                        'page':{'offset':self.offset,'limit':self.limit,'lines':len(lines),'buses':len(buses),
+                                'next':stop if stop<max(len(lines),len(buses)) else None}}
             for scenario in ids:
+                if self.full:
+                    def read_complete(scenario=scenario):
+                        native=None if span else across._prepared_cells(store.db,scenario,limits,decode=_decode_cells)
+                        native=native if native is not None else across._scenario_cells(store,scenario,limits,span=span)
+                        return across._with_nominal_kv(store.db,scenario,native)
+                    complete=_full_cells.get_or_compute((store.path,database_revision(store.db),scenario,limits,span),read_complete)
+                    result[scenario]=select(complete)
+                    continue
                 prepared = None if span else across._prepared_cells(store.db, scenario, limits, decode=_decode_cells)
                 if prepared is None:
                     cells = across.scenario_cells(store, scenario, limits, span)
-                    result[scenario] = across.relevant_cells(cells, self.warning, band, self.margin)
+                    result[scenario] = select(cells)
                 else:
-                    listed = across.relevant_cells(prepared, self.warning, band, self.margin)
+                    listed = select(prepared)
                     result[scenario] = across._with_nominal_kv(store.db, scenario, listed, nominal)
             payload = {"cells": result} if batch else result[ids[0]]
             if payload is None:

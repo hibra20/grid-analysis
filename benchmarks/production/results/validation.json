@@ -1,0 +1,22 @@
+{
+  "date": "2026-11-29",
+  "backend": {
+    "command": "cd backend && .venv/bin/python -m pytest -q",
+    "passed": 462,
+    "seconds": 53.64,
+    "warnings": [
+      "Starlette TestClient httpx deprecation"
+    ]
+  },
+  "frontend": {
+    "command": "cd frontend && npm run check",
+    "passed": 145,
+    "typecheck": true,
+    "eslint": true,
+    "production_build": true
+  },
+  "source_checks": [
+    "Ruff passed",
+    "git diff --check passed"
+  ]
+}
