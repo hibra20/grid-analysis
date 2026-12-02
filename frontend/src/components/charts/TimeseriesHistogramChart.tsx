@@ -96,7 +96,7 @@ export default function TimeseriesHistogramChart({
           mode === 'percent' ? formatChartPercent(Number(value)) : formatChartValue(value)
         ),
       },
-      grid: { left: Y_AXIS_GRID_LEFT, right: DATA_ZOOM_Y_GRID_RIGHT, top: 24, bottom: 84, containLabel: true },
+      grid: { left: Y_AXIS_GRID_LEFT, right: DATA_ZOOM_Y_GRID_RIGHT, top: 24, bottom: 84, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
       xAxis: {
         type: 'category' as const,
         data: labels,

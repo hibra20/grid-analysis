@@ -211,7 +211,7 @@ export default function EquipmentInspector({
         borderColor: theme.tooltipBorder,
         textStyle: { color: theme.text, fontSize: 11 },
       },
-      grid: { left: 8, right: 10, top: 32, bottom: 38, containLabel: true },
+      grid: { left: 8, right: 10, top: 32, bottom: 38, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
       xAxis: {
         type: "time",
         axisLabel: { color: theme.mutedText, fontSize: 9 },

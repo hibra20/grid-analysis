@@ -103,7 +103,7 @@ export default function HistogramCombinedChart({
         top: 0,
         type: 'scroll' as const,
       },
-      grid: { left: Y_AXIS_GRID_LEFT, right: DATA_ZOOM_Y_GRID_RIGHT, top: 34, bottom: 84, containLabel: true },
+      grid: { left: Y_AXIS_GRID_LEFT, right: DATA_ZOOM_Y_GRID_RIGHT, top: 34, bottom: 84, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
       xAxis: {
         type: 'category' as const,
         data: labels,

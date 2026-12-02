@@ -79,7 +79,7 @@ export default function ExceedanceChart({ data, ...yScale }: Props & YAxisScaleP
       textStyle: { color: theme.mutedText },
       data: ['Duration above threshold', 'Maximum value'],
     },
-    grid: { left: 56, right: DATA_ZOOM_Y_GRID_RIGHT, top: 48, bottom: chartDays.length > 6 ? 66 : 44, containLabel: true },
+    grid: { left: 56, right: DATA_ZOOM_Y_GRID_RIGHT, top: 48, bottom: chartDays.length > 6 ? 66 : 44, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
     xAxis: {
       type: 'category',
       data: chartDays.map((d) => d.day),

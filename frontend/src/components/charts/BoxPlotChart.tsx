@@ -107,7 +107,7 @@ export default function BoxPlotChart({ data, ...yScale }: Props & YAxisScaleProp
       iconStyle: { borderColor: theme.mutedText },
       right: 20,
     },
-    grid: { left: Y_AXIS_GRID_LEFT, right: DATA_ZOOM_Y_GRID_RIGHT, top: 42, bottom: 72, containLabel: true },
+    grid: { left: Y_AXIS_GRID_LEFT, right: DATA_ZOOM_Y_GRID_RIGHT, top: 42, bottom: 72, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
     xAxis: {
       type: 'category',
       data: categories,

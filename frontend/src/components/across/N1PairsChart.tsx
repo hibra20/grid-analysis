@@ -135,7 +135,7 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
       backgroundColor: 'transparent',
       tooltip: { trigger: 'item', backgroundColor: theme.tooltipBg, borderColor: theme.tooltipBorder, textStyle: { color: theme.text, fontSize: 12 },
         formatter: (p: { dataIndex: number }) => tip(rows[p.dataIndex], sweep, before) },
-      grid: { left: 8, right: 70, top: 24, bottom: 30, containLabel: true },
+      grid: { left: 8, right: 70, top: 24, bottom: 30, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
       xAxis: { type: 'value', min: 0, max: Math.ceil(maxValue / 10) * 10, axisLabel: { color: theme.mutedText, fontSize: 10, formatter: '{value} %' },
         splitLine: { lineStyle: { color: theme.grid } } },
       yAxis: { type: 'category', data: labels, axisLabel: { color: theme.text, fontSize: 11 }, axisTick: { show: false },

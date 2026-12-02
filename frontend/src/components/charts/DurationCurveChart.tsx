@@ -76,7 +76,7 @@ export default function DurationCurveChart({ data, series, ...yScale }: Props & 
     legend: multi
       ? { top: 6, textStyle: { color: theme.mutedText }, type: 'scroll' }
       : undefined,
-    grid: { left: Y_AXIS_GRID_LEFT, right: DATA_ZOOM_Y_GRID_RIGHT, top: multi ? 56 : 42, bottom: 54, containLabel: true },
+    grid: { left: Y_AXIS_GRID_LEFT, right: DATA_ZOOM_Y_GRID_RIGHT, top: multi ? 56 : 42, bottom: 54, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
     xAxis: {
       type: 'value',
       name: 'Exceedance duration (%)',

@@ -116,7 +116,7 @@ export default memo(function DistributionCharts({ scenarioIds }: { scenarioIds: 
         `<strong>${escapeHtml(view.axis)}: ${escapeHtml(items[0]?.axisValueLabel ?? '')}</strong><br/>` + items.map((item) =>
           `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${item.color}"></span> ${escapeHtml(item.seriesName)}: <strong>${item.value === null ? 'no value' : fmtHours(item.value)}</strong>`).join('<br/>'),
     },
-    grid: { left: 8, right: 16, top: 80, bottom: 36, containLabel: true },
+    grid: { left: 8, right: 16, top: 80, bottom: 36, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
     xAxis: {
       type: 'category', data: view.labels, name: view.axis, nameLocation: 'middle', nameGap: 26,
       axisLabel: { color: theme.mutedText, fontSize: 10 }, axisLine: { lineStyle: { color: theme.axis } },

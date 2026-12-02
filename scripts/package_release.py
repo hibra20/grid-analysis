@@ -157,6 +157,8 @@ def run_quality(root=ROOT):
                 "-m",
                 "ruff",
                 "check",
+                "--config",
+                "pyproject.toml",
                 "app",
                 "tests",
                 "../scripts",

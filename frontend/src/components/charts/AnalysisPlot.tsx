@@ -38,7 +38,7 @@ export default function AnalysisPlot({ panel, config, onPick }: { panel: ChartPa
           return Object.entries(r).filter(([k,v])=>!Array.isArray(v)&&v!==undefined&&!['bin','source_index'].includes(k)&&!/^q[0-6]$/.test(k))
             .slice(0,24).map(([k,v])=>`${escapeHtml(k)}: <b>${escapeHtml(fmt(v))}</b>`).join('<br/>');
         }},
-      grid:{left:18,right:32,top:52,bottom:70,containLabel:true},
+      grid:{left:18,right:32,top:52,bottom:70,outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const},
       legend:{type:'scroll',top:0,textStyle:{color:theme.text}},
       xAxis:{type:'value',name:panel.x_label,nameLocation:'middle',nameGap:38,axisLabel:{color:theme.mutedText},splitLine:{lineStyle:{color:theme.grid}}},
       yAxis:{type:'value',name:panel.y_label,nameTextStyle:{color:theme.mutedText},axisLabel:{color:theme.mutedText},splitLine:{lineStyle:{color:theme.grid}}},

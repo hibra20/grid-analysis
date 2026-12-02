@@ -55,7 +55,7 @@ export default function RedispatchProfile({ revision }: { revision: number }) {
     title: { text: title, left: 0, textStyle: { color: theme.text, fontSize: 12, fontWeight: 600 } },
     legend: { top: 30, type: 'scroll', textStyle: { color: theme.text, fontSize: 11 } },
     tooltip: { trigger: 'axis', valueFormatter: (value: number | null) => (value === null || value === undefined ? 'no delivery' : euro.format(value)) },
-    grid: { left: 8, right: 16, top: 80, bottom: 28, containLabel: true },
+    grid: { left: 8, right: 16, top: 80, bottom: 28, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
     xAxis: { type: 'category', data: buckets, axisLabel: { color: theme.mutedText, fontSize: 10 } },
     yAxis: { type: 'value', name: 'EUR', axisLabel: { color: theme.mutedText, fontSize: 10 }, splitLine: { lineStyle: { color: theme.grid } } },
     series: series.map((s) => ({

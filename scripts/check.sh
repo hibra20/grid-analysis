@@ -3,7 +3,7 @@
 set -euo pipefail
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$project_dir/backend"
-.venv/bin/ruff check app tests ../scripts ../powerfactory
+.venv/bin/ruff check --config pyproject.toml app tests ../scripts ../powerfactory
 .venv/bin/python -m pytest -q
 cd "$project_dir/frontend"
 npm run check

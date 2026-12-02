@@ -55,7 +55,7 @@ export default function GroupedBars({ rows, scenarios, valueOf, format, unit, ma
           return `<strong>${escapeHtml(row.name)}</strong><br/>${lines.join('<br/>')}`;
         },
       },
-      grid: { left: 8, right: 56, top: 34, bottom: 24, containLabel: true },
+      grid: { left: 8, right: 56, top: 34, bottom: 24, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
       xAxis: {
         type: 'value', min: min === undefined ? undefined : min - origin, max: max === undefined ? undefined : max - origin,
         axisLabel: { color: theme.mutedText, fontSize: 10, formatter: (v: number) => compact(format(v + origin)) },

@@ -119,7 +119,7 @@ export function LoadingRangeChart({ lines, scenarios, top = TOP }: { lines: Line
           ].join('<br/>');
         },
       },
-      grid: { left: 8, right: 64 + ZOOM_SPACE, top: 8, bottom: 24 + ZOOM_SPACE, containLabel: true },
+      grid: { left: 8, right: 64 + ZOOM_SPACE, top: 8, bottom: 24 + ZOOM_SPACE, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
       xAxis: xValue(theme, ' %', { min: 0, max }),
       yAxis: yCategory(theme, names),
       // Zoomable on both axes: sliders below (loading) and on the right (equipment), drag inside the chart to move,
@@ -190,7 +190,7 @@ export function DeltaChart({ lines, scenarios, top = TOP }: { lines: LineStats[]
           ].join('<br/>');
         },
       },
-      grid: { left: 8, right: 56, top: 8, bottom: 24, containLabel: true },
+      grid: { left: 8, right: 56, top: 8, bottom: 24, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
       xAxis: xValue(theme, '', { min: -limit, max: limit, axisLabel: { color: theme.mutedText, fontSize: 10, formatter: (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)}` }, name: 'pp', nameLocation: 'end', nameTextStyle: { color: theme.mutedText } }),
       yAxis: yCategory(theme, names, true),
       series: [{
@@ -273,7 +273,7 @@ export function LodfChart({ lines, scenarios, hasLodf }: { lines: LineStats[]; s
           ].join('<br/>');
         },
       },
-      grid: { left: 8, right: 16 + ZOOM_SPACE, top: 30, bottom: 36 + ZOOM_SPACE, containLabel: true },
+      grid: { left: 8, right: 16 + ZOOM_SPACE, top: 30, bottom: 36 + ZOOM_SPACE, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
       // Zoom on both axes: sliders, or Ctrl + mouse wheel inside the plot; drag inside to move.
       dataZoom: [
         { type: 'inside' as const, xAxisIndex: 0, filterMode: 'none' as const, zoomOnMouseWheel: 'ctrl' as const, moveOnMouseWheel: false },
@@ -341,7 +341,7 @@ export function LodfBarsChart({ lines, scenarios, hasLodf }: { lines: LineStats[
           ].join('<br/>');
         },
       },
-      grid: { left: 8, right: 56 + ZOOM_SPACE, top: 8, bottom: 24, containLabel: true },
+      grid: { left: 8, right: 56 + ZOOM_SPACE, top: 8, bottom: 24, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
       xAxis: xValue(theme, '', {
         min: -limit, max: limit, name: 'LODF', nameLocation: 'end', nameTextStyle: { color: theme.mutedText },
         axisLabel: { color: theme.mutedText, fontSize: 10, hideOverlap: true, formatter: (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100) / 100}` },

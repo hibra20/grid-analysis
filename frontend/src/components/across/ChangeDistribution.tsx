@@ -52,7 +52,7 @@ export default memo(function ChangeDistribution({ scenarioIds }: { scenarioIds: 
     title: { text: title, left: 0, textStyle: { color: theme.text, fontSize: 12, fontWeight: 600 } },
     legend: { top: 30, type: 'scroll', textStyle: { color: theme.text, fontSize: 11 } },
     tooltip: { trigger: 'axis', valueFormatter: (value: number) => hours(value) },
-    grid: { left: 8, right: 16, top: 80, bottom: 36, containLabel: true },
+    grid: { left: 8, right: 16, top: 80, bottom: 36, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
     xAxis: { type: 'category', data: labels, name: axis, nameLocation: 'middle', nameGap: 26, axisLabel: { color: theme.mutedText, fontSize: 10 } },
     yAxis: { type: 'value', name: 'element-hours (h)', nameTextStyle: { color: theme.mutedText, align: 'left' }, axisLabel: { color: theme.mutedText, fontSize: 10 }, splitLine: { lineStyle: { color: theme.grid } } },
   });

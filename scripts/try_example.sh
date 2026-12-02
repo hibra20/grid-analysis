@@ -13,7 +13,7 @@ if [[ "${1:-}" == "--fresh" ]]; then
 fi
 command -v uv >/dev/null || { echo 'uv is missing. Please install uv first.' >&2; exit 1; }
 cd "$project_dir/backend"
-uv sync --frozen --extra dev --python 3.12
+env -u VIRTUAL_ENV uv sync --frozen --extra dev --python 3.12
 if [[ ! -f "$db" ]]; then
   echo "Building the IEEE 39-bus example (about 20 s) ..."
   .venv/bin/python -m tests.ieee39 --db "$db"

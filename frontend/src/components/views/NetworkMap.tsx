@@ -1,5 +1,5 @@
 import { sanitizeSvg } from '../../util/sanitizeSvg';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import api from '../../api/client';
 import { MapBlockCache } from '../../util/mapBlocks';
 import { LOADING_LIMITS } from '../../config/loadingBands';
@@ -257,14 +257,15 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     return () => controller.abort();
   }, [name, analysis, mapKey,recordTiming]);
 
-  const blocks = useMemo(() => new MapBlockCache(async (scenario, time, knownLayout, signal) => {
+  const blockContext = useMemo(() => ({ key: mapKey, cache: new MapBlockCache(async (scenario, time, knownLayout, signal) => {
     const { data } = await api.get<ArrayBuffer>(`/maps/${encodeURIComponent(name ?? '')}/block`, {
       signal, responseType: 'arraybuffer', headers: { Accept: 'application/vnd.gridlens.columns.v1' },
       params: { scenario, t: time, steps: 12, known_layout: knownLayout },
     });
     return data;
   // A new analysis, database revision or mapping has another numerical context.
-  }), [name, mapKey]);
+  }) }), [name, mapKey]);
+  const blocks = blockContext.cache;
   useEffect(() => () => blocks.clear(), [blocks]);
   const matchedCount = map?.key === mapKey ? map.match.counts.matched : null;
   const hasResults = scenarioId !== null && t !== null;
@@ -353,6 +354,9 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     if(scene&&area)move(scene.detail(area.clientWidth,area.clientHeight,selectedElementId?elementIndex.get(selectedElementId):undefined));
   };
 
+  const initialSelectionIndex = useEffectEvent(() => selectedElementId ? elementIndex.get(selectedElementId) : undefined);
+  const wheelZoom = useEffectEvent((px: number, py: number, factor: number) => zoomAt(px, py, factor));
+
   useLayoutEffect(() => {
     const started=performance.now();
     const target = host.current;
@@ -369,7 +373,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     view.current = { x: 0, y: 0, k: 1 };
     const area=frame.current;
     if(viewport.current&&area&&drawing&&drawing!=='invalid'&&drawing.paints.length>2000&&readParam('overview')!=='1')
-      view.current=viewport.current.detail(area.clientWidth,area.clientHeight,selectedElementId?elementIndex.get(selectedElementId):undefined);
+      view.current=viewport.current.detail(area.clientWidth,area.clientHeight,initialSelectionIndex());
     apply();
     if(drawing&&drawing!=='invalid')recordTiming({buildMs:performance.now()-started,shapes:drawing.paints.reduce((n,p)=>n+p.all.length,0)});
     let width=area?.clientWidth??0,height=area?.clientHeight??0;
@@ -545,7 +549,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
       event.preventDefault();
       const box = element.getBoundingClientRect();
       const step = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-      zoomAt(event.clientX - box.left, event.clientY - box.top, Math.exp(-step * (event.ctrlKey ? 0.01 : 0.0015)));
+      wheelZoom(event.clientX - box.left, event.clientY - box.top, Math.exp(-step * (event.ctrlKey ? 0.01 : 0.0015)));
     };
     element.addEventListener('wheel', wheel, { passive: false });
     return () => element.removeEventListener('wheel', wheel);

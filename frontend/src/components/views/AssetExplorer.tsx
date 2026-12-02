@@ -139,7 +139,7 @@ export default memo(function AssetExplorer({ items, defaultId, codes, requested 
       backgroundColor: 'transparent', textStyle: { color: theme.mutedText, fontSize: 11 },
       legend: { top: 0, textStyle: { color: theme.text, fontSize: 11 } },
       tooltip: { trigger: 'axis', backgroundColor: theme.tooltipBg, borderColor: theme.tooltipBorder, textStyle: { color: theme.text, fontSize: 12 } },
-      grid: { left: 8, right: 16, top: 30, bottom: 44, containLabel: true },
+      grid: { left: 8, right: 16, top: 30, bottom: 44, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
       dataZoom: [{ type: 'inside' }, { type: 'slider', height: 14, bottom: 6 }],
       xAxis: { type: 'time', axisLabel: { color: theme.mutedText, fontSize: 10 }, axisLine: { lineStyle: { color: theme.axis } } },
       yAxis: { type: 'value', scale: true, axisLabel: { color: theme.mutedText, fontSize: 10 }, splitLine: { lineStyle: { color: theme.grid } } },

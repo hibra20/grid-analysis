@@ -342,7 +342,7 @@ export default function TimeseriesChart({
             : Math.max(sortedThresholds.length > 0 ? 58 : 40, DATA_ZOOM_Y_GRID_RIGHT),
           top: 60,
           bottom: 72,
-          containLabel: true,
+          outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const,
         },
         xAxis: {
           type: 'time' as const,

@@ -88,7 +88,7 @@ export default function CorrelationChart({ data, ...yScale }: Props & YAxisScale
           },
         }
       : {}),
-    grid: { left: Y_AXIS_GRID_LEFT, right: DATA_ZOOM_Y_GRID_RIGHT, top: withZ ? 68 : 36, bottom: 74, containLabel: true },
+    grid: { left: Y_AXIS_GRID_LEFT, right: DATA_ZOOM_Y_GRID_RIGHT, top: withZ ? 68 : 36, bottom: 74, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
     xAxis: {
       type: 'value',
       // A scatter's X range should fit the actual data, not always include

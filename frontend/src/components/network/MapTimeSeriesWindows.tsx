@@ -185,7 +185,7 @@ function MapPlotChart({ panel, color }: { panel: ChartPanel; color: string }) {
       textStyle: { color: theme.text },
       tooltip: { trigger: 'axis' as const, confine: true, backgroundColor: theme.tooltipBg, borderColor: theme.tooltipBorder, textStyle: { color: theme.text } },
       legend: { type: 'scroll' as const, top: 0, textStyle: { color: theme.text, fontSize: 10 } },
-      grid: { left: 12, right: 18, top: 38, bottom: 42, containLabel: true },
+      grid: { left: 12, right: 18, top: 38, bottom: 42, outerBoundsMode: 'same' as const, outerBoundsContain: 'axisLabel' as const },
       xAxis: { type: 'time' as const, axisLabel: { color: theme.mutedText, fontSize: 10 }, axisLine: { lineStyle: { color: theme.axis } } },
       yAxis: { type: 'value' as const, scale: true, name: panel.unit, nameTextStyle: { color: theme.mutedText }, axisLabel: { color: theme.mutedText, fontSize: 10 }, splitLine: { lineStyle: { color: theme.grid } } },
       dataZoom: [{ type: 'inside' as const, xAxisIndex: 0 }, { type: 'slider' as const, xAxisIndex: 0, height: 14, bottom: 4, borderColor: theme.axis, textStyle: { color: theme.mutedText } }],

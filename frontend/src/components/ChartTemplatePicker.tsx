@@ -213,7 +213,7 @@ export default function ChartTemplatePicker({
   const buildConfig = (): { ok: boolean; config: DynamicChartConfig } => {
     if (!selected) return { ok: false, config: { sourceKeys: [] } };
     let sourceKeys: string[] = [];
-    let ok = false;
+    let ok: boolean;
     if (selected.kind === 'durationCurve' && analysisSettings.analysisMode === 'cost') {
       ok = true;
     } else if (selected.scenarioLevel) {

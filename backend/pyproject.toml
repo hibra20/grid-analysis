@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "gridlens-backend"
 version = "1.0.1"
 description = "GridLens — PowerFactory planned-outage scenarios and simulation results"
-requires-python = ">=3.12"
+requires-python = ">=3.12, <=3.14"
 dependencies = [
     "fastapi>=0.115.12,<1",
     "uvicorn[standard]>=0.30.6,<1",
@@ -18,7 +18,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=9.0.3,<10", "httpx>=0.28.1,<1", "ruff>=0.11,<1"]
+dev = [
+    "httpx2>=2.17.0,<3",
+    "pytest>=9.0.3,<10",
+    "ruff>=0.11,<1",
+]
 
 [tool.setuptools.packages.find]
 include = ["app*"]

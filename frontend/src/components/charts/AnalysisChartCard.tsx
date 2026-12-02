@@ -78,7 +78,7 @@ export default function AnalysisChartCard({ instance, availableSeries, onRemove,
     const controller=new AbortController();
     const timer=window.setTimeout(()=>{
       setError('');
-      analyzeChart(request,controller.signal).then(data=>{if(!controller.signal.aborted)setResult({key,data});})
+      analyzeChart(JSON.parse(key),controller.signal).then(data=>{if(!controller.signal.aborted)setResult({key,data});})
         .catch((e:unknown)=>{if(!controller.signal.aborted){const failure=e as {response?:{data?:{detail?:string}};message?:string};setError(failure.response?.data?.detail??failure.message??'Auswertung nicht verfügbar.');}});
     },250);
     return()=>{window.clearTimeout(timer);controller.abort();};
