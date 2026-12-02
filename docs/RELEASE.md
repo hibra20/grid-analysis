@@ -24,7 +24,8 @@ baut den getaggten Stand erneut und veröffentlicht nach bestandenen Prüfungen 
 Wenn nur der abschließende Push fehlschlägt, bleiben Commit und Tag lokal bestehen. Die ausgegebene Push-Zeile
 nach Prüfung der Ursache erneut ausführen; den Versions-Bump nicht wiederholen. Die manuelle Variante folgt unten.
 
-Vor einem neuen Release wird die Produktversion ausdrücklich erhöht, nicht bei jedem Commit:
+Vor einem stabilen Release wird die Produktversion ausdrücklich erhöht. Entwicklungsversionen auf `main`
+verwenden dagegen die bestehende Produktversion und erhalten pro Push ein eigenes GitHub-Pre-Release:
 
 ```sh
 backend/.venv/bin/python scripts/release_version.py patch
@@ -123,9 +124,10 @@ Lizenzhinweise werden als Text mitgeliefert. Eine vorhandene Projektlizenz aus `
 `.github/workflows/release.yml` prüft Pushes nach `main`, Pull Requests und Versions-Tags. Der Workflow kann zusätzlich manuell gestartet werden. Linux führt die Qualitätsprüfungen aus und übergibt das gebaute Frontend, Lizenztexte und eine an Commit und Workflow-Lauf gebundene Prüfinformation. Windows prüft diese Übergabe, erstellt das ZIP und installiert es in einem frischen Ordner.
 
 Nach bestandenem Windows-Job werden ZIP, SHA-256 und Manifest als `gridlens-release`-Artefakt bereitgestellt.
-Nur ein `vX.Y.Z`-Tag veröffentlicht diese Dateien automatisch als GitHub Release, wenn Tag und Produktversion
-übereinstimmen. Pushes auf `main` und manuelle Branch-Läufe prüfen und paketieren, veröffentlichen aber kein
-öffentliches Release. Schreibrechte erhält ausschließlich der Veröffentlichungsjob. Vorhandene Releases werden
-nicht überschrieben. Es wird kein persönlicher Token benötigt; der Job verwendet `github.token`.
+Jeder Push nach `main` veröffentlicht zusätzlich ein GitHub-Pre-Release mit dem Tag `dev-<Commit-SHA>` und
+diesen geprüften Dateien. Ein `vX.Y.Z`-Tag veröffentlicht weiterhin ein stabiles GitHub Release, wenn Tag und
+Produktversion übereinstimmen. Manuelle Branch-Läufe prüfen und paketieren, veröffentlichen aber kein Release.
+Schreibrechte erhält ausschließlich der jeweilige Veröffentlichungsjob. Es wird kein persönlicher Token benötigt;
+die Jobs verwenden `github.token`.
 
 Der lokale Kandidat wird nicht automatisch veröffentlicht. Eine öffentliche Release-Datei stammt immer aus dem getesteten Commit. GitHub bietet zusätzlich seine eigenen Quellcodearchive an; diese entsprechen dem Repository und sind nicht das bereinigte Anwender-ZIP.

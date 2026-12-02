@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_id || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref_type != 'tag' }}
 
 env:
   UV_VERSION: '0.11.6'
@@ -107,6 +107,37 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+  publish_dev:
+    name: Publish development prerelease
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gridlens-release
+          path: release/
+      - name: Publish commit-specific GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          short_sha="${GITHUB_SHA:0:12}"
+          tag="dev-${GITHUB_SHA}"
+          gh release create "$tag" \
+            release/gridlens-v*.zip \
+            release/gridlens-v*.sha256 \
+            release/gridlens-v*.manifest.json \
+            --repo "$GH_REPO" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "GridLens dev ${short_sha}" \
+            --notes "Automatically generated development release from main. Commit: ${GITHUB_SHA}"
 
   publish:
     name: Publish GitHub Release
