@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic_core import from_json
 from pydantic import BaseModel, Field, ConfigDict
 from app.core.cache import TTLCache
-from app.analysis.bootstrap import get_repository, select_database
+from app.analysis.bootstrap import database_path, get_repository, select_database
 from app.analysis.schema import OutdatedDatabaseError
 from app.simulation import across, areas, columnar, criteria, files, gridlens_store, compare, data, distribution, grids,inventory, maps, network, redispatch, settings, states, timepoint
 from app.simulation.store import ScenarioStore, catalog_signature, database_revision, now
@@ -119,6 +119,29 @@ def change_database(body: DatabaseRequest):
         raise
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.post('/database/preview')
+def preview_database(body: DatabaseRequest):
+    """Read metadata without selecting the file or scanning measurement values."""
+    archive_access()
+    path = database_path(body.path.strip())
+    require_valid(inspect_database(path, upgrade=True))
+    connection = ScenarioStore(str(path))
+    try:
+        return inventory.contents(connection)
+    finally:
+        connection.close()
+
+
+@router.post('/database/validate')
+def validate_database(body: DatabaseRequest):
+    """Validate all analyses in a staged file without changing the displayed database."""
+    archive_access()
+    path = database_path(body.path.strip())
+    result = inspect_database(path, all_analyses=True)
+    require_valid(result)
+    return result
 
 
 class ExportRequest(BaseModel):

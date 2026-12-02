@@ -4,6 +4,7 @@ import { UNASSIGNED } from '../hooks/useAnalysis';
 import FilterTh, { FilterStatus } from './table/FilterTh';
 import { useColumnFilters } from '../hooks/useColumnFilters';
 import type { ColumnDef } from '../util/columnFilter';
+import { databaseName } from '../util/databaseLibrary';
 
 type Calculation = AnalysisInfo & { cases: { case_id: string; name: string; status: string; reason?: string | null }[]; case_count: number; results: Record<string, ResultCounts> };
 const CALCULATION_COLUMNS: ColumnDef<Calculation>[] = [
@@ -41,8 +42,8 @@ function Results({ counts = {} }: { counts?: ResultCounts }) {
   </>;
 }
 
-export default function DatabaseContents({ data, selected, onSelect }: {
-  data: DatabaseInventory; selected: string | null; onSelect: (id: string) => void;
+export default function DatabaseContents({ data, selected, onSelect, active = true, disabled = false }: {
+  data: DatabaseInventory; selected: string | null; onSelect: (id: string) => void; active?: boolean; disabled?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const shown = useMemo(() => {
@@ -51,7 +52,7 @@ export default function DatabaseContents({ data, selected, onSelect }: {
       ...item.cases.map((c) => c.name)].some((value) => value?.toLocaleLowerCase().includes(needle)));
   }, [data, query]);
   const table = useColumnFilters(shown as Calculation[], CALCULATION_COLUMNS);
-  const current = selected ?? data.default_analysis;
+  const current = active ? selected ?? data.default_analysis : null;
   const entries = [
     ['Calculations', data.totals.calculations], ['Cases', data.totals.cases],
     ['n-0 / QDS results', stored(data.totals.results.QDS)], ['n-1 results', stored(data.totals.results['n-1'])],
@@ -59,7 +60,7 @@ export default function DatabaseContents({ data, selected, onSelect }: {
   ] as const;
   return <div className="grid gap-4">
     <div>
-      <h3 className="font-semibold">{data.filename}</h3>
+      <h3 className="font-semibold">{databaseName(data.filename)}</h3>
       <p className="break-all text-xs text-[var(--grid-muted)]">{data.path}</p>
       {data.sqlite_bytes !== null && <p className="ab-sub mt-1">SQLite file: {(data.sqlite_bytes / 1024 ** 2).toLocaleString('en-GB', { maximumFractionDigits: 1 })} MB · external result files are separate</p>}
     </div>
@@ -88,7 +89,7 @@ export default function DatabaseContents({ data, selected, onSelect }: {
             </li>)}</ul></details> : item.case_count}</td>
           <td><Results counts={item.results.QDS} /></td><td><Results counts={item.results['n-1']} /></td>
           <td><Results counts={item.results["(n-1)'"]} /></td><td>{item.status}</td>
-          <td><button type="button" className="ab-chip" onClick={() => onSelect(item.id)}
+          <td><button type="button" className="ab-chip" disabled={disabled} onClick={() => onSelect(item.id)}
             aria-label={`View calculation ${item.name ?? item.native_run_id ?? 'Earlier results'}`}>
             {current === item.id ? 'Viewing' : 'View calculation'}</button></td>
         </tr>)}

@@ -73,8 +73,13 @@ den Analysezustand dann als `invalid`. Es werden dabei keine gültigen Ergebniss
 
 ## Sichtbarer Prüfstatus
 
-Beim Laden einer Datenbank zeigt das Frontend den laufenden Prüfvorgang ohne geschätzte Prozentwerte an.
-Nach dem Seitenwechsel bestätigt nur der zur neu geladenen Datei gehörende Backend-Bericht das Ergebnis.
+Das Hinzufügen einer Datenbank hat zwei sichtbare Schritte ohne geschätzte Prozentwerte: Zuerst werden Datei
+und Berechnungsübersicht geladen (`POST /database/preview`), anschließend werden Datenarchitektur und gespeicherte
+Werte validiert (`POST /database/validate`). Beide Schritte lassen die aktive Datenbank unverändert. Erst ein
+erfolgreicher Prüfbericht fügt die Datei zur Liste hinzu. Mehrere Dateien bleiben in dieser Liste verfügbar;
+„View“ aktiviert die gewählte Datei bzw. Berechnung. Die Liste merkt sich lokal nur Dateipfade, keine Ergebniswerte.
+Beim erneuten Öffnen werden die Übersichten aus den Dateien gelesen; vor dem Anzeigen prüft der Server die Datei erneut.
+Nach dem Seitenwechsel bestätigt nur der zur angezeigten Datei gehörende Backend-Bericht das Ergebnis.
 Ein erfolgreicher Abschluss erscheint kurz mit grünem Haken; der Status neben der Datenbank und in der
 Navigation bleibt anschließend erreichbar. Teilweise gültige Daten bleiben gelb, abgewiesene Daten und
 Prüffehler rot. Der Status öffnet den Prüfbericht einschließlich Dateiname, Prüfzeitpunkt und JSON-Export.

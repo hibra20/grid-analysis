@@ -7,8 +7,13 @@ export function isThemeMode(value: string | null): value is ThemeMode {
 }
 
 export function storedThemeMode(): ThemeMode {
-  const stored = localStorage.getItem(THEME_STORAGE_KEY);
-  return isThemeMode(stored) ? stored : 'dark';
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    return isThemeMode(stored) ? stored : 'dark';
+  } catch {
+    const current = document.documentElement.dataset.gridThemeMode ?? null;
+    return isThemeMode(current) ? current : 'dark';
+  }
 }
 
 export function applyGridThemeMode(themeMode: ThemeMode): () => void {
@@ -21,7 +26,9 @@ export function applyGridThemeMode(themeMode: ThemeMode): () => void {
 
     document.documentElement.dataset.gridTheme = resolvedTheme;
     document.documentElement.dataset.gridThemeMode = themeMode;
-    localStorage.setItem(THEME_STORAGE_KEY, themeMode);
+    document.documentElement.style.colorScheme = resolvedTheme;
+    document.documentElement.style.backgroundColor = resolvedTheme === 'light' ? '#edf2f5' : '#071019';
+    try { localStorage.setItem(THEME_STORAGE_KEY, themeMode); } catch { /* The current document still retains the selected theme. */ }
   };
 
   applyTheme();

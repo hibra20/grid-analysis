@@ -22,15 +22,20 @@ def get_repository():
         return _repositories[path]
 
 
-def select_database(value):
-    """Only attach an existing, compatible results file; never create a typo path."""
+def database_path(value):
+    """Resolve an existing results file without creating or activating it."""
     path = Path(value).expanduser()
     if not path.is_absolute() or not path.is_file():
         checked = report(str(path))
         issue(checked, 'database.path', 'Absoluter Pfad einer vorhandenen SQLite-Ergebnisdatei', describe(value),
               'Dateiname und absoluten Pfad korrigieren; die Datei zuerst auf diesen Rechner kopieren.', code='missing_file')
         raise DataValidationError(checked)
-    path = path.resolve()
+    return path.resolve()
+
+
+def select_database(value):
+    """Only attach an existing, compatible results file; never create a typo path."""
+    path = database_path(value)
     try:
         from app.analysis.validation import inspect_database
         require_valid(inspect_database(path, upgrade=True))

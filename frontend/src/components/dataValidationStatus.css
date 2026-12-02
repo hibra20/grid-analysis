@@ -25,3 +25,22 @@ button.validation-status { border:1px solid var(--grid-border); border-radius:8p
 .build-identity small { font-size:8px; }
 @keyframes validation-confirm { from { opacity:0; transform:scale(.6); } to { opacity:1; transform:scale(1); } }
 @media(prefers-reduced-motion:reduce) { .validation-status > svg, .database-load-feedback > svg { animation:none!important; } }
+.database-load-progress { padding:18px; border:1px solid var(--grid-border); border-radius:12px; background:var(--grid-control); }
+.database-load-progress > strong { display:block; font-size:14px; margin-bottom:16px; overflow-wrap:anywhere; }
+.database-load-progress ol { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+.database-load-progress li { display:flex; align-items:flex-start; gap:10px; color:var(--grid-muted); }
+.database-load-progress li > svg { flex:none; margin-top:1px; }
+.database-load-progress li strong { font-size:13px; }
+.database-load-progress li p { font-size:12px; margin-top:4px; }
+.database-load-progress li[data-state=active] { color:var(--grid-text); }
+.database-load-progress li[data-state=active] > svg { color:var(--grid-primary); animation:validation-spin 1.2s linear infinite; }
+.database-load-progress li[data-state=complete] > svg { color:var(--grid-success); animation:validation-confirm .45s ease-out both; }
+.database-load-progress li[data-state=partial] > svg, .database-load-progress__result[data-tone=partial] { color:var(--grid-warning); }
+.database-load-progress li[data-state=error] > svg { color:var(--grid-danger); }
+.database-load-progress__result { margin-top:16px; font-size:12px; color:var(--grid-success); }
+.database-load-progress__result span { display:block; margin-top:4px; color:var(--grid-muted); }
+.database-library { display:grid; gap:10px; }
+.database-library__name { cursor:pointer; font-weight:600; text-align:left; overflow-wrap:anywhere; }
+.database-library__name:hover { text-decoration:underline; }
+@media(max-width:600px) { .database-load-progress ol { grid-template-columns:1fr; } }
+@media(prefers-reduced-motion:reduce) { .database-load-progress li > svg { animation:none!important; } }

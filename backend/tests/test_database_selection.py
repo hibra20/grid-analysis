@@ -93,3 +93,52 @@ def test_an_unreadable_schema_file_is_named_in_the_error(tmp_path, monkeypatch):
     monkeypatch.setattr(schema, "SCHEMA_FILE", broken)
     with pytest.raises(RuntimeError, match="001_analysis.sql"):
         schema.apply(sqlite3.connect(":memory:"))
+
+
+def test_staging_multiple_databases_does_not_change_the_active_results(databases):
+    client, paths = databases
+    original = [path.read_bytes() for path in paths]
+    for path in paths:
+        preview = client.post('/api/simulation/database/preview', json={'path': str(path)})
+        assert preview.status_code == 200
+        assert preview.json()['path'] == str(path)
+        checked = client.post('/api/simulation/database/validate', json={'path': str(path)})
+        assert checked.status_code == 200
+        assert checked.json()['source'] == str(path)
+        assert checked.json()['status'] != 'invalid'
+    assert client.get('/api/simulation/database').json()['path'] == str(paths[0])
+    assert client.get('/api/simulation/facilities').json()[0]['name'] == 'Scenario 0'
+    assert [path.read_bytes() for path in paths] == original
+
+
+def test_metadata_loading_does_not_scan_values(databases, monkeypatch):
+    from app.analysis import validation
+
+    client, paths = databases
+    calls = []
+    original = validation._inspect_contents
+
+    def inspect(*args):
+        if str(args[1]) == str(paths[1]):
+            calls.append(True)
+        return original(*args)
+
+    validation._reports.clear()
+    monkeypatch.setattr(validation, '_inspect_contents', inspect)
+    assert client.post('/api/simulation/database/preview', json={'path': str(paths[1])}).status_code == 200
+    assert not calls
+    assert client.post('/api/simulation/database/validate', json={'path': str(paths[1])}).status_code == 200
+    assert calls
+
+
+def test_staging_rejects_bad_files_and_respects_disabled_access(databases, tmp_path, monkeypatch):
+    client, paths = databases
+    broken = tmp_path / 'broken.sqlite3'
+    broken.write_text('broken')
+    for endpoint in ('preview', 'validate'):
+        for path in (str(broken), str(tmp_path / 'missing.sqlite3'), 'relative.sqlite3'):
+            assert client.post(f'/api/simulation/database/{endpoint}', json={'path': path}).status_code == 422
+        monkeypatch.setattr(settings, 'ALLOW_DB_SWITCH', False)
+        assert client.post(f'/api/simulation/database/{endpoint}', json={'path': str(paths[1])}).status_code == 403
+        monkeypatch.setattr(settings, 'ALLOW_DB_SWITCH', True)
+    assert client.get('/api/simulation/database').json()['path'] == str(paths[0])
