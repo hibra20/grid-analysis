@@ -7,8 +7,9 @@
  * `kind` to fetch the right data source and render the matching ECharts
  * component.
  *
- * The PowerFactory export delivers loading (L) and voltage (U) of a short scenario simulation, so
- * only charts that make sense for these two signals are registered.
+ * The PowerFactory export delivers loading (L), voltage (U) and, for branches, loads, generators and
+ * external grids, active power (P), reactive power (Q) and current (I). Explicit Redispatch deliveries
+ * add hourly cost and energy of the generators.
  */
 
 export type ChartCategory = 'timeseries' | 'distribution' | 'correlation' | 'scenarioEvaluation' | 'economy';
@@ -125,7 +126,7 @@ const entry = (id: string, kind: ChartKind, name: string, question: string, cate
 });
 
 export const CHART_TEMPLATES: ChartTemplate[] = [
-  entry('scenario-timeseries', 'overlay', 'Szenario-Zeitreihen', 'Gespeicherte Zeitreihen ausgewählter Betriebsmittel und Szenarien mit Grenzwerten vergleichen.', 'timeseries', 'none', { scenarioLevel: true }),
+  entry('scenario-timeseries', 'overlay', 'Szenario-Zeitreihen', 'Gespeicherte Zeitreihen ausgewählter Betriebsmittel (auch Generatoren, Lasten, externe Netze) und Szenarien vergleichen; Messgröße wählbar, auch stündliche Redispatch-Kosten und -Energie je Kraftwerk.', 'timeseries', 'none', { scenarioLevel: true }),
   entry('timeseries-overlay', 'overlay', 'Zeitreihe', 'Rohwerte, Überlagerung, Aggregation, gleitender Mittelwert und kombinierbare Grenz- und Spannungsbänder.', 'timeseries', 'multi'),
   entry('fan-profile', 'fan', 'Fan Chart', 'Wie unterscheiden sich typische Tages-, Wochen- und Jahresprofile einschließlich Perzentilbändern?', 'timeseries', 'multi'),
   entry('calendar-heatmap', 'calendar', 'Calendar Heatmap', 'An welchen Tagen treten Verletzungen, hohe Kosten oder fehlende Ergebnisse auf?', 'timeseries'),

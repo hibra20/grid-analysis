@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { busValue, chosenLines, pickBuses, pickChosen, pickScenarios, restrictScenarios, tightestMargin } from '../acrossSelection.ts';
+import { branchEquipment, busValue, chosenLines, equipmentChoices, isPlantChart, pickBuses, pickChosen, pickScenarios, restrictScenarios, tightestMargin } from '../acrossSelection.ts';
 import type { AcrossBus, AcrossData, AcrossLine, AcrossScenario } from '../acrossScenarios.ts';
 
 const sc = (id: string): AcrossScenario => ({ id, name: id, outages: [], outaged_element_ids: [], has_lodf: false });
@@ -52,4 +52,16 @@ test('automatic busbar choice takes the tightest margins; a manual choice is exa
 test('kV results without stored limits fall back to the side farther from nominal', () => {
   const kv = bus('kv', [372, 389], [380, 382], 'kV');
   assert.equal(busValue(kv, kv.cells.a)?.side, 'low');
+});
+
+test('Redispatch charts read generators only; power metrics also offer loads and external grids', () => {
+  assert.deepEqual(equipmentChoices('overlay', 'cost').map((o) => o.id), ['generator']);
+  assert.deepEqual(equipmentChoices('waterfall').map((o) => o.id), ['generator']);
+  assert.deepEqual(equipmentChoices('overlay', 'active_power').map((o) => o.id), ['all', 'line', 'transformer', 'generator', 'load', 'external']);
+  assert.deepEqual(equipmentChoices('acrossLoading', 'loading').map((o) => o.id), ['all', 'line', 'transformer']);
+  assert.equal(isPlantChart('pareto', 'energy'), true);
+  assert.equal(isPlantChart('pareto', 'loading'), false);
+  assert.equal(isPlantChart('timeline', 'cost'), false); // its technical events still need the branches
+  assert.equal(branchEquipment('generator'), 'all');
+  assert.equal(branchEquipment('transformer'), 'transformer');
 });

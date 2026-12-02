@@ -16,6 +16,19 @@ from app.simulation import across, data, grids, network, values
 from app.simulation.store import database_revision
 
 
+# PowerFactory classes of each equipment kind the charts and the catalog can select.
+EQUIPMENT_CLASSES = {
+    "line": ("ElmLne",),
+    "transformer": ("ElmTr2", "ElmTr3"),
+    "branch": ("ElmLne", "ElmTr2", "ElmTr3"),
+    "bus": ("ElmTerm",),
+    "generator": ("ElmSym", "ElmGenstat", "ElmPvsys"),
+    "load": ("ElmLod", "ElmLodlv", "ElmLodmv", "ElmLodlvp"),
+    "external": ("ElmXnet",),
+}
+EQUIPMENT_PATTERN = "^(all|line|transformer|bus|generator|load|external)$"
+
+
 class Source(BaseModel):
     model_config = ConfigDict(extra="forbid")
     component_id: str = Field(max_length=4096)
@@ -31,7 +44,7 @@ class ChartQuery(BaseModel):
     scenarios: list[str] = Field(default_factory=list, max_length=200)
     excluded_scenarios: list[str] = Field(default_factory=list, max_length=200)
     elements: list[str] = Field(default_factory=list, max_length=30000)
-    equipment: str = Field("all", pattern="^(all|line|transformer|bus)$")
+    equipment: str = Field("all", pattern=EQUIPMENT_PATTERN)
     grid: str | None = Field(None, max_length=500)
     kv: float | None = None
     global_grid: str | None = Field(None, max_length=500)
@@ -42,7 +55,7 @@ class ChartQuery(BaseModel):
     end: int | None = None
     metric: str = Field(
         "loading",
-        pattern="^(loading|voltage|active_power|reactive_power|cost|energy|quality)$",
+        pattern="^(loading|voltage|active_power|reactive_power|current|apparent_power|cost|energy|quality)$",
     )
     group_by: str = Field(
         "equipment",
@@ -214,11 +227,7 @@ def analytical_data(store, query):
         )
     equipment_ids = None
     if query.equipment != "all":
-        classes = {
-            "line": ("ElmLne",),
-            "transformer": ("ElmTr2", "ElmTr3"),
-            "bus": ("ElmTerm",),
-        }[query.equipment]
+        classes = EQUIPMENT_CLASSES[query.equipment]
         equipment_ids = {
             r[0]
             for r in store.db.execute(

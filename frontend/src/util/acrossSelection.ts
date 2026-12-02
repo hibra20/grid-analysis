@@ -16,6 +16,30 @@ export interface SelectionConfig {
 /** Voltage charts work on busbars, all others on lines and transformers. */
 export const isVoltageKind = (kind: string): boolean => kind === 'acrossVoltage' || kind === 'acrossVoltageDelta';
 
+export type EquipmentChoice = 'all' | 'line' | 'transformer' | 'generator' | 'load' | 'external';
+const EQUIPMENT_LABELS: Record<EquipmentChoice, string> = {
+  all: 'All equipment', line: 'Lines', transformer: 'Transformers', generator: 'Generators', load: 'Loads', external: 'External grids',
+};
+const POWER_METRICS = ['active_power', 'reactive_power', 'current', 'apparent_power'];
+
+/** Redispatch deliveries exist for generators only, so these charts read nothing else. */
+export function isPlantChart(kind: string, metric?: string): boolean {
+  return kind === 'waterfall' || kind === 'costDuration'
+    || (['overlay', 'calendar', 'pareto'].includes(kind) && (metric === 'cost' || metric === 'energy'));
+}
+
+/** Branch-only charts (n-1, across loading tables) know lines and transformers; a plant, load or external grid choice leaves them unfiltered. */
+export const branchEquipment = (choice?: EquipmentChoice): 'all' | 'line' | 'transformer' =>
+  choice === 'line' || choice === 'transformer' ? choice : 'all';
+
+/** The equipment kinds that carry the chart's measurement: loading is recorded for branches, power and current also for plants. */
+export function equipmentChoices(kind: string, metric?: string): { id: EquipmentChoice; label: string }[] {
+  const ids: EquipmentChoice[] = isPlantChart(kind, metric) ? ['generator']
+    : POWER_METRICS.includes(metric ?? '') ? ['all', 'line', 'transformer', 'generator', 'load', 'external']
+    : ['all', 'line', 'transformer'];
+  return ids.map((id) => ({ id, label: EQUIPMENT_LABELS[id] }));
+}
+
 export const isSelecting = (config: SelectionConfig): boolean => config.elementMode === 'selected';
 
 /** Chosen scenarios in their fixed order; no choice means all of them. */

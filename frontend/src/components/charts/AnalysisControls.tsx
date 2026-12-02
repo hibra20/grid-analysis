@@ -18,7 +18,7 @@ const MODES: Record<string, [string, string][]> = {
 const GROUPS = [['equipment','Betriebsmittel'],['grid','Grid'],['voltage','Spannungsebene'],['scenario','Szenario'],['state','Netzzustand'],
   ['hour','Tageszeit (UTC)'],['weekday','Wochentag (UTC)'],['daytype','Werktag / Wochenende (UTC)'],['month','Monat (UTC)'],['season','Jahreszeit'],['day','Tag (UTC)'],['plant','Kraftwerk'],['contingency','Kontingenz (n-1-Beiträge)']] as const;
 
-export default function AnalysisControls({ kind, config, onChange, expanded=false }: { expanded?:boolean;kind: ChartKind; config: DynamicChartConfig; onChange: (c: DynamicChartConfig) => void }) {
+export default function AnalysisControls({ kind, config, onChange, expanded=false, scenarioLevel=false }: { expanded?:boolean;scenarioLevel?:boolean;kind: ChartKind; config: DynamicChartConfig; onChange: (c: DynamicChartConfig) => void }) {
   const patch = (next: Partial<DynamicChartConfig>) => onChange({ ...config, ...next });
   const control = 'grid-form-input grid-form-input--compact';
   const select = <K extends keyof DynamicChartConfig,>(key: K, label: string, options: readonly (readonly [string, string])[], fallback: string) => (
@@ -29,17 +29,19 @@ export default function AnalysisControls({ kind, config, onChange, expanded=fals
   const numeric = (key: 'bandwidth'|'bins'|'rollingMinutes'|'resolutionMinutes'|'threshold'|'height'|'width', label: string, value: number, min: number, max: number, step = 1) => (
     <label className="chart-option"><span>{label}</span><input type="number" aria-label={label} className={control} value={config[key] ?? value} min={min} max={max} step={step}
       onChange={e => { const n=Number(e.target.value); if (Number.isFinite(n)) patch({ [key]: Math.min(max, Math.max(min,n)) }); }}/></label>);
+  const economic = [['cost','Redispatch-Kosten (je Kraftwerk)'],['energy','Redispatch-Energie (je Kraftwerk)']] as const;
   const metricOptions = [
     ['loading','Auslastung (%)'],
     ['voltage','Spannung'],
-    ...(['calendar','pareto','timeline'].includes(kind)
-      ? [['cost','Redispatch-Kosten'],['energy','Redispatch-Energie']] as const
+    ...(kind==='overlay'
+      ? [['active_power','Wirkleistung P (MW)'],['reactive_power','Blindleistung Q (Mvar)'],['current','Strom I (kA)'],['apparent_power','Scheinleistung S (MVA)']] as const
       : []),
+    ...(['calendar','pareto','timeline'].includes(kind)||kind==='overlay' ? economic : []),
   ] as const;
   return <details className="chart-analysis-options" open={expanded}><summary>Darstellung und Statistik</summary><div className="chart-options-grid">
     {MODES[kind] && select('analysisMode','Darstellung',MODES[kind],MODES[kind][0][0])}
     {['boxplot','ridgeline','histogram','fan','pareto','waterfall'].includes(kind) && select('groupBy','Gruppierung',GROUPS.filter(([key])=>kind==='waterfall'?['equipment','plant','grid','day'].includes(key):kind==='pareto'?['equipment','plant','grid','voltage','scenario','state','day','contingency'].includes(key):key!=='contingency'),kind === 'fan' ? 'scenario' : 'equipment')}
-    {['calendar','episodes','quadrant','pareto','contingencyHeatmap'].includes(kind) && select('metric','Messgröße',metricOptions, 'loading')}
+    {(['calendar','episodes','quadrant','pareto','contingencyHeatmap'].includes(kind)||(kind==='overlay'&&scenarioLevel)) && select('metric','Messgröße',metricOptions, 'loading')}
     {kind==='overlay' && <>
       {select('aggregation','Zeitaggregation',[['raw','Unverändert'],['AVG','Zeitgewichteter Mittelwert'],['MIN','Minimum'],['MAX','Maximum'],['MINMAX','Min/Max-Band'],['SUM','Summe (nur additive Messgrößen)']], 'raw')}
       {numeric('resolutionMinutes','Intervall (min)',60,1,527040)}

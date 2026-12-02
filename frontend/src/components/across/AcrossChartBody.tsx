@@ -5,7 +5,7 @@ import { DeltaChart, LoadingRangeChart, LodfBarsChart, LodfChart } from './Acros
 import GroupedBars, { type GroupedMarkLine } from './GroupedBars';
 import { useAcrossData } from '../../hooks/useAcrossData';
 import { analyse, fmtPct, fmtPp, scenarioCode } from '../../util/acrossScenarios';
-import { busValue, chosenLines, isSelecting, isVoltageKind, pickBuses, restrictScenarios } from '../../util/acrossSelection';
+import { branchEquipment, busValue, chosenLines, isSelecting, isVoltageKind, pickBuses, restrictScenarios } from '../../util/acrossSelection';
 import { filterByEquipment } from '../../util/outageAssessment';
 import { formatVoltage, isPerUnit, unitLabel } from '../../util/voltage';
 import { readAcrossColors } from '../../util/acrossColors';
@@ -84,7 +84,7 @@ export default function AcrossChartBody({ kind, config }: { kind: ChartKind; con
   const theme = useChartTheme();
   const colors = useMemo(() => readAcrossColors(theme.isLight), [theme.isLight]);
   const top = config.topN && config.topN > 0 ? config.topN : 12;
-  const equipment = config.equipment ?? 'all';
+  const equipment = branchEquipment(config.equipment);
   const selection = useMemo(() => kind === 'acrossDelta' ? { ...config, elementMode: 'selected' as const } : config, [config, kind]);
   const selecting = isSelecting(selection);
 

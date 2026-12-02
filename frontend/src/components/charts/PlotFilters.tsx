@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import api from '../../api/client';
 import { analysisParams, useAnalysis } from '../../hooks/useAnalysis';
 import { useGridFilter } from '../../hooks/useGridFilter';
-import { isVoltageKind } from '../../util/acrossSelection';
+import { equipmentChoices, isPlantChart, isVoltageKind } from '../../util/acrossSelection';
 import type { DashboardSeries, DynamicChartConfig } from '../../util/dynamicCharts';
 import { gridLabel, type GridInfo } from '../../util/grids';
 import type { ChartTemplate } from './chartTemplates';
@@ -106,17 +106,16 @@ export default function PlotFilters({ template, config, availableSeries, onChang
       {template.scenarioLevel ? (
         <label className="plot-filter-bar__field">
           <span>Equipment</span>
-          {isVoltageKind(template.kind) ? (
+          {isVoltageKind(template.kind) || config.metric === 'voltage' ? (
             <select className={selectClass} value="busbar" disabled><option value="busbar">Busbars</option></select>
           ) : (
             <select
               className={selectClass}
-              value={config.equipment ?? 'all'}
+              value={isPlantChart(template.kind, config.metric) ? 'generator' : config.equipment ?? 'all'}
+              disabled={isPlantChart(template.kind, config.metric)}
               onChange={(event) => patch({ equipment: event.target.value as NonNullable<DynamicChartConfig['equipment']>, elementMode: 'auto', elementIds: [] })}
             >
-              <option value="all">All equipment</option>
-              <option value="line">Lines</option>
-              <option value="transformer">Transformers</option>
+              {equipmentChoices(template.kind, config.metric).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
             </select>
           )}
         </label>

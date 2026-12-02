@@ -6,6 +6,7 @@ import { useGridFilter } from '../../hooks/useGridFilter';
 import { useScenarioSelection } from '../../hooks/useScenarioSelection';
 import { useTimeRange, setTimeRange } from '../../hooks/useTimeRange';
 import { inGrid, atVoltage, inScope } from '../../util/grids';
+import { isPlantChart } from '../../util/acrossSelection';
 import { interpretChart } from '../../util/chartInterpretation';
 import { SectionCard } from '../across/shared';
 import ScenarioOptions from '../across/ScenarioOptions';
@@ -61,7 +62,7 @@ export default function AnalysisChartCard({ instance, availableSeries, onRemove,
     kind:cost?'costDuration':ANALYSIS_KIND[template.kind],mode,analysis,
     sources:cost||template.scenarioLevel?[]:sources.map(s=>({component_id:s.componentId,metric:s.measurementType})),
     scenarios:scenarioIds,excluded_scenarios:pinned?[]:header.scope.cases,elements:config.elementMode==='selected'||requireElements?config.elementIds??[]:[],
-    equipment:config.equipment??'all',grid,kv,global_grid:pinned?null:header.grid,global_kv:pinned?null:header.kv,excluded_grids:pinned?[]:header.scope.grids,excluded_kvs:pinned?[]:header.scope.kvs,
+    equipment:isPlantChart(template.kind,config.metric)?'generator':config.equipment??'all',grid,kv,global_grid:pinned?null:header.grid,global_kv:pinned?null:header.kv,excluded_grids:pinned?[]:header.scope.grids,excluded_kvs:pinned?[]:header.scope.kvs,
     start:range.from,end:range.to,metric:template.kind==='acrossVoltage'?'voltage':config.metric??'loading',
     group_by:config.groupBy??(template.kind==='fan'?'scenario':'equipment'),profile:config.profile??'day',
     threshold:['episodes','exceedance'].includes(template.kind)?config.threshold??null:null,
@@ -111,7 +112,7 @@ export default function AnalysisChartCard({ instance, availableSeries, onRemove,
       <p className="ab-sub">Signale über die Messgrößenauswahl hinzufügen. Für einen Scatterplot werden die ersten beiden Signale als Achsen, das dritte als optionale Farbe verwendet.</p>
     </details>}
     <details className="chart-analysis-options"><summary>Darstellung einstellen</summary>
-      <AnalysisControls kind={template.kind} config={config} onChange={update}/>
+      <AnalysisControls kind={template.kind} scenarioLevel={template.scenarioLevel} config={config} onChange={update}/>
     </details>
     {template.scenarioLevel&&<details className="chart-analysis-options"><summary>Szenarien und Betriebsmittel auswählen</summary>
       <ScenarioOptions kind={template.kind==='acrossLoading'&&['delta','relief','worsening'].includes(mode)?'acrossDelta':template.kind} config={config} onChange={patch=>update({...config,...patch})}/>

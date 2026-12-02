@@ -40,6 +40,10 @@ Die analytischen Ansichten lesen vollständige lokale Parquet-Ergebnisse. Bei ä
 
 Kalenderstunden, Betriebsmittelstunden, Beobachtungszahlen, gewichtete Studienzeitstunden und physikalische Energie sind unterschiedliche Bezugsgrößen. Auslastungsintensität ist pp·h; Spannung wird je Einheit getrennt ausgewertet. Für die gemeinsame Frontier wird bekannte kV-Verletzung über die nominale kV-Spannung in p.u. umgerechnet. Fehlende nominale Spannung verhindert einen vollständigen Vergleich.
 
+## Generatoren und weitere Betriebsmittel (02.12.2026)
+
+Der Betriebsmittelkatalog und der Typfilter kennen Leitungen, Transformatoren, Sammelschienen, Generatoren (ElmSym, ElmGenstat, ElmPvsys), Lasten (ElmLod*) und externe Netze (ElmXnet). Die „Szenario-Zeitreihen“ bieten neben Auslastung und Spannung auch Wirkleistung, Blindleistung, Strom und Scheinleistung an, sofern sie aufgezeichnet sind; für Generatoren, Lasten und externe Netze gibt es dort den passenden Typfilter. Die Messgröße „Redispatch-Kosten“ bzw. „-Energie“ zeigt die stündlichen Liefermengen je Kraftwerk und Szenario samt REF-Gegenstück als Zeitreihe. Fehlende Lieferstunden bleiben Lücken, nicht Null. Ohne ausdrückliche Auswahl werden die Kraftwerke mit der größten Betragssumme gezeigt (Top N). Alle Redispatch-Diagramme (Waterfall, Kostendauerlinie, Pareto, Kalender und diese Zeitreihe) lesen ausschließlich Generatoren und blenden den Typfilter entsprechend fest ein.
+
 ## Redispatch und Dominanz
 
 Kosten und Energiemengen stammen ausschließlich aus expliziten Redispatch-Lieferungen. Referenz und Planung müssen Kraftwerk und Intervall exakt gemeinsam haben. Fehlende Gegenwerte werden weder als Nullkosten noch als Einsparung interpretiert. Zeitfilter schneiden integrierte Liefermengen anteilig ab.

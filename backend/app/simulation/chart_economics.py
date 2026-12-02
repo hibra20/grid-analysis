@@ -9,6 +9,117 @@ from app.simulation.chart_data import GROUPS, panel, rows
 from app.simulation import chart_statistics
 
 
+def scoped_plants(store, context):
+    """Generators of the analysis inside the chart's grid, voltage and equipment scope."""
+    return {
+        r["element_id"]: dict(r)
+        for r in store.db.execute(
+            "SELECT element_id,name,grid FROM gl_elements WHERE assessment_id=? AND class_name IN ("
+            + ",".join("?" for _ in redispatch.PLANT_CLASSES)
+            + ")",
+            (context["analysis"], *redispatch.PLANT_CLASSES),
+        )
+        if context["allowed"] is None or r["element_id"] in context["allowed"]
+    }
+
+
+def plant_series(store, q, context):
+    """Hourly delivered cost or energy of each selected plant and scenario, plus its REF counterpart.
+
+    Values keep their supplied sign and are clipped to the time filter like every other Redispatch view.
+    A missing delivery hour is a gap in the line, never a zero.
+    """
+    energy = q.metric == "energy"
+    unit = "MWh" if energy else "EUR"
+    delivery = redispatch.latest(store.db, context["analysis"])
+    if not delivery:
+        return [
+            panel(
+                "line",
+                "No Redispatch delivery",
+                [],
+                unit,
+                "UTC",
+                unit,
+                note="No explicit Redispatch delivery. Missing costs are not zero.",
+            )
+        ]
+    plants = scoped_plants(store, context)
+    refs = redispatch.reference_runs(store.db, context["analysis"])
+    column = "energy_mwh" if energy else "cost_eur"
+    metric = "energy" if energy else "cost"
+    bounds, bound_values = "", []
+    for name, op, bound in [("end_t", ">", q.start), ("start_t", "<=", q.end)]:
+        if bound is not None:
+            bounds += f" AND {name}{op}?"
+            bound_values.append(bound)
+    collected = []
+    for scenario in context["scenarios"]:
+        for side, sql, params in (
+            (
+                "",
+                f"SELECT element_id,start_t,end_t,{column} AS v FROM rd_hours WHERE import_id=? AND scenario_id=?",
+                (delivery["id"], scenario["id"]),
+            ),
+            (
+                " · REF",
+                f"SELECT element_id,start_t,end_t,{column} AS v FROM rd_reference_hours WHERE import_id=? AND run_id=?",
+                (delivery["id"], refs.get(scenario["id"])),
+            ),
+        ):
+            series = defaultdict(list)
+            for r in store.db.execute(sql + bounds + " ORDER BY start_t", (*params, *bound_values)):
+                if r["element_id"] not in plants:
+                    continue
+                a = max(r["start_t"], q.start) if q.start is not None else r["start_t"]
+                b = min(r["end_t"], q.end + 1) if q.end is not None else r["end_t"]
+                if b <= a:
+                    continue
+                series[r["element_id"]].append(
+                    (a, b, Decimal(r["v"]) * Decimal(b - a) / Decimal(r["end_t"] - r["start_t"]))
+                )
+            collected.extend((scenario["name"] + side, element, points) for element, points in series.items())
+    # Without an explicit selection only the plants with the largest absolute total are drawn.
+    weight = defaultdict(Decimal)
+    for _, element, points in collected:
+        weight[element] += sum((abs(v) for _, _, v in points), Decimal(0))
+    shown = set(q.elements) if q.elements else set(sorted(weight, key=lambda e: (-weight[e], e))[: q.top])
+    found = []
+    for suffix, element, points in collected:
+        if element not in shown:
+            continue
+        label = f"{plants[element]['name']} · {suffix}"
+        previous = None
+        for a, b, value in points:
+            if previous is not None and a > previous:
+                found.append(dict(label=label, element=element, metric=metric, unit=unit, x=previous, y=None,
+                                  low=None, high=None, lower_limit=None, upper_limit=None, hours=0))
+            found.append(dict(label=label, element=element, metric=metric, unit=unit, x=a, y=float(value),
+                              low=float(value), high=float(value), lower_limit=None, upper_limit=None,
+                              hours=(b - a) / 3600))
+            previous = b
+    limited = not q.elements and len(weight) > len(shown)
+    return [
+        panel(
+            "line",
+            "Redispatch " + ("energy" if energy else "cost") + " per plant (UTC)",
+            chart_statistics.reduce_geometry(found),
+            unit,
+            "UTC",
+            unit,
+            time_axis=True,
+            full_points=len(found),
+            display_points=len(found),
+            plants=len(plants),
+            note=f"The {len(shown)} of {len(weight)} plants with the largest absolute total are shown. Select plants to choose others."
+            if limited
+            else None
+            if plants
+            else "No generator matches the selected scope.",
+        )
+    ]
+
+
 def economic_data(store, q, context):
     delivery = redispatch.latest(store.db, context["analysis"])
     if not delivery:
@@ -16,15 +127,7 @@ def economic_data(store, q, context):
             "delivery": None,
             "note": "No explicit Redispatch delivery. Missing costs are not zero.",
         }
-    plants = {
-        r["element_id"]: dict(r)
-        for r in store.db.execute(
-            "SELECT element_id,name,grid FROM gl_elements WHERE assessment_id=? "
-            "AND class_name IN ('ElmSym','ElmGenstat','ElmPvsys')",
-            (context["analysis"],),
-        )
-        if context["allowed"] is None or r["element_id"] in context["allowed"]
-    }
+    plants = scoped_plants(store, context)
     refs = redispatch.reference_runs(store.db, context["analysis"])
     scenarios = {r["id"]: r["name"] for r in context["scenarios"]}
     by_scenario = []

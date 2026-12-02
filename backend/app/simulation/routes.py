@@ -28,7 +28,7 @@ from app.core.csv import spreadsheet_cell
 router = APIRouter(prefix="/api/simulation", tags=["PowerFactory scenarios"])
 MAP_WORKERS = BoundedSemaphore(4)
 
-from app.simulation.chart_data import ChartQuery
+from app.simulation.chart_data import ChartQuery, EQUIPMENT_CLASSES
 
 
 @router.post('/custom-charts')
@@ -47,7 +47,7 @@ def custom_chart(body: ChartQuery):
 def custom_chart_catalog(analysis: str | None = Query(None,max_length=200), q: str = Query('',max_length=200),
                          grid: str | None = Query(None,max_length=500), kv: float | None = None,
                          global_grid: str | None = Query(None,max_length=500), global_kv: float | None = None,
-                         equipment: str = Query('all',pattern='^(all|line|transformer|bus|branch)$'),
+                         equipment: str = Query('all',pattern='^(all|line|transformer|bus|branch|generator|load|external)$'),
                          excluded_grids: str = Query('[]',max_length=10000), excluded_kvs: str = Query('[]',max_length=10000),
                          offset: int = Query(0,ge=0), limit: int = Query(200,ge=1,le=1000)):
     connection=ScenarioStore(settings.ANALYSIS_DB_PATH)
@@ -65,14 +65,15 @@ def custom_chart_catalog(analysis: str | None = Query(None,max_length=200), q: s
                 clauses.append('('+field+' IS NULL OR '+field+' NOT IN ('+','.join('?' for _ in items)+'))')
                 params.extend(items)
         if equipment!='all':
-            classes={'line':('ElmLne',),'transformer':('ElmTr2','ElmTr3'),'bus':('ElmTerm',),'branch':('ElmLne','ElmTr2','ElmTr3')}[equipment]
+            classes=EQUIPMENT_CLASSES[equipment]
             clauses.append('class_name IN ('+','.join('?' for _ in classes)+')')
             params.extend(classes)
         where=' AND '.join(clauses)
         total=connection.db.execute('SELECT COUNT(*) FROM gl_elements WHERE '+where,params).fetchone()[0]
+        kinds=' '.join("WHEN class_name IN ("+','.join(repr(c) for c in classes)+") THEN '"+kind+"'"
+                       for kind,classes in EQUIPMENT_CLASSES.items() if kind!='branch')
         items=[dict(r) for r in connection.db.execute("SELECT element_id AS id,name,class_name,grid,nominal_kv,"
-            "CASE WHEN class_name='ElmTerm' THEN 'bus' WHEN class_name IN ('ElmTr2','ElmTr3') THEN 'transformer' "
-            "WHEN class_name='ElmLne' THEN 'line' ELSE 'other' END AS type FROM gl_elements WHERE "+where+
+            "CASE "+kinds+" ELSE 'other' END AS type FROM gl_elements WHERE "+where+
             ' ORDER BY name,element_id LIMIT ? OFFSET ?',(*params,limit,offset))]
         scenarios=[{'id':r['id'],'name':r['name']} for r in across._scenario_rows(connection.db,chosen)]
         return {'items':items,'total':total,'scenarios':scenarios}

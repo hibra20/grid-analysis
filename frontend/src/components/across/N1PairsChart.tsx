@@ -10,6 +10,7 @@ import { useAnalysis } from '../../hooks/useAnalysis';
 import { gridlens, type SweepIndex } from '../../api/gridlens';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { useGridFilter } from '../../hooks/useGridFilter';
+import { branchEquipment } from '../../util/acrossSelection';
 import { useTimeRange } from '../../hooks/useTimeRange';
 import { readAcrossColors, type AcrossColors } from '../../util/acrossColors';
 import type { DynamicChartConfig } from '../../util/dynamicCharts';
@@ -60,7 +61,7 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
   const headerScope = useGridFilter();
   const grid = config.grid === undefined ? headerScope.grid : config.grid;
   const kv = config.kv === undefined ? headerScope.kv : config.kv;
-  const equipment = config.equipment ?? 'all';
+  const equipment = branchEquipment(config.equipment);
   const elementIds = useMemo(
     () => config.elementMode === 'selected' ? config.elementIds ?? [] : [],
     [config.elementMode, config.elementIds],

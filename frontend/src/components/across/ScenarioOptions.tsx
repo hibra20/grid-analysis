@@ -3,19 +3,13 @@ import api from '../../api/client';
 import { useAnalysis } from '../../hooks/useAnalysis';
 import { useGridFilter } from '../../hooks/useGridFilter';
 import { scenarioCode } from '../../util/acrossScenarios';
-import { isVoltageKind } from '../../util/acrossSelection';
+import { equipmentChoices, isPlantChart, isVoltageKind } from '../../util/acrossSelection';
 import EquipmentName from './EquipmentName';
 import type { DynamicChartConfig } from '../../util/dynamicCharts';
 import CoffeeLoader from '../ui/CoffeeLoader';
 
 const TOP_OPTIONS = [5, 8, 12, 20, 30] as const;
 type Equipment = NonNullable<DynamicChartConfig['equipment']>;
-const EQUIPMENT_OPTIONS: { id: Equipment; label: string }[] = [
-  { id: 'all', label: 'All equipment' },
-  { id: 'line', label: 'Lines' },
-  { id: 'transformer', label: 'Transformers' },
-];
-
 export type ScenarioConfigPatch = Pick<DynamicChartConfig, 'topN' | 'equipment' | 'elementMode' | 'elementIds' | 'scenarioIds' | 'grid' | 'kv' | 'metric'>;
 
 /**
@@ -32,7 +26,7 @@ export default function ScenarioOptions({ kind, config, onChange, compact = fals
   const { analysis: globalAnalysis } = useAnalysis();
   const analysis = config.analysisId === undefined ? globalAnalysis : config.analysisId;
   const header=useGridFilter();
-  type Catalog={items:{id:string;name:string;type:string;grid:string;nominal_kv:number|null}[];total:number;scenarios:{id:string;name:string}[]};
+  type Catalog={items:{id:string;name:string;class_name:string;type:string;grid:string;nominal_kv:number|null}[];total:number;scenarios:{id:string;name:string}[]};
   const [catalog,setCatalog]=useState<{key:string;data:Catalog}|null>(null);
   const [page,setPage]=useState<{key:string;offset:number}|null>(null);
   const [failure,setFailure]=useState<{key:string;text:string}|null>(null);
@@ -43,7 +37,10 @@ export default function ScenarioOptions({ kind, config, onChange, compact = fals
     { id: 'selected', text: `Selected${mode === 'selected' ? ` (${config.elementIds?.length ?? 0})` : ''}` },
   ];
   const topN = config.topN ?? 12;
-  const equipment = config.equipment ?? 'all';
+  const plants = isPlantChart(kind, config.metric);
+  const equipmentOptions = equipmentChoices(kind, config.metric);
+  const requested = config.equipment ?? 'all';
+  const equipment: Equipment = plants ? 'generator' : equipmentOptions.some((o) => o.id === requested) ? requested : 'all';
   const chosen = useMemo(() => new Set(config.elementIds ?? []), [config.elementIds]);
   const chosenScenarios = useMemo(() => new Set(config.scenarioIds ?? []), [config.scenarioIds]);
 
@@ -104,8 +101,8 @@ export default function ScenarioOptions({ kind, config, onChange, compact = fals
         {!bus && (
           <label>
             <span className={label}>Type</span>
-            <select className={select} value={equipment} onChange={(e) => onChange({ equipment: e.target.value as Equipment })}>
-              {EQUIPMENT_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            <select className={select} value={equipment} disabled={plants} onChange={(e) => onChange({ equipment: e.target.value as Equipment })}>
+              {equipmentOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
             </select>
           </label>
         )}
@@ -126,7 +123,7 @@ export default function ScenarioOptions({ kind, config, onChange, compact = fals
             {items.map((item) => (
               <label key={item.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-0.5 text-xs text-[var(--grid-text-soft)] hover:bg-[var(--grid-control-hover)]">
                 <input type="checkbox" className="accent-[var(--grid-primary)]" checked={chosen.has(item.id)} onChange={() => toggle(item.id)} />
-                <span className="truncate">{bus ? item.name : <EquipmentName type={item.type} name={item.name} />}</span>
+                <span className="truncate">{bus ? item.name : <EquipmentName type={item.type} name={item.name} />}{!['line','transformer','bus'].includes(item.type)&&<span className="text-[var(--grid-muted)]"> · {item.class_name}</span>}</span>
               </label>
             ))}
           </div>

@@ -29,7 +29,7 @@ export interface DynamicChartConfig {
   analysisId?: string | null;
   timeRange?: { from: number | null; to: number | null };
   analysisMode?: string;
-  metric?: 'loading' | 'voltage' | 'active_power' | 'reactive_power' | 'cost' | 'energy' | 'quality';
+  metric?: 'loading' | 'voltage' | 'active_power' | 'reactive_power' | 'current' | 'apparent_power' | 'cost' | 'energy' | 'quality';
   groupBy?: 'equipment' | 'grid' | 'voltage' | 'scenario' | 'state' | 'hour' | 'weekday' | 'month' | 'season' | 'daytype' | 'contingency' | 'plant' | 'day';
   profile?: 'day' | 'week' | 'year';
   bandwidth?: number;
@@ -61,7 +61,7 @@ export interface DynamicChartConfig {
   threshold?: number;
   /** Scenario evaluation charts: how many equipment items to show, and of which kind. */
   topN?: number;
-  equipment?: 'all' | 'line' | 'transformer';
+  equipment?: 'all' | 'line' | 'transformer' | 'generator' | 'load' | 'external';
   /** 'selected': show exactly the chosen items (elementIds) instead of the automatic top N. */
   elementMode?: 'auto' | 'selected';
   /** Chosen branch or busbar ids (element ids of the saved results). */

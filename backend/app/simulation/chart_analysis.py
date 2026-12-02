@@ -51,7 +51,9 @@ def calculate(store, q):
 
     def build():
         with WORKERS, analytical_data(store, q) as (con, context):
-            if q.kind == "timeSeries":
+            if q.kind == "timeSeries" and q.metric in {"cost", "energy"}:
+                panels = economics.plant_series(store, q, context)
+            elif q.kind == "timeSeries":
                 panels = statistics.time_series(con, q)
             elif q.kind in {"distribution", "ridgeline"}:
                 panels = statistics.distributions(con, q, q.kind == "ridgeline")

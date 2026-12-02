@@ -603,3 +603,47 @@ def test_clamped_technical_modes_do_not_turn_missing_comparisons_into_zero(chart
             ][0]["y"]
             is None
         )
+
+
+def test_redispatch_cost_and_energy_are_loadable_as_hourly_plant_series(chart_store):
+    csv = "scenario_id,element_id,start_utc,end_utc,energy_mwh,price_eur_per_mwh\n"
+    csv += "REF,G,1970-01-01T00:00:00Z,1970-01-01T01:00:00Z,10,2\n"
+    csv += "a-C1,G,1970-01-01T00:00:00Z,1970-01-01T01:00:00Z,20,2\n"
+    csv += "a-C1,G,1970-01-01T02:00:00Z,1970-01-01T03:00:00Z,-5,10\n"
+    redispatch.import_csv(chart_store, "a", "series", "delivered", csv)
+    cost = query(chart_store, "timeSeries", metric="cost")["panels"][0]
+    plan = [r for r in cost["rows"] if r["label"] == "Generator · Case 1"]
+    assert cost["unit"] == "EUR" and cost["time_axis"] is True
+    assert [(r["x"], r["y"]) for r in plan] == [(0, 40.0), (3600, None), (7200, -50.0)]  # the gap stays a gap
+    assert [r["y"] for r in cost["rows"] if r["label"].endswith("· REF")] == [20.0]
+    energy = query(chart_store, "timeSeries", metric="energy", start=1800, end=3599)["panels"][0]
+    assert [r["y"] for r in energy["rows"] if r["label"] == "Generator · Case 1"] == [10.0]  # half of 20 MWh
+    assert query(chart_store, "timeSeries", metric="cost", equipment="line")["panels"][0]["rows"] == []
+
+
+def test_generator_equipment_and_power_metrics_are_selectable(chart_store, monkeypatch):
+    power = query(chart_store, "timeSeries", metric="active_power", equipment="generator")["panels"][0]
+    assert {r["element"] for r in power["rows"]} == {"G"}
+    assert not query(chart_store, "timeSeries", metric="current", equipment="generator")["panels"]
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.simulation import settings
+
+    monkeypatch.setattr(settings, "ANALYSIS_DB_PATH", chart_store.path)
+    with TestClient(app) as client:
+        found = client.get("/api/simulation/custom-charts/catalog", params={"analysis": "a", "equipment": "generator"}).json()
+        assert [(i["id"], i["type"]) for i in found["items"]] == [("G", "generator")]
+        assert client.get("/api/simulation/custom-charts/catalog", params={"analysis": "a", "equipment": "load"}).json()["total"] == 0
+
+
+def test_redispatch_series_without_selection_keeps_only_the_largest_plants(chart_store):
+    chart_store.db.execute("INSERT INTO gl_elements VALUES('a','G2','Small','ElmGenstat','A.ElmNet/Small','A',110,NULL)")
+    chart_store.db.commit()
+    csv = "scenario_id,element_id,start_utc,end_utc,energy_mwh,price_eur_per_mwh\n"
+    csv += "a-C1,G,1970-01-01T00:00:00Z,1970-01-01T01:00:00Z,20,2\n"
+    csv += "a-C1,G2,1970-01-01T00:00:00Z,1970-01-01T01:00:00Z,1,1\n"
+    redispatch.import_csv(chart_store, "a", "top", "delivered", csv)
+    top = query(chart_store, "timeSeries", metric="cost", top=1)["panels"][0]
+    assert {r["element"] for r in top["rows"]} == {"G"} and "1 of 2 plants" in top["note"]
+    chosen = query(chart_store, "timeSeries", metric="cost", top=1, elements=["G2"])["panels"][0]
+    assert {r["element"] for r in chosen["rows"]} == {"G2"}
