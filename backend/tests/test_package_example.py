@@ -67,3 +67,20 @@ def test_the_example_has_two_analyses_to_compare():
     base, more = ieee39.Ieee39(1.0), ieee39.Ieee39(1.06)
     t = ieee39.YEAR_START + 30 * 86400
     assert all(more.demand(n, t) > base.demand(n, t) for n in ieee39.LOADS)
+
+
+def test_copying_the_database_closes_every_connection(built, tmp_path, monkeypatch):
+    """An open handle keeps Windows from deleting the temporary build folder (the CI failure of the example package)."""
+    _, database = built
+    opened, real = [], sqlite3.connect
+
+    def recording(*args, **kwargs):
+        opened.append(real(*args, **kwargs))
+        return opened[-1]
+
+    monkeypatch.setattr(sqlite3, "connect", recording)
+    package_example.consistent_copy(database, tmp_path / "copy.sqlite3")
+    assert len(opened) >= 3
+    for connection in opened:
+        with pytest.raises(sqlite3.ProgrammingError):
+            connection.execute("SELECT 1")

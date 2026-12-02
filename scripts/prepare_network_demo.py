@@ -4,6 +4,7 @@ No original results are changed. Run with backend/.venv/bin/python scripts/prepa
 """
 
 import argparse
+from contextlib import closing
 import json
 import math
 import shutil
@@ -160,7 +161,7 @@ def main():
     if not source.is_file():
         raise SystemExit('Build the IEEE39 example first: scripts/try_example.sh')
     target.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(source.as_uri() + '?mode=ro', uri=True) as original, sqlite3.connect(target) as dest:
+    with closing(sqlite3.connect(source.as_uri() + '?mode=ro', uri=True)) as original, closing(sqlite3.connect(target)) as dest:
         original.backup(dest)
     if values.folder(source).is_dir():
         shutil.copytree(values.folder(source), values.folder(target))

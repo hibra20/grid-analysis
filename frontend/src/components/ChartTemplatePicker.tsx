@@ -318,7 +318,7 @@ export default function ChartTemplatePicker({
           />
         ) : (
           <ConfigPanel
-            advanced={selected.analytical ? <AnalysisControls expanded kind={selected.kind} config={analysisSettings} onChange={setAnalysisSettings}/> : undefined}
+            advanced={selected.analytical ? <AnalysisControls expanded kind={selected.kind} scenarioLevel={selected.scenarioLevel} config={analysisSettings} onChange={(next) => { if (next.metric !== analysisSettings.metric) setScenarioConfig({ elementMode: 'auto', elementIds: [] }); setAnalysisSettings(next); }}/> : undefined}
             mode={analysisSettings.analysisMode}
             template={selected}
             sourceOptions={sourceOptions}
@@ -352,7 +352,7 @@ export default function ChartTemplatePicker({
             setAggregation={setAggregation}
             resolutionMinutes={resolutionMinutes}
             setResolutionMinutes={setResolutionMinutes}
-            scenarioConfig={scenarioConfig}
+            scenarioConfig={{ ...scenarioConfig, metric: analysisSettings.metric }}
             setScenarioConfig={setScenarioConfig}
             canGenerate={canGenerate}
             onGenerate={handleGenerate}

@@ -23,7 +23,7 @@ export default function AnalysisControls({ kind, config, onChange, expanded=fals
   const control = 'grid-form-input grid-form-input--compact';
   const select = <K extends keyof DynamicChartConfig,>(key: K, label: string, options: readonly (readonly [string, string])[], fallback: string) => (
     <label className="chart-option"><span>{label}</span><select aria-label={label} className={control} value={String(config[key] ?? fallback)}
-      onChange={e => patch({ [key]: e.target.value } as Partial<DynamicChartConfig>)}>{options.map(([v,t]) => <option key={v} value={v}>{t}</option>)}</select></label>);
+      onChange={e => patch({ [key]: e.target.value, ...(key==='metric' ? { elementMode:'auto', elementIds:[] } : {}) } as Partial<DynamicChartConfig>)}>{options.map(([v,t]) => <option key={v} value={v}>{t}</option>)}</select></label>);
   const check = (key: 'regression'|'showInterpretation'|'showWhiskers'|'showOutliers'|'showBand'|'highlightViolations', label: string, fallback = false) => (
     <label className="chart-check"><input type="checkbox" checked={config[key] ?? fallback} onChange={e => patch({ [key]: e.target.checked })}/>{label}</label>);
   const numeric = (key: 'bandwidth'|'bins'|'rollingMinutes'|'resolutionMinutes'|'threshold'|'height'|'width', label: string, value: number, min: number, max: number, step = 1) => (

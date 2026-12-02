@@ -9,6 +9,7 @@ import path, and stored as one checked database file without WAL files.
 """
 
 import argparse
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -95,15 +96,13 @@ def generate(folder):
 
 def consistent_copy(source, target):
     """A complete copy of a database that may be open elsewhere, as one file without WAL, checked for integrity."""
-    with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as src, sqlite3.connect(target) as dst:
+    # `with sqlite3.connect(...)` only commits; it does not close. An open handle keeps Windows from deleting the file.
+    with closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as src, closing(sqlite3.connect(target)) as dst:
         src.backup(dst)
-    db = sqlite3.connect(target)
-    try:
+    with closing(sqlite3.connect(target)) as db:
         db.execute("PRAGMA journal_mode=DELETE")
         db.execute("VACUUM")
         problem = db.execute("PRAGMA integrity_check").fetchone()[0]
-    finally:
-        db.close()
     if problem != "ok":
         raise SystemExit(f"The copied database is damaged: {problem}")
 

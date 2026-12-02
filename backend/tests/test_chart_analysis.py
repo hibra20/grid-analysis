@@ -647,3 +647,15 @@ def test_redispatch_series_without_selection_keeps_only_the_largest_plants(chart
     assert {r["element"] for r in top["rows"]} == {"G"} and "1 of 2 plants" in top["note"]
     chosen = query(chart_store, "timeSeries", metric="cost", top=1, elements=["G2"])["panels"][0]
     assert {r["element"] for r in chosen["rows"]} == {"G2"}
+
+
+def test_automatic_time_series_shows_only_the_top_equipment(chart_store):
+    every = query(chart_store, "timeSeries", metric="active_power")["panels"][0]
+    assert {r["element"] for r in every["rows"]} == {"G"} and every["note"] is None
+    chart_store.db.execute("UPDATE analysis_series SET metric_id='active_power' WHERE metric_id='loading'")
+    chart_store.db.commit()
+    CACHE.clear()
+    top = query(chart_store, "timeSeries", metric="active_power", top=1)["panels"][0]
+    assert {r["element"] for r in top["rows"]} == {"L"} and "1 of 2" in top["note"]  # L peaks at 130, G at 50
+    chosen = query(chart_store, "timeSeries", metric="active_power", top=1, elements=["G"])["panels"][0]
+    assert {r["element"] for r in chosen["rows"]} == {"G"} and chosen["note"] is None

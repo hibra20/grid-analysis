@@ -9,10 +9,19 @@ from app.simulation.chart_data import GROUPS, panel, quote, rows
 _COVERAGE_CACHE = TTLCache(max_entries=48, ttl_seconds=600, max_bytes=4*1024*1024)
 
 
-def selected(con, q, hourly=False):
+def selected(con, q, hourly=False, limit=None):
+    """The chosen observations. `limit`: keep only that many equipment items, those with the largest absolute value
+    (voltage: the largest deviation from 1 p.u.), so an automatic selection stays drawable."""
+    ranked = (
+        " AND element IN (SELECT element FROM observations WHERE selected GROUP BY element ORDER BY "
+        "MAX(ABS(value-CASE WHEN unit IN ('p.u.','pu','p.u') THEN 1 ELSE 0 END)) DESC NULLS LAST,element "
+        f"LIMIT {int(limit)})"
+        if limit
+        else ""
+    )
     con.execute(
         f"CREATE OR REPLACE TEMP VIEW chosen AS SELECT *,COALESCE({GROUPS[q.group_by]},'Unknown') AS label "
-        f"FROM {'hourly' if hourly else 'observations'} WHERE selected"
+        f"FROM {'hourly' if hourly else 'observations'} WHERE selected{ranked}"
     )
 
 
@@ -464,7 +473,10 @@ def reduce_geometry(found, limit=1500):
 
 
 def time_series(con, q):
-    selected(con, q)
+    # Without chosen equipment or signals the chart shows the top N items instead of every item of the study.
+    automatic = not q.elements and not q.sources
+    total = rows(con, "SELECT COUNT(DISTINCT element) AS n FROM observations WHERE selected")[0]["n"] if automatic else 0
+    selected(con, q, limit=q.top if automatic and total > q.top else None)
     if q.aggregation == "SUM" and any(
         r["unit"] not in {"MWh", "kWh", "Wh", "EUR", "€"}
         for r in rows(con, "SELECT DISTINCT unit FROM chosen")
@@ -522,9 +534,13 @@ def time_series(con, q):
         SELECT * EXCLUDE(previous_end) FROM lagged UNION ALL
         SELECT label,element,metric,unit,previous_end AS x,NULL AS y,NULL AS low,NULL AS high,
         lower_limit,upper_limit,0 AS hours,previous_end AS stop FROM lagged WHERE previous_end<x""")
-    con.execute("""CREATE TEMP VIEW reduced_courses AS WITH numbered AS(SELECT *,
+    # Each line keeps at most 750 time classes of up to four points; many lines share one point budget so the
+    # response stays small (about 20,000 classes in total, never fewer than 60 per line).
+    lines = rows(con, "SELECT COUNT(DISTINCT label||'|'||unit) AS n FROM marked_courses")[0]["n"] or 1
+    classes = max(60, min(750, 20000 // lines))
+    con.execute(f"""CREATE TEMP VIEW reduced_courses AS WITH numbered AS(SELECT *,
         row_number() OVER(PARTITION BY label,unit ORDER BY x) AS n,COUNT(*) OVER(PARTITION BY label,unit) AS total FROM marked_courses),
-        bucketed AS(SELECT *,CAST(floor((n-1)/greatest(1,ceil(total/750.0))) AS BIGINT) AS bin FROM numbered),ranked AS(
+        bucketed AS(SELECT *,CAST(floor((n-1)/greatest(1,ceil(total/{classes}.0))) AS BIGINT) AS bin FROM numbered),ranked AS(
         SELECT *,row_number() OVER(PARTITION BY label,unit,bin ORDER BY y ASC NULLS LAST) AS low_rank,
         row_number() OVER(PARTITION BY label,unit,bin ORDER BY y DESC NULLS LAST) AS high_rank,
         row_number() OVER(PARTITION BY label,unit,bin ORDER BY CASE WHEN y IS NULL THEN 0 ELSE 1 END,n) AS missing_rank,
@@ -549,6 +565,9 @@ def time_series(con, q):
             time_axis=True,
             full_points=totals[unit],
             display_points=sum(r["unit"] == unit for r in found),
+            note=f"The {q.top} of {total} equipment items with the largest absolute values are shown. Select equipment to choose others."
+            if automatic and total > q.top
+            else None,
         )
         for unit in sorted(totals)
     ]
