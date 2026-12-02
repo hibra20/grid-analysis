@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   BarChart3,
   ChevronDown,
@@ -44,7 +44,6 @@ const ICONS = {
   tools: Database,
   charts: BarChart3,
 };
-const EXPANDED_KEY = "gridlens-rail-expanded";
 
 /** Central navigation in a floating optical shell. Expanded state does not resize the technical canvas. */
 export default function WorkspaceRail({
@@ -59,13 +58,10 @@ export default function WorkspaceRail({
   search?: string;
   mapHref?: string;
 }) {
-  const [expanded, setExpanded] = useState(() => {
-    try {
-      return localStorage.getItem(EXPANDED_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [pinned, setExpanded] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const expanded = pinned || hovered || keyboardFocus;
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const [find, setFind] = useState(false),
     [query, setQuery] = useState("");
@@ -84,15 +80,9 @@ export default function WorkspaceRail({
         item.children?.includes(active as WorkspaceId),
     ),
   );
-  const toggle = () =>
-    setExpanded((old) => {
-      try {
-        localStorage.setItem(EXPANDED_KEY, old ? "0" : "1");
-      } catch {
-        /* session only */
-      }
-      return !old;
-    });
+  const toggle = useCallback(() => {
+    setExpanded(!expanded); setHovered(false); setKeyboardFocus(false);
+  }, [expanded]);
   useEffect(() => {
     const key = (event: globalThis.KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
@@ -110,15 +100,12 @@ export default function WorkspaceRail({
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, []);
+  }, [toggle]);
   function keys(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape") {
       setExpanded(false);
-      try {
-        localStorage.setItem(EXPANDED_KEY, "0");
-      } catch {
-        /* session only */
-      }
+      setHovered(false);
+      setKeyboardFocus(false);
       return;
     }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
@@ -184,6 +171,10 @@ export default function WorkspaceRail({
           role="complementary"
           aria-label="Analyse-Navigation"
           onKeyDown={keys}
+          onPointerEnter={event => { if (event.pointerType === 'mouse') { setHovered(true); setTip(null); } }}
+          onPointerLeave={event => { if (event.pointerType === 'mouse') { setHovered(false); setExpanded(false); setTip(null); } }}
+          onFocusCapture={event => { if (event.target.matches(':focus-visible')) setKeyboardFocus(true); }}
+          onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setKeyboardFocus(false); }}
         >
           <div className="lp-rail__brand">
             <span className="lp-brand-mark" aria-hidden>
@@ -269,11 +260,6 @@ export default function WorkspaceRail({
                       ) {
                         event.preventDefault();
                         setExpanded(true);
-                        try {
-                          localStorage.setItem(EXPANDED_KEY, "1");
-                        } catch {
-                          /* session only */
-                        }
                       } else follow(event, id);
                     }}
                   >

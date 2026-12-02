@@ -74,7 +74,7 @@ def child(database, case, repeats):
                 encoded = json.dumps(result, sort_keys=True, default=str).encode()
                 measurements.append({'seconds': elapsed, 'cpu_seconds': cpu_s, 'json_bytes': len(encoded),
                                          'digest': hashlib.sha256(encoded).hexdigest()})
-            except Exception as error:  # noqa: BLE001 -- retain every measured reader failure in the report
+            except Exception as error:
                 measurements.append({'seconds': time.perf_counter()-start, 'error': f'{type(error).__name__}: {str(error).splitlines()[0]}'})
                 break
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss

@@ -1,5 +1,5 @@
 import { sanitizeSvg } from '../../util/sanitizeSvg';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import api from '../../api/client';
 import { MapBlockCache } from '../../util/mapBlocks';
 import { LOADING_LIMITS } from '../../config/loadingBands';
@@ -9,12 +9,15 @@ import { useGridFilter } from '../../hooks/useGridFilter';
 import { readAcrossColors, type AcrossColors } from '../../util/acrossColors';
 import { readParam, writeParam } from '../../util/shareLink';
 import { costHeatColour, costMagnitude, mapVoltageBounds } from '../../util/mapHeat';
-import { clearMapBackground, outlineEquipment, prepareHeatBackground } from '../../util/mapBackground';
+import { clearMapBackground, outlineEquipment, outlineMapPlots, prepareHeatBackground } from '../../util/mapBackground';
 import MapMapping from '../network/MapMapping';
 import MapEquipmentHover from '../network/MapEquipmentHover';
 import { SvgMapViewport } from '../../util/svgMapViewport';
 import { figmaGroupName } from '../../util/mapFilter';
 import CoffeeLoader from '../ui/CoffeeLoader';
+import InfoBubble from '../InfoBubble';
+import { MapWorkMarkers } from '../../util/mapWorkMarkers';
+import '../network/mapWorkMarkers.css';
 
 interface MapInfo { name: string; bytes: number }
 interface MapMatch {
@@ -154,14 +157,18 @@ function criticalValue(values:MapValues,i:number):boolean {
  * asset view. Built for large maps: the drawing is inserted once, a new time only changes colours, and zooming and
  * panning update the SVG camera and visible equipment without rebuilding the React scene.
  */
-export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElementId, onElementsLoaded, onValuesPending, mode='results', resultLayer='combined', confidence='unconfirmed', costs, costScale, dataRevision='', canImportMapping=false, filterMask=null, filterMode='hide', noResultsReason }: {
+export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot, selectedElementId, onElementsLoaded, onValuesPending, mode='results', resultLayer='combined', confidence='unconfirmed', costs, costScale, dataRevision='', canImportMapping=false, filterMask=null, filterMode='hide', noResultsReason, frameOverlay, plotHighlights, contextInfo }: {
   /** The scenario and time whose results colour the map; null draws the map as a plain drawing (no QDS results). */
   scenarioId: string | null;
   t: number | null;
   /** Why there are no results to show (scenarioId or t null); shown as a notice above the drawing. */
   noResultsReason?: string;
   onPickAsset?: (elementId: string) => void;
+  onOpenAssetPlot?: (elementId: string) => void;
+  contextInfo?: ReactNode;
   selectedElementId?: string | null;
+  frameOverlay?: ReactNode;
+  plotHighlights?: { elementId: string; color: string; label: string }[];
   /** The matched elements (in the order of every value array) and the name of the shown map. */
   onElementsLoaded?: (elements: MapMatch['elements'], map: string, groups: string[][]) => void;
   onValuesPending?: (pending: boolean) => void;
@@ -178,6 +185,10 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
   canImportMapping?: boolean;
 }) {
   const { analysis } = useAnalysis();
+  const redrawPlotHighlights = useRef<() => void>(() => undefined);
+  const redrawWorkMarkers = useRef<() => void>(() => undefined);
+  const workMarkers = useRef<MapWorkMarkers | null>(null);
+  const pickedOnMap = useRef<string | null>(null);
   const { grid, kv } = useGridFilter();
   const theme = useChartTheme();
   const colors = useMemo(() => readAcrossColors(theme.isLight), [theme.isLight]);
@@ -253,7 +264,6 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     });
     return data;
   // A new analysis, database revision or mapping has another numerical context.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [name, mapKey]);
   useEffect(() => () => blocks.clear(), [blocks]);
   const matchedCount = map?.key === mapKey ? map.match.counts.matched : null;
@@ -318,7 +328,9 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
       paintVisible.current(changed);labelVisible.current();
       const selected=selectedIndex.current;
       outlineEquipment(scene.svg,selected==null?null:scene.paints[selected]?.heat,'selected');
+      redrawPlotHighlights.current();
     }
+    redrawWorkMarkers.current();
     window.clearTimeout(settleTimer.current);
     settleTimer.current=window.setTimeout(()=>setVisibleCount(scene.visible.size),120);
   };
@@ -352,6 +364,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
       target.appendChild(drawing.svg);
       backgrounds.current=prepareHeatBackground(drawing.svg, drawing.paints);
       viewport.current=new SvgMapViewport(drawing.svg,drawing.paints);
+      workMarkers.current=new MapWorkMarkers(drawing.svg,viewport.current.boxes);
     }
     view.current = { x: 0, y: 0, k: 1 };
     const area=frame.current;
@@ -373,10 +386,10 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
       observer.disconnect();window.clearTimeout(settleTimer.current);cancelAnimationFrame(pending.current);
       scene?.dispose();if(viewport.current===scene)viewport.current=null;
       backgrounds.current=null;
+      workMarkers.current?.dispose(); workMarkers.current=null;
       if(drawing&&drawing!=='invalid')clearMapBackground(drawing.svg,drawing.paints);
     };
     // Initial scene/selection only; hour/asset changes must not rebuild or reset the viewport.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawing,recordTiming]);
 
   // Only the background changes colour. The SVG's line/fill colours retain their original meaning.
@@ -448,10 +461,11 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     const i=selectedElementId?elementIndex.get(selectedElementId):undefined;
     selectedIndex.current=i;
     outlineEquipment(drawing.svg,i==null?null:drawing.paints[i]?.heat,'selected');
+    if (selectedElementId && pickedOnMap.current === selectedElementId) { pickedOnMap.current = null; return; }
     const scene=viewport.current,area=frame.current;
     if(i===undefined||!scene||!area)return;
     const target=scene.detail(area.clientWidth,area.clientHeight,i),from={...view.current};
-    const redraw=()=>{pending.current=0;const changed=scene.update(view.current,area.clientWidth,area.clientHeight);if(changed){if(!scene.overview&&changed.size)backgrounds.current?.ensure(changed);paintVisible.current(changed);labelVisible.current();outlineEquipment(scene.svg,scene.paints[i]?.heat??null,'selected');}};
+    const redraw=()=>{pending.current=0;const changed=scene.update(view.current,area.clientWidth,area.clientHeight);if(changed){if(!scene.overview&&changed.size)backgrounds.current?.ensure(changed);paintVisible.current(changed);labelVisible.current();outlineEquipment(scene.svg,scene.paints[i]?.heat??null,'selected');redrawPlotHighlights.current();}redrawWorkMarkers.current();};
     if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){view.current=target;redraw();setVisibleCount(scene.visible.size);return;}
     let animation=0;const began=performance.now();
     const cancel=()=>cancelAnimationFrame(animation);
@@ -463,6 +477,35 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     animation=requestAnimationFrame(animate);area.addEventListener('pointerdown',cancel,{once:true});area.addEventListener('wheel',cancel,{once:true});
     return()=>{cancel();area.removeEventListener('pointerdown',cancel);area.removeEventListener('wheel',cancel);};
   },[drawing,shownMap,selectedElementId,elementIndex]);
+
+  useLayoutEffect(() => {
+    const planned = new Set<number>();
+    if (values?.planned) { for (let i=0;i<values.planned.length;i++) if (values.planned[i]) planned.add(i); }
+    else for (const index of values?.off ?? []) planned.add(index);
+    const redraw = () => {
+      const scene=viewport.current, area=frame.current;
+      if (scene && area) workMarkers.current?.update(planned,scene.visible,area.clientWidth,area.clientHeight,mask);
+    };
+    redrawWorkMarkers.current=redraw; redraw();
+    return () => { redrawWorkMarkers.current=()=>undefined; };
+  }, [drawing, values, mask]);
+
+  useLayoutEffect(() => {
+    if (!drawing || drawing === 'invalid') return;
+    const redraw = () => {
+      const entries = (plotHighlights ?? []).flatMap(plot => {
+        const index = elementIndex.get(plot.elementId);
+        if (index === undefined || !viewport.current?.visible.has(index) || (mask && !mask[index])) return [];
+        backgrounds.current?.ensure([index], false);
+        const heat = drawing.paints[index]?.heat;
+        return heat ? [{ heat, color: plot.color, label: plot.label }] : [];
+      });
+      outlineMapPlots(drawing.svg, entries);
+    };
+    redrawPlotHighlights.current = redraw;
+    redraw();
+    return () => { redrawPlotHighlights.current = () => undefined; outlineMapPlots(drawing.svg, []); };
+  }, [drawing, plotHighlights, elementIndex, mask]);
 
   useEffect(()=>{
     if(drawing&&drawing!=='invalid')outlineEquipment(drawing.svg,hoveredIndex==null?null:drawing.paints[hoveredIndex]?.heat,'hover');
@@ -498,7 +541,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     const element = frame.current;
     if (!element) return;
     const wheel = (event: WheelEvent) => {
-      if(event.target instanceof Element&&event.target.closest('.ab-map__hover'))return;
+      if(event.target instanceof Element&&event.target.closest('.ab-map__hover, .nw-frame-overlay'))return;
       event.preventDefault();
       const box = element.getBoundingClientRect();
       const step = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
@@ -507,7 +550,6 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     element.addEventListener('wheel', wheel, { passive: false });
     return () => element.removeEventListener('wheel', wheel);
     // zoomAt only reads refs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawing]);
 
   const indexAt = (target: EventTarget | null) => {
@@ -593,15 +635,18 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     if (event.type === 'pointercancel' || moved || !shownMap) return;
     // Pointer capture sends pointerup to the frame; hit-test the SVG underneath the release position.
     const i = indexAt(document.elementFromPoint(event.clientX, event.clientY));
-    if (i !== null) { onPickAsset?.(shownMap.match.elements[i][0]);openTip(i,event.clientX,event.clientY); }
+    if (i !== null) { pickedOnMap.current = shownMap.match.elements[i][0]; onPickAsset?.(pickedOnMap.current); openTip(i,event.clientX,event.clientY); }
   };
   const onDoubleClick = (event: ReactMouseEvent) => {
+    const index = indexAt(document.elementFromPoint(event.clientX, event.clientY));
+    if (index !== null && shownMap && onOpenAssetPlot) {
+      event.preventDefault(); closeTip(); onOpenAssetPlot(shownMap.match.elements[index][0]); return;
+    }
     const area = frame.current?.getBoundingClientRect();
     if (area) zoomAt(event.clientX - area.left, event.clientY - area.top, event.shiftKey ? 1 / 2 : 2);
   };
 
-  const mapFiles=<details id="map-files-panel" className="ab-map__files">
-    <summary className="ab-chip">Figma-Karte laden · Speicherort & Zuordnung</summary>
+  const mapFiles=<div id="map-files-panel" className="ab-map__files">
     <p>Aktiver Kartenordner: <code>{list?.folder??'wird geladen …'}</code></p>
     <MapFileSteps />
     {name && map?.match.map === name && map.match.counts.layers > 0 && <MapMapping key={`${name}|${analysis}`} name={name} analysis={analysis}
@@ -609,15 +654,14 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
     <MapFileRequirements />
     <button type="button" className="ab-chip" onClick={()=>setMapRevision(n=>n+1)}>Karten neu laden</button>
     {listError&&<p role="alert">{listError}</p>}
-  </details>;
+  </div>;
 
   if (list && list.maps.length === 0) {
     return (
-      <div className="ab-map"><p className="across-card__hint">Noch keine SVG-Karte im Kartenordner.</p>{mapFiles}</div>
+      <div className="ab-map"><p className="across-card__hint">Noch keine Netzkarte.</p><div className="ab-chips"><InfoBubble label="Netzkarte laden">{mapFiles}</InfoBubble></div></div>
     );
   }
   const m = shownMap?.match;
-  const mappingComplete=m&&m.counts.matched>0&&m.counts.matched===m.counts.layers&&m.counts.elements_without_layer===0&&!m.unmatched_layers.length&&!m.duplicate_layers?.length&&m.mapping?.file.state==='read'&&Object.values(m.mapping.file.issues).every(issues=>!issues.length);
   const l = LOADING_LIMITS;
   return (
     <div className="ab-map" aria-label="Network map">
@@ -627,9 +671,18 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
             {list.maps.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
           </select></label>
         )}
-        <span className="ab-sub">{hasResults ? "Linienfarben = Spannungsebene · Heatmap im Hintergrund" : "Originalzeichnung ohne Ergebnisfarben"}</span>
         {hasResults&&<label className="ab-map__contrast">Heatmap-Kontrast <select className="ab-control" aria-label="Heatmap-Kontrast" value={contrast} onChange={e=>{setContrast(e.target.value);writeParam('contrast',e.target.value);}}><option value="strong">Stark</option><option value="normal">Dezent</option></select></label>}
-        {!hasResults?null:mode==='results'?<>{resultLayer!=='voltage'&&<><span className="ab-sub">Hintergrund Auslastung:</span>
+        <button type="button" className="ab-chip" onClick={() => zoomCentre(1.5)} aria-label="Zoom in">+</button>
+        <button type="button" className="ab-chip" onClick={() => zoomCentre(1 / 1.5)} aria-label="Zoom out">−</button>
+        <button type="button" className="ab-chip" onClick={fit}>Gesamtnetz</button>
+        {(m?.counts.matched??0)>2000&&<button type="button" className="ab-chip" onClick={detail}>Detailansicht</button>}
+        {m&&<span className="ab-sub" title="Sichtbare / zugeordnete Betriebsmittel">{visibleCount.toLocaleString('de-DE')} / {m.counts.matched.toLocaleString('de-DE')}</span>}
+        <InfoBubble label="Informationen zur Netzkarte" warning={!hasResults || !!m?.unmatched_layers.length || !!m?.duplicate_layers?.length}>{() => <>
+          <h3>Bedienung</h3><p>Klick: Betriebsmittel auswählen. {onOpenAssetPlot?'Doppelklick: Zeitreihe öffnen.':'Doppelklick: vergrößern.'} Mausrad: Zoom. Ziehen: Karte verschieben.</p>
+          {contextInfo}
+          <h3>Farben und Symbole</h3>
+          <p>Linienfarben zeigen die Spannungsebene. Die Heatmap liegt hinter der Originalzeichnung. Das Baustellensymbol kennzeichnet eine geplante Freischaltung; eine Zahl fasst benachbarte Symbole zusammen.</p>
+          {!hasResults ? <p>{noResultsReason ?? 'Originalzeichnung ohne Ergebnisfarben.'}</p> : mode==='results'?<>{resultLayer!=='voltage'&&<><p>Hintergrund Auslastung:</p>
         {[[colors.bands.ok, `< ${l.warning} %`], [colors.bands.high, `${l.warning}–${l.overload} %`], [colors.bands.light, `${l.overload}–${l.clear} %`],
           [colors.bands.clear, `${l.clear}–${l.severe} %`], [colors.bands.severe, `≥ ${l.severe} %`]].map(([color, text]) => (
           <span key={text} className="ab-map__key"><i style={{ background: color }} />{text}</span>
@@ -642,11 +695,10 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
           </span>
           <span className="ab-sub">Kraftwerk-Hintergrund nach Kostenbetrag · gleiche Skala für alle Szenarien dieser Stunde · ohne Hintergrund = keine Kostendaten</span>
         </>}
-        <button type="button" className="ab-chip" onClick={() => zoomCentre(1.5)} aria-label="Zoom in">+</button>
-        <button type="button" className="ab-chip" onClick={() => zoomCentre(1 / 1.5)} aria-label="Zoom out">−</button>
-        <button type="button" className="ab-chip" onClick={fit}>Gesamtnetz</button>
-        {(m?.counts.matched??0)>2000&&<button type="button" className="ab-chip" onClick={detail}>Detailansicht</button>}
-        {m&&<span className="ab-sub">{visibleCount.toLocaleString('de-DE')} von {m.counts.matched.toLocaleString('de-DE')} Betriebsmitteln im Ausschnitt{mask?` · Kartenfilter: ${(m.counts.matched-mask.reduce((n,x)=>n+x,0)).toLocaleString('de-DE')} ${filterMode==='hide'?'ausgeblendet':'abgeblendet'}`:''}</span>}
+          <h3>Karten laden und zuordnen</h3>{mapFiles}
+          {m && <MapStatus match={m} hasResults={hasResults} noResultsReason={noResultsReason}/>}
+          {m && <details><summary>Zuordnungsdetails</summary><p>Nicht zugeordnete Ebenen: {m.unmatched_layers.join(', ') || 'keine'}</p><p>{m.counts.elements_without_layer.toLocaleString('de-DE')} Betriebsmittel ohne Kartenebene.</p></details>}
+        </>}</InfoBubble>
       </div>
       {profiling&&<details className="ab-map__performance" open>
         <summary>Performance · {(m?.counts.matched??0).toLocaleString('de-DE')} Betriebsmittel · {(timings.shapes??0).toLocaleString('de-DE')} Originalformen · {((timings.svgBytes??0)/1e6).toLocaleString('de-DE',{maximumFractionDigits:2})} MB SVG</summary>
@@ -654,11 +706,9 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
         {mode==='redispatch'&&<div>Kostenlabels aufbauen: <b>{timings.labelsMs==null?'—':`${timings.labelsMs.toLocaleString('de-DE',{maximumFractionDigits:0})} ms`}</b></div>}
         <small>Messung in diesem Browser. Laden enthält Server und Übertragung; Ebenenaufbau misst Einfügen und Erzeugen der Hintergründe ohne XML-Parsing. Zeichenframe enthält zwei Animationsframes, aber keine garantierte GPU-Fertigstellung. Hover ohne die 120-ms-Verzögerung; kurzfristig zwischengespeicherte Antworten können nahezu 0 ms benötigen.</small>
       </details>}
-      {mapFiles}
-      {m&&(mappingComplete&&hasResults?<details className="lp-map-mapping-status"><summary>{m.counts.matched.toLocaleString('de')} Betriebsmittel zugeordnet · Datenherkunft</summary><MapStatus match={m} hasResults={hasResults} noResultsReason={noResultsReason}/></details>:<MapStatus match={m} hasResults={hasResults} noResultsReason={noResultsReason}/>)}
       {(error || drawing === 'invalid') && <div className="ab-empty" role="alert">{error || 'The map is not valid SVG.'}</div>}
       {!shownMap && !error && <CoffeeLoader size="lg" label="Loading network map …" />}
-      <div ref={frame} className="ab-map__frame" title="Wheel or pinch: zoom · drag: move · double-click: zoom in (Shift: out)"
+      <div ref={frame} className="ab-map__frame" title={onOpenAssetPlot?'Mausrad: Zoom · Ziehen: Verschieben · Doppelklick auf Betriebsmittel: Zeitreihe':'Mausrad: Zoom · Ziehen: Verschieben · Doppelklick: Vergrößern'}
         onPointerDown={onDown} onPointerMove={onMove} onPointerOver={event=>{if(!pointers.current.size)showTip(event);}} onPointerUp={onUp} onPointerCancel={onUp}
         onPointerLeave={() => showTip(null)} onDoubleClick={onDoubleClick}>
         <div ref={host} className="ab-map__canvas" />
@@ -670,19 +720,10 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, selectedElement
           {hoveredIndex!==null&&shownMap&&scenarioId!==null&&t!==null&&<MapEquipmentHover analysis={analysis} t={t} elementId={shownMap.match.elements[hoveredIndex][0]}
             name={shownMap.match.elements[hoveredIndex][1]} scenarioId={scenarioId} revision={`${mapRevision}|${dataRevision}`} onTiming={profiling?recordHoverTiming:undefined}/>}
         </div>
+        <div className="nw-frame-overlay" onPointerDown={event => event.stopPropagation()} onPointerMove={event => event.stopPropagation()}
+          onPointerUp={event => event.stopPropagation()} onPointerCancel={event => event.stopPropagation()} onPointerOver={event => event.stopPropagation()}
+          onDoubleClick={event => event.stopPropagation()} onWheel={event => event.stopPropagation()}>{frameOverlay}</div>
       </div>
-      {m && (m.counts.matched > 0 && (m.unmatched_layers.length > 0 || m.counts.elements_without_layer > 0)) && (
-        <details className="ab-map__report">
-          <summary className="ab-sub">
-            {m.counts.matched} of {m.counts.layers} layers matched · {m.counts.elements_without_layer} elements of the analysis without a layer
-          </summary>
-          {m.unmatched_layers.length > 0 && <p className="ab-sub">Layers without element: {m.unmatched_layers.slice(0,200).join(', ')}{m.unmatched_layers.length>200?' …':''}</p>}
-          {m.elements_without_layer.length > 0 && (
-            <p className="ab-sub">Elements without layer: {m.elements_without_layer.map((e) => `${e.name} (${e.grid})`).join(', ')}
-              {m.counts.elements_without_layer > m.elements_without_layer.length ? ' …' : ''}</p>
-          )}
-        </details>
-      )}
     </div>
   );
 }

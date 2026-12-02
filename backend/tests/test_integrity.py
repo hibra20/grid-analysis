@@ -12,7 +12,7 @@ from app.simulation import integrity, values
 from tests import large_dataset
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-import check_database  # noqa: E402
+import check_database
 
 
 @pytest.fixture

@@ -61,15 +61,41 @@ have stronger colour, positive costs are red, negative costs turquoise, zero is 
 heat background. The cost scale is shared by all scenarios at the selected hour. Filtered equipment is dimmed
 without replacing its colours. The separate time heatmap remains available under **Zeitvergleich**.
 
-**Karten-Vollmodus** hides the equipment inspector and lower analysis sections so the drawing fills the available
-space. Scenario selection, colouring and the clock remain visible. Exit with the same button or Escape. It also
-requests browser fullscreen where supported; the map-only layout works without browser fullscreen. **Details
-ausblenden** can hide the right inspector independently.
+A single click selects mapped equipment; a double click opens its time series in a floating window. Selecting
+equipment on the drawing keeps the camera still so the second click reaches the same object. Each window has its own scenario,
+measurement and UTC period selection, a zoomable chart, tooltips and a clickable legend. Multiple windows can
+remain open for comparison; selecting the same equipment restores and raises its existing window. Drag the
+title bar to move a window and its bottom-right grip to resize it. Both controls also support arrow keys.
+The title bar offers minimize, maximize/restore and close; the plot buttons at the bottom restore minimized
+windows. Matching coloured contours and P-numbers associate each window with its equipment without replacing
+the original voltage colours or result heatmap. Missing values remain gaps; unavailable measurements produce
+an explicit empty state. Large courses retain extremes and missing markers in their reduced display points.
 
-Open **Karten hinzufügen / Speicherort** below the map controls to see the actual folder of the current database.
+**Zu Custom Charts** saves the window's equipment, resolved analysis, scenario, measurement and UTC period in
+the existing local dashboard view. Saved charts keep this scope independently of global scenario/time controls,
+and survive navigation and reloads. Saving the same scope again does not add a duplicate; an edited saved chart
+is compared using its current scope. Storage failures are reported in the window.
+
+Planned switching is also marked with a construction symbol. Markers use the already loaded planning flags,
+cached equipment bounds and one shared SVG symbol. Only visible, unfiltered equipment receives markers;
+neighbours in a 36-pixel screen cell share a counted marker and separate again when zooming in. The renderer
+reuses its nodes and does not request additional data, clone equipment geometry or animate the symbols.
+
+**Karten-Vollmodus** displays only the network drawing, open plot windows and a small exit button. Navigation,
+the inspector, scenario controls, legends, reports, analysis sections and the global clock are hidden. Plot
+selection, positioning and individual plot controls remain available. Exit with **Vollbild verlassen** or Escape;
+existing plots retain their settings. It also requests browser fullscreen where supported; the map-only layout
+works without browser fullscreen. **Details ausblenden** can hide the right inspector independently.
+
+Open the **i** button (**Informationen zur Netzkarte**) in the map toolbar to read the colour legend, controls,
+mapping status and file instructions. These details stay closed in the overview. The same bubble shows the actual folder of the current database.
 Copy another SVG into it (for example `nord.svg`, `sued.svg`), click **Karten neu laden**, then choose it in **Karte**.
 Reload also refreshes an overwritten drawing. No server restart is needed. `?map=nord` keeps the map in a link;
 `?layer=cost&focus=map` opens cost colouring in map-only mode.
+
+On desktop, hovering over the navigation expands it to the right without resizing the map. Leaving it collapses
+the navigation again. Keyboard focus can keep it expanded until focus leaves; the toggle remains available for
+keyboard and touch interaction.
 
 The **Netzkarte** link opens `/network`, a standalone map page with an inspector across all scenarios, exact UTC
 time navigation, a scenario/time heatmap and generator Redispatch costs. A map click selects equipment without

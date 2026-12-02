@@ -25,6 +25,9 @@ export interface DashboardSeries {
 
 /** Persisted configuration for one generated chart card. */
 export interface DynamicChartConfig {
+  /** Scope retained when a map window is saved as a chart. */
+  analysisId?: string | null;
+  timeRange?: { from: number | null; to: number | null };
   analysisMode?: string;
   metric?: 'loading' | 'voltage' | 'active_power' | 'reactive_power' | 'cost' | 'energy' | 'quality';
   groupBy?: 'equipment' | 'grid' | 'voltage' | 'scenario' | 'state' | 'hour' | 'weekday' | 'month' | 'season' | 'daytype' | 'contingency' | 'plant' | 'day';

@@ -117,7 +117,7 @@ def test_store_can_be_closed_from_another_thread(tmp_path):
     def close():
         try:
             store.close()
-        except Exception as exc:  # pragma: no cover - the failure being tested
+        except Exception as exc:
             errors.append(exc)
 
     thread = threading.Thread(target=close)

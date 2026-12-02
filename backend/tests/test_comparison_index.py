@@ -14,7 +14,7 @@ from app.simulation.store import ScenarioStore
 from tests import large_dataset
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-import add_indexes  # noqa: E402
+import add_indexes
 
 INDEX = 'gl_columns_element'
 

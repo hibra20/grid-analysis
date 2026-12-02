@@ -128,5 +128,5 @@ def cached(method):
 
     wrapper.__name__ = name
     wrapper.__doc__ = method.__doc__
-    wrapper.__wrapped__ = method  # type: ignore[attr-defined]
+    wrapper.__wrapped__ = method
     return wrapper

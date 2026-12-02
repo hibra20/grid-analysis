@@ -7,7 +7,7 @@ from app.simulation.store import LAYOUT_VERSION, ScenarioStore
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import export_variable_docs  # noqa: E402
+import export_variable_docs
 
 
 def test_every_table_and_column_of_the_schema_is_described():

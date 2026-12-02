@@ -3,9 +3,44 @@ type OutlineKind = 'hover' | 'selected';
 const outlines = new WeakMap<SVGSVGElement, Partial<Record<OutlineKind, SVGGElement>>>();
 
 export function clearMapBackground(svg:SVGSVGElement,paints:{heat:SVGGElement|null;hit:SVGGElement|null}[]):void {
-  svg.querySelectorAll('[data-heat-background],[data-map-hit-targets],[data-equipment-outline],[data-cost-labels]').forEach(node=>node.remove());
+  svg.querySelectorAll('[data-heat-background],[data-map-hit-targets],[data-equipment-outline],[data-cost-labels],[data-plot-outlines]').forEach(node=>node.remove());
   outlines.delete(svg);
   for(const paint of paints){paint.heat=null;paint.hit=null;}
+}
+
+/** Additional comparison contours preserve the drawing's voltage colours and result backgrounds. */
+export function outlineMapPlots(svg: SVGSVGElement, entries: { heat: SVGGElement; color: string; label: string }[]): void {
+  svg.querySelector('[data-plot-outlines]')?.remove();
+  if (!entries.length) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const layer = document.createElementNS(ns, 'g');
+  layer.setAttribute('data-plot-outlines', 'true');
+  layer.setAttribute('aria-hidden', 'true');
+  layer.style.pointerEvents = 'none';
+  const labels: { x: number; y: number }[] = [];
+  for (const { heat, color, label } of entries) {
+    for (const [stroke, extra] of [['#ffffff', 8], [color, 4]] as const) {
+      for (const source of Array.from(heat.children)) {
+        const clone = source.cloneNode(false) as SVGElement;
+        clone.style.stroke = stroke;
+        clone.style.strokeOpacity = '1';
+        clone.style.strokeWidth = String(Math.max(1, parseFloat((source as SVGElement).style.strokeWidth) - HEAT_EXTRA_WIDTH + extra));
+        layer.append(clone);
+      }
+    }
+    const bounds = heat.getBBox();
+    const position = { x: bounds.x + bounds.width / 2, y: bounds.y - 8 };
+    while (labels.some(label => Math.abs(label.x - position.x) < 32 && Math.abs(label.y - position.y) < 16)) position.y -= 18;
+    labels.push(position);
+    const text = document.createElementNS(ns, 'text');
+    text.textContent = label;
+    text.setAttribute('x', String(position.x));
+    text.setAttribute('y', String(position.y));
+    text.setAttribute('text-anchor', 'middle');
+    text.style.cssText = `font:700 12px system-ui;fill:${color};stroke:white;stroke-width:4px;paint-order:stroke;`;
+    layer.append(text);
+  }
+  entries[0].heat.parentNode?.appendChild(layer);
 }
 
 /** A single result layer below all equipment, above the SVG's own background.

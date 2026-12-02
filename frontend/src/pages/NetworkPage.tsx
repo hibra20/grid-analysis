@@ -1,7 +1,7 @@
 import RedispatchComparison from '../components/network/RedispatchComparison';
 import { isWorkspaceId, workspaceHref } from '../util/workspaces';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Undo2, Redo2, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Undo2, Redo2, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X, ChartLine, TriangleAlert } from 'lucide-react';
 import { loadError } from '../util/loadError';
 import { ValidationGate } from '../components/ValidationDetails';
 import { useDataValidation } from '../hooks/useDataValidation';
@@ -46,8 +46,12 @@ import type { PlantHour } from '../api/network';
 import { mapFilterMask, readMapFilter, writeMapFilter, type MapElement, type MapFilter } from '../util/mapFilter';
 import '../network.css';
 import CoffeeLoader from '../components/ui/CoffeeLoader';
+import { useMapPlots } from '../hooks/useMapPlots';
+import { useChartTheme } from '../hooks/useChartTheme';
+import { mapPlotColor } from '../util/mapPlotWindows';
 
 const ScenarioTimeHeatmap = lazy(() => import('../components/network/ScenarioTimeHeatmap'));
+const MapTimeSeriesWindows = lazy(() => import('../components/network/MapTimeSeriesWindows'));
 const utcDate = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' });
 const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const decimals = [0, 1, 2, 3].map(maximumFractionDigits => new Intl.NumberFormat('de-DE', { maximumFractionDigits }));
@@ -64,6 +68,10 @@ const empty = <CoffeeLoader label="Ergebnisse werden geladen …" />;
 
 export default function NetworkPage() {
   const { analysis } = useAnalysis();
+  const mapPlots = useMapPlots(analysis);
+  const chartTheme = useChartTheme();
+  const plotHighlights = useMemo(() => mapPlots.plots.map(plot => ({ elementId: plot.elementId,
+    color: mapPlotColor(plot.slot, chartTheme.palette, chartTheme.isLight), label: `P${plot.slot + 1}` })), [mapPlots.plots, chartTheme]);
   // The map page has its own map filter (voltage levels, grids, Figma groups, names); the dashboard's grid and
   // voltage-level filter does not apply here, so nothing on this page is hidden by a filter set elsewhere.
   const headerScope = useGridFilter();
@@ -217,6 +225,15 @@ export default function NetworkPage() {
   const criticalTimes=useMemo(()=>eventTimes?.key===eventKey?eventTimes.data.times.filter((_stamp,index)=>(eventTimes.data.outage.loading_over[index]??0)>0||(eventTimes.data.outage.voltage_outside[index]??0)>0):[],[eventTimes,eventKey]);
   const pickScenario = (id: string) => setScenarioId(id);
   const pickElement = (id: string | null) => {setElement(id);writeParam('element',id);};
+  const openElementPlot = (id: string) => {
+    pickElement(id);
+    const item = mapElements.find(element => element[0] === id);
+    if (item) mapPlots.open(item);
+  };
+  const leaveMapFocus = () => {
+    setMapFocus(false); writeParam('focus', null);
+    if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+  };
   const hourKey = `${filterKey}|${t}|${element}|${revision}`;
   useEffect(()=>{
     if(t===null) return;
@@ -299,6 +316,7 @@ export default function NetworkPage() {
         }}>{mapFocus?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
       </div>
     </header>
+    {mapFocus && <button type="button" className="nw-button nw-map-focus-exit" aria-label="Vollmodus verlassen" onClick={leaveMapFocus}><Minimize2 size={15}/> Vollbild verlassen</button>}
     <div className="nw-context"><AnalysisPicker refreshKey={revision} label="Berechnung" placeholder="- Neueste Berechnung -"/>
       <label className="nw-select">Szenario<select value={scenario?.id??''} onChange={e=>pickScenario(e.target.value)} disabled={!scenarios.length}>{scenarios.map(s=><option key={s.id} value={s.id}>{codeOf(s.id)} · {s.name}</option>)}</select></label>
       <div className="nw-segment" role="group" aria-label="Kartenfärbung"><button aria-pressed={mapMode==='results'&&resultLayer==='combined'} onClick={()=>{setMapMode('results');setResultLayer('combined');writeParam('layer','loading');writeParam('map_metric',null);}}>Auslastung</button><button aria-pressed={mapMode==='results'&&resultLayer==='voltage'} onClick={()=>{setMapMode('results');setResultLayer('voltage');writeParam('layer','loading');writeParam('map_metric','voltage');}}>Spannung</button><button aria-pressed={mapMode==='redispatch'} onClick={()=>{setMapMode('redispatch');writeParam('layer','cost');}}>Kosten</button></div>
@@ -307,19 +325,23 @@ export default function NetworkPage() {
       <details className="lp-map-scope"><summary className="nw-button">Auswertungsfilter</summary><LiquidGlassSurface><GridFilterContext.Provider value={headerScope}><EvaluationScopeBar refreshKey={revision} scenarioSelect={false} /></GridFilterContext.Provider></LiquidGlassSurface></details>
     </div>
     <main className="nw-main">
-      <p className="nw-map-context">Aktive SVG-Karte: <strong>{mapName ?? 'wird geladen …'}</strong> · Grids in der Zeichnung: <strong>{drawnGrids.join(', ') || 'noch nicht zugeordnet'}</strong> · Auswertungsfilter: {scopeSummary}. <a href="#map-files-panel" onClick={() => { const panel = document.getElementById('map-files-panel'); if (panel instanceof HTMLDetailsElement) panel.open = true; }}>Figma-Karte laden / Zuordnung</a></p>
       {/* The map needs only its SVG: no database, mapping or QDS results. Results colour it when they exist. */}
-      {current?.delivery?.source.startsWith('DEMO_')&&<p className="nw-demo-notice">Synthetische Demo: stündliche Redispatch-Planung mit ausgeglichener Hoch- und Abregelung. Der Lastfluss zeigt den Zustand vor Redispatch; keine realen Betriebs- oder Abrechnungsdaten.</p>}
+      {current?.delivery?.source.startsWith('DEMO_')&&<p className="nw-demo-notice" title="Synthetische Redispatch-Planung. Keine realen Betriebs- oder Abrechnungsdaten.">Demo-Daten</p>}
     <div className={`nw-stage${showInspector?'':' nw-stage--no-inspector'}`}>
         <section className="nw-map-panel" aria-label="Große interaktive Netzkarte">
           <div className="nw-panel-heading">{results?<div><span className="nw-eyebrow">{codeOf(scenario?.id)} · {scenario?.name}</span><h2>{t===null?'Keine QDS-Zeitpunkte':`${date(t)} UTC`}</h2></div>
             :<div><span className="nw-eyebrow">Figma-Netzkarte</span><h2>Ohne Ergebnisse</h2></div>}
-            <span className="nw-state">{mapMode==='redispatch'?'Kosten je Kraftwerk und Stunde':resultLayer==='voltage'?'Spannungsband der gespeicherten Sammelschienen':'Leitungen: Auslastung · Sammelschienen: Spannung'}</span></div>
-          {results&&confidence!=='confirmed'&&<p className="nw-quality-notice" role="status">{confidence==='not-converged'?'Der Lastfluss ist für diesen Zeitpunkt nicht konvergiert.':'Native Konvergenz für diesen Zeitpunkt ist nicht vollständig belegt.'} Bekannte Grenzverletzungen bleiben sichtbar; neutrale Farben sind kein Zulässigkeitsurteil.</p>}
+            <div className="nw-panel-tools">{results&&confidence!=='confirmed'&&<span className="nw-quality-badge" role="status" title="Neutrale Farben sind kein Zulässigkeitsurteil. Details unter Informationen zur Netzkarte."><TriangleAlert size={14}/>{confidence==='not-converged'?'Nicht konvergiert':'Unbestätigt'}</span>}
+              <button type="button" className="nw-icon" aria-label="Zeitreihe öffnen" title="Zeitreihe des gewählten Betriebsmittels öffnen" disabled={!element} onClick={() => { if (element) openElementPlot(element); }}><ChartLine size={16}/></button>
+            </div></div>
           <details className="lp-map-filter-details"><summary>Kartenfilter · {filterShown.toLocaleString('de')} / {mapElements.length.toLocaleString('de')} Betriebsmittel</summary><MapFilterBar elements={mapElements} groups={mapGroups} filter={mapFilter} onChange={changeMapFilter} shown={filterShown}/></details>
-          <Suspense fallback={empty}><NetworkMap canImportMapping={allowed} scenarioId={mapResults} t={mapResults === null ? null : t} noResultsReason={noResultsReason} onPickAsset={pickElement}
+          <Suspense fallback={empty}><NetworkMap canImportMapping={allowed} scenarioId={mapResults} t={mapResults === null ? null : t} noResultsReason={noResultsReason} onPickAsset={pickElement} onOpenAssetPlot={openElementPlot}
+            contextInfo={<><p>Karte: {mapName ?? 'wird geladen …'} · Grids: {drawnGrids.join(', ') || 'noch nicht zugeordnet'}.</p><p>Auswertungsfilter: {scopeSummary}.</p></>}
             selectedElementId={element} onElementsLoaded={onMapLoaded} onValuesPending={setMapBusy} mode={mapMode} resultLayer={resultLayer} confidence={confidence} costs={costLabels} costScale={costScale} dataRevision={`${revision}|${data?.delivery?.id??''}`}
-            filterMask={filterMask} filterMode={mapFilter.mode}/></Suspense>
+            filterMask={filterMask} filterMode={mapFilter.mode} plotHighlights={plotHighlights}
+            frameOverlay={<>
+              {mapPlots.plots.length > 0 && <Suspense fallback={null}><MapTimeSeriesWindows plots={mapPlots.plots} analysis={data?.analysis ?? analysis} scenarioId={scenario?.id ?? null}
+                scenarios={scenarios} range={range} revision={revision} onActivate={mapPlots.activate} onMinimize={mapPlots.minimize} onClose={mapPlots.close}/></Suspense>}</>}/></Suspense>
           {results && data?.delivery && scenario && <RedispatchComparison revision={revision} scenarioId={scenario.id} filter={headerScope} />}
         </section>
         {showInspector&&<aside className="nw-inspector" aria-label="Betriebsmittel über alle Szenarien">

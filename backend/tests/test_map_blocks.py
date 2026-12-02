@@ -11,8 +11,8 @@ import pytest
 
 from app.simulation import columnar, maps, values, settings
 from app.simulation.store import ScenarioStore
-from tests.test_maps import database, api  # noqa: F401
-from tests.test_chart_analysis import chart_store  # noqa: F401
+from tests.test_maps import database, api
+from tests.test_chart_analysis import chart_store
 
 
 def decode(body):

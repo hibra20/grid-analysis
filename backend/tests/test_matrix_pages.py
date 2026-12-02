@@ -1,7 +1,7 @@
 """Optional bounded summary pages preserve the existing whole-summary numbers and default contract."""
 from contextlib import closing
 import sqlite3
-from tests.test_maps import api, database  # noqa: F401
+from tests.test_maps import api, database
 
 
 def scenario_of(database):

@@ -30,11 +30,12 @@ export interface SavedView {
   panels?: string[];
 }
 
-export function saveLocalView(view: SavedView): void {
+export function saveLocalView(view: SavedView): boolean {
   try {
     localStorage.setItem(LOCAL_KEY, JSON.stringify(view));
+    return true;
   } catch {
-    /* quota / privacy mode — non-fatal */
+    return false;
   }
 }
 

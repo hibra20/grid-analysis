@@ -17,8 +17,8 @@ from pathlib import Path
 import duckdb
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'backend'))
-from app.simulation import assets  # noqa: E402
-from app.simulation.gridlens_store import ASSET_TABLES  # noqa: E402
+from app.simulation import assets
+from app.simulation.gridlens_store import ASSET_TABLES
 
 # Terminals per equipment class with a flow of its own (busbars have none).
 SIDES = {'ElmLne': 2, 'ElmTr2': 2, 'ElmTr3': 3, 'ElmLod': 1, 'ElmSym': 1, 'ElmGenstat': 1, 'ElmPvsys': 1, 'ElmXnet': 1}

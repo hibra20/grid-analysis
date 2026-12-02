@@ -13,9 +13,9 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use('Agg')
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
-from common import RESULTS, ROOT  # noqa: E402
+from common import RESULTS, ROOT
 
 PY, RS, PY4 = 'python', 'rust', 'python-4w'
 COLOUR = {PY: '#2563eb', RS: '#c2410c', PY4: '#7c3aed'}

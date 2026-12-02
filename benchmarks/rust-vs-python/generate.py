@@ -23,8 +23,8 @@ import pyarrow as pa
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
-from app.simulation import values  # noqa: E402
-from app.simulation.store import ScenarioStore  # noqa: E402
+from app.simulation import values
+from app.simulation.store import ScenarioStore
 
 START = 1767225600  # 2026-01-01T00:00Z
 ANALYSIS, RUN, MAP = 'bench-analysis', 'bench-run', 'bench'

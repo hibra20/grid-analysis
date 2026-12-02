@@ -17,7 +17,7 @@ from contextlib import closing
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
-from app.simulation import gridlens_store, imports  # noqa: E402
+from app.simulation import gridlens_store, imports
 
 
 def main(argv=None):

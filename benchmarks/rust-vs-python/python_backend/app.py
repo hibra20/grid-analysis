@@ -24,11 +24,11 @@ from pathlib import Path
 
 PROCESS_STARTED = time.perf_counter()
 
-import duckdb  # noqa: E402
-import numpy as np  # noqa: E402
-import orjson  # noqa: E402
-from fastapi import FastAPI, HTTPException, Query  # noqa: E402
-from fastapi.responses import Response  # noqa: E402
+import duckdb
+import numpy as np
+import orjson
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import Response
 
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get('BENCH_DATA', HERE.parent / '.data' / 'full')).resolve()

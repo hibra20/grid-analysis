@@ -1,0 +1,73 @@
+import type { MapBox } from './mapViewport';
+
+export interface WorkCluster { key: string; x: number; y: number; index: number; count: number }
+export function workMarkerClusters(boxes: MapBox[], planned: ReadonlySet<number>, visible: ReadonlySet<number>,
+  view: MapBox, width: number, height: number, mask: Uint8Array | null): WorkCluster[] {
+  if (!planned.size || width <= 0 || height <= 0 || view.width <= 0 || view.height <= 0) return [];
+  const cells = new Map<string, WorkCluster>();
+  const candidates = planned.size < visible.size ? planned : visible;
+  for (const index of candidates) {
+    if (!planned.has(index) || !visible.has(index) || (mask && !mask[index])) continue;
+    const box = boxes[index];
+    if (!box) continue;
+    const x = box.x + box.width / 2, y = box.y;
+    const px = (x - view.x) / view.width * width, py = (y - view.y) / view.height * height;
+    if (px < 0 || px > width || py < 0 || py > height) continue;
+    const key = `${Math.floor(px / 36)}:${Math.floor(py / 36)}`;
+    const existing = cells.get(key);
+    if (existing) existing.count++;
+    else cells.set(key, { key, x, y, index, count: 1 });
+  }
+  return [...cells.values()];
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+let symbolSequence = 0;
+function svgElement<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string>) {
+  const node = document.createElementNS(NS, tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+}
+
+/** One shared symbol and reused viewport clusters; no geometry cloning, animation or network requests. */
+export class MapWorkMarkers {
+  private layer = svgElement('g', { 'data-map-work-markers': 'true', 'aria-hidden': 'true', 'pointer-events': 'none' });
+  private defs = svgElement('defs', { 'data-map-work-symbol': 'true' });
+  private nodes = new Map<string, { group: SVGGElement; text: SVGTextElement }>();
+  private symbolId = `map-work-${++symbolSequence}`;
+  private svg: SVGSVGElement;
+  private boxes: MapBox[];
+  constructor(svg: SVGSVGElement, boxes: MapBox[]) {
+    this.svg=svg; this.boxes=boxes;
+    const symbol = svgElement('symbol', { id: this.symbolId, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    symbol.append(svgElement('rect', { x: '-2', y: '-2', width: '28', height: '28', rx: '5', class: 'map-work-marker__background', stroke: 'none' }));
+    symbol.append(svgElement('rect', { x: '2', y: '6', width: '20', height: '8', rx: '1' }));
+    for (const d of ['M17 14v7', 'M7 14v7', 'M17 3v3', 'M7 3v3', 'M10 14 2.3 6.3', 'm14 6 7.7 7.7', 'm8 6 8 8']) symbol.append(svgElement('path', { d }));
+    this.defs.append(symbol); svg.append(this.defs, this.layer);
+  }
+  update(planned: ReadonlySet<number>, visible: ReadonlySet<number>, width: number, height: number, mask: Uint8Array | null): void {
+    const base = this.svg.viewBox.baseVal;
+    const clusters = workMarkerClusters(this.boxes, planned, visible, base, width, height, mask);
+    const keep = new Set(clusters.map(cluster => cluster.key));
+    for (const [key, node] of this.nodes) if (!keep.has(key)) { node.group.remove(); this.nodes.delete(key); }
+    for (const cluster of clusters) {
+      let node = this.nodes.get(cluster.key);
+      if (!node) {
+        const group = svgElement('g', { class: 'map-work-marker' });
+        const use = svgElement('use', { href: `#${this.symbolId}`, width: '24', height: '24', overflow: 'visible' });
+        const text = svgElement('text', { x: '24', y: '2', class: 'map-work-marker__count', 'text-anchor': 'middle' });
+        group.append(use, text); this.layer.append(group);
+        node = { group, text }; this.nodes.set(cluster.key, node);
+      }
+      const transform = `translate(${cluster.x} ${cluster.y}) scale(${base.width / width} ${base.height / height}) translate(-12 -29)`;
+      if (node.group.getAttribute('transform') !== transform) node.group.setAttribute('transform', transform);
+      const count = String(cluster.count);
+      if (node.group.getAttribute('data-work-count') !== count) {
+        node.group.setAttribute('data-work-count', count);
+        node.text.textContent = cluster.count > 1 ? count : '';
+      }
+      node.group.setAttribute('data-work-index', String(cluster.index));
+    }
+  }
+  dispose(): void { this.layer.remove(); this.defs.remove(); this.nodes.clear(); }
+}

@@ -24,12 +24,13 @@ export type ScenarioConfigPatch = Pick<DynamicChartConfig, 'topN' | 'equipment' 
  */
 export default function ScenarioOptions({ kind, config, onChange, compact = false }: {
   kind: string;
-  config: ScenarioConfigPatch;
+  config: ScenarioConfigPatch & Pick<DynamicChartConfig, 'analysisId'>;
   onChange: (patch: Partial<ScenarioConfigPatch>) => void;
   compact?: boolean;
 }) {
   const bus = isVoltageKind(kind)||config.metric==='voltage';
-  const { analysis } = useAnalysis();
+  const { analysis: globalAnalysis } = useAnalysis();
+  const analysis = config.analysisId === undefined ? globalAnalysis : config.analysisId;
   const header=useGridFilter();
   type Catalog={items:{id:string;name:string;type:string;grid:string;nominal_kv:number|null}[];total:number;scenarios:{id:string;name:string}[]};
   const [catalog,setCatalog]=useState<{key:string;data:Catalog}|null>(null);
@@ -63,7 +64,7 @@ export default function ScenarioOptions({ kind, config, onChange, compact = fals
     return()=>{window.clearTimeout(timer);controller.abort();};
   },[analysis,query,grid,kv,header.grid,header.kv,header.scope,equipmentType,offset,scopeKey]);
   const items=data?.items??[];
-  const scenarios=data?.scenarios.filter(s=>!header.scope.cases.includes(s.id))??[];
+  const scenarios=data?.scenarios.filter(s=>config.analysisId!==undefined||!header.scope.cases.includes(s.id))??[];
 
   const toggle = (id: string) => {
     const next = new Set(chosen);
