@@ -97,19 +97,28 @@ def populate(store):
     for row, runs in network._scenarios(store, analysis):
         windows = across._outage_context(store, row)[2]
         course = timepoint.run_times(store, runs['OUTAGE'])['rows']
-        contexts.append((row, windows, course))
+        reference = timepoint.run_times(store, runs['REF'])['rows']
+        contexts.append((row, windows, course, runs['REF'], reference))
         # Cover every maintenance period plus the day before/after, in every scenario.
         for start, end in windows:
             clock.update(range(int(start) - 24 * 3600, int(end) // 3600 * 3600 + 25 * 3600, 3600))
     clock.intersection_update(timeline['times'])
     iso = lambda n: datetime.fromtimestamp(n, timezone.utc).isoformat()
     rows = [','.join(redispatch.FIELDS)]
-    for si, (scenario, windows, course) in enumerate(contexts):
+    seen_references = set()
+    for si, (scenario, windows, course, reference_run, reference) in enumerate(contexts):
         for hour in sorted(clock):
             active = any(start <= hour <= end for start, end in windows)
             loading = course.get(hour, (None,))[0]
             for plant, (energy, price) in zip(plants, hourly_dispatch(si, hour, loading, active)):
                 rows.append(','.join((scenario['id'], plant, iso(hour), iso(hour+3600), str(energy), str(price))))
+            # The reference run (same hours, no maintenance) gets its own explicit delivery, so costs can be compared.
+            if reference_run in seen_references:
+                continue
+            ref_loading = reference.get(hour, (None,))[0]
+            for plant, (energy, price) in zip(plants, hourly_dispatch(si, hour, ref_loading, active)):
+                rows.append(','.join(('REF:' + reference_run, plant, iso(hour), iso(hour+3600), str(energy), str(price))))
+        seen_references.add(reference_run)
     redispatch.import_csv(store, analysis, 'DEMO_SYNTHETISCH_TAGESPROFILE_V2.csv', 'planned', '\n'.join(rows)+'\n')
     config = json.loads(store.db.execute('SELECT configuration FROM gl_assessments WHERE id=?', (analysis,)).fetchone()[0])
     config['analysis_name'] = 'DEMO · IEEE39 · Netzkarte und Redispatch'
@@ -126,9 +135,11 @@ def populate(store):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, default=ROOT / 'backend/data/network-workspace-demo')
+    parser.add_argument('--source', type=Path, default=ROOT / 'backend/data/ieee39-example/ieee39.sqlite3',
+                        help='The IEEE39 example to copy.')
     parser.add_argument('--refresh-demo', action='store_true', help='Add a new delivery revision to an existing, labelled demo only.')
     args = parser.parse_args()
-    source = ROOT / 'backend/data/ieee39-example/ieee39.sqlite3'
+    source = args.source.resolve()
     target = args.out.resolve() / 'network-demo.sqlite3'
     if target.exists() and not args.refresh_demo:
         raise SystemExit('Demo exists; open it instead: ' + str(target))

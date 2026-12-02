@@ -533,6 +533,20 @@ def publish(root=ROOT, target=None, *, skip_existing=False):
         ".sha256"
     ).read_text().split()[0] != sha256(archive):
         raise SystemExit("Missing or mismatched checksum file.")
+    example_archive = archive.parent / "ieee39-example.zip"
+    example_checksum = archive.parent / "ieee39-example.sha256"
+    if example_archive.is_file() != example_checksum.is_file():
+        raise SystemExit("IEEE example archive and checksum must be published together.")
+    example_assets = []
+    if example_archive.is_file():
+        checksum_parts = example_checksum.read_text(encoding="ascii").split()
+        if (
+            len(checksum_parts) != 2
+            or checksum_parts[0] != sha256(example_archive)
+            or checksum_parts[1] != example_archive.name
+        ):
+            raise SystemExit("Missing or mismatched IEEE example checksum.")
+        example_assets = [str(example_archive), str(example_checksum)]
     tag = "v" + product
     head = git_output(root, "rev-parse", "HEAD")
     subprocess.run(["gh", "auth", "status"], cwd=root, check=True)
@@ -588,6 +602,7 @@ def publish(root=ROOT, target=None, *, skip_existing=False):
         str(archive),
         str(archive.with_suffix(".sha256")),
         str(manifest_path),
+        *example_assets,
         "--verify-tag",
         "--title",
         f"{PRODUCT_TITLE} v{product}",

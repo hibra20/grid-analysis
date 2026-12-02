@@ -123,7 +123,11 @@ Lizenzhinweise werden als Text mitgeliefert. Eine vorhandene Projektlizenz aus `
 
 `.github/workflows/release.yml` prüft Pushes nach `main`, Pull Requests und Versions-Tags. Der Workflow kann zusätzlich manuell gestartet werden. Linux führt die Qualitätsprüfungen aus und übergibt das gebaute Frontend, Lizenztexte und eine an Commit und Workflow-Lauf gebundene Prüfinformation. Windows prüft diese Übergabe, erstellt das ZIP und installiert es in einem frischen Ordner.
 
-Nach bestandenem Windows-Job werden ZIP, SHA-256 und Manifest als `gridlens-release`-Artefakt bereitgestellt.
+Nach bestandenem Windows-Job werden das Anwendungs-ZIP, der IEEE-39-Bus-Testdatensatz und deren Prüfsummen
+sowie das Anwendungsmanifest als `gridlens-release`-Artefakt bereitgestellt. Der Testdatensatz wird für jeden Lauf
+frisch aus dem eingecheckten Generator `backend/tests/ieee39.py` erstellt und bleibt ein separater Download; er
+wird nicht in die installierte Anwendung eingebettet.
+
 Jeder Push nach `main` veröffentlicht zusätzlich ein GitHub-Pre-Release mit dem Tag `dev-<Commit-SHA>` und
 diesen geprüften Dateien. Ein `vX.Y.Z`-Tag veröffentlicht weiterhin ein stabiles GitHub Release, wenn Tag und
 Produktversion übereinstimmen. Manuelle Branch-Läufe prüfen und paketieren, veröffentlichen aber kein Release.

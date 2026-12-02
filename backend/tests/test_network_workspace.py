@@ -78,7 +78,7 @@ def test_exact_hour_asset_and_generators_are_kept_separate_from_redispatch(store
     assert all(s['value'] is None and not s['has_time'] for s in absent['scenarios'])
 
 
-@pytest.mark.parametrize('class_name,expected', [('ElmLne', {'loading', 'active_power'}), ('ElmTerm', {'voltage'}), ('ElmSym', {'active_power'})])
+@pytest.mark.parametrize('class_name,expected', [('ElmLne', {'loading', 'active_power', 'reactive_power', 'current'}), ('ElmTerm', {'voltage'}), ('ElmSym', {'active_power', 'reactive_power', 'current'})])
 def test_hover_all_metrics_across_scenarios_are_exact_samples_with_units(store, class_name, expected):
     analysis, _scenario, _plant, t = context(store)
     element = store.db.execute('SELECT element_id FROM gl_elements WHERE assessment_id=? AND class_name=? LIMIT 1', (analysis, class_name)).fetchone()[0]
@@ -88,7 +88,7 @@ def test_hover_all_metrics_across_scenarios_are_exact_samples_with_units(store, 
         _scenario, runs = timepoint._scenario(store, row['id'])
         assert {m['id'] for m in row['metrics']} == expected
         for metric in row['metrics']:
-            assert metric['unit'] in {'%', 'MW', 'p.u.'}
+            assert metric['unit'] in {'%', 'MW', 'Mvar', 'kA', 'p.u.'}
             for kind, field in [('OUTAGE', 'value'), ('REF', 'ref')]:
                 raw = values.query(store.db, runs[kind], 'SELECT v.value FROM analysis_series se JOIN analysis_values v ON v.series_id=se.id WHERE se.run_id=? AND se.element_id=? AND se.metric_id=? AND v.t=?', (runs[kind], element, metric['id'], t))
                 assert metric[field] == raw[0][0]

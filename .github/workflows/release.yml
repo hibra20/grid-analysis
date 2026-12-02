@@ -96,6 +96,12 @@ jobs:
             & ./backend/.venv/Scripts/python.exe -c "import sys; from pathlib import Path; sys.path.insert(0,'powerfactory'); import first_run; problems=first_run.installation_issues(Path.cwd()); assert not problems, problems"
             if ($LASTEXITCODE -ne 0) { throw 'First-run installation probe failed.' }
           } finally { Pop-Location }
+      - name: Build IEEE 39-bus test example
+        run: |
+          backend/.venv/Scripts/python.exe scripts/package_example.py --out release
+          if ($LASTEXITCODE -ne 0) { throw 'IEEE example packaging failed.' }
+          $digest = (Get-FileHash release/ieee39-example.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$digest  ieee39-example.zip" | Set-Content -Path release/ieee39-example.sha256 -Encoding ascii
       - name: Upload runtime ZIP, checksum and inventory
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -104,6 +110,8 @@ jobs:
             release/gridlens-v*.zip
             release/gridlens-v*.sha256
             release/gridlens-v*.manifest.json
+            release/ieee39-example.zip
+            release/ieee39-example.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -133,6 +141,8 @@ jobs:
             release/gridlens-v*.zip \
             release/gridlens-v*.sha256 \
             release/gridlens-v*.manifest.json \
+            release/ieee39-example.zip \
+            release/ieee39-example.sha256 \
             --repo "$GH_REPO" \
             --target "$GITHUB_SHA" \
             --prerelease \

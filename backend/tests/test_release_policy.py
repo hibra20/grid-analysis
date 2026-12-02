@@ -271,6 +271,35 @@ def test_new_release_tags_the_tested_commit_using_github_token(publication):
     assert all(command[0] == "gh" for command in calls)
 
 
+def test_new_release_includes_the_checked_ieee_example(publication):
+    root, archive, calls, _ = publication
+    example = archive.parent / "ieee39-example.zip"
+    example.write_bytes(b"IEEE test data")
+    checksum = archive.parent / "ieee39-example.sha256"
+    checksum.write_text(f"{release.sha256(example)}  {example.name}\n", encoding="ascii")
+
+    release.publish(root, archive, skip_existing=True)
+
+    create = next(
+        command for command in calls if command[:3] == ["gh", "release", "create"]
+    )
+    assert str(example) in create
+    assert str(checksum) in create
+
+
+def test_release_rejects_an_ieee_example_with_a_bad_checksum(publication):
+    root, archive, calls, _ = publication
+    example = archive.parent / "ieee39-example.zip"
+    example.write_bytes(b"IEEE test data")
+    (archive.parent / "ieee39-example.sha256").write_text(
+        f"{'0' * 64}  {example.name}\n", encoding="ascii"
+    )
+
+    with pytest.raises(SystemExit, match="IEEE example checksum"):
+        release.publish(root, archive, skip_existing=True)
+    assert calls == []
+
+
 def test_existing_version_is_reported_without_any_remote_write(
     publication, tmp_path, monkeypatch
 ):

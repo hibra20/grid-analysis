@@ -265,14 +265,36 @@ class Ieee39(Model):
         worst = max(self.loading(k, t, active) for k in at)
         return 1.06 - 0.0009 * worst
 
+    def _reactive(self, kind, p):
+        """Reactive power (Mvar) at the same terminal as the active power p (MW): loads at power factor 0.95
+        lagging, generators over-excited at about 0.25 Mvar per MW, branches with a share of their transfer."""
+        return p * {"load": 0.33, "source": 0.25, "branch": 0.12}[kind]
+
+    def _current(self, p, q, kv):
+        """Current (kA) of the three-phase apparent power at the terminal's nominal voltage."""
+        return math.hypot(p, q) / (math.sqrt(3) * kv)
+
     def columns(self):
-        """Loading and voltage as before, plus the active power of every load, generator and branch."""
-        variable = ["m:P:bus1" if kind == "line" else "m:P:bushv" for kind, _a, _b in self.ends]
-        return (super().columns()
-                + [(e, "m:P:bus1", "MW", lambda t, a, n=n: self.demand(n, t)) for e, n in zip(self.loads, LOADS)]
-                + [(e, "m:P:bus1", "MW", lambda t, a, n=n: self.dispatch(n, t)) for e, n in zip(self.sources, GENERATORS)]
-                + [(b, v, "MW", lambda t, a, k=k: self.flows(t, a)[k])
-                   for k, (b, v) in enumerate(zip(self.branches, variable))])
+        """Loading and voltage as before, plus active power (MW), reactive power (Mvar) and current (kA) of every
+        load, generator, external grid and branch: the quantities PowerFactory records by default (P, Q, I)."""
+        variable = ["bus1" if kind == "line" else "bushv" for kind, _a, _b in self.ends]
+        found = list(super().columns())
+
+        def add(equipment, side, kind, kv, power):
+            found.extend([
+                (equipment, "m:P:" + side, "MW", lambda t, a: power(t, a)),
+                (equipment, "m:Q:" + side, "Mvar", lambda t, a: self._reactive(kind, power(t, a))),
+                (equipment, "m:I:" + side, "kA",
+                 lambda t, a: self._current(power(t, a), self._reactive(kind, power(t, a)), kv)),
+            ])
+
+        for e, n in zip(self.loads, LOADS):
+            add(e, "bus1", "load", kv_of(n), lambda t, a, n=n: self.demand(n, t))
+        for e, n in zip(self.sources, GENERATORS):
+            add(e, "bus1", "source", kv_of(n), lambda t, a, n=n: self.dispatch(n, t))
+        for k, (e, side) in enumerate(zip(self.branches, variable)):
+            add(e, side, "branch", kv_of(self.first[k]), lambda t, a, k=k: self.flows(t, a)[k])
+        return found
 
 
 def map_svg():

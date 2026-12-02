@@ -69,14 +69,14 @@ cover all grids; grid/voltage filters restrict map emphasis and the generator ta
 
 ## Demo and remaining adapters
 
-`backend/.venv/bin/python scripts/prepare_network_demo.py` creates a separate copy of the existing synthetic
+`backend/.venv/bin/python scripts/prepare_network_demo.py [--source <ieee39.sqlite3>] [--out <folder>]` creates a separate copy of the existing synthetic
 IEEE39 example, voltage-coloured generator SVG layers and explicitly synthetic hourly Redispatch rows. The
 current example covers 673 hours around all six maintenance periods, nine generators and all six scenarios
-(36,342 rows). Daily morning/evening profiles, weekday/weekend demand and slowly varying weather drive a
+(36,342 scenario rows plus the same hours for each reference run as `REF:<run id>`, so costs can be compared with REF; 42,399 rows in total). Daily morning/evening profiles, weekday/weekend demand and slowly varying weather drive a
 congestion-dependent planning volume. Three units increase and three decrease output with exactly balanced
 MWh; the other three remain at zero. Outside a scenario's maintenance window, or below the congestion threshold,
 explicit zeros are supplied. Upward offers exceed avoided downward generation costs, so signed credits and
-net positive hourly costs are visible. Missing hours outside the delivery remain unknown.
+net positive hourly costs are visible. The IEEE39 example (`tests/ieee39.py`) records active power, reactive power and current (P, Q, I) of every load, generator, external grid and branch, so these quantities can be charted next to the costs. Missing hours outside the delivery remain unknown.
 
 This illustrative planning model is not an economic dispatch optimiser or a post-Redispatch power-flow
 calculation; native QDS results continue to show the original pre-Redispatch state. The page labels this clearly

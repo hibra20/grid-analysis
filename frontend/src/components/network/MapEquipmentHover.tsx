@@ -5,7 +5,7 @@ import CoffeeLoader from '../ui/CoffeeLoader';
 
 const format = (value: number | null | undefined, digits=2) => value == null ? '—' : (Number(value.toFixed(digits))||0).toLocaleString('de-DE',{maximumFractionDigits:digits});
 const time = (t:number) => new Date(t*1000).toLocaleString('de-DE',{timeZone:'UTC',dateStyle:'short',timeStyle:'short'});
-const label = (metric:EquipmentMetric) => ({loading:'Auslastung',voltage:'Spannung',active_power:'Wirkleistung'}[metric.id]??metric.name);
+const label = (metric:EquipmentMetric) => ({loading:'Auslastung',voltage:'Spannung',active_power:'Wirkleistung',reactive_power:'Blindleistung',current:'Strom',apparent_power:'Scheinleistung'}[metric.id]??metric.name);
 
 /** One debounced request per equipment/time; pointer motion never refetches the table. */
 export default function MapEquipmentHover({analysis,t,elementId,name,scenarioId,revision,onTiming}: {
@@ -37,7 +37,7 @@ export default function MapEquipmentHover({analysis,t,elementId,name,scenarioId,
   const metrics=useMemo(()=>{
     const found=new Map<string,EquipmentMetric>();
     for(const scenario of data?.scenarios??[])for(const metric of scenario.metrics)found.set(metric.id,metric);
-    const order=['loading','voltage','active_power'];
+    const order=['loading','voltage','active_power','reactive_power','current'];
     return [...found.values()].sort((a,b)=>(order.includes(a.id)?order.indexOf(a.id):99)-(order.includes(b.id)?order.indexOf(b.id):99)||a.name.localeCompare(b.name));
   },[data]);
   const plant=['ElmSym','ElmGenstat','ElmPvsys'].includes(data?.element.class_name??'');
