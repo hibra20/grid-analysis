@@ -11,9 +11,11 @@ import { loadError, type ValidationReport } from '../util/loadError';
 import { useDataValidation } from '../hooks/useDataValidation';
 import DatabaseContents, { type DatabaseInventory } from './DatabaseContents';
 import FileBrowser from './FileBrowser';
+import DataValidationStatus from './DataValidationStatus';
+import { rememberDatabaseLoad } from '../util/validationPresentation';
 
 export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number }) {
-  const { rememberFailure } = useDataValidation();
+  const { rememberFailure, report } = useDataValidation();
   const [validation, setValidation] = useState<ValidationReport | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -115,7 +117,8 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
           try { saveOverrides(sanitize(context.limits)); } catch { /* view restoration is best-effort in privacy mode */ }
         }
       } else {
-        await api.post('/database', { path });
+        const result = await api.post<{path:string}>('/database', { path });
+        rememberDatabaseLoad(result.data.path);
       }
       clearCache();
       clearLocalView();
@@ -131,10 +134,11 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
   }
 
   return <>
-    <button type="button" className="ab-chip inline-flex items-center gap-2" onClick={open} aria-label="Show database contents" aria-haspopup="dialog" title="Calculations, cases and results in this database">
+    <span className="database-picker-trigger"><button type="button" className="ab-chip inline-flex items-center gap-2" onClick={open} aria-label="Show database contents" aria-haspopup="dialog" title="Calculations, cases and results in this database">
       <Database size={18} strokeWidth={1.9} aria-hidden />
-      Database contents
+      {report?.file ?? 'Datenbank'}
     </button>
+    <DataValidationStatus/></span>
     <dialog ref={dialog} aria-labelledby="database-dialog-title"
       onCancel={event => { if (busy) event.preventDefault(); }}
       onClose={() => { contentsRequest.current?.abort(); setOpen(false); }}
@@ -179,7 +183,7 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
           setAnalysis(id); dialog.current?.close();
         }} />}
         {message && <p role="status" className="text-sm">{message}</p>}
-        {busy && <CoffeeLoader label={mode === 'database' ? 'Loading database …' : 'Streaming and validating data. Large analyses may take several minutes.'} />}
+        {busy && <CoffeeLoader label={mode === 'database' ? 'Datenbank wird geöffnet und geprüft …' : 'Daten werden übertragen und geprüft. Große Analysen können mehrere Minuten benötigen.'} />}
         {validation && <ValidationDetails report={validation} />}
         {error && <p role="alert" className="text-sm text-[var(--grid-danger)]">{error}</p>}
         <div className="flex justify-end gap-2">

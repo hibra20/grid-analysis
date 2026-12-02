@@ -4,11 +4,39 @@ PowerFactory-Integration und Dashboard bilden ein Produktpaket. Die Dateiauswahl
 
 ## Aktionen in Visual Studio Code
 
+Vor einem neuen Release wird die Produktversion ausdrücklich erhöht, nicht bei jedem Commit:
+
+```sh
+backend/.venv/bin/python scripts/release_version.py patch
+backend/.venv/bin/python scripts/release_version.py --check
+```
+
+`minor` und `major` erhöhen entsprechend die Funktions- oder Hauptversion. `--set 2.0.0` setzt eine ausdrücklich
+gewählte höhere Version. Der Befehl aktualisiert `backend/pyproject.toml`, den Produkteintrag in `backend/uv.lock`,
+`frontend/package.json` und beide Produktversionsfelder in `frontend/package-lock.json`. Abhängigkeiten bleiben
+unverändert. Inkonsistente Eingaben werden vor dem Schreiben abgelehnt. Die Tasks **Release: Bump Patch/Minor/Major**
+und **Release: Check Versions** führen dieselben Aktionen aus. Es werden weder Commits noch Tags automatisch angelegt.
+
+Danach Änderungen prüfen und committen, den Commit taggen und beides pushen, beispielsweise für Version 1.0.2:
+
+```sh
+git tag v1.0.2
+git push origin main
+git push origin v1.0.2
+```
+
+Der Tag muss auf den fertigen Release-Commit zeigen. Das Dashboard zeigt Produktversion und kurzen Commit-Hash;
+nicht getaggte oder lokal geänderte Builds tragen die Kennzeichnung `dev`. Diese Informationen werden beim
+Frontend-Build eingebettet und bleiben im ausgelieferten ZIP erhalten. Die Hash-Kennung identifiziert den
+zugrunde liegenden Commit; bei lokalen Änderungen wird zusätzlich auf den abweichenden Stand hingewiesen.
+
 `Tasks: Run Task` bietet:
 
 | Aktion | Wirkung |
 |---|---|
 | Release: Inventory | Produktversion und Git-Hygiene prüfen; ausgewählte Dateien anzeigen. |
+| Release: Bump Patch / Minor / Major | Die Produktversion vor dem Release synchron erhöhen. |
+| Release: Check Versions | Alle Produktversionsfelder einschließlich Python-Lockfile vergleichen. |
 | Release: Validate | Git-Hygiene, Versionen und Qualitätsprüfungen ausführen. |
 | Release: Candidate ZIP | Einen ausdrücklich ungeprüften lokalen Kandidaten zur Inhaltskontrolle erzeugen. Keine Veröffentlichung. |
 | Release: Build ZIP | Qualitätsprüfungen, Produktionsbuild, Archivprüfung und isolierten Import-/HTTP-Test ausführen. |
@@ -30,6 +58,7 @@ Die gleichen Aktionen stehen über `backend/.venv/bin/python scripts/package_rel
 | Konfiguration | Ausschließlich `outage-assessment.config.example.json` und `backend/.env.example`. |
 | Dokumentation | Nicht enthalten: kein `docs/`, keine README, Release Notes, Markdown- oder Datenvertragsdokumentation. Release Notes können separat im GitHub Release erscheinen. |
 | Nachweise | `release-info.json`, Lizenzhinweise und Frontend-Drittanbietertexte. Das externe Manifest inventarisiert jede ZIP-Datei mit Größe und SHA-256. |
+| Anwenderstart | `INSTALL.txt` beschreibt Voraussetzungen und den ersten Start auf einem fremden Windows-PC. |
 | Optional | Explizit angefordertes Windows-/Python-Wheelhouse; keine lokale virtuelle Umgebung. |
 
 Ausgeschlossen sind Anweisungsdateien, Prompts, Skills, Agentenkonfigurationen, Gesprächsnotizen, interne TODO-/Fehlerlisten, Entwicklungsdokumentation, Tests, Test- und Beispieldaten, Benchmarks, lokale Datenbanken, Zugangsdaten, lokale Konfigurationen, Git-/Editor-Verzeichnisse, Caches und alte Release-Dateien. `powerfactory/SOURCE.md`, die Wurzeldateien `RELEASE.md` und `custom-charts.md` sowie `docs/superpowers/` gehören ausdrücklich nicht zum Paket.
@@ -73,6 +102,10 @@ Lizenzhinweise werden als Text mitgeliefert. Eine vorhandene Projektlizenz aus `
 
 `.github/workflows/release.yml` prüft Pushes nach `main`, Pull Requests und Versions-Tags. Der Workflow kann zusätzlich manuell gestartet werden. Linux führt die Qualitätsprüfungen aus und übergibt das gebaute Frontend, Lizenztexte und eine an Commit und Workflow-Lauf gebundene Prüfinformation. Windows prüft diese Übergabe, erstellt das ZIP und installiert es in einem frischen Ordner.
 
-Nach bestandenem Windows-Job werden ZIP, SHA-256 und Manifest als `gridlens-release`-Artefakt bereitgestellt. Ein `vX.Y.Z`-Tag veröffentlicht diese Dateien automatisch als GitHub Release, wenn Tag und Produktversion übereinstimmen. Schreibrechte erhält ausschließlich der Veröffentlichungsjob. Vorhandene Releases werden nicht überschrieben. Es wird kein persönlicher Token benötigt; der Job verwendet `github.token`.
+Nach bestandenem Windows-Job werden ZIP, SHA-256 und Manifest als `gridlens-release`-Artefakt bereitgestellt.
+Nur ein `vX.Y.Z`-Tag veröffentlicht diese Dateien automatisch als GitHub Release, wenn Tag und Produktversion
+übereinstimmen. Pushes auf `main` und manuelle Branch-Läufe prüfen und paketieren, veröffentlichen aber kein
+öffentliches Release. Schreibrechte erhält ausschließlich der Veröffentlichungsjob. Vorhandene Releases werden
+nicht überschrieben. Es wird kein persönlicher Token benötigt; der Job verwendet `github.token`.
 
 Der lokale Kandidat wird nicht automatisch veröffentlicht. Eine öffentliche Release-Datei stammt immer aus dem getesteten Commit. GitHub bietet zusätzlich seine eigenen Quellcodearchive an; diese entsprechen dem Repository und sind nicht das bereinigte Anwender-ZIP.

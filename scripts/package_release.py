@@ -57,6 +57,13 @@ def versions(root=ROOT):
                 values.append(metadata["packages"][""]["version"])
             if any(v != product for v in values):
                 raise SystemExit("Inconsistent product versions: " + name)
+    if (root / "frontend/package.json").is_file():
+        from release_version import read_versions
+
+        try:
+            read_versions(root)
+        except (ValueError, KeyError) as error:
+            raise SystemExit(str(error)) from error
     runtime = re.search(
         r"^PUBLISHER_VERSION\s*=\s*['\"]([^'\"]+)['\"]",
         (root / "powerfactory/gridlens_runtime.py").read_text(),

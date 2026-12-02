@@ -26,6 +26,7 @@ PRODUCT_TREES = {
     ),
 }
 PRODUCT_FILES = (
+    "INSTALL.txt",
     "backend/pyproject.toml",
     "backend/uv.lock",
     "backend/.env.example",

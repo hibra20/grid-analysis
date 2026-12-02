@@ -13,7 +13,6 @@ import {
   Moon,
   Network,
   Search,
-  ShieldCheck,
   Sun,
 } from "lucide-react";
 import {
@@ -24,7 +23,8 @@ import {
   type PageId,
   type WorkspaceId,
 } from "../util/workspaces";
-import { useDataValidation } from "../hooks/useDataValidation";
+import DataValidationStatus from './DataValidationStatus';
+import BuildIdentity from './BuildIdentity';
 import { useThemeMode } from "../hooks/useThemeMode";
 import {
   LiquidGlassButton,
@@ -71,7 +71,6 @@ export default function WorkspaceRail({
   const [mode, setMode] = useThemeMode();
   const nav = useRef<HTMLElement>(null),
     root = useRef<HTMLDivElement>(null);
-  const validation = useDataValidation();
   const active = value ?? (page === "network" ? "network" : null);
   const selectedGroup = NAVIGATION_GROUPS.find((group) =>
     group.items.some(
@@ -154,15 +153,6 @@ export default function WorkspaceRail({
       .toLocaleLowerCase("de")
       .includes(query.trim().toLocaleLowerCase("de")),
   );
-  const status = validation.pending
-    ? "Validierung läuft"
-    : validation.error || validation.report?.status === "invalid"
-      ? "Validierung fehlgeschlagen"
-      : validation.report?.warnings
-        ? `${validation.report.warnings} Validierungswarnungen`
-        : validation.report
-          ? "Datenstruktur validiert"
-          : "Kein Validierungsbericht";
   return (
     <>
       <div ref={root} className="lp-rail-anchor" data-expanded={expanded}>
@@ -323,15 +313,8 @@ export default function WorkspaceRail({
             })}
           </nav>
           <div className="lp-rail__footer">
-            <div
-              className="lp-rail__status"
-              title={status}
-              aria-label={status}
-              data-tone={validation.canDisplay ? "ready" : "unknown"}
-            >
-              <ShieldCheck size={18} />
-              <span className="lp-rail__text">{status}</span>
-            </div>
+            <DataValidationStatus compact/>
+            <BuildIdentity/>
             <LiquidGlassButton
               className="lp-rail__theme"
               aria-label="Farbschema wechseln"

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { analysisParams, useAnalysis } from '../hooks/useAnalysis';
 import { DataValidationContext } from '../hooks/useDataValidation';
 import { isValidationReport, loadError, type ValidationReport } from '../util/loadError';
+import { DatabaseLoadFeedback } from './DataValidationStatus';
 
 export default function DataValidationProvider({ children }: { children: ReactNode }) {
   const { analysis } = useAnalysis();
@@ -30,5 +31,5 @@ export default function DataValidationProvider({ children }: { children: ReactNo
     canDisplay: !!current?.report && current.report.status !== 'invalid' && !current.error,
     refresh, rememberFailure,
   }), [current, failedAttempt, refresh]);
-  return <DataValidationContext.Provider value={value}>{children}</DataValidationContext.Provider>;
+  return <DataValidationContext.Provider value={value}>{children}<DatabaseLoadFeedback/></DataValidationContext.Provider>;
 }

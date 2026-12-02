@@ -70,3 +70,13 @@ behalten ihre bisherige UTC-Normalisierung.
 Die bestehenden Datenbank- und Archiv-Endpunkte verwenden dasselbe Fehlerformat. Ein Server kann mit einer
 inkompatiblen konfigurierten Datei starten, um den Fehlerbericht anzuzeigen; seine Bereitschaftsmeldung kennzeichnet
 den Analysezustand dann als `invalid`. Es werden dabei keine gültigen Ergebnisse vorgetäuscht.
+
+## Sichtbarer Prüfstatus
+
+Beim Laden einer Datenbank zeigt das Frontend den laufenden Prüfvorgang ohne geschätzte Prozentwerte an.
+Nach dem Seitenwechsel bestätigt nur der zur neu geladenen Datei gehörende Backend-Bericht das Ergebnis.
+Ein erfolgreicher Abschluss erscheint kurz mit grünem Haken; der Status neben der Datenbank und in der
+Navigation bleibt anschließend erreichbar. Teilweise gültige Daten bleiben gelb, abgewiesene Daten und
+Prüffehler rot. Der Status öffnet den Prüfbericht einschließlich Dateiname, Prüfzeitpunkt und JSON-Export.
+Die Anzeige bestätigt technische Datenprüfungen, keine fachliche Freigabe und keine Lastflusskonvergenz.
+Bei reduzierter Bewegung werden die Statusanimationen deaktiviert.
