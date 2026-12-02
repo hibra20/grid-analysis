@@ -4,6 +4,26 @@ PowerFactory-Integration und Dashboard bilden ein Produktpaket. Die Dateiauswahl
 
 ## Aktionen in Visual Studio Code
 
+Ein gemeinsamer Release-Starter steht für macOS/Linux und Windows bereit. Zuerst den fertigen Produktcode
+einschließlich der Release-Skripte committen und auf `main` wechseln. Ohne `--publish` wird nur der Ablauf
+angezeigt; es werden keine Dateien oder Git-Daten verändert:
+
+```sh
+sh scripts/release.sh patch
+sh scripts/release.sh patch --publish
+```
+
+Unter Windows dieselben Befehle mit `scripts\release.cmd patch` bzw. `scripts\release.cmd patch --publish`
+verwenden. `minor` und `major` sind ebenfalls möglich. Der Starter verwendet die Backend-Umgebung, prüft
+den sauberen Arbeitsstand, Git-Identität und freie lokale/Remote-Tags und führt die bestehenden vollständigen
+Qualitätsprüfungen aus. Anschließend erhöht er alle Produktversionen gemeinsam, committet ausschließlich die
+vier Versionsdateien, erstellt einen annotierten Tag und pusht Branch und Tag atomar nach `origin`. GitHub Actions
+baut den getaggten Stand erneut und veröffentlicht nach bestandenen Prüfungen das ZIP. Es werden keine Tags
+überschrieben und keine Force-Pushes verwendet.
+
+Wenn nur der abschließende Push fehlschlägt, bleiben Commit und Tag lokal bestehen. Die ausgegebene Push-Zeile
+nach Prüfung der Ursache erneut ausführen; den Versions-Bump nicht wiederholen. Die manuelle Variante folgt unten.
+
 Vor einem neuen Release wird die Produktversion ausdrücklich erhöht, nicht bei jedem Commit:
 
 ```sh

@@ -31,8 +31,7 @@ def read_versions(root=ROOT):
     return backend["version"]
 
 
-def bump(root, part=None, target=None):
-    current = read_versions(root)
+def next_version(current, part=None, target=None):
     numbers = list(map(int, current.split(".")))
     if target is None:
         index = {"major": 0, "minor": 1, "patch": 2}[part]
@@ -42,6 +41,12 @@ def bump(root, part=None, target=None):
         target = ".".join(map(str, numbers))
     if not VERSION.fullmatch(target) or tuple(map(int, target.split("."))) <= tuple(map(int, current.split("."))):
         raise ValueError("The new version must be numeric and greater than " + current)
+    return target
+
+
+def bump(root, part=None, target=None):
+    current = read_versions(root)
+    target = next_version(current, part, target)
     paths = [root / name for name in ("backend/pyproject.toml", "backend/uv.lock", "frontend/package.json", "frontend/package-lock.json")]
     original = {path: path.read_text() for path in paths}
     updated = {}
