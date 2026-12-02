@@ -6,7 +6,7 @@ import math
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from statistics import fmean, pstdev, median
-from app.simulation import states
+from app.simulation import redispatch_signals, states
 from app.core.errors import (
     InvalidRequestError,
     ResourceNotFoundError,
@@ -88,6 +88,16 @@ def _iso(epoch):
 def dataset(repo, identifier, code, start=None, end=None):
     """(description, epoch seconds, values) of one series; a value is None where PowerFactory had none."""
     run_id, element = resolve(repo, identifier)
+    begin = parse_time(start) if start else None
+    finish = parse_time(end) if end else None
+    if code in redispatch_signals.SIGNALS:
+        stored = [(t, v) for t, v in redispatch_signals.hours(repo.db, run_id, element["id"], code)
+                  if (begin is None or t >= begin.timestamp()) and (finish is None or t <= finish.timestamp())]
+        if not stored:
+            raise ResourceNotFoundError("This measurement is not stored in the scenario.")
+        base = {"component_id": identifier, "component_name": element["name"], "measurement_type": code,
+                "unit": redispatch_signals.SIGNALS[code][1]}
+        return base, [t for t, _ in stored], [v for _, v in stored]
     metric = next(
         (m for m in repo.metrics(run_id) if METRIC_CODES.get(m["id"], m["id"]) == code),
         None,
@@ -96,8 +106,6 @@ def dataset(repo, identifier, code, start=None, end=None):
         raise ResourceNotFoundError(
             "This measurement is not stored in the scenario."
         )
-    begin = parse_time(start) if start else None
-    finish = parse_time(end) if end else None
     if begin and finish and begin > finish:
         raise InvalidRequestError("The start must be before the end.")
     stored = repo.series_window(run_id, element["id"], metric["id"], begin.timestamp() if begin else None,

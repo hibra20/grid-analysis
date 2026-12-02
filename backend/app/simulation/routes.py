@@ -28,6 +28,7 @@ from app.core.csv import spreadsheet_cell
 router = APIRouter(prefix="/api/simulation", tags=["PowerFactory scenarios"])
 MAP_WORKERS = BoundedSemaphore(4)
 
+from app.simulation import dbgraph, redispatch_signals
 from app.simulation.chart_data import ChartQuery, EQUIPMENT_CLASSES
 
 
@@ -91,6 +92,16 @@ class DatabaseRequest(BaseModel):
 @router.get("/database")
 def database():
     return {"path": settings.ANALYSIS_DB_PATH}
+
+
+@router.get("/database/graph")
+def database_graph():
+    """Tables, relations and contents of the open database, for the one-click picture in the dashboard."""
+    store = ScenarioStore(settings.ANALYSIS_DB_PATH)
+    try:
+        return dbgraph.graph(store.db, settings.ANALYSIS_DB_PATH)
+    finally:
+        store.close()
 
 
 @router.get("/database/files")
@@ -1075,7 +1086,7 @@ def measurements(identifier: str, repo=Depends(get_repository)):
     return [
         {"type": data.METRIC_CODES.get(r["id"], r["id"]), "unit": r["unit"]}
         for r in rows
-    ]
+    ] + redispatch_signals.available(repo.db, run_id, element["id"])
 
 
 @router.get("/timeseries/aggregate/resolutions")

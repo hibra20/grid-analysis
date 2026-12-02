@@ -30,6 +30,7 @@ import ShareLink from '../components/ShareLink';
 import LimitsDialog from '../components/LimitsDialog';
 import Bookmarks from '../components/Bookmarks';
 import CompareDialog from '../components/CompareDialog';
+import DatabaseGraphDialog from '../components/DatabaseGraphDialog';
 import { SectionExpansionContext, type SectionExpansion } from '../hooks/useSectionExpansion';
 import { useAnalysis } from '../hooks/useAnalysis';
 import { GridFilterContext, useGridFilter } from '../hooks/useGridFilter';
@@ -846,6 +847,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
           </div>
           <Bookmarks />
           <CompareDialog refreshKey={refreshNonce} />
+          <DatabaseGraphDialog refreshKey={refreshNonce} />
           <LimitsDialog />
           <ShareLink />
           <CinematicThemeSwitch value={themeMode} onChange={setThemeMode} />

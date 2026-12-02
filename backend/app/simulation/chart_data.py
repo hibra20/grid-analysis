@@ -12,7 +12,7 @@ import tempfile
 import hashlib
 
 from pydantic import BaseModel, ConfigDict, Field
-from app.simulation import across, data, grids, network, values
+from app.simulation import across, data, grids, network, redispatch_signals, values
 from app.simulation.store import database_revision
 
 
@@ -241,6 +241,7 @@ def analytical_data(store, query):
             equipment_ids if allowed is None else allowed.intersection(equipment_ids)
         )
     source_ids = []
+    delivered = set()  # (run, element, metric) of Redispatch signals: hourly deliveries, not recorded series
     from app.analysis.repository import AnalysisRepository
 
     repo = AnalysisRepository(store.path)
@@ -256,6 +257,10 @@ def analytical_data(store, query):
                 ),
                 None,
             )
+            code = source.metric if source.metric in redispatch_signals.SIGNALS else redispatch_signals.METRIC_IDS.get(source.metric)
+            if metric is None and code and redispatch_signals.hours(repo.db, run, element["id"], code):
+                metric = redispatch_signals.SIGNALS[code][0]
+                delivered.add((run, element["id"], metric))
             if metric is None:
                 raise ValueError("The selected measurement is not stored.")
             source_ids.extend(
@@ -367,6 +372,22 @@ def analytical_data(store, query):
                             else -1,
                         )
                     )
+    delivery_rows = []
+    if delivered and not economic_only:
+        names = {r[0]: (r[1], r[2], r[3], r[4]) for r in store.db.execute(
+            "SELECT element_id,name,path,grid,nominal_kv FROM gl_elements WHERE assessment_id=?", (analysis,))}
+        for index, (run, element, metric) in enumerate(sorted(delivered)):
+            sid = -(index + 1)
+            name, path, grid, kv = names.get(element, (element, "", None, None))
+            code = redispatch_signals.METRIC_IDS[metric]
+            for owner_run, scenario, scenario_name, role in owners_by_run.get(run, []):
+                meta.append(dict(run=run, sid=sid, element=element, element_name=name, metric=metric,
+                                 unit=redispatch_signals.SIGNALS[code][1], lower=None, upper=None,
+                                 grid=grid or grids.grid_name(path), kv=kv, scenario=scenario,
+                                 scenario_name=scenario_name, role=role,
+                                 selected=role != "REF" or scenario == next(o[1] for o in owners if o[0] == run),
+                                 source_index=source_ids.index((run, element, metric))))
+            delivery_rows.extend((run, sid, t, v) for t, v in redispatch_signals.hours(store.db, run, element, code))
     with tempfile.TemporaryDirectory(prefix="grid-charts-") as folder:
         con = duckdb.connect(
             config={"memory_limit": "512MB", "threads": 2, "temp_directory": folder}
@@ -463,6 +484,10 @@ def analytical_data(store, query):
                         )
                         con.execute(f"INSERT INTO {table} SELECT * FROM batch")
                     scans.append(f"SELECT {quote(run)} AS run,* FROM {table}")
+            if delivery_rows:
+                register(con, "delivered_signals", [dict(run=r, series_id=i, t=t, value=v) for r, i, t, v in delivery_rows],
+                         [("run", pa.string()), ("series_id", pa.int64()), ("t", pa.int64()), ("value", pa.float64())])
+                scans.append("SELECT run,series_id,t,value FROM delivered_signals")
             con.execute(
                 "CREATE VIEW raw AS "
                 + (

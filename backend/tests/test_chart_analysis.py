@@ -659,3 +659,37 @@ def test_automatic_time_series_shows_only_the_top_equipment(chart_store):
     assert {r["element"] for r in top["rows"]} == {"L"} and "1 of 2" in top["note"]  # L peaks at 130, G at 50
     chosen = query(chart_store, "timeSeries", metric="active_power", top=1, elements=["G"])["panels"][0]
     assert {r["element"] for r in chosen["rows"]} == {"G"} and chosen["note"] is None
+
+
+def test_redispatch_hours_are_signals_of_a_generator_in_every_signal_chart(chart_store, monkeypatch):
+    csv = "scenario_id,element_id,start_utc,end_utc,energy_mwh,price_eur_per_mwh\n"
+    csv += "REF:r,G,1970-01-01T00:00:00Z,1970-01-01T01:00:00Z,10,2\n"
+    csv += "a-C1,G,1970-01-01T00:00:00Z,1970-01-01T01:00:00Z,20,2\n"
+    csv += "a-C1,G,1970-01-01T01:00:00Z,1970-01-01T02:00:00Z,-5,10\n"
+    redispatch.import_csv(chart_store, "a", "signals", "delivered", csv)
+    def rows(run, code, **extra):
+        source = Source(component_id=component_id(run, "G"), metric=code)
+        return calculate(chart_store, ChartQuery(kind="timeSeries", sources=[source], **extra))["panels"][0]
+    cost = rows("o", "RC")
+    assert cost["unit"] == "EUR" and [(r["x"], r["y"]) for r in cost["rows"] if r["y"] is not None] == [(0, 40.0), (3600, -50.0)]
+    assert [r["y"] for r in rows("o", "RE")["rows"] if r["y"] is not None] == [20.0, -5.0]
+    assert [r["y"] for r in rows("o", "RP")["rows"] if r["y"] is not None] == [2.0, 10.0]
+    assert [r["y"] for r in rows("r", "RC")["rows"] if r["y"] is not None] == [20.0]  # the reference run's own delivery
+    # Next to a recorded signal, in a chart that pairs identical times.
+    power = Source(component_id=component_id("o", "G"), metric="P")
+    pair = calculate(chart_store, ChartQuery(kind="correlation", sources=[power, Source(component_id=component_id("o", "G"), metric="RE")]))["panels"][0]
+    assert pair["pairs"] == 2
+    # A line has no delivery, and the signal list says so.
+    with pytest.raises(ValueError, match="not stored"):
+        calculate(chart_store, ChartQuery(kind="timeSeries", sources=[Source(component_id=component_id("o", "L"), metric="RC")]))
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.simulation import settings
+
+    monkeypatch.setattr(settings, "ANALYSIS_DB_PATH", chart_store.path)
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000)) as client:
+        types = lambda element: {t["type"]: t["unit"] for t in client.get(f"/api/simulation/components/{component_id('o', element)}/measurement-types").json()}
+        assert types("G") == {"P": "MW", "RC": "EUR", "RE": "MWh", "RP": "EUR/MWh"}
+        assert "RC" not in types("L")
+        raw = client.get(f"/api/simulation/timeseries/raw/{component_id('o', 'G')}/RC").json()
+        assert [d["value"] for d in raw["data"]] == [40.0, -50.0] and raw["unit"] == "EUR"

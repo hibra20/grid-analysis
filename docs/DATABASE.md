@@ -18,6 +18,17 @@ file is read through connection-local TEMP adapters without changing its schema,
 signed costs. These are distinct from native power-flow measurements and included in analysis archives.
 The import contract is described in [REDISPATCH.md](REDISPATCH.md).
 
+## Graph of the open database (one click)
+
+The header of the dashboard has a **DB-Graph** button. It draws the database that is open right now: every table as a node
+(size = rows, colour = topic), every reference as an arrow (solid = declared foreign key, dashed = recognised by a shared
+key column). Clicking a table lists its columns, keys, row count and relations; the search field dims everything that
+matches neither a table nor a column name. The left column lists what the file contains (analyses, scenarios, equipment
+per class, measurement types with units, time range, Redispatch deliveries) and where the raw values live (the Parquet
+folder next to the file). It is read from the file itself (`GET /api/simulation/database/graph`,
+`backend/app/simulation/dbgraph.py`), so it also shows layouts and tables this document does not yet describe. The static
+picture in `docs/database-graph.html` is the hand-made overview of layout 24.
+
 ## Messgrößen und Spaltenbeschreibungen
 
 Jede Spalte jeder Tabelle ist mit Bedeutung und Einheit beschrieben: im Graphen

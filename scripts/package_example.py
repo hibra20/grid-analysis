@@ -46,8 +46,10 @@ README = f"""IEEE 39-bus example: test the dashboard on a Windows PC before the 
 Content
   ieee39.sqlite3       results database: IEEE 39-bus transmission system (39 busbars, 34 lines, 12 transformers),
                        two analyses (base case and 6 % more load), each with 6 planned outages, QDS and n-1
-                       results, active power of loads, generators and branches (DC load flow). Topology public,
-                       demand and dispatch from the IEEE case, ratings and profiles synthetic.
+                       results, active power, reactive power and current of loads, generators, the external grid and branches
+                       (DC load flow), and synthetic hourly Redispatch (energy, price, cost per generator, with
+                       REF) around all maintenances. Topology public, demand and dispatch from the IEEE case,
+                       ratings, profiles and Redispatch synthetic: no real operating or billing data.
   ieee39.values\\       the raw values: one Parquet file per run (and its series, elements, limits); belongs to the
                        database, keep both together
   maps\\ieee39.svg      network map in the format of a Figma SVG export (layers in the group "Elements")
@@ -78,6 +80,9 @@ Checklist (tick each point; details in docs\\DEPLOYMENT.md, section "Test before
       higher in B (6 % more load)
   [ ] Areas: table of Area East, North, West; North imports (red), East exports; the flow graph shows arrows
       from East and West into North; balance chart, transit and day heat map appear
+  [ ] Custom charts -> Signals: Gen 32 offers P, Q, I and Redispatch energy, price and cost; "Szenario-Zeitreihen"
+      with the measurement "Redispatch-Kosten" shows hourly cost per generator and scenario with its REF line
+      (Maintenance Trf 12 - 13 has no congestion: explicit zeros)
   [ ] Time range and calculation-status filters change the views
   [ ] Archive (optional, needs pyarrow): backend\\.venv\\Scripts\\python.exe scripts\\export_parquet.py
       --db ieee39-example\\ieee39.sqlite3 --out ieee39-example\\archive  ->  "Archive written and verified"
@@ -88,9 +93,19 @@ Remove: delete the folder ieee39-example. It is not used by the installation.
 
 
 def generate(folder):
-    """The example database and map in `folder`, through the real import path (backend/tests/ieee39.py)."""
+    """The example database and map in `folder`, through the real import path (backend/tests/ieee39.py), with the
+    explicitly synthetic hourly Redispatch demo delivery of scripts/prepare_network_demo.py."""
     database = folder / "ieee39.sqlite3"
     subprocess.run([sys.executable, "-m", "tests.ieee39", "--db", str(database)], cwd=ROOT / "backend", check=True)
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import prepare_network_demo
+    from app.simulation.store import ScenarioStore
+
+    store = ScenarioStore(str(database))
+    try:
+        prepare_network_demo.populate(store)
+    finally:
+        store.close()
     return database, folder / "maps" / "ieee39.svg"
 
 
