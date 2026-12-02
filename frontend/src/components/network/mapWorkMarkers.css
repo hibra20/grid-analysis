@@ -1,3 +1,3 @@
 .map-work-marker { color:var(--grid-warning,#b7791f); }
-.map-work-marker__background { fill:var(--grid-surface,#fff); }
+.map-work-marker__background { fill:var(--grid-surface,#fff); stroke:currentColor; stroke-width:1.5px; }
 .map-work-marker__count { fill:var(--grid-text,#172e43); stroke:var(--grid-surface,#fff); stroke-width:3px; paint-order:stroke; font:700 11px system-ui; }

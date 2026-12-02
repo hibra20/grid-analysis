@@ -59,7 +59,7 @@ wide translucent background below all equipment shows the heatmap: **Auslastung*
 and voltage bands for busbars; **Kosten** uses signed hourly Redispatch cost behind generators. Larger amounts
 have stronger colour, positive costs are red, negative costs turquoise, zero is neutral, missing values have no
 heat background. The cost scale is shared by all scenarios at the selected hour. Filtered equipment is dimmed
-without replacing its colours. The separate time heatmap remains available under **Zeitvergleich**.
+without replacing its colours. Scenario × time views and Redispatch quantities and costs over time are not part of the map page; build them as custom charts.
 
 A single click selects mapped equipment; a double click opens its time series in a floating window. Selecting
 equipment on the drawing keeps the camera still so the second click reaches the same object. Each window has its own scenario,

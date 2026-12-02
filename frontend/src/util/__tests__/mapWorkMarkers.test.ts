@@ -19,3 +19,8 @@ test('dense maintenance areas are clustered and separate again when zooming in',
   assert.equal(detail.length,2);
   assert.deepEqual(workMarkerClusters(boxes,planned,planned,{x:0,y:0,width:100,height:300},0,600,null),[]);
 });
+
+test('a work marker points at the centre of the equipment box', () => {
+  const [cluster]=workMarkerClusters([{x:10,y:20,width:40,height:10}],new Set([0]),new Set([0]),{x:0,y:0,width:100,height:100},1000,1000,null);
+  assert.deepEqual([cluster.x,cluster.y],[30,25]);
+});

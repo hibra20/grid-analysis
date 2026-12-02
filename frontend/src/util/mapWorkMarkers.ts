@@ -10,7 +10,7 @@ export function workMarkerClusters(boxes: MapBox[], planned: ReadonlySet<number>
     if (!planned.has(index) || !visible.has(index) || (mask && !mask[index])) continue;
     const box = boxes[index];
     if (!box) continue;
-    const x = box.x + box.width / 2, y = box.y;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
     const px = (x - view.x) / view.width * width, py = (y - view.y) / view.height * height;
     if (px < 0 || px > width || py < 0 || py > height) continue;
     const key = `${Math.floor(px / 36)}:${Math.floor(py / 36)}`;
@@ -22,6 +22,7 @@ export function workMarkerClusters(boxes: MapBox[], planned: ReadonlySet<number>
 }
 
 const NS = 'http://www.w3.org/2000/svg';
+const BUBBLE_WIDTH = 32, BUBBLE_HEIGHT = 38, BUBBLE_GAP = 10;
 let symbolSequence = 0;
 function svgElement<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string>) {
   const node = document.createElementNS(NS, tag);
@@ -39,10 +40,13 @@ export class MapWorkMarkers {
   private boxes: MapBox[];
   constructor(svg: SVGSVGElement, boxes: MapBox[]) {
     this.svg=svg; this.boxes=boxes;
-    const symbol = svgElement('symbol', { id: this.symbolId, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-    symbol.append(svgElement('rect', { x: '-2', y: '-2', width: '28', height: '28', rx: '5', class: 'map-work-marker__background', stroke: 'none' }));
-    symbol.append(svgElement('rect', { x: '2', y: '6', width: '20', height: '8', rx: '1' }));
-    for (const d of ['M17 14v7', 'M7 14v7', 'M17 3v3', 'M7 3v3', 'M10 14 2.3 6.3', 'm14 6 7.7 7.7', 'm8 6 8 8']) symbol.append(svgElement('path', { d }));
+    // A chat bubble (32 x 30) whose tail ends at the bottom centre of a 32 x 38 symbol; the tail tip is the anchor.
+    const symbol = svgElement('symbol', { id: this.symbolId, viewBox: `0 0 ${BUBBLE_WIDTH} ${BUBBLE_HEIGHT}`, fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    symbol.append(svgElement('path', { d: 'M8 1h16a7 7 0 0 1 7 7v14a7 7 0 0 1-7 7h-4.5L16 37l-3.5-8H8a7 7 0 0 1-7-7V8a7 7 0 0 1 7-7z', class: 'map-work-marker__background' }));
+    const icon = svgElement('g', { transform: 'translate(6 5) scale(.83)' });
+    icon.append(svgElement('rect', { x: '2', y: '6', width: '20', height: '8', rx: '1' }));
+    for (const d of ['M17 14v7', 'M7 14v7', 'M17 3v3', 'M7 3v3', 'M10 14 2.3 6.3', 'm14 6 7.7 7.7', 'm8 6 8 8']) icon.append(svgElement('path', { d }));
+    symbol.append(icon);
     this.defs.append(symbol); svg.append(this.defs, this.layer);
   }
   update(planned: ReadonlySet<number>, visible: ReadonlySet<number>, width: number, height: number, mask: Uint8Array | null): void {
@@ -54,12 +58,12 @@ export class MapWorkMarkers {
       let node = this.nodes.get(cluster.key);
       if (!node) {
         const group = svgElement('g', { class: 'map-work-marker' });
-        const use = svgElement('use', { href: `#${this.symbolId}`, width: '24', height: '24', overflow: 'visible' });
-        const text = svgElement('text', { x: '24', y: '2', class: 'map-work-marker__count', 'text-anchor': 'middle' });
+        const use = svgElement('use', { href: `#${this.symbolId}`, width: String(BUBBLE_WIDTH), height: String(BUBBLE_HEIGHT), overflow: 'visible' });
+        const text = svgElement('text', { x: String(BUBBLE_WIDTH), y: '2', class: 'map-work-marker__count', 'text-anchor': 'middle' });
         group.append(use, text); this.layer.append(group);
         node = { group, text }; this.nodes.set(cluster.key, node);
       }
-      const transform = `translate(${cluster.x} ${cluster.y}) scale(${base.width / width} ${base.height / height}) translate(-12 -29)`;
+      const transform = `translate(${cluster.x} ${cluster.y}) scale(${base.width / width} ${base.height / height}) translate(${-BUBBLE_WIDTH / 2} ${-(BUBBLE_HEIGHT + BUBBLE_GAP)})`;
       if (node.group.getAttribute('transform') !== transform) node.group.setAttribute('transform', transform);
       const count = String(cluster.count);
       if (node.group.getAttribute('data-work-count') !== count) {
