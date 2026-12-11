@@ -70,8 +70,12 @@ def main() -> int:
         name = label[:-2].lstrip(".")
         if name.startswith("__") or mentions(name, path):
             continue
-        # Used only inside its own file (decorated routes, local helpers) counts as used.
-        if (ROOT / path).read_text(encoding="utf-8", errors="replace").count(name) > 1:
+        source = (ROOT / path).read_text(encoding="utf-8", errors="replace").splitlines()
+        line = int((node.get("source_location") or "L0").lstrip("L") or 0)
+        # Registered by a decorator (FastAPI routes, exception handlers) or used inside its own file: not unused.
+        if any(source[i].lstrip().startswith("@") for i in range(max(0, line - 3), min(len(source), line))):
+            continue
+        if "\n".join(source).count(name) > 1:
             continue
         functions.append(f"{path}:{(node.get('source_location') or 'L?').lstrip('L')}  {name}")
 
