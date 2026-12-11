@@ -42,12 +42,12 @@ export interface ChartTheme {
 
 /** Per-mode palettes. Same hues — different saturations for contrast. */
 const PALETTE_DARK = [
-  '#6fa4ef', '#64b7c2', '#9b8dd0', '#66bb94',
-  '#e0aa54', '#d57c9b', '#8aa1b2', '#c08b68',
+  '#6fa4ef', '#93b5bc', '#b6a4c5', '#79b6a5',
+  '#cfb17d', '#c999aa', '#9aaab9', '#c5a18a',
 ];
 const PALETTE_LIGHT = [
-  '#2e6db6', '#287f8d', '#6b58a7', '#2f8062',
-  '#a96c18', '#a84f72', '#526f81', '#8d6045',
+  '#2e6db6', '#486c80', '#786388', '#3f7b70',
+  '#9a722d', '#9b6077', '#5d6682', '#96664c',
 ];
 
 function cssVar(name: string, fallback: string): string {

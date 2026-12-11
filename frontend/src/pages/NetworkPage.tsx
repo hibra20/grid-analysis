@@ -1,4 +1,3 @@
-import RedispatchComparison from '../components/network/RedispatchComparison';
 import { isWorkspaceId, workspaceHref } from '../util/workspaces';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Undo2, Redo2, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X, ChartLine, TriangleAlert } from 'lucide-react';
@@ -34,7 +33,6 @@ import { costMagnitude } from '../util/mapHeat';
 import NetworkMap from '../components/views/NetworkMap';
 import RedispatchImportDialog from '../components/network/RedispatchImportDialog';
 import MapFilterBar from '../components/network/MapFilterBar';
-import MapScenarioComparison from '../components/network/MapScenarioComparison';
 import { FILTER_TEXTS, FilterLanguage } from '../components/table/filterLanguage';
 import { useUndoHistory } from '../hooks/useUndoHistory';
 import { mapFilterMask, readMapFilter, writeMapFilter, type MapElement, type MapFilter } from '../util/mapFilter';
@@ -300,7 +298,6 @@ export default function NetworkPage() {
             frameOverlay={<>
               {mapPlots.plots.length > 0 && <Suspense fallback={null}><MapTimeSeriesWindows plots={mapPlots.plots} analysis={data?.analysis ?? analysis} scenarioId={scenario?.id ?? null}
                 scenarios={scenarios} range={range} revision={revision} onActivate={mapPlots.activate} onMinimize={mapPlots.minimize} onClose={mapPlots.close}/></Suspense>}</>}/></Suspense>
-          {results && data?.delivery && scenario && <RedispatchComparison revision={revision} scenarioId={scenario.id} filter={headerScope} />}
         </section>
         {showInspector&&<aside className="nw-inspector" aria-label="Betriebsmittel über alle Szenarien">
           <div className="nw-inspector-title"><span className="nw-eyebrow">Betriebsmittel</span>{element&&<button className="nw-icon" aria-label="Auswahl aufheben" onClick={()=>pickElement(null)}><X size={14}/></button>}</div>
@@ -326,10 +323,6 @@ export default function NetworkPage() {
       {error && <p className="nw-error" role="alert">{error}</p>}
       {!data&&!error&&empty}
       {data&&scenarios.length===0&&<div className="nw-empty">{noResultsReason}</div>}
-      {results&&<>
-        {!mapFocus&&<MapScenarioComparison map={mapName} elements={mapElements} mask={filterMask} filter={mapFilter} scenarios={scenarios} codeOf={codeOf}
-          t={t} selectedScenario={scenario?.id??null} onPickScenario={pickScenario} onPickElement={pickElement} revision={String(revision)} />}
-      </>}
       </ValidationGate>
     </main>
     {canDisplay&&<SimulationTimeDock times={times} time={t} onPick={pickTime} criticalTimes={criticalTimes} busy={mapBusy}/>}

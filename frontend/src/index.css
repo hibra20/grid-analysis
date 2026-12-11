@@ -282,25 +282,30 @@
   --ds-red-900-alpha-160: hsla(358, 100%, 69%, 0.16);
   --geist-error: #ff0000;
   --grid-color-scheme: dark;
-  --grid-bg: #071019;
-  --grid-header: #0a1420;
-  --grid-surface: #101c28;
-  --grid-surface-soft: #121f2c;
-  --grid-surface-strong: #182837;
-  --grid-subpanel: #0c1722;
-  --grid-control: #162534;
-  --grid-control-hover: #1d3041;
-  --grid-border: #2b4050;
-  --grid-border-soft: rgba(43, 64, 80, 0.62);
-  --grid-text: #e8f0f5;
-  --grid-text-soft: #c4d1da;
-  --grid-muted: #91a4b1;
-  --grid-muted-2: #708795;
-  --grid-primary: #6fa4ef;
-  --grid-primary-hover: #91bcf6;
-  --grid-primary-fill: #2f6fbd;
-  --grid-primary-fill-hover: #3a7dce;
-  --grid-primary-soft: rgba(111, 164, 239, 0.13);
+  --grid-bg: #282929;
+  --grid-header: #383837;
+  --grid-surface: #414140;
+  --grid-surface-soft: #555553;
+  --grid-surface-strong: #636360;
+  --grid-subpanel: #363635;
+  --grid-control: #4f4f4c;
+  --grid-control-hover: #5e5e59;
+  --grid-border: #73736e;
+  --grid-border-soft: #5a5a55;
+  --grid-text: #f6f4ef;
+  --grid-text-soft: #e0ded7;
+  --grid-muted: #cfcdc5;
+  --grid-muted-2: #b7b5ac;
+  --grid-primary: #9cc4f6;
+  --grid-primary-hover: #c0dcff;
+  --grid-primary-fill: #356da9;
+  --grid-primary-fill-hover: #427fbd;
+  --grid-primary-soft: #304762;
+  --grid-material: #cdbda8;
+  --grid-material-ink: #38342e;
+  --grid-material-label: #ded0bc;
+  --grid-radius-card: 30px;
+  --grid-radius-control: 14px;
   --grid-info: #64b7c2;
   --grid-info-soft: rgba(100, 183, 194, 0.11);
   --grid-success: #66bb94;
@@ -313,30 +318,33 @@
   --grid-danger-fill: #b94848;
   --grid-danger-soft: rgba(234, 119, 116, 0.13);
   --grid-danger-text: #f0938f;
-  --grid-card-shadow: 0 14px 34px -30px rgba(0, 0, 0, 0.9);
+  --grid-card-shadow: 0 14px 30px -22px #0008, inset 0 1px 0 #ffffff14;
 }
 
 [data-grid-theme="light"] {
   --grid-color-scheme: light;
-  --grid-bg: #edf2f5;
-  --grid-header: #f9fbfc;
-  --grid-surface: #ffffff;
-  --grid-surface-soft: #f7fafb;
-  --grid-surface-strong: #e8eff3;
-  --grid-subpanel: #f1f5f7;
-  --grid-control: #f6f9fb;
-  --grid-control-hover: #eaf1f5;
-  --grid-border: #cbd7de;
-  --grid-border-soft: #dce5ea;
-  --grid-text: #172630;
-  --grid-text-soft: #405461;
-  --grid-muted: #5f7380;
-  --grid-muted-2: #778b97;
+  --grid-bg: #e8e5e0;
+  --grid-header: #f0ede8;
+  --grid-surface: #f8f6f2;
+  --grid-surface-soft: #eeebe5;
+  --grid-surface-strong: #e2ddd4;
+  --grid-subpanel: #ebe6de;
+  --grid-control: #e7e2d9;
+  --grid-control-hover: #dbd5ca;
+  --grid-border: #c9c2b6;
+  --grid-border-soft: #ddd7cd;
+  --grid-text: #30302e;
+  --grid-text-soft: #514d46;
+  --grid-muted: #6b645a;
+  --grid-muted-2: #787065;
   --grid-primary: #2e6db6;
   --grid-primary-hover: #245b99;
   --grid-primary-fill: #2e6db6;
   --grid-primary-fill-hover: #245b99;
-  --grid-primary-soft: rgba(46, 109, 182, 0.1);
+  --grid-primary-soft: #e0e9f4;
+  --grid-material: #d4c3ae;
+  --grid-material-ink: #38342e;
+  --grid-material-label: #76634d;
   --grid-info: #287f8d;
   --grid-info-soft: #e8f3f5;
   --grid-success: #2f8062;
@@ -349,7 +357,7 @@
   --grid-danger-soft: #f8e9e8;
   --grid-success-soft: #e5f2ec;
   --grid-danger-text: #a93b3b;
-  --grid-card-shadow: 0 12px 28px -24px rgba(36, 56, 68, 0.34);
+  --grid-card-shadow: 0 12px 28px -22px #51443140, inset 0 1px 0 #ffffffb3;
 
   /* Geist design-system tokens (used by the calendar, inputs, selects, etc.).
      The dark block above also targets bare :root, so without re-stating the
@@ -649,7 +657,10 @@ body {
 .grid-theme-scope [class~="bg-[var(--grid-primary)]"][class~="text-white"]:hover:not(:disabled) {
   background-color: var(--grid-primary-fill-hover);
 }
-.grid-theme-scope :is(.text-blue-300, .text-blue-400, .text-cyan-300, .text-cyan-400) {
+.grid-theme-scope :is(.text-blue-300, .text-blue-400) {
+  color: var(--grid-primary);
+}
+.grid-theme-scope :is(.text-cyan-300, .text-cyan-400) {
   color: var(--grid-info);
 }
 .grid-theme-scope [class~="bg-cyan-500/15"] {
@@ -2033,55 +2044,16 @@ body {
 .page-nav a { padding: 4px 12px; border-radius: 6px; font-size: 12px; color: var(--grid-muted); text-decoration: none; }
 .page-nav a[aria-current=page] { background: var(--grid-surface); color: var(--grid-text); box-shadow: 0 0 0 1px var(--grid-border); }
 
-/*
- * From Uiverse.io by Surush0098 - https://uiverse.io/Surush0098/curvy-cat-31
- * MIT License, Copyright (c) Surush0098 (so)
- * The network-map orb (components/ui/NetworkMapOrb.tsx), converted from Tailwind utilities.
- */
-@keyframes staticFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-.map-orb-stage { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 4px 4px; overflow: visible; }
-.map-orb { position: relative; display: block; width: 74px; height: 74px; outline: none; border: none; background: transparent; cursor: pointer; }
-.map-orb:focus-visible { outline: 2px solid var(--grid-primary); outline-offset: 4px; border-radius: 9999px; }
-.map-orb__ball { position: absolute; inset: 0; z-index: 10; transition: transform 700ms cubic-bezier(0.23, 1, 0.32, 1); }
-.map-orb:hover .map-orb__ball { transform: translateX(65px) scale(0.97) rotate(180deg); }
-.map-orb:active .map-orb__ball { transform: translateX(55px) rotate(135deg) scale(0.95); transition-duration: 100ms; }
-.map-orb__ball-body { position: absolute; inset: 0; border-radius: 9999px; background: #111; overflow: hidden; border: 1px solid rgb(255 255 255 / 0.1);
-  box-shadow: inset -8px -8px 16px rgba(0, 0, 0, 0.9), inset 6px 6px 14px rgba(255, 255, 255, 0.15), 0 12px 20px rgba(0, 0, 0, 0.5); }
-.map-orb__ball-shine { position: absolute; top: 8%; left: 10%; width: 65%; height: 35%; border-radius: 50%; transform: rotate(-25deg); filter: blur(1px);
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.35) 0%, transparent 100%); }
-.map-orb__ball-rim { position: absolute; bottom: 8%; right: 10%; width: 55%; height: 25%; border-radius: 50%; transform: rotate(-25deg); filter: blur(1px);
-  background: linear-gradient(315deg, rgba(255, 255, 255, 0.15) 0%, transparent 100%); }
-.map-orb__glass { position: absolute; inset: 0; z-index: 20; border-radius: 9999px; animation: staticFloat 4s ease-in-out infinite; }
-.map-orb__glass-body { position: absolute; inset: 0; overflow: hidden; border-radius: 9999px; border: 1px solid rgb(255 255 255 / 0.25);
-  backdrop-filter: blur(15px) saturate(1.8); -webkit-backdrop-filter: blur(15px) saturate(1.8);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), inset 0 -1px 2px rgba(0, 0, 0, 0.3), 0 4px 15px rgba(0, 0, 0, 0.2);
-  transition: box-shadow 500ms ease-in-out; }
-.map-orb:hover .map-orb__glass-body { box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.5), inset 0 -2px 6px rgba(0, 0, 0, 0.2),
-  0 10px 30px rgba(255, 255, 255, 0.08), 0 15px 35px rgba(0, 0, 0, 0.3); }
-.map-orb__glass-tint { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.02));
-  transition: background 500ms; }
-.map-orb:hover .map-orb__glass-tint { background: linear-gradient(180deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.05)); }
-.map-orb__glass-highlight { position: absolute; top: 5px; left: 12px; width: 65%; height: 25%; border-radius: 9999px; filter: blur(3px);
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.5), transparent); }
-.map-orb__glass-grain { position: absolute; inset: 0; opacity: 0.03; mix-blend-mode: overlay;
-  background-image: radial-gradient(#fff 1px, transparent 1px); background-size: 3px 3px; }
-.map-orb__glass-sweep { position: absolute; inset: -50%; transform: translateX(-150%) rotate(25deg);
-  background: linear-gradient(130deg, transparent 40%, rgba(255, 255, 255, 0.5) 50%, transparent 60%);
-  transition: transform 1000ms cubic-bezier(0.23, 1, 0.32, 1); }
-.map-orb:hover .map-orb__glass-sweep { transform: translateX(150%) rotate(25deg); }
-.map-orb__icon { position: absolute; inset: 0; z-index: 10; display: flex; justify-content: center; align-items: center; }
-.map-orb__icon svg { width: 30px; height: 30px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.3));
-  transition: transform 500ms cubic-bezier(0.23, 1, 0.32, 1), filter 500ms cubic-bezier(0.23, 1, 0.32, 1); }
-.map-orb:hover .map-orb__icon svg { transform: scale(1.05) translateY(-2px); filter: drop-shadow(0 8px 15px rgba(0, 0, 0, 0.5)); }
-.map-orb:active .map-orb__icon svg { transform: scale(0.98); }
+/* A tactile map shortcut shares the dashboard's neutral material palette. */
+.map-orb-stage { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 8px 4px 4px; }
+.map-orb { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; border: 1px solid var(--grid-border);
+  background: var(--grid-material); color: var(--grid-material-ink); box-shadow: var(--grid-card-shadow);
+  transition: transform 180ms ease, box-shadow 180ms ease; }
+.map-orb:hover { transform: translateY(-2px); box-shadow: var(--lp-shadow); }
+.map-orb:active { transform: scale(.96); }
+.map-orb:focus-visible { outline: 2px solid var(--grid-primary); outline-offset: 4px; }
 .map-orb__caption { font-size: 11px; font-weight: 600; color: var(--grid-muted); letter-spacing: 0.04em; }
-@media (prefers-reduced-motion: reduce) {
-  .map-orb__glass { animation: none; }
-  .map-orb__ball, .map-orb__glass-sweep, .map-orb__icon svg { transition: none; }
-}
+@media (prefers-reduced-motion: reduce) { .map-orb { transition: none; } }
 /* The orb opens the map from the rail; narrow screens (rail as a bar) keep the text link in the page navigation. */
 .workspace-rail__map { margin-top: auto; padding: 8px 12px 0; }
 .page-nav__map { display: none; }

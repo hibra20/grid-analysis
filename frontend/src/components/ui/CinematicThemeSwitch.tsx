@@ -86,10 +86,8 @@ export default function CinematicThemeSwitch({
         onClick={handleToggle}
         className={`theme-switch relative flex items-center overflow-hidden rounded-full transition-colors duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--grid-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--grid-bg)] ${dims.track}`}
         style={{
-          background: 'linear-gradient(135deg, var(--grid-header) 0%, var(--grid-control) 100%)',
-          boxShadow: isDark
-            ? 'inset 0 1px 4px rgba(0,0,0,0.72), 0 4px 12px rgba(0,0,0,0.22)'
-            : 'inset 0 1px 4px rgba(91,110,130,0.24), 0 4px 12px rgba(15,23,42,0.1)',
+          background: 'var(--grid-subpanel)',
+          boxShadow: 'inset 0 1px 3px #00000014',
           border: '1px solid var(--grid-border)',
         }}
         aria-label={isDark ? 'Switch to the light theme' : 'Switch to the dark theme'}
@@ -108,37 +106,14 @@ export default function CinematicThemeSwitch({
         </div>
 
         <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-full"
-          style={{
-            background: isDark
-              ? 'radial-gradient(circle at 30% 20%, rgba(112,152,241,0.12), transparent 45%)'
-              : 'radial-gradient(circle at 25% 15%, rgba(255,255,255,0.95), transparent 42%)',
-          }}
-        />
-
-        <div
           className={`theme-switch__thumb relative z-10 flex items-center justify-center overflow-hidden rounded-full ${dims.thumb}`}
           style={{
             transform: `translateX(${isDark ? dims.travel : 0}px)`,
-            background: isDark
-              ? 'linear-gradient(145deg, #4675bb 0%, #244c89 100%)'
-              : 'linear-gradient(145deg, var(--grid-surface) 0%, var(--grid-control-hover) 100%)',
-            boxShadow: isDark
-              ? '0 0 14px rgba(112,152,241,0.18), 0 4px 10px rgba(0,0,0,0.36)'
-              : '0 4px 10px rgba(15,23,42,0.18), inset 0 1px 2px rgba(255,255,255,1)',
-            border: isDark ? '1px solid rgba(112,152,241,0.35)' : '1px solid rgba(255,255,255,0.95)',
+            background: 'var(--grid-surface-strong)',
+            boxShadow: 'var(--grid-card-shadow)',
+            border: '1px solid var(--grid-border)',
           }}
         >
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-full"
-            style={{
-              background: 'linear-gradient(to bottom, rgba(255,255,255,0.34) 0%, transparent 45%, rgba(0,0,0,0.10) 100%)',
-              mixBlendMode: 'overlay',
-            }}
-          />
-
           {isAnimating && particles.map((particle) => (
             <div key={particle.id} className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <div
@@ -156,7 +131,7 @@ export default function CinematicThemeSwitch({
           ))}
 
           {isDark ? (
-            <Moon className={`${dims.icon} relative z-10 text-white`} />
+            <Moon className={`${dims.icon} relative z-10 text-[var(--grid-primary)]`} />
           ) : (
             <Sun className={`${dims.icon} relative z-10 text-[var(--grid-warning-text)]`} />
           )}

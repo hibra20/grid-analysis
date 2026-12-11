@@ -8,5 +8,6 @@
   document.documentElement.dataset.gridTheme = theme;
   document.documentElement.dataset.gridThemeMode = mode;
   document.documentElement.style.colorScheme = theme;
-  document.documentElement.style.backgroundColor = theme === 'light' ? '#edf2f5' : '#071019';
+  document.documentElement.style.backgroundColor = theme === 'light' ? '#e8e5e0' : '#282929';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#e8e5e0' : '#282929');
 })();

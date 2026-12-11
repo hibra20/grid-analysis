@@ -27,7 +27,8 @@ export function applyGridThemeMode(themeMode: ThemeMode): () => void {
     document.documentElement.dataset.gridTheme = resolvedTheme;
     document.documentElement.dataset.gridThemeMode = themeMode;
     document.documentElement.style.colorScheme = resolvedTheme;
-    document.documentElement.style.backgroundColor = resolvedTheme === 'light' ? '#edf2f5' : '#071019';
+    document.documentElement.style.backgroundColor = resolvedTheme === 'light' ? '#e8e5e0' : '#282929';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolvedTheme === 'light' ? '#e8e5e0' : '#282929');
     try { localStorage.setItem(THEME_STORAGE_KEY, themeMode); } catch { /* The current document still retains the selected theme. */ }
   };
 

@@ -290,6 +290,14 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
   const elementIndex=useMemo(()=>new Map(shownMap?.match.elements.map((element,i)=>[element[0],i])??[]),[shownMap]);
   // Values of another map have another order; the previous time of the same map is kept while the next loads.
   const values = loaded?.map === mapKey ? loaded.data : null;
+  // The hint appears only when a block takes noticeably long; during playback each step would otherwise flash it.
+  const valuesStale = Boolean(shownMap && hasResults && matchedCount !== 0 && (values?.t !== t || values.scenario_id !== scenarioId));
+  const [pendingHint, setPendingHint] = useState(false);
+  useEffect(() => {
+    if (!valuesStale) { setPendingHint(false); return; }
+    const timer = window.setTimeout(() => setPendingHint(true), 500);
+    return () => window.clearTimeout(timer);
+  }, [valuesStale, t]);
   const drawing = useMemo(() => {
     if (!shownMap) return null;
     const svg = sanitizeSvg(shownMap.svg);
@@ -716,7 +724,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
         onPointerDown={onDown} onPointerMove={onMove} onPointerOver={event=>{if(!pointers.current.size)showTip(event);}} onPointerUp={onUp} onPointerCancel={onUp}
         onPointerLeave={() => showTip(null)} onDoubleClick={onDoubleClick}>
         <div ref={host} className="ab-map__canvas" />
-        {shownMap&&hasResults&&matchedCount!==0&&(values?.t!==t||values.scenario_id!==scenarioId)&&<div className="ab-map__pending" role="status">Stundenwerte werden aktualisiert …</div>}
+        {valuesStale&&pendingHint&&<div className="ab-map__pending" role="status">Stundenwerte werden aktualisiert …</div>}
         <div ref={tip} className="ab-map__hover" hidden={hoveredIndex===null||!hasResults} role="region" aria-label="Stundenvergleich beim Hover" tabIndex={0}
           onPointerEnter={keepTip} onPointerLeave={hideTip} onFocus={keepTip} onBlur={hideTip}
           onPointerDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}

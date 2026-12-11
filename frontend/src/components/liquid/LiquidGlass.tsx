@@ -9,39 +9,17 @@ import {
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
-/** Optical layers sit behind the content; text and engineering colours are never displaced. */
+/** Shared matte surface for navigation, toolbars and dialogs. */
 export function LiquidGlassSurface({
   children,
   className = "",
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
-  const pending = useRef(0);
-  useEffect(() => () => cancelAnimationFrame(pending.current), []);
   return (
     <div
       {...props}
       className={`liquid-glass ${className}`}
-      onPointerMove={(event) => {
-        props.onPointerMove?.(event);
-        if (
-          event.pointerType !== "mouse" ||
-          pending.current ||
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        )
-          return;
-        const node = event.currentTarget,
-          x = event.clientX,
-          y = event.clientY;
-        pending.current = requestAnimationFrame(() => {
-          pending.current = 0;
-          const r = node.getBoundingClientRect();
-          node.style.setProperty("--glass-x", `${x - r.left}px`);
-          node.style.setProperty("--glass-y", `${y - r.top}px`);
-        });
-      }}
     >
-      <span className="liquid-glass__optics" aria-hidden />
-      <span className="liquid-glass__rim" aria-hidden />
       {children}
     </div>
   );
@@ -188,37 +166,5 @@ export function LiquidGlassDialog({
       </LiquidGlassSurface>
     </dialog>,
     document.body,
-  );
-}
-export function LiquidGlassOptics() {
-  return (
-    <svg className="lp-filter-definitions" aria-hidden>
-      <defs>
-        <filter
-          id="gridlens-glass-refraction"
-          x="-10%"
-          y="-10%"
-          width="120%"
-          height="120%"
-          colorInterpolationFilters="sRGB"
-        >
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.012 0.022"
-            numOctaves="2"
-            seed="8"
-            result="noise"
-          />
-          <feGaussianBlur in="noise" stdDeviation="1.5" result="soft-noise" />
-          <feDisplacementMap
-            in="SourceGraphic"
-            in2="soft-noise"
-            scale="7"
-            xChannelSelector="R"
-            yChannelSelector="B"
-          />
-        </filter>
-      </defs>
-    </svg>
   );
 }

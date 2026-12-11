@@ -45,13 +45,16 @@ export default function SimulationTimeDock({
   // Visual runs use screen buckets only; they do not imply a calculated violation duration.
   const bands = useMemo(() => {
     const runs: { start: number; end: number }[] = [];
-    for (const mark of marks) {
+    // Small gaps are bridged, so a dense series reads as one band instead of a comb of single lines.
+    for (const mark of [...marks].sort((a, b) => a - b)) {
       const last = runs[runs.length - 1];
-      if (last && mark === last.end + 1) last.end = mark;
+      if (last && mark <= last.end + 4) last.end = mark;
       else runs.push({ start: mark, end: mark });
     }
     return runs;
   }, [marks]);
+  // Single ticks only help while they are few; above that the bands carry the information.
+  const showTicks = marks.length <= 40;
   useEffect(() => {
     if (!playing || busy) return;
     const next = nextStudyTime(times, time, 1);
@@ -130,7 +133,7 @@ export default function SimulationTimeDock({
               }}
             />
           ))}
-          {marks.map((mark) => (
+          {showTicks && marks.map((mark) => (
             <i key={mark} style={{ left: `${mark / 5}%` }} />
           ))}
         </div>

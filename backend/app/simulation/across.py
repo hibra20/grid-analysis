@@ -118,15 +118,6 @@ def _step_hours(n, t0, t1):
     return (t1 - t0) / (n - 1) / 3600 if n > 1 else 0.0
 
 
-def _extremes(db, run_id, windows=None):
-    clause, params = _window_clause(windows)
-    rows = values.query(
-        db, run_id, "SELECT se.element_id, MAX(v.value) hi" + _VALUES + clause + " GROUP BY se.element_id ORDER BY se.element_id",
-        (run_id, LOADING, *params),
-    )
-    return {element_id: hi for element_id, hi in rows}
-
-
 def _voltage_range(db, run_id, windows=None):
     clause, params = _window_clause(windows)
     rows = values.query(

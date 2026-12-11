@@ -164,7 +164,7 @@ export default function IntelligencePage() {
           <div>
             <span className="lp-eyebrow">
               <Grid2X2 size={13} />
-              Liquid Precision / Analyse
+              GridLens / Analyse
             </span>
             <h1>Scenario Intelligence</h1>
             <p>Zusammenhänge erkennen. Kritische Ergebnisse nachvollziehen.</p>
