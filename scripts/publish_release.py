@@ -1,14 +1,14 @@
 """Local release without GitHub Actions.
 
 Checks the code, commits pending work, raises the version, tags, builds and verifies the
-ZIP, pushes to origin and publishes the files as a GitHub release in a separate repository.
+ZIP, pushes to origin and publishes the files as a GitHub release of the same repository.
 
     scripts/publish.sh patch                         preview only, nothing is changed
     scripts/publish.sh patch --publish               run it (clean worktree on main required)
     scripts/publish.sh minor --publish --commit "Describe the pending changes"
     scripts/publish.sh patch --publish --draft       publish as draft, release it by hand later
 
-Releases repository: GRIDLENS_RELEASES_REPO or --repo (default below).
+Release repository: GRIDLENS_RELEASES_REPO or --repo (default: the repository itself).
 """
 
 import argparse
@@ -23,7 +23,7 @@ from package_release import ROOT, backend_python, build, run_quality
 from release import VERSION_FILES, check_tag, git
 from release_version import bump, next_version, read_versions
 
-DEFAULT_REPO = "hadiibrahim-Engin/grid-analysis-releases"
+DEFAULT_REPO = "hibra20/grid-analysis"
 
 
 def run(*command):
