@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Keeps the graphify code graph current after each commit (AST only, no API call, output in graphify-out/).
+# Runs in the background and never blocks or fails a commit.
+if command -v graphify >/dev/null 2>&1 && [[ -f graphify-out/graph.json ]]; then
+  (graphify update . >/dev/null 2>&1 &)
+fi
+exit 0
