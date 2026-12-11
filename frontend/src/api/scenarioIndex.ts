@@ -1,6 +1,6 @@
 import api from "./client";
 import { withCache } from "./cache";
-import type { AcrossIndex } from "../util/acrossLoad";
+import type { AcrossIndex } from "../util/across/acrossLoad";
 
 /** Tiny shared metadata read. A departing subscriber must not abort another view's request. */
 export function scenarioIndex(analysis: string | null, revision: number) {

@@ -3,8 +3,8 @@
  * and the reduced values of each scenario on request; this module puts the parts back together.
  */
 import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossData, AcrossLine, AcrossScenario } from './acrossScenarios.ts';
-import { ASSESSMENT } from '../config/assessment.ts';
-import { LOADING_LIMITS } from '../config/loadingBands.ts';
+import { ASSESSMENT } from '../../config/assessment.ts';
+import { LOADING_LIMITS } from '../../config/loadingBands.ts';
 
 export interface AcrossIndex {
   scenarios: AcrossScenario[];

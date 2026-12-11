@@ -1,4 +1,4 @@
-import type { RunQuality } from './acrossScenarios.ts';
+import type { RunQuality } from './across/acrossScenarios.ts';
 
 /** One QDS run in the quality table: the shared REF run once, then the case run of every scenario. */
 export interface QualityRow {

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { committedPrefix, mergeCells, scenarioGroups, type AcrossIndex, type CellsPayload } from '../acrossLoad.ts';
-import type { AcrossCell } from '../acrossScenarios.ts';
+import { committedPrefix, mergeCells, scenarioGroups, type AcrossIndex, type CellsPayload } from '../across/acrossLoad.ts';
+import type { AcrossCell } from '../across/acrossScenarios.ts';
 
 const scenario = (id: string, lodf = false) => ({ id, name: id, outages: [], outaged_element_ids: [], has_lodf: lodf });
 const index: AcrossIndex = { scenarios: [scenario('a'), scenario('b', true), scenario('c')], period: [0, 3600], has_lodf: true };

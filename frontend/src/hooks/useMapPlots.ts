@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { MapElement } from '../util/mapFilter';
+import type { MapElement } from '../util/map/mapFilter';
 
 export interface MapPlot {
   elementId: string;

@@ -1,4 +1,4 @@
-import { escapeHtml } from '../../util/acrossColors';
+import { escapeHtml } from '../../util/across/acrossColors';
 /**
  * BoxPlotChart - Hourly distribution as box-and-whisker plot.
  *

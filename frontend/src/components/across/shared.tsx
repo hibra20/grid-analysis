@@ -1,9 +1,9 @@
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSectionExpansion } from '../../hooks/useSectionExpansion';
-import { OPEN_SECTION_EVENT } from '../../util/acrossScenarios';
+import { OPEN_SECTION_EVENT } from '../../util/across/acrossScenarios';
 import { LOADING_BANDS } from '../../config/loadingBands';
 import { useHelp } from './help';
-import type { AcrossScenario } from '../../util/acrossScenarios';
+import type { AcrossScenario } from '../../util/across/acrossScenarios';
 import { loadPageView, saveSection } from '../../util/pageView';
 
 export function SectionCard({ title, hint, actions, children, collapsible = true, defaultOpen = true, summary, id, persistKey, className = '' }: {

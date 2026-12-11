@@ -10,9 +10,9 @@ import { useAnalysis } from '../../hooks/useAnalysis';
 import { gridlens, type SweepIndex } from '../../api/gridlens';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { useGridFilter } from '../../hooks/useGridFilter';
-import { branchEquipment } from '../../util/acrossSelection';
+import { branchEquipment } from '../../util/across/acrossSelection';
 import { useTimeRange } from '../../hooks/useTimeRange';
-import { readAcrossColors, type AcrossColors } from '../../util/acrossColors';
+import { readAcrossColors, type AcrossColors } from '../../util/across/acrossColors';
 import type { DynamicChartConfig } from '../../util/dynamicCharts';
 import CoffeeLoader from '../ui/CoffeeLoader';
 

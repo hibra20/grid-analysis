@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasSavedMapChart, mapChartKey, saveMapChart } from '../mapChartSave.ts';
+import { hasSavedMapChart, mapChartKey, saveMapChart } from '../map/mapChartSave.ts';
 import { loadLocalView, saveLocalView } from '../savedView.ts';
 
 test('saving a map plot preserves the view and restores its exact scope without duplicates', t => {

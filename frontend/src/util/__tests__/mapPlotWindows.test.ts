@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitMapPlot } from '../mapPlotWindows.ts';
+import { fitMapPlot } from '../map/mapPlotWindows.ts';
 
 test('dragging cannot move a plot outside the map', () => {
   assert.deepEqual(fitMapPlot({ x: -40, y: 900, width: 400, height: 300 }, { width: 1000, height: 700 }),

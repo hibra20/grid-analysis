@@ -5,7 +5,7 @@ import { GridComponent, LegendComponent, MarkLineComponent, TooltipComponent } f
 import { CanvasRenderer } from 'echarts/renderers';
 import ReactECharts from '../charts/ReactECharts';
 import { useChartTheme } from '../../hooks/useChartTheme';
-import { escapeHtml } from '../../util/acrossColors';
+import { escapeHtml } from '../../util/across/acrossColors';
 
 echarts.use([BarChart, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, CanvasRenderer]);
 

@@ -12,7 +12,7 @@ import {
   fmtShare,
   type AcrossKpis,
   type ScenarioStats,
-} from '../../util/acrossScenarios';
+} from '../../util/across/acrossScenarios';
 import VerdictBadge from './VerdictBadge';
 
 interface Props {

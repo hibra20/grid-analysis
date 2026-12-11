@@ -47,7 +47,3 @@ export function readOverrides(): LimitOverrides {
 export function saveOverrides(overrides: LimitOverrides): void {
   storage()?.setItem(LIMITS_KEY, JSON.stringify(sanitize(overrides)));
 }
-
-export function clearOverrides(): void {
-  storage()?.removeItem(LIMITS_KEY);
-}

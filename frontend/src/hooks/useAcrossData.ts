@@ -9,9 +9,9 @@ import {
   scenarioGroups,
   type AcrossIndex,
   type CellsPayload,
-} from "../util/acrossLoad";
+} from "../util/across/acrossLoad";
 import { loadError } from "../util/loadError";
-import type { AcrossData, AcrossScenario } from "../util/acrossScenarios";
+import type { AcrossData, AcrossScenario } from "../util/across/acrossScenarios";
 import {
   applyScope,
   restrictToGrid,
@@ -111,7 +111,7 @@ const BATCH_MS = 40;
 
 export interface AcrossLoad {
   /** The original index also includes n-1-only cases; no QDS values are fabricated for them. */
-  scenarios: import("../util/acrossScenarios").AcrossScenario[];
+  scenarios: import("../util/across/acrossScenarios").AcrossScenario[];
   data: AcrossData | null;
   /** Scenarios in the index, shown so far, and failed. */
   total: number;

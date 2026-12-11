@@ -4,7 +4,7 @@ import type {
   AcrossData,
   AcrossLine,
   AcrossScenario,
-} from "./acrossScenarios.ts";
+} from "./across/acrossScenarios.ts";
 import { bandOf, LOADING_LIMITS } from "../config/loadingBands.ts";
 import { busBand, convergenceOf } from "./outageAssessment.ts";
 import type { TimeseriesPoint } from "../api/client";

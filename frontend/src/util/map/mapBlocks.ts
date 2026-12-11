@@ -1,4 +1,4 @@
-import { decodeColumns, type ColumnarData } from './columnar.ts';
+import { decodeColumns, type ColumnarData } from '../columnar.ts';
 
 export interface MapColumns { m: Int32Array; lo: Float64Array; up: Float64Array; units?: (string|null)[] }
 export interface MapFrame extends MapColumns {

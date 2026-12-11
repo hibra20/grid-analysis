@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import type { AcrossBus, AcrossLine, AcrossScenario } from '../../util/acrossScenarios';
+import type { AcrossBus, AcrossLine, AcrossScenario } from '../../util/across/acrossScenarios';
 import { gridMatrix } from '../../util/gridMatrix';
 import { gridLabel } from '../../util/grids';
 import { SectionCard } from './shared';

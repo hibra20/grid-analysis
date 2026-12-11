@@ -6,7 +6,7 @@
  */
 import { ASSESSMENT } from '../config/assessment.ts';
 import { LOADING_LIMITS } from '../config/loadingBands.ts';
-import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine } from './acrossScenarios.ts';
+import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine } from './across/acrossScenarios.ts';
 import { busBand, causeOf, equipmentKind, marginOf, voltageResult } from './outageAssessment.ts';
 
 export interface N1Element {

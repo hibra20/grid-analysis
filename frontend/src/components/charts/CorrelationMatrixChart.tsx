@@ -1,4 +1,4 @@
-import { escapeHtml } from '../../util/acrossColors';
+import { escapeHtml } from '../../util/across/acrossColors';
 /**
  * CorrelationMatrixChart - NxN heatmap of Pearson correlations.
  *

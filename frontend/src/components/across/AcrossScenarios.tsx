@@ -7,7 +7,7 @@ import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useState, type R
 import { useAcrossData } from '../../hooks/useAcrossData';
 import { useGridFilter } from '../../hooks/useGridFilter';
 import { gridLabel } from '../../util/grids';
-import { SUMMARY_IDS, analyse, compareScenarioCriticality, kpis, lineStats, summarySections, type SummarySection, byStatus, type StatusFilter } from '../../util/acrossScenarios';
+import { SUMMARY_IDS, analyse, compareScenarioCriticality, kpis, lineStats, summarySections, type SummarySection, byStatus, type StatusFilter } from '../../util/across/acrossScenarios';
 import type { OutageOverview } from '../../hooks/useOutageManagement';
 import { CalculationContext } from '../OutageManagement';
 import { assessScenario, compareVerdict, equipmentKind, filterByEquipment, type EquipmentKind } from '../../util/outageAssessment';

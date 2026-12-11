@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from 'react';
-import type { AcrossScenario } from '../../util/acrossScenarios';
+import type { AcrossScenario } from '../../util/across/acrossScenarios';
 import { qualityRows, stepUnit, summariseQuality } from '../../util/resultQuality';
 import { downloadText, toCsv } from '../../util/csv';
 import { filterRows } from '../../util/textFilter';

@@ -213,7 +213,7 @@ while the server is not exposed to the network).
 | Loading bands, thresholds for patterns, weights of conspicuousness | `frontend/src/config/loadingBands.ts` |
 | Assessment criteria, voltage band, reserve | `frontend/src/config/assessment.ts` |
 | Assessment logic | `frontend/src/util/outageAssessment.ts` |
-| Loading in parts | `frontend/src/hooks/useAcrossData.ts`, `frontend/src/util/acrossLoad.ts` |
+| Loading in parts | `frontend/src/hooks/useAcrossData.ts`, `frontend/src/util/across/acrossLoad.ts` |
 | Aggregation, cache | `backend/app/simulation/across.py` |
 
 ## Distribution over the period

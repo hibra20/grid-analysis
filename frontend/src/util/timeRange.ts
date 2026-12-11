@@ -30,18 +30,3 @@ export function rangeFrom(from: string | null, to: string | null): TimeRange {
 }
 
 export const isWhole = (range: TimeRange) => range.from === null && range.to === null;
-
-export const inRange = (range: TimeRange, t: number) => (range.from === null || t >= range.from) && (range.to === null || t <= range.to);
-
-/**
- * The span an ECharts dataZoom shows, from its start/end percentages over the course from `first` to `last`
- * (a slider reports them directly, an inside zoom in `batch`). Null when it shows (almost) everything.
- */
-export function zoomedRange(params: unknown, first: number, last: number): TimeRange | null {
-  const event = params as { start?: number; end?: number; batch?: { start?: number; end?: number }[] };
-  const zoom = event.batch?.[0] ?? event;
-  if (typeof zoom.start !== 'number' || typeof zoom.end !== 'number') return null;
-  if (zoom.start <= 0.5 && zoom.end >= 99.5) return null;
-  const at = (pct: number) => Math.round(first + ((last - first) * pct) / 100);
-  return { from: at(zoom.start), to: at(zoom.end) };
-}

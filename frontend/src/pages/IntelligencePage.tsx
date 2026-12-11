@@ -60,7 +60,7 @@ import {
 } from "../util/scenarioIntelligence";
 import { LOADING_BANDS } from "../config/loadingBands";
 import { activeCriteria } from "../config/criteria";
-import type { AcrossScenario } from "../util/acrossScenarios";
+import type { AcrossScenario } from "../util/across/acrossScenarios";
 import { downloadText, toCsv } from "../util/csv";
 import { chartIntentHref } from "../util/chartIntent";
 import api from "../api/client";

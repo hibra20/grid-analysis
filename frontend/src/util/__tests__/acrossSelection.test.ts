@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { branchEquipment, busValue, chosenLines, equipmentChoices, isPlantChart, pickBuses, pickChosen, pickScenarios, restrictScenarios, tightestMargin } from '../acrossSelection.ts';
-import type { AcrossBus, AcrossData, AcrossLine, AcrossScenario } from '../acrossScenarios.ts';
+import { branchEquipment, busValue, chosenLines, equipmentChoices, isPlantChart, pickBuses, pickChosen, pickScenarios, restrictScenarios, tightestMargin } from '../across/acrossSelection.ts';
+import type { AcrossBus, AcrossData, AcrossLine, AcrossScenario } from '../across/acrossScenarios.ts';
 
 const sc = (id: string): AcrossScenario => ({ id, name: id, outages: [], outaged_element_ids: [], has_lodf: false });
 const scenarios = [sc('a'), sc('b'), sc('c')];

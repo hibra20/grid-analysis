@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NO_MAP_FILTER, figmaGroupName, kindOf, mapFacets, mapFilterMask, readMapFilter, writeMapFilter, type MapElement, type MapFilter } from '../mapFilter.ts';
+import { NO_MAP_FILTER, figmaGroupName, kindOf, mapFacets, mapFilterMask, readMapFilter, writeMapFilter, type MapElement, type MapFilter } from '../map/mapFilter.ts';
 
 const elements: MapElement[] = [
   ['a', 'LK1 Nord', 'North', 380, 'ElmLne'],

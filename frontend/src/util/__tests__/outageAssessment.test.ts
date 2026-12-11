@@ -10,7 +10,7 @@ import {
   verdictCounts,
   voltageResult,
 } from '../outageAssessment.ts';
-import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine, AcrossScenario } from '../acrossScenarios.ts';
+import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine, AcrossScenario } from '../across/acrossScenarios.ts';
 
 const quality = (notConverged: number | null, missing = 0) => ({
   steps: 10, converged: notConverged === null ? null : 10 - notConverged, not_converged: notConverged, not_converged_times: [],

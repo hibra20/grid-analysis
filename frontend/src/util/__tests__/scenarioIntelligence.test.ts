@@ -8,8 +8,8 @@ import {
   timeConfidence,
   type IntelligenceRow,
 } from "../scenarioIntelligence.ts";
-import type { AcrossCell, AcrossScenario } from "../acrossScenarios.ts";
-import { mapVoltageBounds } from "../mapHeat.ts";
+import type { AcrossCell, AcrossScenario } from "../across/acrossScenarios.ts";
+import { mapVoltageBounds } from "../map/mapHeat.ts";
 
 const scenario: AcrossScenario = {
   id: "case-a",

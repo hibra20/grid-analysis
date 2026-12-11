@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { gridLabel, inGrid, restrictToGrid } from '../grids.ts';
-import type { AcrossBus, AcrossData, AcrossLine } from '../acrossScenarios.ts';
+import type { AcrossBus, AcrossData, AcrossLine } from '../across/acrossScenarios.ts';
 
 const line = (id: string, grid?: string): AcrossLine => ({ id, name: id, class_name: null, type: 'line', grid, base: 50, cells: {} });
 const bus = (id: string, grid: string): AcrossBus => ({ id, name: id, class_name: null, type: 'bus', grid, limits: null, cells: {} });
@@ -30,7 +30,7 @@ test('all grids leaves the data untouched; elements without a grid form their ow
 });
 
 test('the grid of each element survives merging the scenarios loaded one by one', async () => {
-  const { mergeCells } = await import('../acrossLoad.ts');
+  const { mergeCells } = await import('../across/acrossLoad.ts');
   const cell = { outaged: false, value: 1, window_base: 1, delta: 0, lodf: null, hours_over: null };
   const merged = mergeCells(
     { scenarios: data.scenarios, period: null, has_lodf: false },

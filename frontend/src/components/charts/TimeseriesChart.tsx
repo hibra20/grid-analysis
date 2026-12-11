@@ -1,4 +1,4 @@
-import { escapeHtml } from '../../util/acrossColors';
+import { escapeHtml } from '../../util/across/acrossColors';
 import { useMemo, useState } from 'react';
 import ReactECharts from './ReactECharts';
 import * as echarts from 'echarts/core';

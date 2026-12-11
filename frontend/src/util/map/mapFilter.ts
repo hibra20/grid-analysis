@@ -1,4 +1,4 @@
-import { textMatcher } from './textFilter.ts';
+import { textMatcher } from '../textFilter.ts';
 
 /** A matched map element as /maps/{name}/match lists it: [id, name, grid, nominal kV, PowerFactory class]. */
 export type MapElement = [string, string, string | null, number | null, string | null];

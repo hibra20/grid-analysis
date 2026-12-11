@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { workMarkerClusters } from '../mapWorkMarkers.ts';
+import { workMarkerClusters } from '../map/mapWorkMarkers.ts';
 
 test('work markers show only planned, visible, unfiltered equipment', () => {
   const boxes=[{x:10,y:10,width:10,height:10},{x:60,y:10,width:10,height:10},{x:90,y:90,width:5,height:5}];

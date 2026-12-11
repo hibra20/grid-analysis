@@ -1,4 +1,4 @@
-import { escapeHtml } from '../../util/acrossColors';
+import { escapeHtml } from '../../util/across/acrossColors';
 /**
  * BoxPlotCombinedChart — overlays several signals' boxplots in one chart,
  * one boxplot series per signal, grouped side-by-side per category (hour /

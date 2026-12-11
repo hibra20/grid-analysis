@@ -1,4 +1,4 @@
-import { escapeHtml } from '../../util/acrossColors';
+import { escapeHtml } from '../../util/across/acrossColors';
 import { useRef } from 'react';
 import ReactECharts, { type ReactEChartsHandle } from './ReactECharts';
 import * as echarts from 'echarts/core';

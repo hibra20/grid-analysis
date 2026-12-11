@@ -8,13 +8,13 @@ import api from '../../api/client';
 import type { ChartAnalysis, ChartPanel } from '../../api/chartAnalysis';
 import type { MapPlot } from '../../hooks/useMapPlots';
 import { useChartTheme } from '../../hooks/useChartTheme';
-import { fitMapPlot, mapPlotColor, type PlotBounds, type PlotRect } from '../../util/mapPlotWindows';
+import { fitMapPlot, mapPlotColor, type PlotBounds, type PlotRect } from '../../util/map/mapPlotWindows';
 import { formatUtc, parseUtc, type TimeRange } from '../../util/timeRange';
 import { loadError } from '../../util/loadError';
 import ReactECharts from '../charts/ReactECharts';
 import { LiquidGlassSurface } from '../liquid/LiquidGlass';
 import InfoBubble from '../InfoBubble';
-import { hasSavedMapChart, mapChartKey, saveMapChart } from '../../util/mapChartSave';
+import { hasSavedMapChart, mapChartKey, saveMapChart } from '../../util/map/mapChartSave';
 
 echarts.use([LineChart, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
 type Scenario = { id: string; name: string; has_qds: boolean };

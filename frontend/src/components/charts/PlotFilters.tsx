@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import api from '../../api/client';
 import { analysisParams, useAnalysis } from '../../hooks/useAnalysis';
 import { useGridFilter } from '../../hooks/useGridFilter';
-import { equipmentChoices, isPlantChart, isVoltageKind } from '../../util/acrossSelection';
+import { equipmentChoices, isPlantChart, isVoltageKind } from '../../util/across/acrossSelection';
 import type { DashboardSeries, DynamicChartConfig } from '../../util/dynamicCharts';
 import { gridLabel, type GridInfo } from '../../util/grids';
 import type { ChartTemplate } from './chartTemplates';

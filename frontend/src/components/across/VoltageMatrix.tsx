@@ -1,6 +1,6 @@
 import { memo, useDeferredValue, useMemo, useState } from 'react';
 import { ASSESSMENT } from '../../config/assessment';
-import { SUMMARY_IDS, type AcrossBus, type ScenarioStats } from '../../util/acrossScenarios';
+import { SUMMARY_IDS, type AcrossBus, type ScenarioStats } from '../../util/across/acrossScenarios';
 import { CAUSE_LABEL, busBand, voltageResult } from '../../util/outageAssessment';
 import { formatVoltage as volt, isPerUnit, unitLabel } from '../../util/voltage';
 import { ScenarioTag, SectionCard, SpacerRow } from './shared';

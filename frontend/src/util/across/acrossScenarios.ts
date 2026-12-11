@@ -11,7 +11,7 @@ import {
   bandOf,
   excessOf,
   type BandId,
-} from '../config/loadingBands.ts';
+} from '../../config/loadingBands.ts';
 import type { Listing } from './acrossLoad.ts';
 
 export interface AcrossCell {

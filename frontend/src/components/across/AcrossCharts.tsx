@@ -6,7 +6,7 @@ import { CanvasRenderer } from 'echarts/renderers';
 import ReactECharts from '../charts/ReactECharts';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { ANALYSIS, BAND_ORDER, LOADING_LIMITS, bandOf, type BandId } from '../../config/loadingBands';
-import { escapeHtml, readAcrossColors, withAlpha } from '../../util/acrossColors';
+import { escapeHtml, readAcrossColors, withAlpha } from '../../util/across/acrossColors';
 import {
   fmtLodf,
   fmtNum,
@@ -14,7 +14,7 @@ import {
   fmtPp,
   type LineStats,
   type ScenarioStats,
-} from '../../util/acrossScenarios';
+} from '../../util/across/acrossScenarios';
 import { SectionCard } from './shared';
 import { lodfStatus } from '../../util/lodfStatus';
 

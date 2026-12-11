@@ -10,7 +10,7 @@ import { useGridFilter } from '../../hooks/useGridFilter';
 import { useTimeRange } from '../../hooks/useTimeRange';
 import { scopeParams } from '../../util/grids';
 import { readParam } from '../../util/shareLink';
-import { escapeHtml } from '../../util/acrossColors';
+import { escapeHtml } from '../../util/across/acrossColors';
 import { SectionCard } from './shared';
 import ElementBreakdown, { type BreakdownQuery } from './ElementBreakdown';
 import CoffeeLoader from '../ui/CoffeeLoader';

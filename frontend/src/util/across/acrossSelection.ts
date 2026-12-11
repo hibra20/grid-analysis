@@ -3,7 +3,7 @@
  * the automatic top N. Also the voltage value per busbar and scenario that the voltage charts plot.
  * Pure functions on the across-scenarios payload.
  */
-import { busBand } from './outageAssessment.ts';
+import { busBand } from '../outageAssessment.ts';
 import type { AcrossBus, AcrossBusCell, AcrossData, AcrossLine, AcrossScenario } from './acrossScenarios.ts';
 
 export interface SelectionConfig {

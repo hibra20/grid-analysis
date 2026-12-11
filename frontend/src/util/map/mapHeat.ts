@@ -1,5 +1,5 @@
-import { ASSESSMENT } from '../config/assessment.ts';
-import { isPerUnit } from './voltage.ts';
+import { ASSESSMENT } from '../../config/assessment.ts';
+import { isPerUnit } from '../voltage.ts';
 
 /** p.u. follows the active criteria; other units require explicit stored bounds. */
 export function mapVoltageBounds(unit:string|null|undefined,lower:number|null|undefined,upper:number|null|undefined) {

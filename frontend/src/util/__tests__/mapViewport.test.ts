@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { centredView, fittedBox, viewedBox, MapSpatialIndex, intersects } from '../mapViewport.ts';
+import { centredView, fittedBox, viewedBox, MapSpatialIndex, intersects } from '../map/mapViewport.ts';
 
 test('native SVG viewport preserves aspect, pointer zoom and exact centred equipment coordinates',()=>{
   const extent={x:-40,y:-20,width:1200,height:800};

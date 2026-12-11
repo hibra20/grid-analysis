@@ -6,7 +6,7 @@ import { useGridFilter } from '../../hooks/useGridFilter';
 import { useScenarioSelection } from '../../hooks/useScenarioSelection';
 import { useTimeRange, setTimeRange } from '../../hooks/useTimeRange';
 import { inGrid, atVoltage, inScope } from '../../util/grids';
-import { isPlantChart } from '../../util/acrossSelection';
+import { isPlantChart } from '../../util/across/acrossSelection';
 import { interpretChart } from '../../util/chartInterpretation';
 import { SectionCard } from '../across/shared';
 import ScenarioOptions from '../across/ScenarioOptions';

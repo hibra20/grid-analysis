@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from 'react';
-import { compareScenarioCriticality, fmtPct, SUMMARY_IDS, type ScenarioStats } from '../../util/acrossScenarios';
+import { compareScenarioCriticality, fmtPct, SUMMARY_IDS, type ScenarioStats } from '../../util/across/acrossScenarios';
 import { compareVerdict, type Assessment } from '../../util/outageAssessment';
 import { filterRows } from '../../util/textFilter';
 import TableFilter from '../TableFilter';

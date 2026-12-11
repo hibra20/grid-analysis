@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { gridMatrix } from '../gridMatrix.ts';
-import type { AcrossCell, AcrossLine, AcrossScenario } from '../acrossScenarios.ts';
+import type { AcrossCell, AcrossLine, AcrossScenario } from '../across/acrossScenarios.ts';
 
 const quality = { steps: 10, converged: 10, not_converged: 0, not_converged_times: [], steps_with_missing: 0,
   step_seconds: 3600, first: 0, last: 9 * 3600, convergence_source: 'solver' as const };

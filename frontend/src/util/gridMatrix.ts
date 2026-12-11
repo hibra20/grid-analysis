@@ -3,7 +3,7 @@
  * the branches and busbars of one grid. What concerns the whole run (convergence, missing results) is part of every
  * grid's verdict; the grids come from the equipment in the evaluation scope.
  */
-import type { AcrossBus, AcrossLine, AcrossScenario } from './acrossScenarios.ts';
+import type { AcrossBus, AcrossLine, AcrossScenario } from './across/acrossScenarios.ts';
 import { assessScenario, type Assessment } from './outageAssessment.ts';
 
 export interface GridRow {

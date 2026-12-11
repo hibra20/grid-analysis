@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 import type { WindowLike } from 'dompurify';
 import { sanitizeSvg } from '../sanitizeSvg.ts';
 import { toCsv } from '../csv.ts';
-import { escapeHtml } from '../acrossColors.ts';
+import { escapeHtml } from '../across/acrossColors.ts';
 
 test('SVG maps retain geometry, ids, gradients and fragment references', () => {
   const dom = new JSDOM();

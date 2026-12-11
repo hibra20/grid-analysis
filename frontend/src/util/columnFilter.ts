@@ -31,8 +31,6 @@ export interface ColumnCondition {
 export type ColumnFilters = Record<string, ColumnCondition>;
 export type ColumnSort = { key: string; dir: 1 | -1 } | null;
 
-export const EMPTY_LABEL = '(Empty)';
-
 const isBlank = (value: CellValue) => value === null || value === undefined || value === '' || (typeof value === 'number' && !Number.isFinite(value));
 export const cellText = (value: CellValue) => (isBlank(value) ? '' : String(value));
 

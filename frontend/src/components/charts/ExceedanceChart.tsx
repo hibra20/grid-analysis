@@ -1,4 +1,4 @@
-import { escapeHtml } from '../../util/acrossColors';
+import { escapeHtml } from '../../util/across/acrossColors';
 import { useState } from 'react';
 import ReactECharts from './ReactECharts';
 import TableFilter from '../TableFilter';

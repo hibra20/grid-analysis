@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decodeColumns } from '../columnar.ts';
-import { MapBlockCache } from '../mapBlocks.ts';
+import { MapBlockCache } from '../map/mapBlocks.ts';
 
 function fixture(scenario = 's', times = [0,3600], includeLayout = true): ArrayBuffer {
   const arrays = { t: new BigInt64Array(times.map(BigInt)), v: new Float64Array(times.flatMap(() => [0,1.2345678901234567])),

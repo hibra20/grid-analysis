@@ -6,7 +6,7 @@ import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsCoreOption } from 'echarts/core';
 import type { ChartPanel, ChartRow } from '../../api/chartAnalysis';
 import type { DynamicChartConfig } from '../../util/dynamicCharts';
-import { escapeHtml } from '../../util/acrossColors';
+import { escapeHtml } from '../../util/across/acrossColors';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import ReactECharts from './ReactECharts';
 import { plotHeight } from '../../util/chartSize';

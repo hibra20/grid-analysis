@@ -12,7 +12,7 @@ import {
   type AcrossData,
   type AcrossLine,
   type AcrossScenario,
-} from '../acrossScenarios.ts';
+} from '../across/acrossScenarios.ts';
 
 const scenario = (id: string): AcrossScenario => ({ id, name: id, outages: [], outaged_element_ids: [], has_lodf: true });
 const cell = (

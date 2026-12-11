@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { X } from 'lucide-react';
-import { MAP_KIND_LABELS, NO_MAP_FILTER, isFiltering, mapFacets, type MapElement, type MapFilter } from '../../util/mapFilter';
+import { MAP_KIND_LABELS, NO_MAP_FILTER, isFiltering, mapFacets, type MapElement, type MapFilter } from '../../util/map/mapFilter';
 import { TEXT_FILTER_HELP } from '../../util/textFilter';
 
 const count = new Intl.NumberFormat('de-DE');

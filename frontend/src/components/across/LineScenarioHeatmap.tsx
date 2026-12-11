@@ -9,7 +9,7 @@ import {
   type LineStats,
   type ScenarioStats,
   SUMMARY_IDS,
-} from '../../util/acrossScenarios';
+} from '../../util/across/acrossScenarios';
 import { CAUSE_LABEL, causeOf, equipmentTitle } from '../../util/outageAssessment';
 import EquipmentName from './EquipmentName';
 import { BandLegend, ScenarioTag, SectionCard, SpacerRow } from './shared';

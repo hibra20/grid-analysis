@@ -1,4 +1,4 @@
-import type { BandId } from '../config/loadingBands.ts';
+import type { BandId } from '../../config/loadingBands.ts';
 
 export interface AcrossColors {
   bands: Record<BandId, string>;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { stateMatrix, type N1States } from '../stateMatrix.ts';
-import type { AcrossCell, AcrossLine } from '../acrossScenarios.ts';
+import type { AcrossCell, AcrossLine } from '../across/acrossScenarios.ts';
 
 const cell = (value: number, base: number): AcrossCell => ({ outaged: false, value, window_base: base, delta: value - base, delta_up: value - base, lodf: null, hours_over: null });
 const line = (id: string, c: AcrossCell): AcrossLine => ({ id, name: id, class_name: null, type: 'line', grid: 'G', base: null, cells: { s: c } });

@@ -1,6 +1,6 @@
-import { loadLocalView, saveLocalView } from './savedView.ts';
-import type { DashboardChartConfig, DynamicChartConfig } from './dynamicCharts.ts';
-import type { TimeRange } from './timeRange.ts';
+import { loadLocalView, saveLocalView } from '../savedView.ts';
+import type { DashboardChartConfig, DynamicChartConfig } from '../dynamicCharts.ts';
+import type { TimeRange } from '../timeRange.ts';
 
 export interface MapChartSelection {
   analysis: string | null;

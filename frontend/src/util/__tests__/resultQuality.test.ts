@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { qualityRows, stepUnit, summariseQuality } from '../resultQuality.ts';
-import type { RunQuality } from '../acrossScenarios.ts';
+import type { RunQuality } from '../across/acrossScenarios.ts';
 
 const run = (id: string, steps: number, failed: number | null, missing = 0): RunQuality => ({
   run_id: id, steps, converged: failed === null ? null : steps - failed, not_converged: failed,

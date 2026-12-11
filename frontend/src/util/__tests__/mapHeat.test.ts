@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {costMagnitude,costHeatColour} from '../mapHeat.ts';
+import {costMagnitude,costHeatColour} from '../map/mapHeat.ts';
 
 const colour=(v:number|null,scale=100)=>costHeatColour(v,scale,'#c94f55','#287f8d','#888888');
 test('cost maps distinguish explicit zero from unavailable costs',()=>{

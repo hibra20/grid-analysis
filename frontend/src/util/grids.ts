@@ -3,7 +3,7 @@
  * The server derives the grid from each element's stored PowerFactory path; '' means "no grid".
  * Pure functions on the across-scenarios payload; the scenarios themselves are never filtered.
  */
-import type { AcrossData } from './acrossScenarios.ts';
+import type { AcrossData } from './across/acrossScenarios.ts';
 
 export interface GridInfo {
   /** Grid name, '' for elements outside any grid. */

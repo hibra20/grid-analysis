@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import api from '../../api/client';
 import { useGridFilter } from '../../hooks/useGridFilter';
 import { useTimeRange } from '../../hooks/useTimeRange';
-import type { AcrossBus, AcrossLine } from '../../util/acrossScenarios';
+import type { AcrossBus, AcrossLine } from '../../util/across/acrossScenarios';
 import { scopeParams } from '../../util/grids';
 import { stateMatrix, type ComparisonId, type Entry, type N1States, type StateId } from '../../util/stateMatrix';
 import { SectionCard } from './shared';

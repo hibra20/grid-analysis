@@ -3,7 +3,7 @@ import api from '../../api/client';
 import { useAnalysis } from '../../hooks/useAnalysis';
 import { useGridFilter } from '../../hooks/useGridFilter';
 import { useTimeRange } from '../../hooks/useTimeRange';
-import type { AcrossLine, AcrossScenario } from '../../util/acrossScenarios';
+import type { AcrossLine, AcrossScenario } from '../../util/across/acrossScenarios';
 import { scopeParams } from '../../util/grids';
 import type { Assessment } from '../../util/outageAssessment';
 import VerdictBadge from '../across/VerdictBadge';

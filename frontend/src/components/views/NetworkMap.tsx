@@ -1,22 +1,22 @@
 import { sanitizeSvg } from '../../util/sanitizeSvg';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import api from '../../api/client';
-import { MapBlockCache } from '../../util/mapBlocks';
+import { MapBlockCache } from '../../util/map/mapBlocks';
 import { LOADING_LIMITS } from '../../config/loadingBands';
 import { useAnalysis } from '../../hooks/useAnalysis';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { useGridFilter } from '../../hooks/useGridFilter';
-import { readAcrossColors, type AcrossColors } from '../../util/acrossColors';
+import { readAcrossColors, type AcrossColors } from '../../util/across/acrossColors';
 import { readParam, writeParam } from '../../util/shareLink';
-import { costHeatColour, costMagnitude, mapVoltageBounds } from '../../util/mapHeat';
-import { clearMapBackground, outlineEquipment, outlineMapPlots, prepareHeatBackground } from '../../util/mapBackground';
+import { costHeatColour, costMagnitude, mapVoltageBounds } from '../../util/map/mapHeat';
+import { clearMapBackground, outlineEquipment, outlineMapPlots, prepareHeatBackground } from '../../util/map/mapBackground';
 import MapMapping from '../network/MapMapping';
 import MapEquipmentHover from '../network/MapEquipmentHover';
-import { SvgMapViewport } from '../../util/svgMapViewport';
-import { figmaGroupName } from '../../util/mapFilter';
+import { SvgMapViewport } from '../../util/map/svgMapViewport';
+import { figmaGroupName } from '../../util/map/mapFilter';
 import CoffeeLoader from '../ui/CoffeeLoader';
 import InfoBubble from '../InfoBubble';
-import { MapWorkMarkers } from '../../util/mapWorkMarkers';
+import { MapWorkMarkers } from '../../util/map/mapWorkMarkers';
 import '../network/mapWorkMarkers.css';
 
 interface MapInfo { name: string; bytes: number }

@@ -13,7 +13,7 @@ import {
   type LineStats,
   type ScenarioStats,
   SUMMARY_IDS,
-} from '../../util/acrossScenarios';
+} from '../../util/across/acrossScenarios';
 import { causeCounts, equipmentTitle } from '../../util/outageAssessment';
 import EquipmentName from './EquipmentName';
 import { DataBar, DivergingBar, ScenarioTag, SectionCard, SpacerRow } from './shared';

@@ -1,5 +1,5 @@
 import { memo, useMemo, useState, type CSSProperties } from 'react';
-import type { AcrossScenario } from '../../util/acrossScenarios';
+import type { AcrossScenario } from '../../util/across/acrossScenarios';
 import { downloadText, toCsv } from '../../util/csv';
 import { filterRows } from '../../util/textFilter';
 import TableFilter from '../TableFilter';

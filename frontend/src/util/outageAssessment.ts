@@ -5,7 +5,7 @@
 import { LOADING_LIMITS } from '../config/loadingBands.ts';
 import { ASSESSMENT, type Verdict } from '../config/assessment.ts';
 import { formatVoltage, isPerUnit } from './voltage.ts';
-import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine, AcrossScenario } from './acrossScenarios.ts';
+import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine, AcrossScenario } from './across/acrossScenarios.ts';
 
 // -- Equipment kinds -----------------------------------------------------------
 

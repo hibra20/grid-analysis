@@ -1,4 +1,4 @@
-import { escapeHtml } from '../../util/acrossColors';
+import { escapeHtml } from '../../util/across/acrossColors';
 import ReactECharts from './ReactECharts';
 import * as echarts from 'echarts/core';
 import { ScatterChart } from 'echarts/charts';

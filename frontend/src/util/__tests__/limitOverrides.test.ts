@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sanitize } from '../../config/overrides.ts';
 import { DEFAULT_LOADING_LIMITS, LOADING_LIMITS } from '../../config/loadingBands.ts';
-import { cellsQuery, mergeCells, type AcrossIndex, type CellsPayload } from '../acrossLoad.ts';
+import { cellsQuery, mergeCells, type AcrossIndex, type CellsPayload } from '../across/acrossLoad.ts';
 
 test('only finite, non-negative values of known limits are kept', () => {
   assert.deepEqual(sanitize({ warning: 75, overload: '100', clear: -1, severe: Infinity, other: 3, voltageLower: 0.92 }),
