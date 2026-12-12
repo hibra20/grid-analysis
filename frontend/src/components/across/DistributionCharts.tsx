@@ -191,8 +191,8 @@ export default memo(function DistributionCharts({ scenarioIds }: { scenarioIds: 
       {!data && failed?.key !== key && <CoffeeLoader label={stale ? 'Updating the distribution …' : 'Loading the distribution …'} />}
       {data && pairs.map((row) => (
         <div key={row.map((view) => view.id).join('|')} className={row.length === 2 ? 'grid gap-3 md:grid-cols-2' : ''}>
-          {row.map((view) => <ReactECharts key={view.id} echarts={echarts} option={option(view)} notMerge style={{ height: 320 }}
-            onEvents={{ click: (event) => openDrill(view, (event as { dataIndex: number }).dataIndex) }} />)}
+          {row.map((view) => <SectionCard key={view.id} persistKey={`distribution:${view.id}`} title={view.title}><ReactECharts echarts={echarts} option={option(view)} notMerge style={{ height: 320 }}
+            onEvents={{ click: (event) => openDrill(view, (event as { dataIndex: number }).dataIndex) }} /></SectionCard>)}
         </div>
       ))}
       {data && (

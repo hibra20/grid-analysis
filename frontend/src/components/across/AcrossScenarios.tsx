@@ -295,8 +295,10 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
           {!buses.length && <p className="ab-empty">Keine Spannungsmessungen in dieser Analyse gespeichert.</p>}
         </DashboardSection>}
         {shows('contingencies') && <DashboardSection workspace="contingencies" lazy>
+          <SectionCard title="Berechnungs- und Inselnetzhinweise">
           <p className="ab-sub">Inselnetz- und Berechnungsbefunde stammen aus den importierten Ergebnissen. Nichtkonvergenz allein ist kein Nachweis einer Inselbildung.</p>
           <div className="ab-scroll"><table className="ab-table"><caption>Berechnungs- und Inselnetzhinweise je Szenario</caption><thead><tr><th>Szenario</th><th>Berechnungsstatus</th><th>Importierter Hinweis</th></tr></thead><tbody>{scenarioList.map(s => <tr key={s.id}><td>{codeOf(s.id)} · {s.name}</td><td>{s.status ?? 'nicht aufgezeichnet'}</td><td>{s.lodf_note || 'Kein gesonderter Inselnetzhinweis gespeichert'}</td></tr>)}</tbody></table></div>
+          </SectionCard>
           <Suspense fallback={<CoffeeLoader label="N-1-Ergebnisse werden geladen …" />}><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>
         </DashboardSection>}
         {shows('redispatch') && <DashboardSection workspace="redispatch" lazy>

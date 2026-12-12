@@ -1,3 +1,4 @@
+import { SectionCard } from '../across/shared';
 import { useEffect, useMemo, useState } from 'react';
 import api from '../../api/client';
 import type { Delivery } from '../../api/network';
@@ -62,8 +63,7 @@ export default function RedispatchComparison({ revision, scenarioId, visibleIds,
   const rows = scenarios.filter(row => map ? row.id === scenarioId : !visibleIds || visibleIds.has(row.id));
   if (!rows.length) return null;
   const [amount, delta] = formats[map ? 'de' : 'en'];
-  return <section className="across-card rd-comparison">
-    <h3>{map ? 'Redispatch-Kosten gegenüber REF' : 'Redispatch costs compared with REF'}</h3>
+  return <SectionCard className="rd-comparison" title={map ? 'Redispatch-Kosten gegenüber REF' : 'Redispatch costs compared with REF'}>
     <p>{delivery.source} · {map ? kinds[delivery.quantity_kind] : delivery.quantity_kind} · {result.data.scoped
       ? (map ? 'nur Kraftwerke im Grid-/Spannungsfilter' : 'Only generators inside the grid/voltage filter')
       : (map ? 'Gesamtnetz' : 'Whole network')}, {result.data.start != null || result.data.end != null
@@ -87,5 +87,5 @@ export default function RedispatchComparison({ revision, scenarioId, visibleIds,
       : '¹ Matched / scenario / REF. The difference covers the same generator in the same UTC hour. Positive values indicate additional cost.'}</p>
     <p>{map ? '² Gelieferte Energie aller bekannten Stunden: Erhöhung / Absenkung (Betrag) und netto. Eine gleich große Erhöhung und Absenkung ergeben netto 0, sind aber verschobene Energie.'
       : '² Supplied energy of every known hour: increase / decrease (amount) and net. An equal increase and decrease net to 0 but are energy moved.'}</p>
-  </section>;
+  </SectionCard>;
 }

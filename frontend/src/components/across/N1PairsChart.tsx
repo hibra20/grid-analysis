@@ -1,3 +1,4 @@
+import { SectionCard } from './shared';
 import { useEffect, useMemo, useState } from 'react';
 import * as echarts from 'echarts/core';
 import { CustomChart, SankeyChart, ScatterChart } from 'echarts/charts';
@@ -210,7 +211,7 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
   const dumbbellHeight = 64 + 26 * pairs.length;
   const sankeyHeight = Math.max(320, 22 * Math.max(side, new Set(pairs.map((p) => p.element)).size));
   return (
-    <div className="across-scope grid gap-2">
+    <SectionCard title={kind === 'n1Flow' ? 'N-1 · Flussverteilung' : 'N-1 · Vorher und Nachher'} className="across-scope">
       {preferred && !preferredCase && !pickedCase && <p className="ab-sub" role="status">
         The selected scenario is unavailable in this n-1 view. Showing {scenarioItem.label}.
       </p>}
@@ -250,6 +251,6 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
       )}
       {dumbbell && <ReactECharts echarts={echarts} option={dumbbell} notMerge style={{ height: dumbbellHeight }} exportName={`n1-before-after-${sweep}`} />}
       {sankey && <ReactECharts echarts={echarts} option={sankey} notMerge style={{ height: sankeyHeight }} exportName={`n1-flow-${sweep}`} />}
-    </div>
+    </SectionCard>
   );
 }

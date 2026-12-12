@@ -1,6 +1,8 @@
+import { useCollapsible } from '../hooks/useCollapsible';
+import { useSectionExpansion } from '../hooks/useSectionExpansion';
 import { isWorkspaceId, workspaceHref } from '../util/workspaces';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Undo2, Redo2, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X, ChartLine, TriangleAlert } from 'lucide-react';
+import { Activity, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Undo2, Redo2, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X, ChartLine, TriangleAlert, ChevronDown } from 'lucide-react';
 import { loadError } from '../util/loadError';
 import { ValidationGate } from '../components/ValidationDetails';
 import { useDataValidation } from '../hooks/useDataValidation';
@@ -77,6 +79,9 @@ export default function NetworkPage() {
     ...(resolution ? { bucket_seconds: resolution * 60 } : {}),
   }), [range.from, range.to, resolution]);
   const { canDisplay } = useDataValidation();
+  const [mapOpen, setMapOpen] = useCollapsible(true, 'network:map');
+  const [inspectorOpen, setInspectorOpen] = useCollapsible(true, 'network:inspector');
+  const { setAll } = useSectionExpansion();
   const [revision, setRevision] = useState(0);
   const [base, setBase] = useState<{ key: string | null; data: NetworkTimeline } | null>(null);
   const [error, setError] = useState('');
@@ -255,12 +260,13 @@ export default function NetworkPage() {
   const generatorSelected = ['ElmSym','ElmGenstat','ElmPvsys'].includes(current?.element?.class_name ?? '');
   return <GridFilterContext.Provider value={NO_GLOBAL_FILTER}><FilterLanguage.Provider value={FILTER_TEXTS.de}><div className="grid-theme-scope nw-shell">
     <WorkspaceRail page="network" value="network" search={`?${railQuery}`} />
-    <div className={`grid-theme-scope across-scope nw-page${mapFocus?' nw-page--map-only':''}`}>
+    <div className={`grid-theme-scope across-scope nw-page${mapFocus && mapOpen?' nw-page--map-only':''}`}>
     <header className="nw-header">
       <div className="nw-brand"><a href={backHref} className="nw-back" aria-label="Zurück zum Dashboard"><ArrowLeft size={18}/></a><MapIcon size={23}/><div><h1>Netzkarte</h1><p>Szenarien, Netzbelastung und Redispatch</p></div></div>
       <div className="nw-actions">
         <button className="nw-icon" aria-label="Rückgängig (Strg/Cmd+Z)" title="Rückgängig (Strg/Cmd+Z): Kartenfilter, Szenario, Auswahl, Kartenmodus" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16}/></button>
         <button className="nw-icon" aria-label="Wiederholen (Strg/Cmd+Umschalt+Z)" title="Wiederholen (Strg/Cmd+Umschalt+Z)" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16}/></button>
+        <div className="section-expansion-controls"><button type="button" className="nw-button" onClick={() => setAll(false)}>Alles einklappen</button><button type="button" className="nw-button" onClick={() => setAll(true)}>Alles ausklappen</button></div>
         {!mapFocus&&<button className="nw-button" aria-pressed={inspectorVisible} onClick={()=>setInspectorVisible(v=>!v)}>{inspectorVisible?'Details ausblenden':'Details anzeigen'}</button>}<LimitsDialog/>{allowed&&<RedispatchImportDialog data={current} onImported={()=>setRevision(n=>n+1)}/>}
         <button className="nw-button" onClick={()=>setTheme(theme==='dark'?'light':'dark')}>{theme==='dark'?'Hell':'Dunkel'}</button>
         <a className="nw-button" href={workspaceHref('assessment',window.location.search)}>Dashboard</a>
@@ -284,12 +290,13 @@ export default function NetworkPage() {
       {/* The map needs only its SVG: no database, mapping or QDS results. Results colour it when they exist. */}
       {current?.delivery?.source.startsWith('DEMO_')&&<p className="nw-demo-notice" title="Synthetische Redispatch-Planung. Keine realen Betriebs- oder Abrechnungsdaten.">Demo-Daten</p>}
     <div className={`nw-stage${showInspector?'':' nw-stage--no-inspector'}`}>
-        <section className="nw-map-panel" aria-label="Große interaktive Netzkarte">
-          <div className="nw-panel-heading">{results?<div><span className="nw-eyebrow">{codeOf(scenario?.id)} · {scenario?.name}</span><h2>{t===null?'Keine QDS-Zeitpunkte':`${date(t)} UTC`}</h2></div>
+        <section className={`nw-map-panel${mapOpen ? '' : ' nw-map-panel--collapsed'}`} aria-label="Große interaktive Netzkarte">
+          <div className="nw-panel-heading"><button type="button" className="nw-panel-toggle" aria-label={mapOpen ? 'Netzkarte einklappen' : 'Netzkarte ausklappen'} aria-expanded={mapOpen} aria-controls="network-map-body" onClick={() => setMapOpen(!mapOpen)}><ChevronDown size={20} aria-hidden />Netzkarte</button>{results?<div><span className="nw-eyebrow">{codeOf(scenario?.id)} · {scenario?.name}</span><h2>{t===null?'Keine QDS-Zeitpunkte':`${date(t)} UTC`}</h2></div>
             :<div><span className="nw-eyebrow">Figma-Netzkarte</span><h2>Ohne Ergebnisse</h2></div>}
             <div className="nw-panel-tools">{results&&confidence!=='confirmed'&&<span className="nw-quality-badge" role="status" title="Neutrale Farben sind kein Zulässigkeitsurteil. Details unter Informationen zur Netzkarte."><TriangleAlert size={14}/>{confidence==='not-converged'?'Nicht konvergiert':'Unbestätigt'}</span>}
               <button type="button" className="nw-icon" aria-label="Zeitreihe öffnen" title="Zeitreihe des gewählten Betriebsmittels öffnen" disabled={!element} onClick={() => { if (element) openElementPlot(element); }}><ChartLine size={16}/></button>
             </div></div>
+          <div id="network-map-body" hidden={!mapOpen}><Activity mode={mapOpen ? 'visible' : 'hidden'}>
           <details className="lp-map-filter-details"><summary>Kartenfilter · {filterShown.toLocaleString('de')} / {mapElements.length.toLocaleString('de')} Betriebsmittel</summary><MapFilterBar elements={mapElements} groups={mapGroups} filter={mapFilter} onChange={changeMapFilter} shown={filterShown}/></details>
           <Suspense fallback={empty}><NetworkMap canImportMapping={allowed} scenarioId={mapResults} t={mapResults === null ? null : t} noResultsReason={noResultsReason} onPickAsset={pickElement} onOpenAssetPlot={openElementPlot}
             contextInfo={<><p>Karte: {mapName ?? 'wird geladen …'} · Grids: {drawnGrids.join(', ') || 'noch nicht zugeordnet'}.</p><p>Auswertungsfilter: {scopeSummary}.</p></>}
@@ -297,14 +304,15 @@ export default function NetworkPage() {
             filterMask={filterMask} filterMode={mapFilter.mode} plotHighlights={plotHighlights}
             frameOverlay={<>
               {mapPlots.plots.length > 0 && <Suspense fallback={null}><MapTimeSeriesWindows plots={mapPlots.plots} analysis={data?.analysis ?? analysis} scenarioId={scenario?.id ?? null}
-                scenarios={scenarios} range={range} revision={revision} onActivate={mapPlots.activate} onMinimize={mapPlots.minimize} onClose={mapPlots.close}/></Suspense>}</>}/></Suspense>
+                scenarios={scenarios} range={range} revision={revision} onActivate={mapPlots.activate} onMinimize={mapPlots.minimize} onClose={mapPlots.close}/></Suspense>}</>}/></Suspense>          </Activity></div>
         </section>
         {showInspector&&<aside className="nw-inspector" aria-label="Betriebsmittel über alle Szenarien">
           <div className="nw-inspector-title"><span className="nw-eyebrow">Betriebsmittel</span>{element&&<button className="nw-icon" aria-label="Auswahl aufheben" onClick={()=>pickElement(null)}><X size={14}/></button>}</div>
+          <h2><button type="button" className="nw-panel-toggle" aria-expanded={inspectorOpen} aria-controls="network-inspector-body" onClick={() => setInspectorOpen(!inspectorOpen)}><ChevronDown size={18} aria-hidden />{selectedName??'Netzüberblick'}</button></h2>
+          <div id="network-inspector-body" hidden={!inspectorOpen}><Activity mode={inspectorOpen ? 'visible' : 'hidden'}>
           <SearchableDropdown className="nw-asset-select" label="Betriebsmittel auswählen"
             placeholder="Auf der Karte auswählen" items={elementChoices} idOf={assetId} labelOf={assetName}
             value={element} onChange={pickElement} emptyHint="Keine passenden Betriebsmittel" allowReset={false} />
-          <h2>{selectedName??'Netzüberblick'}</h2>
           <p className="nw-muted">{current?.element ? `${current.element.grid} · ${number(current.element.nominal_kv)} kV` : 'Ein Klick zeigt die zeitgleichen Werte in allen Szenarien.'}</p>
           <div className="nw-inspector-stats"><div><span>{selectedName?'Szenariowert':'Max. Auslastung · Gesamtnetz'}</span><strong>{number(selectedName?selectedHour?.value:selectedHour?.loading_max,3)} <small>{selectedName?currentUnit:'%'}</small></strong></div><div><span>{selectedName?'Referenz REF':'Grenzverletzungen · Gesamtnetz'}</span><strong>{number(selectedName?selectedHour?.ref:selectedHour?.loading_over,3)} <small>{selectedName?currentUnit:''}</small></strong></div></div>
           <div className="nw-table-title"><h3>Alle Szenarien</h3><span>{t===null?'':`${date(t)} UTC`}</span></div>
@@ -316,7 +324,7 @@ export default function NetworkPage() {
               <span className="nw-scenario-cost">{money(cost)}<small>{generatorSelected?'Kraftwerk':'bekannte Kosten'}</small></span>
             </button>;
           })}</div>}
-          <p className="nw-muted">— bedeutet nicht verfügbar. Bekannte Kosten sind Teilsummen; fehlende Kraftwerke werden nicht als 0 € gezählt.</p>
+          <p className="nw-muted">— bedeutet nicht verfügbar. Bekannte Kosten sind Teilsummen; fehlende Kraftwerke werden nicht als 0 € gezählt.</p>          </Activity></div>
         </aside>}
       </div>
       <ValidationGate refreshKey={revision}>

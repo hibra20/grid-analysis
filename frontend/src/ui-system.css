@@ -295,3 +295,24 @@
 [data-grid-theme="light"] .nw-scenario-row[aria-pressed="true"] {
   background: rgb(196 181 162 / 28%) !important;
 }
+
+/* One disclosure language across workspace headings, evidence cards and the map. */
+.workspace-heading__toggle, .nw-panel-toggle {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 36px;
+  padding: 0; border: 0; background: transparent; color: inherit; font: inherit;
+  font-weight: inherit; text-align: left; cursor: pointer;
+}
+:is(.workspace-heading__toggle, .nw-panel-toggle, .across-card__toggle, .lp-fold)[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+:is(.workspace-heading__toggle, .nw-panel-toggle, .across-card__toggle, .lp-fold):focus-visible { outline: 2px solid var(--grid-primary); outline-offset: 4px; border-radius: 4px; }
+.dashboard-section--collapsed .workspace-heading { border-bottom: 1px solid var(--grid-border-soft); padding-bottom: 18px; }
+.workspace-content[hidden], .lp-matrix-body[hidden] { display: none; }
+.lp-intelligence--focus .lp-matrix-body:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.custom-chart-frame:has(.chart-frame-content > .across-card--collapsed) { resize: none; }
+.custom-chart-frame:has(.chart-frame-content > .across-card--collapsed) > .chart-frame-grip { display: none; }
+.nw-map-panel.nw-map-panel--collapsed { min-height: 0; height: auto; align-self: start; }
+.nw-map-panel--collapsed .nw-panel-heading { margin-bottom: 0; }
+.section-expansion-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 760px) {
+  .dashboard-topbar__actions > .section-expansion-controls { display: flex; }
+  .nw-panel-heading { flex-wrap: wrap; }
+}

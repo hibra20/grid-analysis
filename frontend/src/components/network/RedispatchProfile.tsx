@@ -1,3 +1,4 @@
+import { SectionCard } from '../across/shared';
 import { useEffect, useMemo, useState } from 'react';
 import * as echarts from 'echarts/core';
 import { BarChart, LineChart } from 'echarts/charts';
@@ -63,8 +64,7 @@ export default function RedispatchProfile({ revision }: { revision: number }) {
       ...(s.id === 'REF' || s.id.startsWith('REF') ? { lineStyle: { type: 'dashed' as const } } : {}),
     })),
   });
-  return <section className="across-card rd-comparison">
-    <h3>Redispatch cost over time</h3>
+  return <SectionCard className="rd-comparison" title="Redispatch cost over time">
     <p>{delivery.source} · known net cost per {resolution === 'month' ? 'UTC month' : 'UTC day'} and the running total in the
       chosen scope and time range; a period without a delivered hour is a gap, not zero. Alternative scenarios are never added up.</p>
     <label className="ab-field"><span>Resolution</span>
@@ -73,8 +73,8 @@ export default function RedispatchProfile({ revision }: { revision: number }) {
       </select>
     </label>
     <div className="grid gap-3 md:grid-cols-2">
-      <ReactECharts echarts={echarts} option={chart('bar', (s) => s.cost_eur, 'Known net cost per period')} notMerge style={{ height: 300 }} />
-      <ReactECharts echarts={echarts} option={chart('line', (s) => s.cumulative_eur, 'Running total')} notMerge style={{ height: 300 }} />
+      <SectionCard title="Known net cost per period"><ReactECharts echarts={echarts} option={chart('bar', (s) => s.cost_eur, 'Known net cost per period')} notMerge style={{ height: 300 }} /></SectionCard>
+      <SectionCard title="Running total"><ReactECharts echarts={echarts} option={chart('line', (s) => s.cumulative_eur, 'Running total')} notMerge style={{ height: 300 }} /></SectionCard>
     </div>
-  </section>;
+  </SectionCard>;
 }

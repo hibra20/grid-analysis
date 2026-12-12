@@ -1,3 +1,4 @@
+import { SectionCard } from '../across/shared';
 import { useEffect, useMemo, useState } from 'react';
 import api from '../../api/client';
 import { useAnalysis } from '../../hooks/useAnalysis';
@@ -42,8 +43,7 @@ export default function TechnicalEconomicTable({ scenarios, assessments, lines, 
   const intensity = useMemo(() => new Map(scenarios.map((s) => [s.id, lines.reduce((sum, line) => sum + (line.cells[s.id]?.window_intensity ?? 0), 0)])), [scenarios, lines]);
   if (result?.key !== key || !result.data?.delivery) return null;
   const costs = new Map(result.data.scenarios.map((row) => [row.id, row]));
-  return <section className="across-card rd-comparison">
-    <h3>Technical verdict and redispatch cost</h3>
+  return <SectionCard className="rd-comparison" title="Technical verdict and redispatch cost">
     <p>Side by side, never offset against each other: a lower cost does not make a violation admissible. The technical
       figures are from the network calculation before redispatch; a redispatch delivery is no proof of physical relief.</p>
     <div className="ab-scroll"><table className="ab-table"><thead><tr>
@@ -63,5 +63,5 @@ export default function TechnicalEconomicTable({ scenarios, assessments, lines, 
       </tr>;
     })}</tbody></table></div>
     <p className="ab-sub">¹ Only the same generator in the same UTC hour; positive: additional cost. Intensity: sum over the branches inside the outage windows.</p>
-  </section>;
+  </SectionCard>;
 }

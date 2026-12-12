@@ -1,5 +1,5 @@
-import { Activity, useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
-import { useCollapsible } from '../../hooks/useCollapsible';
+import { Activity, useContext, useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { CollapseScopeContext, useCollapsible } from '../../hooks/useCollapsible';
 import { OPEN_SECTION_EVENT } from '../../util/across/acrossScenarios';
 import { LOADING_BANDS } from '../../config/loadingBands';
 import { useHelp } from './help';
@@ -21,6 +21,8 @@ export function SectionCard({ title, hint, actions, children, collapsible = true
   className?: string;
 }) {
   const [open, setOpen] = useCollapsible(defaultOpen, persistKey ?? `card:${id ?? title}`);
+  const scope = useContext(CollapseScopeContext);
+  const childScope = `${scope}/${persistKey ?? id ?? title}`;
   const bodyId = useId();
   const help = useHelp();
   const [hintOpen, setHintOpen] = useState(false);
@@ -59,7 +61,7 @@ export function SectionCard({ title, hint, actions, children, collapsible = true
           </div>
         )}
       </header>
-      <div id={bodyId} hidden={!expanded}><Activity mode={expanded ? 'visible' : 'hidden'}>{children}</Activity></div>
+      <div id={bodyId} hidden={!expanded}><Activity mode={expanded ? 'visible' : 'hidden'}><CollapseScopeContext.Provider value={childScope}>{children}</CollapseScopeContext.Provider></Activity></div>
     </section>
   );
 }

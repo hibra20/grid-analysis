@@ -172,7 +172,10 @@ function IntelligenceWorkspace({ revision, status }: { revision: number; status:
     scenarioIds: view.scenarios ?? selection.comparisons,
   });
   const [focus, setFocus] = useState(false);
-  const [expanded, setExpanded] = useCollapsible(true, 'scenario-matrix');
+  const [initiallyExpanded] = useState(() => {
+    try { return localStorage.getItem('scenario-matrix-folded') !== '1'; } catch { return true; }
+  });
+  const [expanded, setExpanded] = useCollapsible(initiallyExpanded, 'scenario-matrix');
   const folded = !expanded;
   const foldBodyId = useId();
   const toggleFolded = () => setExpanded(!expanded);
