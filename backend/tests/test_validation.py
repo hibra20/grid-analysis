@@ -69,7 +69,7 @@ def test_native_missing_metadata_are_aggregated_before_creating_a_database(tmp_p
 def test_nonfinite_metadata_still_produce_an_exportable_report(native):
     path, analysis = native
     with sqlite3.connect(path) as db:
-        db.execute('UPDATE gl_assessments SET period_start=?,period_end=?,settings=? WHERE id=?',
+        db.execute('UPDATE assessments SET period_start=?,period_end=?,settings=? WHERE id=?',
                    (float('inf'), float('inf'), '{"loading_limit":NaN}', analysis))
     result = inspect_database(path, analysis)
     assert result['errors'] > 0
@@ -87,7 +87,7 @@ def native(tmp_path):
 def test_missing_parquet_files_are_aggregated_and_scoped_to_scenarios(native):
     path, analysis = native
     with sqlite3.connect(path) as db:
-        names = [r[0] for r in db.execute('SELECT path FROM pf_run_values')]
+        names = [r[0] for r in db.execute('SELECT path FROM run_values')]
     assert inspect_database(path, analysis)['errors'] == 0
     for name in names[:2]:
         (values.folder(path) / name).unlink()
@@ -101,7 +101,7 @@ def test_missing_parquet_files_are_aggregated_and_scoped_to_scenarios(native):
 def test_parquet_numeric_errors_and_missing_series_are_not_hidden_by_prepared_cells(native):
     path, analysis = native
     with sqlite3.connect(path) as db:
-        run, name = db.execute('SELECT run_id,path FROM pf_run_values LIMIT 1').fetchone()
+        run, name = db.execute('SELECT run_id,path FROM run_values LIMIT 1').fetchone()
         series = db.execute("SELECT id FROM analysis_series WHERE run_id=? AND metric_id='loading' LIMIT 1", (run,)).fetchone()[0]
     file = values.folder(path) / name
     file.chmod(0o600)
@@ -109,7 +109,7 @@ def test_parquet_numeric_errors_and_missing_series_are_not_hidden_by_prepared_ce
                                 {'series_id': -99, 't': 100, 'value': 23.0}], schema=values.value_schema(pa))
     pq.write_table(table, file)
     with sqlite3.connect(path) as db:
-        db.execute('UPDATE pf_run_values SET rows=2,bytes=? WHERE run_id=?', (file.stat().st_size, run))
+        db.execute('UPDATE run_values SET rows=2,bytes=? WHERE run_id=?', (file.stat().st_size, run))
     report = inspect_database(path, analysis)
     codes = {i['code'] for i in report['issues']}
     assert {'invalid_value', 'invalid_time', 'orphan', 'missing_series'} <= codes
@@ -124,8 +124,8 @@ def test_sqlite_reports_multiple_bad_fields_and_keeps_other_analysis_usable(nati
     with TestClient(app) as client:
         with sqlite3.connect(path) as db:
             db.execute("UPDATE analysis_metrics SET unit='MW' WHERE id='loading' AND run_id IN "
-                       "(SELECT analysis_run_id FROM gl_results WHERE assessment_id=?)", (analysis,))
-            db.execute("UPDATE gl_assessments SET configuration='broken JSON' WHERE id=?", (analysis,))
+                       "(SELECT analysis_run_id FROM assessment_results WHERE assessment_id=?)", (analysis,))
+            db.execute("UPDATE assessments SET configuration='broken JSON' WHERE id=?", (analysis,))
         report = client.get('/api/simulation/validation', params={'analysis': analysis}).json()
         assert report['errors'] > 1
         result = client.get('/api/simulation/across-scenarios/index', params={'analysis': analysis})
@@ -159,10 +159,10 @@ def test_sqlite_values_are_checked_without_numeric_or_time_coercion(tmp_path):
 def test_native_cell_errors_include_concrete_examples_for_every_category(native):
     path, analysis = native
     with sqlite3.connect(path) as db:
-        result, column = db.execute("SELECT c.result_id,c.column_id FROM gl_columns c JOIN gl_results r ON r.id=c.result_id "
+        result, column = db.execute("SELECT c.result_id,c.column_id FROM result_columns c JOIN assessment_results r ON r.id=c.result_id "
                                     "WHERE r.kind<>'QDS' LIMIT 1").fetchone()
-        db.execute('INSERT INTO gl_values VALUES(?,?,?,?,?,?,?)', (result, 'yesterday', 'invalid-test', column, '87 %', 0, 'unknown_state'))
-        db.execute('INSERT INTO gl_values VALUES(?,?,?,?,?,?,?)', (result, 123, 'invalid-test', -1, 3.0, 0, 'value'))
+        db.execute('INSERT INTO result_values VALUES(?,?,?,?,?,?,?)', (result, 'yesterday', 'invalid-test', column, '87 %', 0, 'unknown_state'))
+        db.execute('INSERT INTO result_values VALUES(?,?,?,?,?,?,?)', (result, 123, 'invalid-test', -1, 3.0, 0, 'value'))
     report = inspect_database(path, analysis)
     native_errors = [i for i in report['issues'] if i['code'] == 'invalid_native_data']
     assert {i['field'].rsplit('.', 1)[-1] for i in native_errors} >= {'value', 't', 'state', 'column_id'}

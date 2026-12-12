@@ -23,14 +23,14 @@ identifies any missing inputs:
 | flows between areas, transit | active power of lines and transformers: `m:P:bus1` of `ElmLne`, `m:P:bushv` of `ElmTr2`/`ElmTr3` |
 
 An area is the grid of an element. A branch connects the grids of its two terminals (`bus1`/`bus2`, `bushv`/`buslv`),
-which the bridge reads at import (`gl_branch_ends`); a branch whose terminals lie in two grids carries the flow
+which the bridge reads at import (`branch_ends`); a branch whose terminals lie in two grids carries the flow
 between them. Elements outside the recorded variables simply do not count; a value PowerFactory did not deliver is
 counted as missing for that time.
 
 ## How it stays fast
 
-The bridge sums the active power per area and time while it imports a run (`pf_area_times`) and the flows per pair
-of areas (`pf_area_flows`); a request reads these few rows (about 40 ms for the example, independent of the number
+The bridge sums the active power per area and time while it imports a run (`area_times`) and the flows per pair
+of areas (`area_flows`); a request reads these few rows (about 40 ms for the example, independent of the number
 of elements) and reduces long courses to the highest values per interval (peaks survive). Runs imported before
 these tables existed say so and need to be calculated again.
 

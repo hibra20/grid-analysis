@@ -17,10 +17,10 @@ def store(tmp_path):
 
 
 def describe(store, scenario_id, value):
-    payload = json.loads(store.db.execute("SELECT payload FROM pf_scenario_provenance WHERE scenario_id=?", (scenario_id,)).fetchone()[0])
+    payload = json.loads(store.db.execute("SELECT payload FROM scenario_provenance WHERE scenario_id=?", (scenario_id,)).fetchone()[0])
     payload["description"] = value
     with store.db:
-        store.db.execute("UPDATE pf_scenario_provenance SET payload=? WHERE scenario_id=?", (json.dumps(payload), scenario_id))
+        store.db.execute("UPDATE scenario_provenance SET payload=? WHERE scenario_id=?", (json.dumps(payload), scenario_id))
 
 
 def test_a_file_without_descriptions_lists_none_and_keeps_every_other_field(store):

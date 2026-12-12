@@ -91,7 +91,7 @@ def populate(store):
     t = peak['t'] - peak['t'] % 3600
     analysis = timeline['analysis']
     plants = [r[0] for r in store.db.execute(
-        "SELECT element_id FROM gl_elements WHERE assessment_id=? AND class_name='ElmSym' ORDER BY name", (analysis,))]
+        "SELECT element_id FROM elements WHERE assessment_id=? AND class_name='ElmSym' ORDER BY name", (analysis,))]
     if len(plants) != 9:
         raise ValueError('This synthetic IEEE39 profile requires the nine demo generators.')
     contexts, clock = [], set()
@@ -121,10 +121,10 @@ def populate(store):
                 rows.append(','.join(('REF:' + reference_run, plant, iso(hour), iso(hour+3600), str(energy), str(price))))
         seen_references.add(reference_run)
     redispatch.import_csv(store, analysis, 'DEMO_SYNTHETISCH_TAGESPROFILE_V2.csv', 'planned', '\n'.join(rows)+'\n')
-    config = json.loads(store.db.execute('SELECT configuration FROM gl_assessments WHERE id=?', (analysis,)).fetchone()[0])
+    config = json.loads(store.db.execute('SELECT configuration FROM assessments WHERE id=?', (analysis,)).fetchone()[0])
     config['analysis_name'] = 'DEMO · IEEE39 · Netzkarte und Redispatch'
     with store.db:
-        store.db.execute('UPDATE gl_assessments SET configuration=? WHERE id=?', (json.dumps(config), analysis))
+        store.db.execute('UPDATE assessments SET configuration=? WHERE id=?', (json.dumps(config), analysis))
     maps = Path(store.path).parent / 'maps'
     maps.mkdir(exist_ok=True)
     (maps / 'ieee39.svg').write_text(demo_map_svg(), encoding='utf-8')
@@ -150,7 +150,7 @@ def main():
         store = ScenarioStore(target)
         try:
             analysis = across.resolve_analysis(store.db, None)
-            config = json.loads(store.db.execute('SELECT configuration FROM gl_assessments WHERE id=?', (analysis,)).fetchone()[0])
+            config = json.loads(store.db.execute('SELECT configuration FROM assessments WHERE id=?', (analysis,)).fetchone()[0])
             delivery = redispatch.latest(store.db, analysis)
             if not config.get('analysis_name', '').startswith('DEMO · IEEE39') or not delivery or not delivery['source'].startswith('DEMO_'):
                 raise SystemExit('Refresh is restricted to the labelled synthetic IEEE39 demo.')

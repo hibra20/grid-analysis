@@ -16,7 +16,7 @@ from tests import large_dataset
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import add_indexes
 
-INDEX = 'gl_columns_element'
+INDEX = 'result_columns_element'
 
 
 def has_index(path):
@@ -93,7 +93,7 @@ def test_a_missing_index_is_a_warning_of_the_check(database):
 
 def test_the_comparison_finds_the_reference_column_by_index(database):
     with closing(sqlite3.connect(database)) as db:
-        result = db.execute("SELECT id FROM gl_results WHERE kind='n-1' LIMIT 1").fetchone()[0]
+        result = db.execute("SELECT id FROM assessment_results WHERE kind='n-1' LIMIT 1").fetchone()[0]
         plan = [row[3] for row in db.execute('EXPLAIN QUERY PLAN ' + chart_comparison.N1_COMPARISON_SQL,
                                              (result, result, 'loading'))]
     reference = [step for step in plan if step.startswith('SEARCH rc ')]
@@ -107,7 +107,7 @@ def test_the_comparison_chart_is_the_same_with_and_without_the_index(database, m
         CACHE.clear()
         store = ScenarioStore(str(database))
         try:
-            scenarios = [row[0] for row in store.db.execute('SELECT id FROM pf_scenarios ORDER BY id')]
+            scenarios = [row[0] for row in store.db.execute('SELECT id FROM scenarios ORDER BY id')]
             panels = calculate(store, ChartQuery(kind='contingency', scenarios=scenarios, metric=metric, mode=mode))['panels']
         finally:
             store.close()

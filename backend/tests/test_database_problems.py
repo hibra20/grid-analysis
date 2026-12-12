@@ -39,11 +39,14 @@ def test_an_older_schema_answers_409_with_everything_needed_to_fix_it(tmp_path, 
     body = response.json()
     assert body['code'] == 'database_outdated' and body['error_code'] == 'DATABASE_OUTDATED'
     assert body['found_version'] == 1 and body['expected_version'] == SCHEMA_VERSION and body['direction'] == 'older'
-    assert body['path'] in (str(path), str(path.resolve())) and body['path'] in body['message']
+    assert body['path'] in (str(path), str(path.resolve()))
     assert body['detail'] == body['message']
-    assert 'Schema 1' in body['message'] and f'Schema {SCHEMA_VERSION}' in body['message']
-    text = ' '.join(body['fixes'])
-    assert '-DeleteDatabase' in text and 'ANALYSIS_DB_PATH' in text and 'Datenbank' in text
+    # What the user reads stays short: no path, schema number, command or variable name; those are technical details.
+    shown = ' '.join([body['message'], *body['fixes']])
+    assert not any(word in shown for word in (body['path'], 'Schema', 'scripts/', 'ANALYSIS_DB_PATH'))
+    assert 'andere Datenbank' in shown and len(shown) < 200
+    technical = ' '.join(body['technical'])
+    assert '-DeleteDatabase' in technical and 'ANALYSIS_DB_PATH' in technical
     assert sha(path) == before and sorted(p.name for p in tmp_path.iterdir()) == ['old.sqlite3']
 
 
@@ -54,8 +57,8 @@ def test_a_newer_schema_asks_for_an_update_not_for_deleting(tmp_path, monkeypatc
         response = client.get('/api/simulation/outage-management')
     body = response.json()
     assert response.status_code == 409 and body['code'] == 'database_outdated' and body['direction'] == 'newer'
-    assert body['found_version'] == SCHEMA_VERSION + 1 and 'aktualisieren' in body['fixes'][0]
-    assert '-DeleteDatabase' not in ' '.join(body['fixes'])
+    assert body['found_version'] == SCHEMA_VERSION + 1 and 'Aktualisieren' in body['fixes'][0]
+    assert '-DeleteDatabase' not in ' '.join(body['fixes'] + body['technical'])
     assert sha(path) == before
 
 
@@ -69,7 +72,7 @@ def test_a_foreign_sqlite_file_is_database_invalid(tmp_path, monkeypatch):
     body = response.json()
     assert response.status_code == 409 and body['code'] == 'database_invalid' and body['error_code'] == 'DATABASE_INVALID'
     assert body['found_version'] is None and body['expected_version'] == SCHEMA_VERSION
-    assert 'Multi-Source Intelligence Dashboard' in body['message'] and 'GridLens' not in body['message']
+    assert body['message'] == 'Diese Datei ist keine gültige Ergebnisdatenbank.'
     assert sha(path) == before
 
 

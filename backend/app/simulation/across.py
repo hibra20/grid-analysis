@@ -24,7 +24,7 @@ one scenario with a handful of grouped queries and is cached, so a very large da
 only read for the scenarios and the moments the dashboard actually asks for.
 `across_scenarios` composes both for callers that want everything at once.
 
-Analyses: every import of a PowerFactory run is one analysis (`gl_assessments`); the dashboard evaluates the
+Analyses: every import of a PowerFactory run is one analysis (`assessments`); the dashboard evaluates the
 scenarios of one analysis at a time (by default the newest), never a mix of several imports. Each scenario
 takes its outage windows and equipment from its own provenance, not from the file-wide catalog that every
 import replaces. Scenarios saved without an analysis form the group `UNASSIGNED`.
@@ -42,15 +42,16 @@ from app.core.cache import TTLCache
 from app.simulation import quality, values
 from app.simulation.grids import FULL_SCOPE, grid_name, in_scope
 from app.simulation.store import case_description, database_revision, outage_key
+from app.simulation.names import has_table
 
 LOADING = "loading"
 VOLTAGE = "voltage"
 DEFAULT_LIMITS = (100.0, 110.0, 120.0)
-# Version of the reduced cells of a scenario (pf_scenario_cells): cells of another version are reduced again.
+# Version of the reduced cells of a scenario (scenario_cells): cells of another version are reduced again.
 CELLS_VERSION = 3
 # Results of a saved scenario never change; the caches only spare repeated reads.
 _CELLS_CACHE = TTLCache(max_entries=256, ttl_seconds=3600)
-# Calculation states of a run, best first (pf_run_notes / analysis_runs.status).
+# Calculation states of a run, best first (run_notes / analysis_runs.status).
 RUN_STATUS_ORDER = {"completed": 0, "incomplete": 1, "not_converged": 2, "failed": 3}
 # The group of scenarios saved without an analysis.
 UNASSIGNED = "unassigned"
@@ -129,7 +130,7 @@ def _voltage_range(db, run_id, windows=None):
 
 def _voltage_limits(db, run_id):
     rows = db.execute(
-        "SELECT element_id, lower, upper FROM pf_element_limits WHERE run_id=? AND metric_id=?",
+        "SELECT element_id, lower, upper FROM element_limits WHERE run_id=? AND metric_id=?",
         (run_id, VOLTAGE),
     )
     return {row["element_id"]: [row["lower"], row["upper"]] for row in rows}
@@ -147,7 +148,7 @@ def _hours_outside(db, run_id, span=None):
         db, run_id,
         "SELECT se.element_id, COUNT(*) n, MIN(v.t) t0, MAX(v.t) t1, "
         "SUM(CASE WHEN v.value < COALESCE(l.lower,-1e9) OR v.value > COALESCE(l.upper,1e9) THEN 1 ELSE 0 END) bad"
-        + _VALUES.replace(" WHERE", " JOIN pf_element_limits l"
+        + _VALUES.replace(" WHERE", " JOIN element_limits l"
                           " ON l.run_id=se.run_id AND l.element_id=se.element_id AND l.metric_id=se.metric_id WHERE")
         + bound + " GROUP BY se.element_id ORDER BY se.element_id",
         (run_id, VOLTAGE, *bound_params),
@@ -190,11 +191,11 @@ def analyses(db):
             "a.project || ' - ' || a.native_run_id) AS name, a.id, a.native_run_id, a.project, a.study_case, "
             "a.engine_version, a.created_at, a.mode, a.status, "
             "a.source_system, a.calculation_types, a.period_start, a.period_end, "
-            "(SELECT COUNT(*) FROM pf_scenarios s WHERE s.analysis_id = a.id) AS scenarios "
-            "FROM gl_assessments a ORDER BY a.created_at DESC, a.rowid DESC"
+            "(SELECT COUNT(*) FROM scenarios s WHERE s.analysis_id = a.id) AS scenarios "
+            "FROM assessments a ORDER BY a.created_at DESC, a.rowid DESC"
         )
     ]
-    unassigned = db.execute("SELECT COUNT(*) FROM pf_scenarios WHERE analysis_id IS NULL").fetchone()[0]
+    unassigned = db.execute("SELECT COUNT(*) FROM scenarios WHERE analysis_id IS NULL").fetchone()[0]
     if unassigned:
         found.append({"id": UNASSIGNED, "native_run_id": None, "project": None, "study_case": None,
                       "engine_version": None, "created_at": None, "mode": None, "status": "unknown",
@@ -206,12 +207,12 @@ def analyses(db):
 def default_analysis(db):
     """The newest analysis that has a scenario (it may still be importing), else UNASSIGNED, else None."""
     row = db.execute(
-        "SELECT a.id FROM gl_assessments a WHERE EXISTS (SELECT 1 FROM pf_scenarios s WHERE s.analysis_id = a.id) "
+        "SELECT a.id FROM assessments a WHERE EXISTS (SELECT 1 FROM scenarios s WHERE s.analysis_id = a.id) "
         "ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1"
     ).fetchone()
     if row is not None:
         return row[0]
-    if db.execute("SELECT 1 FROM pf_scenarios WHERE analysis_id IS NULL LIMIT 1").fetchone():
+    if db.execute("SELECT 1 FROM scenarios WHERE analysis_id IS NULL LIMIT 1").fetchone():
         return UNASSIGNED
     return None
 
@@ -230,9 +231,9 @@ def _scenario_rows(db, analysis=None):
     if analysis is None:
         return []
     if analysis != UNASSIGNED:
-        return db.execute("SELECT * FROM pf_scenarios WHERE analysis_id=? ORDER BY rowid", (analysis,)).fetchall()
+        return db.execute("SELECT * FROM scenarios WHERE analysis_id=? ORDER BY rowid", (analysis,)).fetchall()
     seen, rows = set(), []
-    for row in db.execute("SELECT * FROM pf_scenarios WHERE analysis_id IS NULL ORDER BY created_at DESC"):
+    for row in db.execute("SELECT * FROM scenarios WHERE analysis_id IS NULL ORDER BY created_at DESC"):
         if row["name"] in seen:
             continue
         seen.add(row["name"])
@@ -249,15 +250,15 @@ def current_run_ids(db, analysis=None):
     try:
         analysis = resolve_analysis(db, analysis)
         scenarios = {row["id"] for row in _scenario_rows(db, analysis)}
-        linked = db.execute("SELECT scenario_id, run_id FROM pf_scenario_runs").fetchall()
+        linked = db.execute("SELECT scenario_id, run_id FROM scenario_runs").fetchall()
         if analysis in (None, UNASSIGNED):
             unlinked = {row["id"] for row in db.execute(
-                "SELECT id FROM analysis_runs WHERE id NOT IN (SELECT run_id FROM pf_scenario_runs) "
-                "AND id NOT IN (SELECT analysis_run_id FROM gl_results WHERE analysis_run_id IS NOT NULL)")}
+                "SELECT id FROM analysis_runs WHERE id NOT IN (SELECT run_id FROM scenario_runs) "
+                "AND id NOT IN (SELECT analysis_run_id FROM assessment_results WHERE analysis_run_id IS NOT NULL)")}
         else:
             unlinked = {row["analysis_run_id"] for row in db.execute(
-                "SELECT analysis_run_id FROM gl_results WHERE assessment_id=? AND analysis_run_id IS NOT NULL "
-                "AND analysis_run_id NOT IN (SELECT run_id FROM pf_scenario_runs)", (analysis,))}
+                "SELECT analysis_run_id FROM assessment_results WHERE assessment_id=? AND analysis_run_id IS NOT NULL "
+                "AND analysis_run_id NOT IN (SELECT run_id FROM scenario_runs)", (analysis,))}
     except sqlite3.OperationalError:
         return None
     return {row["run_id"] for row in linked if row["scenario_id"] in scenarios} | unlinked
@@ -266,12 +267,12 @@ def current_run_ids(db, analysis=None):
 def _runs(db, scenario_id):
     return {
         r["kind"]: r["run_id"]
-        for r in db.execute("SELECT run_id, kind FROM pf_scenario_runs WHERE scenario_id=?", (scenario_id,))
+        for r in db.execute("SELECT run_id, kind FROM scenario_runs WHERE scenario_id=?", (scenario_id,))
     }
 
 
 def _scenario_provenance(store, scenario_id):
-    row = store.db.execute("SELECT payload FROM pf_scenario_provenance WHERE scenario_id=?", (scenario_id,)).fetchone()
+    row = store.db.execute("SELECT payload FROM scenario_provenance WHERE scenario_id=?", (scenario_id,)).fetchone()
     return json.loads(row[0]) if row else {}
 
 
@@ -292,11 +293,11 @@ def _outage_context(store, row):
 
 def _native_evaluations(db):
     """{scenario id: kinds of native results (n-1, (n-1)')} of every analysis; empty without the native tables."""
-    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gl_results'").fetchone() is None:
+    if not has_table(db, 'assessment_results'):
         return {}
     kinds = {}
     for scenario_id, kind in db.execute(
-            "SELECT DISTINCT assessment_id || '-' || case_id, kind FROM gl_results WHERE kind IN ('n-1', \"(n-1)'\")"):
+            "SELECT DISTINCT assessment_id || '-' || case_id, kind FROM assessment_results WHERE kind IN ('n-1', \"(n-1)'\")"):
         kinds.setdefault(scenario_id, set()).add(kind)
     # A fixed order, independent of how the rows were stored (a restored archive writes them anew).
     return {scenario_id: [k for k in ("n-1", "(n-1)'") if k in found] for scenario_id, found in kinds.items()}
@@ -313,8 +314,8 @@ def scenario_index(store, analysis=None):
     analysis = resolve_analysis(db, analysis)
     rows = _scenario_rows(db, analysis)
     catalog = _scenario_catalog(store, rows[0]["id"]) if rows else (store.catalog() or {})
-    lodf_keys = {r["outage_key"] for r in db.execute("SELECT DISTINCT outage_key FROM pf_lodf")}
-    undefined = {r["outage_key"]: r["reason"] for r in db.execute("SELECT outage_key, reason FROM pf_lodf_undefined")}
+    lodf_keys = {r["outage_key"] for r in db.execute("SELECT DISTINCT outage_key FROM lodf")}
+    undefined = {r["outage_key"]: r["reason"] for r in db.execute("SELECT outage_key, reason FROM lodf_undefined")}
     native = _native_evaluations(db)
     scenarios = []
     for row in rows:
@@ -327,7 +328,7 @@ def scenario_index(store, analysis=None):
             (runs["OUTAGE"], *names))] if names and "OUTAGE" in runs else []
         run_ids = [runs[kind] for kind in ("REF", "OUTAGE") if kind in runs]
         statuses = [r[0] for r in db.execute(
-            "SELECT COALESCE(n.status, a.status) FROM analysis_runs a LEFT JOIN pf_run_notes n ON n.run_id = a.id "
+            "SELECT COALESCE(n.status, a.status) FROM analysis_runs a LEFT JOIN run_notes n ON n.run_id = a.id "
             "WHERE a.id IN ({})".format(",".join("?" * len(run_ids))), run_ids)] if run_ids else []
         scenarios.append(
             {
@@ -371,11 +372,11 @@ def scenario_index(store, analysis=None):
 def _scenario_lodf_stamp(db, scenario_id):
     """When the LODF of this scenario's outages was calculated (None without LODF): a later LODF run of other
     outages leaves the summary of this scenario valid."""
-    row = db.execute("SELECT outages FROM pf_scenarios WHERE id=?", (scenario_id,)).fetchone()
+    row = db.execute("SELECT outages FROM scenarios WHERE id=?", (scenario_id,)).fetchone()
     if row is None:
         return None
     key = outage_key(json.loads(row[0]))
-    return db.execute("SELECT MAX(computed_at) FROM pf_lodf WHERE outage_key=?", (key,)).fetchone()[0]
+    return db.execute("SELECT MAX(computed_at) FROM lodf WHERE outage_key=?", (key,)).fetchone()[0]
 
 
 def _reintensify(db, scenario_id, cells, limit):
@@ -398,7 +399,7 @@ def _reintensify(db, scenario_id, cells, limit):
 def _prepared_cells(db, scenario_id, limits, *, decode=json.loads):
     """Reuse the imported evaluation while its LODF is current, including for custom loading limits."""
     row = db.execute(
-        "SELECT limits,payload FROM pf_scenario_cells WHERE scenario_id=? AND lodf_stamp IS ?",
+        "SELECT limits,payload FROM scenario_cells WHERE scenario_id=? AND lodf_stamp IS ?",
         (scenario_id, _scenario_lodf_stamp(db, scenario_id)),
     ).fetchone()
     if row is None:
@@ -442,7 +443,7 @@ def _prepared_cells(db, scenario_id, limits, *, decode=json.loads):
 def scenario_cells(store, scenario_id, limits=DEFAULT_LIMITS, span=None):
     """Per element the reduced values of one scenario (cached); None for an unknown scenario.
 
-    Read from pf_scenario_cells when the script prepared it, otherwise reduced from the stored values. With a time
+    Read from scenario_cells when the script prepared it, otherwise reduced from the stored values. With a time
     range `span` (start, end) everything is reduced within it: the outage windows are cut to it and the whole-period
     figures cover only the range; prepared cells do not apply then.
     """
@@ -462,13 +463,13 @@ def _with_nominal_kv(db, scenario_id, cells, nominal_by_analysis=None):
     """The nominal voltage of every element from its analysis' master data (None when it was not stored)."""
     if cells is None:
         return None
-    row = db.execute("SELECT analysis_id FROM pf_scenarios WHERE id=?", (scenario_id,)).fetchone()
+    row = db.execute("SELECT analysis_id FROM scenarios WHERE id=?", (scenario_id,)).fetchone()
     analysis = row[0] if row else None
     if nominal_by_analysis is None:
         nominal_by_analysis = {}
     if analysis not in nominal_by_analysis:
         nominal_by_analysis[analysis] = dict(db.execute(
-            "SELECT element_id, nominal_kv FROM gl_elements WHERE assessment_id=?", (analysis,)))
+            "SELECT element_id, nominal_kv FROM elements WHERE assessment_id=?", (analysis,)))
     nominal = nominal_by_analysis[analysis]
     for item in cells["lines"] + cells["buses"]:
         item["nominal_kv"] = nominal.get(item["id"])
@@ -534,10 +535,10 @@ def prepare_cells(store, scenario_id, limits=DEFAULT_LIMITS, stats=None):
         return False
     row = (scenario_id, json.dumps(list(limits)), _scenario_lodf_stamp(store.db, scenario_id), json.dumps(cells))
     if store.db.in_transaction:
-        store.db.execute("INSERT OR REPLACE INTO pf_scenario_cells VALUES(?,?,?,?)", row)
+        store.db.execute("INSERT OR REPLACE INTO scenario_cells VALUES(?,?,?,?)", row)
     else:
         with store.db:
-            store.db.execute("INSERT OR REPLACE INTO pf_scenario_cells VALUES(?,?,?,?)", row)
+            store.db.execute("INSERT OR REPLACE INTO scenario_cells VALUES(?,?,?,?)", row)
     return True
 
 
@@ -705,7 +706,7 @@ def _bus_rows(db, runs, windows, elements, equipment, unit, stats=None, span=Non
 
 def _scenario_cells(store, scenario_id, limits, stats=None, span=None):
     db = store.db
-    row = db.execute("SELECT * FROM pf_scenarios WHERE id=?", (scenario_id,)).fetchone()
+    row = db.execute("SELECT * FROM scenarios WHERE id=?", (scenario_id,)).fetchone()
     runs = _runs(db, scenario_id) if row else {}
     if row is None or "REF" not in runs or "OUTAGE" not in runs:
         return None
@@ -714,7 +715,7 @@ def _scenario_cells(store, scenario_id, limits, stats=None, span=None):
         windows, stats = clip_windows(windows, span), None
     lodf = {
         r["element_id"]: r["lodf"]
-        for r in db.execute("SELECT element_id, lodf FROM pf_lodf WHERE outage_key=?", (outage_key(ids),))
+        for r in db.execute("SELECT element_id, lodf FROM lodf WHERE outage_key=?", (outage_key(ids),))
     }
     elements = {
         e["id"]: e

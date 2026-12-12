@@ -9,7 +9,11 @@ import type { ChartAnalysis, ChartPanel } from '../../api/chartAnalysis';
 import type { MapPlot } from '../../hooks/useMapPlots';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { fitMapPlot, mapPlotColor, type PlotBounds, type PlotRect } from '../../util/map/mapPlotWindows';
-import { formatUtc, parseUtc, type TimeRange } from '../../util/timeRange';
+import type { TimeRange } from '../../util/timeRange';
+import { recordedPeriod } from '../../util/recordedTimes';
+import { expandClock } from '../../api/simulationClock';
+import type { EquipmentAvailability, EquipmentClock, EquipmentTotals, PlotMetric } from '../../api/network';
+import RecordedTimePicker from './RecordedTimePicker';
 import { loadError } from '../../util/loadError';
 import ReactECharts from '../charts/ReactECharts';
 import { LiquidGlassSurface } from '../liquid/LiquidGlass';
@@ -18,11 +22,25 @@ import { hasSavedMapChart, mapChartKey, saveMapChart } from '../../util/map/mapC
 
 echarts.use([LineChart, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
 type Scenario = { id: string; name: string; has_qds: boolean };
-type Metric = 'loading' | 'voltage' | 'active_power' | 'reactive_power';
+type Metric = PlotMetric;
 const METRICS: { id: Metric; name: string }[] = [
   { id: 'loading', name: 'Auslastung' }, { id: 'voltage', name: 'Spannung' },
   { id: 'active_power', name: 'Wirkleistung' }, { id: 'reactive_power', name: 'Blindleistung' },
+  { id: 'cost', name: 'Redispatch-Kosten' }, { id: 'energy', name: 'Redispatch-Energie' },
 ];
+const PLANTS = ['ElmSym', 'ElmGenstat', 'ElmPvsys'];
+const amount = (value: number) => value.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+
+/** What a generator delivered in the period: produced energy, and Redispatch energy and cost when supplied. */
+function PlantTotals({ totals }: { totals: EquipmentTotals }) {
+  const { generation, redispatch } = totals;
+  return <dl className="nw-plot-totals" aria-label="Summen im gewählten Zeitraum">
+    <div><dt>Erzeugte Energie</dt><dd title={generation ? `Wirkleistung × Zeitschritt über ${amount(generation.hours)} Stunden` : undefined}>{generation ? `${amount(generation.mwh)} MWh` : 'nicht aufgezeichnet'}</dd></div>
+    <div><dt>Redispatch-Energie</dt><dd>{redispatch ? `${amount(redispatch.energy_mwh)} MWh` : '–'}</dd></div>
+    <div><dt>Redispatch-Kosten</dt><dd>{redispatch ? `${amount(redispatch.cost_eur)} €` : '–'}</dd></div>
+    {!redispatch && <p>{totals.delivery ? 'Für dieses Kraftwerk ist im Zeitraum kein Redispatch geliefert.' : 'Diese Datenbank enthält keine Redispatch-Daten. Kosten sind unbekannt, nicht 0 €.'}</p>}
+  </dl>;
+}
 
 interface Props {
   plots: MapPlot[];
@@ -64,32 +82,75 @@ function MapPlotWindow({ plot, bounds, zIndex, color, ...props }: Props & { plot
   const [maximized, setMaximized] = useState(false);
   const gesture = useRef<{ mode: 'move' | 'resize'; x: number; y: number; rect: PlotRect } | null>(null);
   const [scenarioChoice, setScenario] = useState(props.scenarioId ?? '');
-  const [metric, setMetric] = useState<Metric>(plot.className === 'ElmTerm' ? 'voltage' :
+  const [metricChoice, setMetric] = useState<Metric>(plot.className === 'ElmTerm' ? 'voltage' :
     ['ElmSym', 'ElmGenstat', 'ElmPvsys', 'ElmXnet', 'ElmLod'].includes(plot.className ?? '') ? 'active_power' : 'loading');
-  const [period, setPeriod] = useState(() => ({ from: formatUtc(props.range.from), to: formatUtc(props.range.to) }));
-  const [applied, setApplied] = useState(props.range);
   const [reload, setReload] = useState(0);
+  const availabilityKey = JSON.stringify([props.analysis, plot.elementId, props.revision, reload]);
+  const [availabilityResult, setAvailability] = useState<{key: string; data: EquipmentAvailability} | null>(null);
+  const [clockResult, setClock] = useState<{key: string; data: EquipmentClock} | null>(null);
+  const [readError, setReadError] = useState<{key: string; message: string} | null>(null);
+  const availability = availabilityResult?.key === availabilityKey ? availabilityResult.data : null;
+  const scenarios = props.scenarios.filter(item => availability?.scenarios.some(available => available.id === item.id));
+  const scenario = scenarios.some(item => item.id === scenarioChoice) ? scenarioChoice : scenarios[0]?.id;
+  const metrics = availability?.scenarios.find(item => item.id === scenario)?.metrics ?? [];
+  const metric = metrics.some(item => item.id === metricChoice) ? metricChoice : metrics[0]?.id;
+  const clockKey = JSON.stringify([availabilityKey, scenario, metric]);
+  const clockData = clockResult?.key === clockKey ? clockResult.data.clock : null;
+  const stamps = useMemo(() => clockData ? expandClock(clockData) : [], [clockData]);
+  const defaultPeriod = recordedPeriod(stamps, props.range);
+  const [draftChoice, setDraft] = useState<{key: string; range: TimeRange} | null>(null);
+  const [appliedChoice, setApplied] = useState<{key: string; range: TimeRange} | null>(null);
+  const period = draftChoice?.key === clockKey ? draftChoice.range : defaultPeriod;
+  const applied = appliedChoice?.key === clockKey ? appliedChoice.range : defaultPeriod;
+  const periodReady = stamps.length > 0;
   const [result, setResult] = useState<{ key: string; data: ChartAnalysis } | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [saveError, setSaveError] = useState(false);
-  const scenarios = props.scenarios.filter(item => item.has_qds);
-  const scenario = scenarios.some(item => item.id === scenarioChoice) ? scenarioChoice : scenarios[0]?.id;
-  const key = JSON.stringify([props.analysis, plot.elementId, scenario, metric, applied.from, applied.to, props.revision, reload]);
-  const saveSelection = { analysis: props.analysis, element: plot.elementId, scenario: scenario ?? '', metric, range: applied };
+  const key = JSON.stringify([clockKey, applied.from, applied.to]);
+  // Redispatch values cover whole hours: the last chosen hour belongs to the period up to its end.
+  const periodEnd = (metric === 'cost' || metric === 'energy') && applied.to !== null ? applied.to + 3599 : applied.to;
+  const isPlant = PLANTS.includes(plot.className ?? '');
+  const [totalsResult, setTotals] = useState<{ key: string; data: EquipmentTotals } | null>(null);
+  const totals = totalsResult?.key === key ? totalsResult.data : null;
+  const saveSelection = { analysis: props.analysis, element: plot.elementId, scenario: scenario ?? '', metric: metric ?? 'loading', range: { from: applied.from, to: periodEnd } };
   const saveKey = mapChartKey(saveSelection);
-  const previouslySaved = useMemo(() => hasSavedMapChart(saveKey), [saveKey]);
+  const previouslySaved = hasSavedMapChart(saveKey);
   const saved = savedKey === saveKey || previouslySaved;
   useEffect(() => {
-    if (!scenario) return;
+    const controller = new AbortController();
+    api.get<EquipmentAvailability>('/network/equipment-availability', {params: {analysis: props.analysis, element: plot.elementId}, signal: controller.signal})
+      .then(({data}) => { if (!controller.signal.aborted) { setAvailability({key: availabilityKey, data}); setReadError(old => old?.key === availabilityKey ? null : old); } })
+      .catch(error => { if (!controller.signal.aborted) setReadError({key: availabilityKey, message: loadError(error).message}); });
+    return () => controller.abort();
+  }, [availabilityKey, props.analysis, plot.elementId]);
+  useEffect(() => {
+    if (!scenario || !metric || plot.minimized) return;
+    const controller = new AbortController();
+    api.get<EquipmentClock>('/network/equipment-clock', {params: {analysis: props.analysis, element: plot.elementId, scenario, metric}, signal: controller.signal})
+      .then(({data}) => { if (!controller.signal.aborted) { setClock({key: clockKey, data}); setReadError(old => old?.key === clockKey ? null : old); } })
+      .catch(error => { if (!controller.signal.aborted) setReadError({key: clockKey, message: loadError(error).message}); });
+    return () => controller.abort();
+  }, [clockKey, props.analysis, plot.elementId, scenario, metric, plot.minimized]);
+  useEffect(() => {
+    if (!scenario || !metric || !periodReady || plot.minimized) return;
     const controller = new AbortController();
     setFailure(null);
     api.post<ChartAnalysis>('/custom-charts', { kind: 'timeSeries', analysis: props.analysis, elements: [plot.elementId], scenarios: [scenario],
-      metric, start: applied.from, end: applied.to, aggregation: 'raw', top: 1 }, { signal: controller.signal }).then(({ data }) => {
+      metric, start: applied.from, end: periodEnd, aggregation: 'raw', top: 1 }, { signal: controller.signal }).then(({ data }) => {
       if (!controller.signal.aborted) { setResult({ key, data }); setFailure(null); }
     }).catch(error => { if (!controller.signal.aborted) setFailure({ key, message: loadError(error).message }); });
     return () => controller.abort();
-  }, [key, props.analysis, plot.elementId, scenario, metric, applied.from, applied.to]);
+  }, [key, props.analysis, plot.elementId, scenario, metric, applied.from, periodEnd, periodReady, plot.minimized]);
+  useEffect(() => {
+    if (!isPlant || !scenario || !periodReady || plot.minimized) return;
+    const controller = new AbortController();
+    api.get<EquipmentTotals>('/network/equipment-totals', { params: { analysis: props.analysis, element: plot.elementId, scenario, start: applied.from, end: applied.to }, signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setTotals({ key, data }); })
+      // The chart shows its own error; without totals the strip is simply left out.
+      .catch(() => {});
+    return () => controller.abort();
+  }, [key, isPlant, props.analysis, plot.elementId, scenario, applied.from, applied.to, periodReady, plot.minimized]);
   const shown = maximized ? { x: 0, y: 0, width: bounds.width, height: bounds.height } : fitMapPlot(rect, bounds);
   const start = (event: PointerEvent<HTMLButtonElement>, mode: 'move' | 'resize') => {
     if (event.button !== 0 || maximized) return;
@@ -106,9 +167,8 @@ function MapPlotWindow({ plot, bounds, zIndex, color, ...props }: Props & { plot
   };
   const stop = () => { gesture.current = null; };
   const data = result?.key === key ? result.data : null;
-  const error = failure?.key === key ? failure.message : null;
-  const from = parseUtc(period.from), to = parseUtc(period.to);
-  const invalid = from !== null && to !== null && from > to;
+  const error = readError && [availabilityKey, clockKey].includes(readError.key) ? readError.message : failure?.key === key ? failure.message : null;
+  const invalid = !periodReady || period.from === null || period.to === null || period.from > period.to;
   return <LiquidGlassSurface role="region" aria-label={`Zeitreihe P${plot.slot + 1}: ${plot.name}`} hidden={plot.minimized}
     className="nw-plot-window" style={{ left: shown.x, top: shown.y, width: shown.width, height: shown.height, zIndex, '--plot-color': color } as CSSProperties}
     onPointerDownCapture={() => props.onActivate(plot.elementId)} onFocusCapture={() => props.onActivate(plot.elementId)}
@@ -132,18 +192,22 @@ function MapPlotWindow({ plot, bounds, zIndex, color, ...props }: Props & { plot
     <div className="nw-plot-content">
       <div className="nw-plot-controls">
         <label>Szenario<select aria-label={`Szenario für ${plot.name}`} value={scenario ?? ''} disabled={!scenarios.length} onChange={event => setScenario(event.target.value)}>
-          {!scenarios.length && <option value="">Keine QDS-Szenarien</option>}{scenarios.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {!scenarios.length && <option value="">Keine aufgezeichneten Messwerte</option>}{scenarios.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
-        <label>Messgröße<select aria-label={`Messgröße für ${plot.name}`} value={metric} onChange={event => setMetric(event.target.value as Metric)}>{METRICS.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label>Messgröße<select aria-label={`Messgröße für ${plot.name}`} value={metric ?? ''} disabled={!metrics.length} onChange={event => setMetric(event.target.value as Metric)}>{!metrics.length && <option value="">Keine Messgrößen</option>}{metrics.map(item => <option key={item.id} value={item.id}>{METRICS.find(metric => metric.id === item.id)?.name} · {item.unit}</option>)}</select></label>
       </div>
-      <form className="nw-plot-period" onSubmit={event => { event.preventDefault(); if (!invalid) setApplied({ from, to }); }}>
-        <label>Von · UTC<input aria-label={`Zeitraum von für ${plot.name}`} type="datetime-local" step="1" value={period.from} onChange={event => setPeriod(old => ({ ...old, from: event.target.value }))} /></label>
-        <label>Bis · UTC<input aria-label={`Zeitraum bis für ${plot.name}`} type="datetime-local" step="1" value={period.to} onChange={event => setPeriod(old => ({ ...old, to: event.target.value }))} /></label>
+      <form className="nw-plot-period" onSubmit={event => { event.preventDefault(); if (!invalid) setApplied({key: clockKey, range: period}); }}>
+        <RecordedTimePicker caption="Von" label={`Von für ${plot.name}`} times={stamps} value={period.from} max={period.to} onChange={from => setDraft({key: clockKey, range: {...period, from}})} />
+        <RecordedTimePicker caption="Bis" label={`Bis für ${plot.name}`} times={stamps} value={period.to} min={period.from} end onChange={to => setDraft({key: clockKey, range: {...period, to}})} />
         <button type="submit" className="nw-button" disabled={invalid}>Anwenden</button>
-        <button type="button" className="nw-icon" aria-label={`Gesamten Zeitraum für ${plot.name} anzeigen`} onClick={() => { setPeriod({ from: '', to: '' }); setApplied({ from: null, to: null }); }}><RotateCcw size={14} /></button>
+        <button type="button" className="nw-icon" disabled={!periodReady} aria-label={`Gesamten Zeitraum für ${plot.name} anzeigen`} onClick={() => {
+          const range = {from: stamps[0], to: stamps[stamps.length - 1]};
+          setDraft({key: clockKey, range}); setApplied({key: clockKey, range});
+        }}><RotateCcw size={14} /></button>
       </form>
-      {invalid && <p className="nw-error" role="alert">Das Ende muss nach dem Beginn liegen.</p>}
-      {!scenario ? <p className="nw-empty">Keine QDS-Zeitreihen für diese Berechnung verfügbar.</p> : error ? <div className="nw-error" role="alert">{error}<button type="button" className="nw-button" onClick={() => setReload(value => value + 1)}>Erneut laden</button></div> : !data ?
+      {periodReady && <p className="nw-plot-note">{stamps.length.toLocaleString('de')} gespeicherte Zeitpunkte · Nur Tage und Uhrzeiten mit Messwerten sind auswählbar.</p>}
+      {totals && <PlantTotals totals={totals} />}
+      {error ? <div className="nw-error" role="alert">{error}<button type="button" className="nw-button" onClick={() => setReload(value => value + 1)}>Erneut laden</button></div> : !availability ? <p className="nw-empty" role="status">Verfügbare Messwerte werden geprüft …</p> : !scenario ? <p className="nw-empty">Für dieses Betriebsmittel sind keine Messwerte gespeichert.</p> : !periodReady || !data ?
         <p className="nw-empty" role="status">Zeitreihe wird geladen …</p> : !data.panels.some(panel => panel.rows.some(row => typeof row.y === 'number')) ?
           <p className="nw-empty">Keine Messwerte für dieses Betriebsmittel, Szenario und Zeitfenster aufgezeichnet. Eine andere Messgröße oder einen anderen Zeitraum wählen.</p> :
           data.panels.map((panel, index) => <MapPlotChart key={`${scenario}|${metric}|${index}`} panel={panel} color={color} />)}
@@ -189,7 +253,9 @@ function MapPlotChart({ panel, color }: { panel: ChartPanel; color: string }) {
       xAxis: { type: 'time' as const, axisLabel: { color: theme.mutedText, fontSize: 10 }, axisLine: { lineStyle: { color: theme.axis } } },
       yAxis: { type: 'value' as const, scale: true, name: panel.unit, nameTextStyle: { color: theme.mutedText }, axisLabel: { color: theme.mutedText, fontSize: 10 }, splitLine: { lineStyle: { color: theme.grid } } },
       dataZoom: [{ type: 'inside' as const, xAxisIndex: 0 }, { type: 'slider' as const, xAxisIndex: 0, height: 14, bottom: 4, borderColor: theme.axis, textStyle: { color: theme.mutedText } }],
-      series: [...groups].map(([name, data]) => ({ name, type: 'line' as const, data, showSymbol: false, connectNulls: false, lineStyle: { width: 1.8 } })),
+      series: [...groups].map(([name, data]) => ({ name, type: 'line' as const, data, showSymbol: false, connectNulls: false,
+        // The reference run stays in the background: grey and dashed, never mistaken for the scenario.
+        ...(name.endsWith(' · REF') ? { lineStyle: { width: 1.4, type: 'dashed' as const, color: theme.mutedText }, itemStyle: { color: theme.mutedText } } : { lineStyle: { width: 1.8 } }) })),
     };
   }, [panel, color, theme]);
   return <div className="nw-plot-chart"><ReactECharts echarts={echarts} option={option} notMerge style={{ height: '100%', minHeight: 160 }} exportName={`netzkarte-${panel.unit}`} /></div>;

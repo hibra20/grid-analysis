@@ -76,7 +76,7 @@ class Index:
     def __init__(self):
         rows = sqlite().execute(
             'SELECT g.element_id, s.metric_id, s.id FROM map_element_links l '
-            'JOIN gl_elements g ON g.assessment_id=? AND g.element_id=l.element_id '
+            'JOIN elements g ON g.assessment_id=? AND g.element_id=l.element_id '
             'JOIN analysis_series s ON s.run_id=? AND s.element_id=g.element_id '
             'WHERE l.map_id=? ORDER BY g.element_id', (ANALYSIS, RUN, MAP)).fetchall()
         self.position = {}
@@ -168,7 +168,7 @@ def resolve(metrics, elements=None, grid=None, kv=None):
         clauses.append('g.nominal_kv=?')
         params.append(kv)
     found = [r[0] for r in sqlite().execute(
-        'SELECT s.id FROM analysis_series s JOIN gl_elements g ON g.element_id=s.element_id WHERE '
+        'SELECT s.id FROM analysis_series s JOIN elements g ON g.element_id=s.element_id WHERE '
         + ' AND '.join(clauses) + ' ORDER BY s.id', params)]
     if not found:
         raise HTTPException(404, 'The selection holds no series.')
@@ -273,7 +273,7 @@ def map_mapping(format: str = FORMAT, impl: str = IMPL, gzip_: int = Query(0, al
     timer = Timer()
     rows = sqlite().execute(
         'SELECT l.figma_id, g.element_id, g.grid, g.nominal_kv, g.class_name, p.id, q.id, i.id, u.id '
-        'FROM map_element_links l JOIN gl_elements g ON g.assessment_id=? AND g.element_id=l.element_id '
+        'FROM map_element_links l JOIN elements g ON g.assessment_id=? AND g.element_id=l.element_id '
         "JOIN analysis_series p ON p.run_id=? AND p.metric_id='P' AND p.element_id=g.element_id "
         "JOIN analysis_series q ON q.run_id=p.run_id AND q.metric_id='Q' AND q.element_id=g.element_id "
         "JOIN analysis_series i ON i.run_id=p.run_id AND i.metric_id='I' AND i.element_id=g.element_id "

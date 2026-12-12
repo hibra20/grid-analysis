@@ -1,7 +1,7 @@
 """The raw QDS values of a run: one immutable Parquet file per run, read with DuckDB (decision E2, docs/STORAGE.md).
 
 SQLite keeps everything else (analyses, scenarios, series, elements, limits and the summaries written at import);
-`pf_run_values` says which runs have their values in Parquet. Runs imported before keep their values in the SQLite
+`run_values` says which runs have their values in Parquet. Runs imported before keep their values in the SQLite
 table `analysis_values` and are read from there, so every reader asks `query()` and gets the same rows either way.
 
 Layout of a run file (`<database>.values/<run id>.parquet`): columns `series_id`, `t` (epoch seconds UTC), `value`
@@ -26,6 +26,7 @@ from pathlib import Path
 
 from app.core.cache import TTLCache
 from concurrent.futures import ThreadPoolExecutor
+from app.simulation.names import EARLIER
 
 SERIES_PER_GROUP = 1000
 BLOCK_SECONDS = 7 * 86400
@@ -34,7 +35,7 @@ SUFFIX = ".values"
 
 TABLE = """
     -- Runs whose raw values live in a Parquet file instead of analysis_values (path relative to <database>.values).
-    CREATE TABLE IF NOT EXISTS pf_run_values (
+    CREATE TABLE IF NOT EXISTS run_values (
         run_id TEXT PRIMARY KEY REFERENCES analysis_runs(id), format TEXT NOT NULL, path TEXT NOT NULL,
         rows INTEGER NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL
     );
@@ -131,7 +132,7 @@ class ValueWriter:
         self.pending = []
 
     def close(self, db=None, metadata=None):
-        """Finish the file; returns the row of pf_run_values (without run_id).
+        """Finish the file; returns the row of run_values (without run_id).
 
         With `db` (the bridge's connection, inside the run's transaction) the run's series, elements and limits are
         written beside it as well, so a reader loads them straight into DuckDB instead of copying rows from SQLite
@@ -183,9 +184,20 @@ def sidecar(name, table):
     return name[:-len(".parquet")] + f".{table}.parquet"
 
 
+def sidecar_names(name, table):
+    """Every file name one metadata table of a run can have: the current one first, then the earlier table name."""
+    return [sidecar(name, known) for known in (table, EARLIER.get(table)) if known]
+
+
+def find_sidecar(base, name, table):
+    """The metadata file of a run as it lies in `base`; the current name when there is none."""
+    files = [base / known for known in sidecar_names(name, table)]
+    return next((file for file in files if file.exists()), files[0])
+
+
 def remove(database, path):
     """Delete the value file of a run and its metadata files (a run that is replaced or deleted)."""
-    for name in [path, *(sidecar(path, table) for table in _METADATA)]:
+    for name in [path, *(known for table in _METADATA for known in sidecar_names(path, table))]:
         file = folder(database) / name
         if file.exists():
             file.chmod(stat.S_IRUSR | stat.S_IWUSR)
@@ -223,12 +235,12 @@ _INSTANCE_TEMP = None
 _METADATA_COLUMNS = {
     "analysis_series": ("id", "run_id", "metric_id", "element_id"),
     "analysis_elements": ("run_id", "id", "name", "className", "type", "path"),
-    "pf_element_limits": ("run_id", "element_id", "metric_id", "lower", "upper"),
+    "element_limits": ("run_id", "element_id", "metric_id", "lower", "upper"),
 }
 _METADATA = {
     "analysis_series": "SELECT id, run_id, metric_id, element_id FROM analysis_series WHERE run_id = ?",
     "analysis_elements": "SELECT run_id, id, name, className, type, path FROM analysis_elements WHERE run_id = ?",
-    "pf_element_limits": "SELECT run_id, element_id, metric_id, lower, upper FROM pf_element_limits WHERE run_id = ?",
+    "element_limits": "SELECT run_id, element_id, metric_id, lower, upper FROM element_limits WHERE run_id = ?",
 }
 
 
@@ -242,7 +254,7 @@ def _metadata_table(pa, table, rows):
 
 def _location(db, run_id):
     try:
-        row = db.execute("SELECT path FROM pf_run_values WHERE run_id = ?", (run_id,)).fetchone()
+        row = db.execute("SELECT path FROM run_values WHERE run_id = ?", (run_id,)).fetchone()
     except sqlite3.OperationalError:  # a results file without the PowerFactory tables: values only in SQLite
         return None
     return row[0] if row else None
@@ -314,7 +326,7 @@ def _engine(db, database, run_id, path, digest, lock=None):
         file = (folder(database) / path).as_posix().replace("'", "''")
         con.execute(f"CREATE VIEW analysis_values AS SELECT * FROM read_parquet('{file}')")
         for table, sql in _METADATA.items():
-            side = folder(database) / sidecar(path, table)
+            side = find_sidecar(folder(database), path, table)
             if side.exists():
                 name = side.as_posix().replace("'", "''")
                 con.execute(f"CREATE TABLE {table} AS SELECT * FROM read_parquet('{name}')")
@@ -353,7 +365,7 @@ def _query_cursor(db, run_id, sql, params, lock):
                 cursor.close()
             return
         database = database_of(db)
-        digest = db.execute("SELECT sha256 FROM pf_run_values WHERE run_id=?", (run_id,)).fetchone()[0]
+        digest = db.execute("SELECT sha256 FROM run_values WHERE run_id=?", (run_id,)).fetchone()[0]
     engine = _engine(db, database, run_id, path, digest, lock)
     cursor = engine.cursor()
     sql, params = _bind_id_lists(sql, tuple(params), False)
@@ -387,7 +399,7 @@ def query_arrow(db, run_id, sql, params=()):
     path = _location(db, run_id) if run_id else None
     if path is None:
         return None
-    digest = db.execute("SELECT sha256 FROM pf_run_values WHERE run_id=?", (run_id,)).fetchone()[0]
+    digest = db.execute("SELECT sha256 FROM run_values WHERE run_id=?", (run_id,)).fetchone()[0]
     cursor = _engine(db, database_of(db), run_id, path, digest).cursor()
     try:
         # A relation straight to Arrow: no extra copy of the rows through the DB-API result.
@@ -567,7 +579,7 @@ def iter_samples(db, *, run_id=None, scenario_id=None, start=None, end=None, bat
     runs = db.execute('SELECT id FROM analysis_runs' + (' WHERE id=?' if run_id is not None else '') + ' ORDER BY id',
                       (run_id,) if run_id is not None else ()).fetchall()
     for (run,) in runs:
-        contexts = db.execute('SELECT s.id,s.name,r.kind FROM pf_scenario_runs r JOIN pf_scenarios s ON s.id=r.scenario_id '
+        contexts = db.execute('SELECT s.id,s.name,r.kind FROM scenario_runs r JOIN scenarios s ON s.id=r.scenario_id '
                               'WHERE r.run_id=? ORDER BY s.id', (run,)).fetchall() or [(None, None, 'REF')]
         if scenario_id is not None:
             contexts = [c for c in contexts if c[0] == scenario_id]

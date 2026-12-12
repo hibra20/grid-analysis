@@ -34,14 +34,14 @@ def api(database, monkeypatch):
 
 
 def scenario(store):
-    return store.db.execute("SELECT * FROM pf_scenarios ORDER BY rowid").fetchone()
+    return store.db.execute("SELECT * FROM scenarios ORDER BY rowid").fetchone()
 
 
 def test_the_import_aggregation_equals_the_aggregation_of_the_stored_values(store):
     overloads = 0
-    for (run,) in store.db.execute("SELECT DISTINCT run_id FROM pf_scenario_runs").fetchall():
+    for (run,) in store.db.execute("SELECT DISTINCT run_id FROM scenario_runs").fetchall():
         imported = {r[0]: r[1:] for r in store.db.execute(
-            "SELECT t, " + ", ".join(timepoint.TIME_FIELDS) + " FROM pf_run_times WHERE run_id=?", (run,))}
+            "SELECT t, " + ", ".join(timepoint.TIME_FIELDS) + " FROM run_times WHERE run_id=?", (run,))}
         computed = {r[0]: tuple(r)[1:] for r in values.query(store.db, run, timepoint._FALLBACK_SQL, (run,))}
         assert imported.keys() == computed.keys() and len(imported) > 20
         for t, row in imported.items():
@@ -94,12 +94,12 @@ def test_the_snapshot_reads_every_element_at_one_time_against_ref(store):
     t = times["critical"][0]
     snap = timepoint.snapshot(store, row["id"], t, "loading", limit=1000)
     branches = store.db.execute(
-        "SELECT COUNT(*) FROM analysis_elements e JOIN pf_scenario_runs r ON r.run_id = e.run_id "
+        "SELECT COUNT(*) FROM analysis_elements e JOIN scenario_runs r ON r.run_id = e.run_id "
         "WHERE r.scenario_id=? AND r.kind='OUTAGE' AND e.type IN ('line','transformer')", (row["id"],)).fetchone()[0]
     assert snap["total"] == branches and snap["in_window"]
     # The worst element first; its value is the stored value at t, the delta is against the REF value at t.
     first = snap["rows"][0]
-    run = store.db.execute("SELECT run_id FROM pf_scenario_runs WHERE scenario_id=? AND kind='OUTAGE'", (row["id"],)).fetchone()[0]
+    run = store.db.execute("SELECT run_id FROM scenario_runs WHERE scenario_id=? AND kind='OUTAGE'", (row["id"],)).fetchone()[0]
     stored = values.query(
         store.db, run, "SELECT v.value FROM analysis_series se JOIN analysis_values v ON v.series_id=se.id AND v.t=? "
         "WHERE se.run_id=? AND se.element_id=? AND se.metric_id='loading'", (t, run, first["element_id"]))[0][0]
@@ -136,7 +136,7 @@ def test_the_restore_package_names_what_powerfactory_needs_and_what_is_missing(s
 
 def test_the_asset_view_follows_one_element_through_every_scenario_and_its_n1(store, database):
     branch = store.db.execute(
-        "SELECT element_id FROM gl_n1_columns k JOIN gl_columns c ON c.result_id=k.result_id AND c.column_id=k.column_id "
+        "SELECT element_id FROM n1_columns k JOIN result_columns c ON c.result_id=k.result_id AND c.column_id=k.column_id "
         "WHERE k.metric='loading' ORDER BY k.violation_times DESC LIMIT 1").fetchone()[0]
     result = timepoint.asset(store, branch, database[1])
     assert result["element"]["nominal_kv"] == 110 and result["element"]["mrid"] is None
@@ -168,7 +168,7 @@ def test_a_large_scenario_sends_every_element_a_verdict_or_key_figure_depends_on
     from app.simulation import across
 
     monkeypatch.setattr(across, "FULL_LIST_LIMIT", 10)  # the test network counts as large
-    for row in store.db.execute("SELECT id FROM pf_scenarios").fetchall():
+    for row in store.db.execute("SELECT id FROM scenarios").fetchall():
         full = across.scenario_cells(store, row["id"])
         cut = across.relevant_cells(full, warning=80.0, band=(0.95, 1.05), margin=0.02, top=3)
         assert cut["listing"]["lines"] == len(full["lines"]) and cut["listing"]["listed_lines"] == len(cut["lines"])
@@ -188,7 +188,7 @@ def test_a_large_scenario_sends_every_element_a_verdict_or_key_figure_depends_on
         assert outside <= {b["id"] for b in cut["buses"]}
     # Small scenarios are never cut.
     monkeypatch.setattr(across, "FULL_LIST_LIMIT", 10 ** 6)
-    row = store.db.execute("SELECT id FROM pf_scenarios").fetchone()
+    row = store.db.execute("SELECT id FROM scenarios").fetchone()
     assert "listing" not in across.relevant_cells(across.scenario_cells(store, row["id"]))
 
 

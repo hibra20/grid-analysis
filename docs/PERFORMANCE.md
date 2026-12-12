@@ -25,7 +25,7 @@ browser rendering; cold = first call after the server started, warm = median of 
 | Request | Before, warm | After, warm | Change |
 |---|---:|---:|---|
 | Evaluation: scenario index (every page load) | 2,676 ms | 12 ms | result-quality query searched by primary key instead of scanning 2.7 million n-1 cells per run |
-| Charts: n-1 pairs | 454 ms | 44 ms | pairs stored once at import (`gl_n1_pairs`, 2.4 s per import for 12 sweeps); top N read through a rank index |
+| Charts: n-1 pairs | 454 ms | 44 ms | pairs stored once at import (`n1_pairs`, 2.4 s per import for 12 sweeps); top N read through a rank index |
 | Map: hour across all scenarios | 191 ms | 116 ms | the six run files are read in parallel (DuckDB releases the GIL) |
 
 Evaluation page in the browser (same data, Chromium, server started fresh): key figures visible after 5.9 s before,
@@ -324,7 +324,7 @@ Kopie der synthetischen 30.000er-Jahresdatenbank, Apple Silicon mit 10 Kernen, j
 Läufen; ohne Index nach 60 s abgebrochen. Skript: `benchmarks/data-model/comparison_index.py`, Rohwerte unter
 `benchmarks/data-model/results/`.
 
-| Messung | ohne Index | mit `gl_columns_element` |
+| Messung | ohne Index | mit `result_columns_element` |
 |---|---:|---:|
 | Vergleichsabfrage, 1 (n-1)′-Sweep (363.194 Zeilen) | > 60 s | 1,2 s |
 | Vergleichsabfrage, 6 Sweeps (1.444.716 Zeilen) | > 60 s | 4,6 s |

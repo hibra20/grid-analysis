@@ -19,23 +19,23 @@ def database(tmp_path):
         with store.db:
             for identifier, name, date in [('a', 'Winter plan', '2026-11-15'), ('b', 'Summer plan', '2026-11-16')]:
                 store.db.execute(
-                    'INSERT INTO gl_assessments(id,native_run_id,project,study_case,engine_version,created_at,settings,configuration,mode,status) '
+                    'INSERT INTO assessments(id,native_run_id,project,study_case,engine_version,created_at,settings,configuration,mode,status) '
                     'VALUES(?,?,?,?,?,?,?,?,?,?)', (identifier, identifier + '-run', 'Grid', 'Study', '8.2', date, '{}',
                                                    json.dumps({'analysis_name': name}), 'calculated', 'complete'))
             for analysis, case, name, status in [('a', 'C1', 'Line North', 'READY'), ('a', 'C2', 'Line South', 'NOT SIMULATED'),
                                                   ('b', 'C1', 'Transformer', 'READY')]:
-                store.db.execute('INSERT INTO gl_cases VALUES(?,?,?,?,?,?)', (analysis, case, name, status, '', '{}'))
+                store.db.execute('INSERT INTO cases VALUES(?,?,?,?,?,?)', (analysis, case, name, status, '', '{}'))
             for analysis in ('a', 'b'):
-                store.db.execute('INSERT INTO pf_jobs(id,kind,payload,status,created_at) VALUES(?,?,?,?,?)',
+                store.db.execute('INSERT INTO calculation_jobs(id,kind,payload,status,created_at) VALUES(?,?,?,?,?)',
                                  (analysis + '-C1', 'gridlens', '{}', 'completed', '2026-11-16'))
-                store.db.execute('INSERT INTO pf_scenarios VALUES(?,?,?,?,?,?,?)',
+                store.db.execute('INSERT INTO scenarios VALUES(?,?,?,?,?,?,?)',
                                  (analysis + '-C1', 'Imported case', 'Grid', 'Study', '[]', '2026-11-16', analysis))
             for identifier, analysis, case, kind, status in [
                 ('q1', 'a', 'REF', 'QDS', 'completed'), ('q2', 'a', 'C1', 'QDS', 'completed'),
                 ('n1', 'a', 'C1', 'n-1', 'completed'), ('n2', 'a', 'C2', 'n-1', 'not_calculated'),
                 ('n3', 'b', 'C1', 'n-1', 'incomplete'), ('p1', 'b', 'C1', "(n-1)'", 'failed'),
             ]:
-                store.db.execute('INSERT INTO gl_results VALUES(?,?,?,?,?,?,?,?,?,?)',
+                store.db.execute('INSERT INTO assessment_results VALUES(?,?,?,?,?,?,?,?,?,?)',
                                  (identifier, analysis, case, kind, 'Native', '/Native/' + identifier, status, '', '{}', None))
     return path
 
@@ -58,7 +58,7 @@ def test_inventory_counts_calculations_cases_and_distinguishes_failed_results(da
 
 def test_inventory_never_reads_measurement_tables_or_writes_data(database):
     with closing(ScenarioStore(database)) as store:
-        forbidden = {'gl_values', 'analysis_values', 'pf_run_times', 'gl_n1_hourly', 'pf_scenario_cells'}
+        forbidden = {'result_values', 'analysis_values', 'run_times', 'n1_hourly', 'scenario_cells'}
         def authorize(action, table, *args):
             if action in (sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE):
                 return sqlite3.SQLITE_DENY
@@ -69,11 +69,11 @@ def test_inventory_never_reads_measurement_tables_or_writes_data(database):
 
 def test_inventory_preserves_a_callers_existing_transaction(database):
     with closing(ScenarioStore(database)) as store:
-        store.db.execute("UPDATE gl_cases SET name='Pending change' WHERE assessment_id='a' AND case_id='C1'")
+        store.db.execute("UPDATE cases SET name='Pending change' WHERE assessment_id='a' AND case_id='C1'")
         assert store.db.in_transaction
         assert inventory.contents(store)['totals']['cases'] == 3
         assert store.db.in_transaction
-        assert store.db.execute("SELECT name FROM gl_cases WHERE assessment_id='a' AND case_id='C1'").fetchone()[0] == 'Pending change'
+        assert store.db.execute("SELECT name FROM cases WHERE assessment_id='a' AND case_id='C1'").fetchone()[0] == 'Pending change'
         store.db.rollback()
 
 
@@ -87,7 +87,7 @@ def test_inventory_handles_empty_and_legacy_databases(tmp_path):
         assert result['totals']['calculations'] == 0
         assert result['totals']['unassigned_cases'] > 0
         assert result['analyses'][0]['cases'] and result['analyses'][0]['cases'][0]['name']
-        runs = store.db.execute('SELECT COUNT(DISTINCT run_id) FROM pf_scenario_runs').fetchone()[0]
+        runs = store.db.execute('SELECT COUNT(DISTINCT run_id) FROM scenario_runs').fetchone()[0]
         assert sum(result['totals']['results']['QDS'].values()) == runs > 0
 
 

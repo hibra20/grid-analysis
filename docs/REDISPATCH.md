@@ -11,7 +11,9 @@ The user confirmed on 2026-11-19 that Redispatch energy (MWh) and price (EUR/MWh
 signed product, calculated and stored using Decimal, not inferred from REF/OUTAGE active-power differences.
 No point-sample energy integration or sub-hour allocation is performed.
 
-**Redispatch importieren** accepts a UTF-8 comma-separated CSV with these exact columns (decimal point):
+The dashboard has no import control: the data is expected to be in the database when a user opens it. The producer of
+the database writes it through `POST /api/simulation/redispatch/import-csv`, which accepts a UTF-8 comma-separated
+CSV with these exact columns (decimal point):
 
 ```csv
 scenario_id,element_id,start_utc,end_utc,energy_mwh,price_eur_per_mwh
@@ -20,8 +22,7 @@ scenario_id,element_id,start_utc,end_utc,energy_mwh,price_eur_per_mwh
 
 - Each row is one complete UTC hour `[start, end)` and one aggregated generator/scenario quantity. UTC offsets
   must be explicit and zero; local times, ambiguous DST times and fractional hours are rejected.
-- IDs must belong to the selected analysis. Download **Szenario- und Kraftwerk-IDs** from the import dialog for
-  the mapping. Only recorded `ElmSym`, `ElmGenstat` and `ElmPvsys` generators are accepted; external grids are
+- IDs must belong to the selected analysis; take them from that database. Only recorded `ElmSym`, `ElmGenstat` and `ElmPvsys` generators are accepted; external grids are
   not treated as power plants. No name-based or external-ID mapping is guessed.
 - Select the quantity kind: requested, planned or delivered. It is stored with the source file name and creation
   time. The map accepts UTF-8 files up to 4 GiB through the streaming CSV endpoint. The JSON endpoint accepts up to 10 MB of CSV text and 50,000 rows; nonfinite, excessive-precision and duplicate keys are rejected.
@@ -40,7 +41,7 @@ the database-switch capability and is disabled by default in network/production 
 
 Die Gesamtauswertung zeigt alle ausgewählten Szenarien. Unter der großen Netzkarte steht derselbe Vergleich für das dort gewählte Szenario. Die Beträge beziehen sich auf das gesamte Netz (oder die Kraftwerke im Grid-/Spannungsfilter) und den Zeitraum der neuesten Redispatch-Lieferung; ist in der Auswertung ein Zeitraum gewählt, zählen nur Lieferstunden, die vollständig darin liegen, für Szenario und REF gleich. Eine vom Zeitraum angeschnittene Stunde wird weggelassen, nie anteilig gerechnet. Die Stundentabelle der Karte bezieht sich auf die eingestellte Simulationszeit.
 
-REF wird mit Energie und Preis in derselben CSV geliefert. In der Spalte `scenario_id` steht `REF:<PowerFactory-Lauf-ID>`. Der Dialog exportiert diese IDs mit den zugehörigen Kraftwerks-IDs. Verwenden alle Szenarien denselben Referenzlauf, ist auch `REF` zulässig. Eine gemeinsame REF-Zeile wird einmal importiert und kann für mehrere Szenarien gelten.
+REF wird mit Energie und Preis in derselben CSV geliefert. In der Spalte `scenario_id` steht `REF:<PowerFactory-Lauf-ID>`. Lauf-IDs und Kraftwerks-IDs stehen in der Datenbank. Verwenden alle Szenarien denselben Referenzlauf, ist auch `REF` zulässig. Eine gemeinsame REF-Zeile wird einmal importiert und kann für mehrere Szenarien gelten.
 
 ```csv
 scenario_id,element_id,start_utc,end_utc,energy_mwh,price_eur_per_mwh
@@ -54,9 +55,9 @@ Hier kostet das Szenario 200 €, die Referenz 80 € und die Differenz beträgt
 
 ## Storage and archive
 
-Layout 21 adds `rd_reference_hours`, keyed by delivery, reference run, generator and UTC hour. Archives retain REF prices and signed energy alongside scenario data. Older deliveries continue to show known scenario costs.
+Layout 21 adds `redispatch_reference_hours`, keyed by delivery, reference run, generator and UTC hour. Archives retain REF prices and signed energy alongside scenario data. Older deliveries continue to show known scenario costs.
 
-Layout 18 adds `rd_imports` (source, quantity kind, contract version, revision) and `rd_hours` (scenario, generator,
+Layout 18 adds `redispatch_imports` (source, quantity kind, contract version, revision) and `redispatch_hours` (scenario, generator,
 UTC interval, energy, price, exact cost as decimal strings). Existing analysis and native result contracts remain
 unchanged. Archives include every delivery revision and restore validates ownership and cost arithmetic. Earlier
 archives without Redispatch tables can still be restored.

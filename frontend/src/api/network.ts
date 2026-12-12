@@ -35,6 +35,28 @@ export interface EquipmentHour {
   scenarios: { id: string; name: string; has_time: boolean; has_qds: boolean; outaged: boolean;
     metrics: EquipmentMetric[]; redispatch: { energy_mwh: number; price_eur_per_mwh: number; cost_eur: number } | null }[];
 }
+export type PlotMetric = 'loading' | 'voltage' | 'active_power' | 'reactive_power' | 'cost' | 'energy';
+/** A generator's totals over a period; null: not recorded, never zero. */
+export interface EquipmentTotals {
+  analysis: string; element_id: string; scenario_id: string; delivery: boolean;
+  generation: { mwh: number; hours: number } | null;
+  redispatch: { energy_mwh: number; cost_eur: number; hours: number } | null;
+}
+export interface EquipmentAvailability {
+  analysis: string; element_id: string;
+  scenarios: { id: string; name: string; metrics: { id: PlotMetric; unit: string; count: number; from: number; to: number }[] }[];
+}
+export interface EquipmentClock {
+  analysis: string; element_id: string; scenario_id: string; metric: PlotMetric;
+  clock: SimulationClock; count: number; from: number; to: number;
+}
+export interface EquipmentConnections {
+  analysis: string; element_id: string; available: boolean; reason: string; total: number; next: number | null;
+  terminals: { terminal: string; bus_id: string; bus_name: string; nominal_kv: number | null }[];
+  related: { id: string; name: string; class_name: string; grid: string | null; nominal_kv: number | null;
+    monitored: boolean; relation: 'terminal' | 'shared_bus'; via: { terminal: string; bus_id: string; bus_name: string; nominal_kv: number | null }[] }[];
+}
+
 export const networkApi = {
   async timeline(params: { analysis: string | null; element?: string; metric: NetworkMetric; start?: number; end?: number; bucket_seconds?: number; grid?: string | null; kv?: number | null; scope?: EvaluationScope }, signal: AbortSignal) {
     const { data } = await api.get<NetworkTimeline & { clock?: SimulationClock }>('/network/timeline', {

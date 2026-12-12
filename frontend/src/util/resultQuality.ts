@@ -58,6 +58,32 @@ export function summariseQuality(rows: readonly QualityRow[]): QualitySummary {
   return summary;
 }
 
+export interface ScenarioConvergence {
+  converged: number;
+  /** Time steps of the case run, including those the study period expects but the run has no row for. */
+  expected: number;
+  missing: number;
+  /** 0–100, rounded down to one decimal: 100 only when every step converged. */
+  percent: number;
+  /** Share of the reference run, only when it is worse than the case run. */
+  reference: number | null;
+}
+
+const runShare = (quality: RunQuality | null | undefined) => {
+  if (!quality || quality.converged === null) return null;
+  const missing = quality.missing_steps ?? 0;
+  const expected = quality.steps + missing;
+  return expected ? { converged: quality.converged, expected, missing, percent: Math.floor((quality.converged * 1000) / expected) / 10 } : null;
+};
+
+/** How much of the study period the load flow of a scenario solved; null when the run does not record it. */
+export function scenarioConvergence(quality: ScenarioLike['quality']): ScenarioConvergence | null {
+  const run = runShare(quality?.OUTAGE);
+  if (!run) return null;
+  const reference = runShare(quality?.REF)?.percent;
+  return { ...run, reference: reference !== undefined && reference < run.percent ? reference : null };
+}
+
 /** "hours" for an hourly run, otherwise "time steps (15 min)". */
 export function stepUnit(stepSeconds: number | null | undefined): string {
   if (stepSeconds === 3600) return 'hours';

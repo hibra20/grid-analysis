@@ -151,8 +151,8 @@ Results in kV are judged against the limits stored with them; without limits no 
 
 ## LODF
 
-The dashboard shows line outage distribution factors (|LODF|, notable from 0.3) when the table `pf_lodf` holds
-them, and the reason per scenario from `pf_lodf_undefined`. The current PowerFactory workflow calculates no LODF,
+The dashboard shows line outage distribution factors (|LODF|, notable from 0.3) when the table `lodf` holds
+them, and the reason per scenario from `lodf_undefined`. The current PowerFactory workflow calculates no LODF,
 so both tables stay empty and the LODF parts of the dashboard show "not calculated".
 
 ## Large databases

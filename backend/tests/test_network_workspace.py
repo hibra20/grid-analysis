@@ -27,7 +27,7 @@ def store(ieee39_example, tmp_path):
 def context(store):
     timeline = network.timeline(store)
     first = timeline['scenarios'][0]['id']
-    plant = store.db.execute("SELECT element_id FROM gl_elements WHERE class_name='ElmSym' LIMIT 1").fetchone()[0]
+    plant = store.db.execute("SELECT element_id FROM elements WHERE class_name='ElmSym' LIMIT 1").fetchone()[0]
     t = timeline['times'][0]
     return timeline['analysis'], first, plant, t - t % 3600
 
@@ -81,7 +81,7 @@ def test_exact_hour_asset_and_generators_are_kept_separate_from_redispatch(store
 @pytest.mark.parametrize('class_name,expected', [('ElmLne', {'loading', 'active_power', 'reactive_power', 'current'}), ('ElmTerm', {'voltage'}), ('ElmSym', {'active_power', 'reactive_power', 'current'})])
 def test_hover_all_metrics_across_scenarios_are_exact_samples_with_units(store, class_name, expected):
     analysis, _scenario, _plant, t = context(store)
-    element = store.db.execute('SELECT element_id FROM gl_elements WHERE assessment_id=? AND class_name=? LIMIT 1', (analysis, class_name)).fetchone()[0]
+    element = store.db.execute('SELECT element_id FROM elements WHERE assessment_id=? AND class_name=? LIMIT 1', (analysis, class_name)).fetchone()[0]
     result = network.equipment_at_time(store, analysis, t, element)
     assert len(result['scenarios']) == 6
     for row in result['scenarios']:
@@ -104,7 +104,7 @@ def test_hover_redispatch_is_for_selected_generator_and_hour_and_outage_state_is
     own = next(s for s in result['scenarios'] if s['id']==scenario)
     assert not own['has_time'] and own['redispatch'] == {'energy_mwh': -25.5, 'price_eur_per_mwh': 42.75, 'cost_eur': -1090.125}
     assert all(s['redispatch'] is None for s in result['scenarios'] if s['id']!=scenario)
-    line = store.db.execute("SELECT element_id FROM gl_elements WHERE assessment_id=? AND name='Line 02 - 03'", (analysis,)).fetchone()[0]
+    line = store.db.execute("SELECT element_id FROM elements WHERE assessment_id=? AND name='Line 02 - 03'", (analysis,)).fetchone()[0]
     branch = network.equipment_at_time(store, analysis, t, line)
     assert next(s for s in branch['scenarios'] if s['id']==scenario)['outaged']
     assert all(s['redispatch'] is None for s in branch['scenarios'])
@@ -119,14 +119,14 @@ def test_hourly_costs_preserve_sign_zero_missing_values_and_latest_revision(stor
     assert row['cost_eur'] == -200.3125 and row['price_eur_per_mwh'] == 80.125
     assert first['hour_start'] == t
     assert any(p['cost_eur'] is None for p in first['plants'])
-    stored = store.db.execute('SELECT cost_eur FROM rd_hours').fetchone()[0]
+    stored = store.db.execute('SELECT cost_eur FROM redispatch_hours').fetchone()[0]
     assert Decimal(stored) == Decimal('-200.3125')
     redispatch.import_csv(store, analysis, 'second.csv', 'delivered', delivery(scenario,plant,t,'0','80.125'))
     second = network.at_time(store, analysis, t, plant)
     own = next(s for s in second['scenarios'] if s['id']==scenario)
     assert own['redispatch']['cost_eur'] == 0
     assert second['delivery']['quantity_kind'] == 'delivered'
-    assert store.db.execute('SELECT COUNT(*) FROM rd_imports').fetchone()[0] == 2
+    assert store.db.execute('SELECT COUNT(*) FROM redispatch_imports').fetchone()[0] == 2
     assert network.at_time(store, analysis, t+3600, plant)['scenarios'][0]['redispatch'] is None
     heatmap = network.timeline(store, analysis, metric='redispatch')
     assert heatmap['scenarios'][0]['cells'] == [{'t': t, 'value': 0.0}]
@@ -145,8 +145,8 @@ def test_invalid_deliveries_are_atomic_and_do_not_guess_mappings(store, problem)
     if problem == 'no-zone': text = text.replace('+00:00','')
     with pytest.raises(ValueError):
         redispatch.import_csv(store,analysis,'invalid.csv','delivered',text)
-    assert store.db.execute('SELECT COUNT(*) FROM rd_imports').fetchone()[0] == 0
-    assert store.db.execute('SELECT COUNT(*) FROM rd_hours').fetchone()[0] == 0
+    assert store.db.execute('SELECT COUNT(*) FROM redispatch_imports').fetchone()[0] == 0
+    assert store.db.execute('SELECT COUNT(*) FROM redispatch_hours').fetchone()[0] == 0
 
 
 def test_large_decimal_products_keep_every_supplied_digit_and_cost_only_hours_are_navigable(store):
@@ -154,7 +154,7 @@ def test_large_decimal_products_keep_every_supplied_digit_and_cost_only_hours_ar
     energy, price = '999999999999.123456789', '-999999999999.987654321'
     outside = t - 10*86400
     redispatch.import_csv(store,analysis,'exact.csv','delivered',delivery(scenario,plant,outside,energy,price))
-    stored = store.db.execute('SELECT cost_eur FROM rd_hours').fetchone()[0]
+    stored = store.db.execute('SELECT cost_eur FROM redispatch_hours').fetchone()[0]
     assert stored == '-999999999999111111110000.010821521112635269'
     timeline = network.timeline(store)
     assert outside in timeline['times']
@@ -194,7 +194,7 @@ def test_archive_roundtrip_keeps_external_delivery_revision_and_exact_costs(stor
     restored=ScenarioStore(target)
     try:
         assert restored.db.execute('PRAGMA user_version').fetchone()[0]==LAYOUT_VERSION
-        for table in ('rd_imports','rd_hours','rd_reference_hours'):
+        for table in ('redispatch_imports','redispatch_hours','redispatch_reference_hours'):
             assert [tuple(r) for r in restored.db.execute('SELECT * FROM '+table)]==[tuple(r) for r in store.db.execute('SELECT * FROM '+table)]
     finally:
         restored.close()
@@ -203,15 +203,15 @@ def test_archive_roundtrip_keeps_external_delivery_revision_and_exact_costs(stor
 def test_legacy_database_exports_read_only_without_redispatch_tables(store,tmp_path):
     from app.archive.parquet import export_analysis, import_analysis
     analysis, _scenario, _plant, _t = context(store)
-    store.db.executescript('DROP TABLE rd_hours; DROP TABLE rd_imports; PRAGMA user_version=17;')
+    store.db.executescript('DROP TABLE redispatch_hours; DROP TABLE redispatch_imports; PRAGMA user_version=17;')
     archive = export_analysis(store.path, analysis, tmp_path/'legacy-archive')
     assert store.db.execute('PRAGMA user_version').fetchone()[0] == 17
-    assert not store.db.execute("SELECT 1 FROM sqlite_master WHERE name='rd_hours'").fetchone()
+    assert not store.db.execute("SELECT 1 FROM sqlite_master WHERE name='redispatch_hours'").fetchone()
     target=tmp_path/'legacy-restore.sqlite3'
     import_analysis(archive,target)
     restored=ScenarioStore(target)
     try:
-        assert restored.db.execute('SELECT COUNT(*) FROM rd_hours').fetchone()[0]==0
+        assert restored.db.execute('SELECT COUNT(*) FROM redispatch_hours').fetchone()[0]==0
         assert network.timeline(restored)['analysis']==analysis
     finally:
         restored.close()
@@ -268,10 +268,10 @@ def test_reference_ids_must_identify_the_linked_run_when_scenarios_have_differen
     analysis, first, plant, t = context(store)
     second = next(s for s in redispatch.reference_runs(store.db, analysis) if s != first)
     with store.db:
-        store.db.execute("DELETE FROM pf_scenario_runs WHERE scenario_id=? AND kind='REF'", (second,))
+        store.db.execute("DELETE FROM scenario_runs WHERE scenario_id=? AND kind='REF'", (second,))
         # Use another scenario's outage run to represent a distinct, stored reference in this fixture.
         other = timepoint._scenario(store, first)[1]['OUTAGE']
-        store.db.execute("INSERT INTO pf_scenario_runs VALUES(?,?,'REF')", (second, other))
+        store.db.execute("INSERT INTO scenario_runs VALUES(?,?,'REF')", (second, other))
     with pytest.raises(ValueError, match='specific REF'):
         redispatch.import_csv(store, analysis, 'ambiguous.csv', 'planned', delivery('REF', plant, t))
     source = delivery(second, plant, t) + delivery('REF:' + other, plant, t, '1', '10').splitlines()[1]
@@ -311,7 +311,7 @@ def test_redispatch_comparison_scope_counts_only_generators_inside_it(store, mon
     from app.main import app
 
     analysis, scenario, _, t = context(store)
-    plants = store.db.execute("SELECT element_id,grid,nominal_kv FROM gl_elements WHERE assessment_id=? "
+    plants = store.db.execute("SELECT element_id,grid,nominal_kv FROM elements WHERE assessment_id=? "
                               "AND class_name='ElmSym' ORDER BY element_id", (analysis,)).fetchall()
     inside, outside = plants[0], next(p for p in plants if p['nominal_kv'] != plants[0]['nominal_kv'] or p['grid'] != plants[0]['grid'])
     rows = [delivery(scenario, inside['element_id'], t, '1', '100'), delivery('REF', inside['element_id'], t, '1', '40'),

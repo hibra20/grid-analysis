@@ -1,7 +1,7 @@
 """Summaries the bridge prepares while it imports a QDS run, from the values it holds in memory anyway.
 
 - `RunTimes`: per time of the run the highest branch loading and branches above their limit, the lowest and highest
-  node voltage and nodes outside their band (pf_run_times).
+  node voltage and nodes outside their band (run_times).
 - `RunStats`: per element the figures the evaluation summary of a scenario reads (across._scenario_cells): exactly
   what across._loading_stats, _voltage_range and _hours_outside return on the stored values, for the outage windows
   of every scenario the run belongs to. across.prepare_cells then summarises a scenario without reading its runs
@@ -69,7 +69,7 @@ def _repeat_each(pa, values, rows, kind):
 
 class RunTimes:
     """Per time of one QDS run: highest branch loading, branches above their limit, lowest and highest node voltage,
-    nodes outside their band (pf_run_times). Same figures as the per-time SQL of app/simulation/timepoint.py."""
+    nodes outside their band (run_times). Same figures as the per-time SQL of app/simulation/timepoint.py."""
 
     def __init__(self, rows):
         self.pa, self.pc = _arrow()
@@ -134,7 +134,7 @@ class RunTimes:
                 listed(self.voltage_max, none), listed(self.voltage_outside, zero))
 
     def store(self, db, run_id, timestamps):
-        db.executemany("INSERT INTO pf_run_times VALUES(?,?,?,?,?,?,?)",
+        db.executemany("INSERT INTO run_times VALUES(?,?,?,?,?,?,?)",
                        ((run_id, t, *figures) for t, *figures in zip(timestamps, *self.columns())))
 
 
@@ -161,7 +161,7 @@ class RunStats:
         self.keys = list(self.masks)
         self.pending = {LOADING: [], VOLTAGE: []}
         self.ids = {LOADING: [], VOLTAGE: []}
-        self.limited = []  # per voltage series: whether it has a stored band (a pf_element_limits row)
+        self.limited = []  # per voltage series: whether it has a stored band (a element_limits row)
         self.parts = {LOADING: {}, VOLTAGE: {}}
         self.done = {}
 

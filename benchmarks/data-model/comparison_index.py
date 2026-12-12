@@ -1,4 +1,4 @@
-"""The product's n-1 comparison on a copy of a results database, without and with the index gl_columns_element.
+"""The product's n-1 comparison on a copy of a results database, without and with the index result_columns_element.
 
     backend/.venv/bin/python benchmarks/data-model/comparison_index.py <database.sqlite3> --work <new folder>
 
@@ -40,7 +40,7 @@ def child(database, stage, scenarios):
             content, count = hashlib.sha256(), 0
             for scenario in scenarios:
                 assessment, _, case = scenario.rpartition('-')
-                found = dict(store.db.execute("SELECT kind, id FROM gl_results WHERE assessment_id=? AND case_id=? "
+                found = dict(store.db.execute("SELECT kind, id FROM assessment_results WHERE assessment_id=? AND case_id=? "
                                               "AND kind<>'QDS'", (assessment, case)).fetchall())
                 for row in store.db.execute(chart_comparison.N1_COMPARISON_SQL,
                                             (found.get('n-1'), found["(n-1)'"], 'loading')):
@@ -86,9 +86,9 @@ def main():
     if values.is_dir():
         (args.work / values.name).symlink_to(values.resolve(), target_is_directory=True)
     with closing(sqlite3.connect(copy)) as db:
-        db.execute('DROP INDEX IF EXISTS gl_columns_element')
+        db.execute('DROP INDEX IF EXISTS result_columns_element')
         db.commit()
-        scenarios = [row[0] for row in db.execute('SELECT id FROM pf_scenarios ORDER BY id')]
+        scenarios = [row[0] for row in db.execute('SELECT id FROM scenarios ORDER BY id')]
     cases = [(stage, label, chosen) for stage in ('query', 'panels', 'chart')
              for label, chosen in (('one scenario', scenarios[:1]), (f'all {len(scenarios)} scenarios', scenarios))]
     report = {'database': args.database.name, 'measurements': []}

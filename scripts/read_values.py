@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
+from app.simulation.names import current_names
 from app.simulation.values import iter_samples
 
 
@@ -21,6 +22,7 @@ def main():
     parser.add_argument('--format', choices=['csv', 'jsonl'], default='csv')
     args = parser.parse_args()
     with sqlite3.connect(args.database.resolve().as_uri() + '?mode=ro', uri=True) as db:
+        current_names(db)
         db.execute('BEGIN')
         writer = None
         for row in iter_samples(db, run_id=args.run, scenario_id=args.scenario, start=args.start, end=args.end):

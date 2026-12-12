@@ -16,14 +16,14 @@ def chart_store(tmp_path):
     store = ScenarioStore(str(tmp_path / "charts.sqlite3"))
     db = store.db
     db.execute(
-        "INSERT INTO gl_assessments(id,native_run_id,project,study_case,engine_version,created_at,settings,configuration,mode,status) "
+        "INSERT INTO assessments(id,native_run_id,project,study_case,engine_version,created_at,settings,configuration,mode,status) "
         "VALUES('a','native','P','S','1','2026-01-01','{}','{}','test','complete')"
     )
     db.execute(
-        "INSERT INTO pf_jobs(id,kind,payload,status,created_at) VALUES('a-C1','scenario','{}','completed','2026-01-01')"
+        "INSERT INTO calculation_jobs(id,kind,payload,status,created_at) VALUES('a-C1','scenario','{}','completed','2026-01-01')"
     )
     db.execute(
-        "INSERT INTO pf_scenarios VALUES('a-C1','Case 1','P','S','[]','2026-01-01','a')"
+        "INSERT INTO scenarios VALUES('a-C1','Case 1','P','S','[]','2026-01-01','a')"
     )
     for element, name, cls, grid, kv in [
         ("L", "Line", "ElmLne", "A", 110),
@@ -31,7 +31,7 @@ def chart_store(tmp_path):
         ("G", "Generator", "ElmSym", "A", 110),
     ]:
         db.execute(
-            "INSERT INTO gl_elements VALUES(?,?,?,?,?,?,?,NULL)",
+            "INSERT INTO elements VALUES(?,?,?,?,?,?,?,NULL)",
             ("a", element, name, cls, f"{grid}.ElmNet/{name}", grid, kv),
         )
     for role, run, loading in [
@@ -42,9 +42,9 @@ def chart_store(tmp_path):
             "INSERT INTO analysis_runs VALUES(?,?,?,?,?,?)",
             (run, run, "P", "S", "test", "completed"),
         )
-        db.execute("INSERT INTO pf_scenario_runs VALUES(?,?,?)", ("a-C1", run, role))
+        db.execute("INSERT INTO scenario_runs VALUES(?,?,?)", ("a-C1", run, role))
         db.execute(
-            "INSERT INTO gl_results VALUES(?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO assessment_results VALUES(?,?,?,?,?,?,?,?,?,?)",
             (
                 run + "-native",
                 "a",
@@ -88,7 +88,7 @@ def chart_store(tmp_path):
                     )
         for i in range(6):
             db.execute(
-                "INSERT INTO pf_run_times VALUES(?,?,?,?,?,?,?)",
+                "INSERT INTO run_times VALUES(?,?,?,?,?,?,?)",
                 (run, i * 3600, None, 0, None, None, 0),
             )
     db.commit()
@@ -295,12 +295,12 @@ def test_hexagons_preserve_pair_duration_and_null_gaps(chart_store):
 def test_shared_reference_is_not_counted_once_per_scenario(chart_store):
     db = chart_store.db
     db.execute(
-        "INSERT INTO pf_jobs(id,kind,payload,status,created_at) VALUES('a-C2','scenario','{}','completed','2026-01-01')"
+        "INSERT INTO calculation_jobs(id,kind,payload,status,created_at) VALUES('a-C2','scenario','{}','completed','2026-01-01')"
     )
     db.execute(
-        "INSERT INTO pf_scenarios VALUES('a-C2','Case 2','P','S','[]','2026-01-01','a')"
+        "INSERT INTO scenarios VALUES('a-C2','Case 2','P','S','[]','2026-01-01','a')"
     )
-    db.execute("INSERT INTO pf_scenario_runs VALUES('a-C2','r','REF')")
+    db.execute("INSERT INTO scenario_runs VALUES('a-C2','r','REF')")
     db.commit()
     result = calculate(
         chart_store,
@@ -314,7 +314,7 @@ def test_shared_reference_is_not_counted_once_per_scenario(chart_store):
 
 def test_missing_study_interval_does_not_become_a_long_episode(chart_store):
     db = chart_store.db
-    db.execute("DELETE FROM pf_run_times WHERE t IN(7200,10800)")
+    db.execute("DELETE FROM run_times WHERE t IN(7200,10800)")
     db.commit()
     result = query(chart_store, "episodes")["panels"][0]
     assert result["total_events"] == 2
@@ -374,7 +374,7 @@ def test_native_contingencies_use_voltage_limits_and_exact_time_pairs(chart_stor
         ("(n-1)'", "n1", [1.15, None]),
     ]:
         db.execute(
-            "INSERT INTO gl_results VALUES(?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO assessment_results VALUES(?,?,?,?,?,?,?,?,?,?)",
             (
                 identifier,
                 "a",
@@ -389,17 +389,17 @@ def test_native_contingencies_use_voltage_limits_and_exact_time_pairs(chart_stor
             ),
         )
         db.execute(
-            "INSERT INTO gl_columns VALUES(?,0,'B','Bus','A/Bus','ElmTerm','u','voltage','p.u.')",
+            "INSERT INTO result_columns VALUES(?,0,'B','Bus','A/Bus','ElmTerm','u','voltage','p.u.')",
             (identifier,),
         )
         db.execute(
-            "INSERT INTO gl_contingencies VALUES(?,'c','Outage C','c','[]')",
+            "INSERT INTO contingencies VALUES(?,'c','Outage C','c','[]')",
             (identifier,),
         )
         for i, value in enumerate(values):
-            db.execute("INSERT INTO gl_times VALUES(?,?)", (identifier, i * 3600))
+            db.execute("INSERT INTO result_times VALUES(?,?)", (identifier, i * 3600))
             db.execute(
-                "INSERT INTO gl_values VALUES(?,?,?,?,?,?,?)",
+                "INSERT INTO result_values VALUES(?,?,?,?,?,?,?)",
                 (
                     identifier,
                     i * 3600,
@@ -478,9 +478,9 @@ def test_yearly_parquet_statistics_precede_geometry_reduction(chart_store):
     db = chart_store.db
     stamps = [i * 3600 for i in range(8760)]
     for run in ("r", "o"):
-        db.execute("DELETE FROM pf_run_times WHERE run_id=?", (run,))
+        db.execute("DELETE FROM run_times WHERE run_id=?", (run,))
         db.executemany(
-            "INSERT INTO pf_run_times VALUES(?,?,NULL,0,NULL,NULL,0)",
+            "INSERT INTO run_times VALUES(?,?,NULL,0,NULL,NULL,0)",
             [(run, t) for t in stamps],
         )
         writer = ValueWriter(chart_store.path, run)
@@ -496,7 +496,7 @@ def test_yearly_parquet_statistics_precede_geometry_reduction(chart_store):
                 vals[4000] = None
             writer.add(r["id"], stamps, vals)
         db.execute(
-            "INSERT INTO pf_run_values VALUES(?,?,?,?,?,?)", (run, *writer.close())
+            "INSERT INTO run_values VALUES(?,?,?,?,?,?)", (run, *writer.close())
         )
     db.commit()
     sources = [Source(component_id=component_id("o", "L"), metric="L")]
@@ -567,7 +567,7 @@ def test_cost_pareto_separates_hourly_increases_and_savings_before_grouping(
 
 def test_lodf_bars_and_relationship_share_coincident_changes(chart_store):
     db = chart_store.db
-    db.execute("INSERT INTO pf_lodf VALUES('', 'L', .25,NULL,NULL,'2026-01-01')")
+    db.execute("INSERT INTO lodf VALUES('', 'L', .25,NULL,NULL,'2026-01-01')")
     db.commit()
     bars = query(chart_store, "lodf", mode="bars")["panels"][0]["rows"][0]
     relationship = query(chart_store, "lodf")["panels"][0]["rows"][0]
@@ -637,7 +637,7 @@ def test_generator_equipment_and_power_metrics_are_selectable(chart_store, monke
 
 
 def test_redispatch_series_without_selection_keeps_only_the_largest_plants(chart_store):
-    chart_store.db.execute("INSERT INTO gl_elements VALUES('a','G2','Small','ElmGenstat','A.ElmNet/Small','A',110,NULL)")
+    chart_store.db.execute("INSERT INTO elements VALUES('a','G2','Small','ElmGenstat','A.ElmNet/Small','A',110,NULL)")
     chart_store.db.commit()
     csv = "scenario_id,element_id,start_utc,end_utc,energy_mwh,price_eur_per_mwh\n"
     csv += "a-C1,G,1970-01-01T00:00:00Z,1970-01-01T01:00:00Z,20,2\n"

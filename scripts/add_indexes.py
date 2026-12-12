@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
 from app.simulation import gridlens_store, imports
+from app.simulation.names import file_name
 
 
 def main(argv=None):
@@ -31,8 +32,9 @@ def main(argv=None):
         if not path.is_file():
             raise sqlite3.OperationalError('no such file')
         with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
-            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gl_columns'").fetchone() is None:
-                raise sqlite3.OperationalError('the table gl_columns is missing')
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                          (file_name(db, 'result_columns'),)).fetchone() is None:
+                raise sqlite3.OperationalError('the table result_columns is missing')
             missing = gridlens_store.missing_indexes(db)
     except sqlite3.DatabaseError as error:
         print(f'Not a results database: {path} ({error})')

@@ -283,3 +283,30 @@ and cache states differ from subsequent single-scenario hour changes in the brow
 ## Hourly map API
 
 `GET /api/simulation/maps/{name}/values?scenario=…&t=…` returns the full columns, including scenario values (`v`) and reference values (`r`), in match order. The dashboard sends `display=true` to request scenario values, outage indices and a layout token. The first such response includes metric (`m`) and limit (`lo`, `up`) columns. Subsequent requests can send the last token as `known_layout`. The server omits those three columns only when it confirms the same layout. A new token comes with a complete set of columns and replaces the client's previous layout.
+
+## Available plot measurements and native neighbors
+
+Map plot windows first read `/network/equipment-availability` for the chosen element. Scenario and metric
+choices include only recorded finite OUTAGE values; explicit zero stays selectable, REF-only values do not
+invent an OUTAGE series. `/network/equipment-clock` supplies its exact distinct timestamps. A regular clock
+may use `{start,step,count}`; irregular gaps remain explicit. Day and time dropdowns contain only those
+recorded samples, not arbitrary future dates or unrecorded intermediate instants. A wholly stale initial range
+opens the actual full course. The applied bounds are inclusive recorded timestamps. More than one million
+valid timestamps produce an explicit size error rather than a silently sampled date list.
+
+Clicking monitored equipment opens **Elektrisch angeschlossen**. The list is based only on native terminal
+references in `element_terminals` (layout 25), including per-side bus names and voltages. A bus lists the
+recorded attached devices; a branch lists its buses and the imported devices sharing those buses. Neighbors
+can be selected and focused on the map. Referenced buses outside monitoring are shown but cannot be requested
+as measured equipment. This is the imported structural connection model, not switch status or proof that a
+branch is energized. Names, grid membership and SVG proximity never create electrical connections.
+
+The PowerFactory script does not record these references, so a calculated file shows that no connections are
+stored. Files and archives that contain them are read as before. Each side of an ElmTr2 or ElmTr3 takes the
+voltage-level colour of the busbar its lead is drawn to; where the drawing does not show the sides, distinct
+winding colours of the SVG are kept, otherwise the element's `nominal_kv` applies. Heatmap backgrounds remain
+separate from the winding strokes.
+
+`benchmarks/production/equipment-measurements-ui-flow.js` checks the combined flow using an isolated IEEE39
+fixture with explicit terminal references, two-coloured windings and one sparse-clock UI fixture. Native
+PowerFactory acceptance on Windows remains necessary.

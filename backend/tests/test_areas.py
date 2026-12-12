@@ -30,7 +30,7 @@ def test_recorded_power_makes_balance_and_flows_possible(store):
     assert able["balance"] and able["flows"] and able["missing"] == []
     assert able["recorded"] == {"loads": len(ieee39.LOADS), "sources": len(ieee39.GENERATORS),
                                 "branches": len(ieee39.LINES) + len(ieee39.TRANSFORMERS)}
-    ties = store.db.execute("SELECT COUNT(*) FROM gl_branch_ends WHERE from_grid != to_grid").fetchone()[0]
+    ties = store.db.execute("SELECT COUNT(*) FROM branch_ends WHERE from_grid != to_grid").fetchone()[0]
     assert ties > 0  # branches between two areas, read from their terminals at import
 
 

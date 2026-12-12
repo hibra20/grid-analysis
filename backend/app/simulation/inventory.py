@@ -18,25 +18,25 @@ def contents(store):
         for item in analyses:
             item['cases'] = []
             item['results'] = {kind: {} for kind in KINDS}
-        for row in db.execute('SELECT assessment_id,case_id,name,status,reason FROM gl_cases ORDER BY rowid'):
+        for row in db.execute('SELECT assessment_id,case_id,name,status,reason FROM cases ORDER BY rowid'):
             owner = by_id.get(row['assessment_id'])
             if owner is not None:
                 owner['cases'].append({key: row[key] for key in ('case_id', 'name', 'status', 'reason')})
         missing_definitions = {identifier for identifier, item in by_id.items() if not item['cases']}
-        for row in db.execute('SELECT id,analysis_id,name FROM pf_scenarios ORDER BY rowid'):
+        for row in db.execute('SELECT id,analysis_id,name FROM scenarios ORDER BY rowid'):
             owner_id = row['analysis_id'] or across.UNASSIGNED
             if owner_id in missing_definitions:
                 by_id[owner_id]['cases'].append({'case_id': row['id'], 'name': row['name'], 'status': 'imported', 'reason': ''})
-        for row in db.execute('SELECT assessment_id,kind,status,COUNT(*) AS n FROM gl_results GROUP BY assessment_id,kind,status'):
+        for row in db.execute('SELECT assessment_id,kind,status,COUNT(*) AS n FROM assessment_results GROUP BY assessment_id,kind,status'):
             owner = by_id.get(row['assessment_id'])
             if owner is not None:
                 owner['results'].setdefault(row['kind'], {})[row['status']] = row['n']
-        # Earlier files may link QDS runs to scenarios without native gl_results metadata.
+        # Earlier files may link QDS runs to scenarios without native assessment_results metadata.
         # Count each such run once per calculation, using run headers only.
         for row in db.execute(
-            "SELECT DISTINCT COALESCE(s.analysis_id,?) AS owner,a.id,a.status FROM pf_scenarios s "
-            "JOIN pf_scenario_runs r ON r.scenario_id=s.id JOIN analysis_runs a ON a.id=r.run_id "
-            "WHERE NOT EXISTS (SELECT 1 FROM gl_results g WHERE g.assessment_id=s.analysis_id AND g.analysis_run_id=a.id)",
+            "SELECT DISTINCT COALESCE(s.analysis_id,?) AS owner,a.id,a.status FROM scenarios s "
+            "JOIN scenario_runs r ON r.scenario_id=s.id JOIN analysis_runs a ON a.id=r.run_id "
+            "WHERE NOT EXISTS (SELECT 1 FROM assessment_results g WHERE g.assessment_id=s.analysis_id AND g.analysis_run_id=a.id)",
             (across.UNASSIGNED,)):
             owner = by_id.get(row['owner'])
             if owner is not None:

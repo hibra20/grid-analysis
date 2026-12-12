@@ -25,7 +25,7 @@ def test_prepared_statistics_equal_sql(tmp_path, monkeypatch, timestamps):
                     for j in range(len(timestamps))]
             db.execute('INSERT INTO analysis_elements VALUES(?,?,?,?,?,?)', ('r', name, name, '', category, ''))
             if lower is not None or upper is not None:
-                db.execute('INSERT INTO pf_element_limits VALUES(?,?,?,?,?)', ('r', name, metric, lower, upper))
+                db.execute('INSERT INTO element_limits VALUES(?,?,?,?,?)', ('r', name, metric, lower, upper))
             series = db.execute('INSERT INTO analysis_series(run_id,metric_id,element_id) VALUES(?,?,?)',
                                 ('r', metric, name)).lastrowid
             db.executemany('INSERT INTO analysis_values VALUES(?,?,?)', [(series, t, v) for t, v in zip(timestamps, vals)])

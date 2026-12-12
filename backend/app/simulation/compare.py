@@ -32,7 +32,7 @@ FACTS = (
 def _analysis(db, analysis_id):
     if analysis_id == across.UNASSIGNED:
         return {"id": across.UNASSIGNED, "settings": "{}", "status": "unknown"}
-    row = db.execute("SELECT * FROM gl_assessments WHERE id=?", (analysis_id,)).fetchone()
+    row = db.execute("SELECT * FROM assessments WHERE id=?", (analysis_id,)).fetchone()
     if row is None:
         return None
     found = dict(row)
@@ -84,7 +84,7 @@ def _element_keys(db, analysis_id):
     if analysis_id == across.UNASSIGNED:
         return {}
     return {r[0]: r[1:] for r in db.execute(
-        "SELECT element_id, class_name, grid, name FROM gl_elements WHERE assessment_id=?", (analysis_id,))}
+        "SELECT element_id, class_name, grid, name FROM elements WHERE assessment_id=?", (analysis_id,))}
 
 
 def _scenario_summary(store, row):
@@ -94,14 +94,14 @@ def _scenario_summary(store, row):
         return None
     found = store.db.execute(
         "SELECT MAX(loading_max), MAX(loading_over), SUM(loading_over > 0), MIN(voltage_min), MAX(voltage_max), "
-        "MAX(voltage_outside), COUNT(*) FROM pf_run_times WHERE run_id=?", (runs["OUTAGE"],)).fetchone()
-    if not found[6]:  # imported before pf_run_times existed
+        "MAX(voltage_outside), COUNT(*) FROM run_times WHERE run_id=?", (runs["OUTAGE"],)).fetchone()
+    if not found[6]:  # imported before run_times existed
         rows = list(timepoint.run_times(store, runs["OUTAGE"])["rows"].values())
         pick = lambda k, f: f((r[k] for r in rows if r[k] is not None), default=None)
         found = (pick(0, max), pick(1, max), sum(1 for r in rows if (r[1] or 0) > 0), pick(2, min), pick(3, max),
                  pick(4, max), len(rows))
     statuses = [r[0] for r in store.db.execute(
-        "SELECT COALESCE(n.status, a.status) FROM analysis_runs a LEFT JOIN pf_run_notes n ON n.run_id = a.id "
+        "SELECT COALESCE(n.status, a.status) FROM analysis_runs a LEFT JOIN run_notes n ON n.run_id = a.id "
         "WHERE a.id IN (?, ?)", (runs.get("REF"), runs["OUTAGE"]))]
     _ids, _chosen, windows, equipment = across._outage_context(store, row)
     return {
@@ -252,7 +252,7 @@ def compare_scenarios(store, a, b, metric="loading", limit=200, offset=0, grid=N
     None when a scenario is unknown or has no runs.
     """
     db = store.db
-    rows = {s: db.execute("SELECT * FROM pf_scenarios WHERE id=?", (s,)).fetchone() for s in (a, b)}
+    rows = {s: db.execute("SELECT * FROM scenarios WHERE id=?", (s,)).fetchone() for s in (a, b)}
     if any(r is None for r in rows.values()):
         return None
 

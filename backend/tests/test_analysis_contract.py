@@ -61,7 +61,7 @@ def test_every_import_is_its_own_analysis_and_never_mixed_with_another(tmp_path,
         # The runs offered for charts belong to the chosen analysis only.
         runs = across.current_run_ids(store.db, first)
         owners = {row[0] for row in store.db.execute(
-            'SELECT DISTINCT assessment_id FROM gl_results WHERE analysis_run_id IN ({})'.format(','.join('?' * len(runs))), tuple(runs))}
+            'SELECT DISTINCT assessment_id FROM assessment_results WHERE analysis_run_id IN ({})'.format(','.join('?' * len(runs))), tuple(runs))}
         assert owners == {first}
     finally:
         store.close()
@@ -100,9 +100,9 @@ def test_master_data_keeps_the_internal_key_and_the_nominal_voltage_and_no_inven
     outcome = large_dataset.build(path, branches=10, cases=1, contingencies=3, window=12)
     store = ScenarioStore(str(path))
     try:
-        rows = store.db.execute('SELECT * FROM gl_elements WHERE assessment_id=?', (outcome['assessment_id'],)).fetchall()
+        rows = store.db.execute('SELECT * FROM elements WHERE assessment_id=?', (outcome['assessment_id'],)).fetchall()
         assert len(rows) == 20  # 10 branches + 10 busbars
-        project = json.loads(store.db.execute('SELECT payload FROM pf_catalog').fetchone()[0])['project_path']
+        project = json.loads(store.db.execute('SELECT payload FROM study_catalog').fetchone()[0])['project_path']
         for row in rows:
             assert row['element_id'] == hashlib.sha256((project + '|' + row['path']).encode()).hexdigest()
             assert row['mrid'] is None  # no verified source for the CGMES mRID yet: nothing is guessed
@@ -124,11 +124,11 @@ def test_every_state_the_api_reports_is_in_the_catalogue(tmp_path, client):
     catalogue = states.catalogue()
     store = ScenarioStore(str(path))
     try:
-        seen = {row[0] for row in store.db.execute('SELECT DISTINCT state FROM gl_values')}
+        seen = {row[0] for row in store.db.execute('SELECT DISTINCT state FROM result_values')}
         assert seen <= set(catalogue['cell'])
-        assert {row[0] for row in store.db.execute('SELECT DISTINCT status FROM gl_results')} <= set(catalogue['result'])
-        assert {row[0] for row in store.db.execute('SELECT DISTINCT status FROM gl_cases')} <= set(catalogue['case'])
-        assert {row[0] for row in store.db.execute('SELECT status FROM gl_assessments')} <= set(catalogue['analysis'])
+        assert {row[0] for row in store.db.execute('SELECT DISTINCT status FROM assessment_results')} <= set(catalogue['result'])
+        assert {row[0] for row in store.db.execute('SELECT DISTINCT status FROM cases')} <= set(catalogue['case'])
+        assert {row[0] for row in store.db.execute('SELECT status FROM assessments')} <= set(catalogue['analysis'])
         n1 = next(r for r in raw.assessment(store.db, outcome['assessment_id'])['results'] if r['kind'] == 'n-1')
         contingency = raw.contingencies(store.db, n1['id'])[0]['id']
         assert {p['state'] for p in raw.series(store.db, n1['id'], 0, contingency)} <= set(catalogue['cell'])
@@ -161,7 +161,7 @@ def test_the_time_axis_stays_unique_and_evenly_spaced_across_the_change_to_summe
                 # main.py starts the run at the first outage, on a step grid that begins at its local midnight.
                 assert stamps[0] == outage.starttime
                 assert all(b - a == 900 for a, b in zip(stamps, stamps[1:]))  # no doubled or missing quarter hour
-            catalog = json.loads(store.db.execute('SELECT payload FROM pf_catalog').fetchone()[0])
+            catalog = json.loads(store.db.execute('SELECT payload FROM study_catalog').fetchone()[0])
             assert (catalog['outages'][0]['start'], catalog['outages'][0]['end']) == (outage.starttime, outage.endtime)
         finally:
             store.close()
@@ -176,11 +176,11 @@ def test_a_historical_layout_is_read_without_migration_and_upgraded_only_on_writ
     # Make it a layout-9 file again: no analysis on the scenarios, no import facts, no master data.
     db = ScenarioStore(str(path)).db
     db.executescript('''
-        DROP VIEW v_scenarios; DROP INDEX pf_scenarios_analysis;
-        ALTER TABLE pf_scenarios DROP COLUMN analysis_id;
-        ALTER TABLE gl_assessments DROP COLUMN status; ALTER TABLE gl_assessments DROP COLUMN calculation_types;
-        ALTER TABLE gl_assessments DROP COLUMN period_start; ALTER TABLE gl_assessments DROP COLUMN period_end;
-        DROP TABLE gl_element_assets; DROP TABLE gl_assets; DROP TABLE gl_elements;
+        DROP VIEW v_scenarios; DROP INDEX scenarios_analysis;
+        ALTER TABLE scenarios DROP COLUMN analysis_id;
+        ALTER TABLE assessments DROP COLUMN status; ALTER TABLE assessments DROP COLUMN calculation_types;
+        ALTER TABLE assessments DROP COLUMN period_start; ALTER TABLE assessments DROP COLUMN period_end;
+        DROP TABLE element_assets; DROP TABLE assets; DROP TABLE elements;
         PRAGMA user_version = 9;
     ''')
     db.close()
@@ -188,15 +188,15 @@ def test_a_historical_layout_is_read_without_migration_and_upgraded_only_on_writ
     store = ScenarioStore(str(path))
     try:
         assert store.db.execute('PRAGMA user_version').fetchone()[0] == 9
-        assert {row[0] for row in store.db.execute('SELECT DISTINCT analysis_id FROM pf_scenarios')} == {first, second}
+        assert {row[0] for row in store.db.execute('SELECT DISTINCT analysis_id FROM scenarios')} == {first, second}
         listed = {a['id']: a for a in across.analyses(store.db)}
         assert listed[first]['status'] == 'complete' and listed[first]['calculation_types'] == ['(n-1)\'', 'QDS', 'n-1']
         assert listed[first]['period_start'] is not None
         assert len(across.scenario_index(store, first)['scenarios']) == 2
-        assert store.db.execute('SELECT COUNT(*) FROM gl_elements').fetchone()[0] == 0  # not invented afterwards
+        assert store.db.execute('SELECT COUNT(*) FROM elements').fetchone()[0] == 0  # not invented afterwards
         assert path.read_bytes() == before
         store.ensure_current_layout()
         assert store.db.execute('PRAGMA user_version').fetchone()[0] == LAYOUT_VERSION
-        assert store.db.execute("SELECT 1 FROM sqlite_master WHERE name='gl_elements'").fetchone()
+        assert store.db.execute("SELECT 1 FROM sqlite_master WHERE name='elements'").fetchone()
     finally:
         store.close()

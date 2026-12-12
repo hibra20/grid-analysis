@@ -1,3 +1,4 @@
+import EquipmentConnections from './EquipmentConnections';
 import { useEffect, useMemo, useState } from 'react';
 import { networkApi, type EquipmentHour, type EquipmentMetric } from '../../api/network';
 import './mapEquipmentHover.css';
@@ -8,8 +9,8 @@ const time = (t:number) => new Date(t*1000).toLocaleString('de-DE',{timeZone:'UT
 const label = (metric:EquipmentMetric) => ({loading:'Auslastung',voltage:'Spannung',active_power:'Wirkleistung',reactive_power:'Blindleistung',current:'Strom',apparent_power:'Scheinleistung'}[metric.id]??metric.name);
 
 /** One debounced request per equipment/time; pointer motion never refetches the table. */
-export default function MapEquipmentHover({analysis,t,elementId,name,scenarioId,revision,onTiming}: {
-  analysis:string|null; t:number; elementId:string; name:string; scenarioId:string; revision:string; onTiming?:(ms:number)=>void;
+export default function MapEquipmentHover({analysis,t,elementId,name,scenarioId,revision,onTiming,showConnections=false,onPickRelated}: {
+  analysis:string|null; t:number; elementId:string; name:string; scenarioId:string; revision:string; onTiming?:(ms:number)=>void; showConnections?:boolean; onPickRelated?:(id:string)=>void;
 }) {
   const [result,setResult]=useState<{key:string;data:EquipmentHour}|null>(null);
   const [error,setError]=useState('');
@@ -67,5 +68,6 @@ export default function MapEquipmentHover({analysis,t,elementId,name,scenarioId,
         {plant&&<> Redispatch: {time(data.hour_start)}–{new Date((data.hour_start+3600)*1000).toLocaleTimeString('de-DE',{timeZone:'UTC',hour:'2-digit',minute:'2-digit'})} UTC.</>}
         <span>Maus hierher bewegen zum Lesen und Scrollen · Klick auf das Betriebsmittel wählt es aus.</span></footer>
     </>}
+    {showConnections && onPickRelated && <EquipmentConnections analysis={analysis} elementId={elementId} revision={revision} onPick={onPickRelated} compact />}
   </>;
 }

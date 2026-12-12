@@ -34,29 +34,29 @@ import pyarrow.parquet as pq
 BATCH = 50_000                      # rows per executemany call, as the import uses
 LIMIT_S = 60                        # a SQLite query that takes longer is stopped and reported as such
 STATES = ['value', 'not_recorded', 'missing_row', 'missing_column', 'invalid', 'read_error', 'invalid_or_missing']
-FACT_TABLES = ('gl_values', 'gl_pairs', 'gl_time_columns', 'gl_times', 'gl_n1_hourly')
-ALL_TABLES = (*FACT_TABLES, 'gl_columns', 'gl_contingencies', 'gl_n1_columns', 'gl_n1_pairs')
+FACT_TABLES = ('result_values', 'result_pairs', 'result_time_columns', 'result_times', 'n1_hourly')
+ALL_TABLES = (*FACT_TABLES, 'result_columns', 'contingencies', 'n1_columns', 'n1_pairs')
 
 INTEGER_SCHEMA = '''
-CREATE TABLE gl_values (r INTEGER, c INTEGER, col INTEGER, t INTEGER, value REAL, code INTEGER, state INTEGER NOT NULL,
+CREATE TABLE result_values (r INTEGER, c INTEGER, col INTEGER, t INTEGER, value REAL, code INTEGER, state INTEGER NOT NULL,
   PRIMARY KEY(r,c,col,t)) WITHOUT ROWID;
-CREATE TABLE gl_pairs (r INTEGER, t INTEGER, c INTEGER, PRIMARY KEY(r,c,t)) WITHOUT ROWID;
-CREATE TABLE gl_time_columns (r INTEGER, t INTEGER, col INTEGER, PRIMARY KEY(r,t,col)) WITHOUT ROWID;
-CREATE TABLE gl_times (r INTEGER, t INTEGER, PRIMARY KEY(r,t)) WITHOUT ROWID;
-CREATE TABLE gl_n1_hourly (r INTEGER, col INTEGER, t INTEGER, low REAL, low_c INTEGER, high REAL, high_c INTEGER,
+CREATE TABLE result_pairs (r INTEGER, t INTEGER, c INTEGER, PRIMARY KEY(r,c,t)) WITHOUT ROWID;
+CREATE TABLE result_time_columns (r INTEGER, t INTEGER, col INTEGER, PRIMARY KEY(r,t,col)) WITHOUT ROWID;
+CREATE TABLE result_times (r INTEGER, t INTEGER, PRIMARY KEY(r,t)) WITHOUT ROWID;
+CREATE TABLE n1_hourly (r INTEGER, col INTEGER, t INTEGER, low REAL, low_c INTEGER, high REAL, high_c INTEGER,
   violations INTEGER NOT NULL, PRIMARY KEY(r,col,t)) WITHOUT ROWID;
 '''
 DIMENSIONS = '''
-CREATE TABLE gl_columns (r INTEGER, col INTEGER, element INTEGER NOT NULL, element_id TEXT, name TEXT, path TEXT,
+CREATE TABLE result_columns (r INTEGER, col INTEGER, element INTEGER NOT NULL, element_id TEXT, name TEXT, path TEXT,
   class_name TEXT, variable TEXT, side TEXT, metric TEXT, unit TEXT, PRIMARY KEY(r,col));
-CREATE INDEX gl_columns_element ON gl_columns(r, element, metric);
-CREATE TABLE gl_contingencies (r INTEGER, c INTEGER, id TEXT, name TEXT, path TEXT, equipment TEXT, PRIMARY KEY(r,c));
-CREATE TABLE gl_n1_columns (r INTEGER, col INTEGER, metric TEXT NOT NULL, low REAL, low_t INTEGER, low_c INTEGER,
+CREATE INDEX result_columns_element ON result_columns(r, element, metric);
+CREATE TABLE contingencies (r INTEGER, c INTEGER, id TEXT, name TEXT, path TEXT, equipment TEXT, PRIMARY KEY(r,c));
+CREATE TABLE n1_columns (r INTEGER, col INTEGER, metric TEXT NOT NULL, low REAL, low_t INTEGER, low_c INTEGER,
   high REAL, high_t INTEGER, high_c INTEGER, lower REAL, upper REAL, severity REAL, violation_times INTEGER NOT NULL,
   violations INTEGER NOT NULL, PRIMARY KEY(r,col));
-CREATE TABLE gl_n1_pairs (r INTEGER, c INTEGER, col INTEGER, post REAL NOT NULL, t INTEGER NOT NULL,
+CREATE TABLE n1_pairs (r INTEGER, c INTEGER, col INTEGER, post REAL NOT NULL, t INTEGER NOT NULL,
   over_n INTEGER NOT NULL, upper REAL, PRIMARY KEY(r,c,col)) WITHOUT ROWID;
-CREATE INDEX gl_n1_pairs_rank ON gl_n1_pairs(r, post DESC, over_n DESC);
+CREATE INDEX n1_pairs_rank ON n1_pairs(r, post DESC, over_n DESC);
 '''
 
 
@@ -68,13 +68,13 @@ class Source:
     def __init__(self, path):
         db = sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)
         self.path = path
-        self.results = [row for row in db.execute('SELECT id, kind, case_id FROM gl_results ORDER BY rowid')]
+        self.results = [row for row in db.execute('SELECT id, kind, case_id FROM assessment_results ORDER BY rowid')]
         self.r = {row[0]: i + 1 for i, row in enumerate(self.results)}
         self.r_id = {i: k for k, i in self.r.items()}
-        contingency_ids = sorted({row[0] for row in db.execute('SELECT DISTINCT id FROM gl_contingencies')})
+        contingency_ids = sorted({row[0] for row in db.execute('SELECT DISTINCT id FROM contingencies')})
         self.c = {'': 0, **{k: i + 1 for i, k in enumerate(contingency_ids)}}
         self.c_id = {i: k for k, i in self.c.items()}
-        elements = sorted({row[0] for row in db.execute('SELECT DISTINCT element_id FROM gl_columns')})
+        elements = sorted({row[0] for row in db.execute('SELECT DISTINCT element_id FROM result_columns')})
         self.element = {k: i + 1 for i, k in enumerate(elements)}
         self.ddl = [row[0] for row in db.execute(
             'SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND tbl_name IN ({}) ORDER BY type DESC'.format(
@@ -91,31 +91,31 @@ class Source:
 
         i32, i64, f64, i8 = pa.int32(), pa.int64(), pa.float64(), pa.int8()
         # Import order: result after result, time after time.
-        self.values = table('SELECT result_id,t,contingency_id,column_id,value,code,state FROM gl_values '
+        self.values = table('SELECT result_id,t,contingency_id,column_id,value,code,state FROM result_values '
                             'ORDER BY result_id,t,contingency_id,column_id', ('r', 't', 'c', 'col', 'value', 'code', 'state'),
                             (i32, i64, i32, i32, f64, i8, i8),
                             lambda x: (r[x[0]], x[1], c[x[2]], x[3], x[4], x[5], state[x[6]]))
-        self.pairs = table('SELECT result_id,t,contingency_id FROM gl_pairs ORDER BY result_id,t', ('r', 't', 'c'),
+        self.pairs = table('SELECT result_id,t,contingency_id FROM result_pairs ORDER BY result_id,t', ('r', 't', 'c'),
                            (i32, i64, i32), lambda x: (r[x[0]], x[1], c[x[2]]))
-        self.time_columns = table('SELECT result_id,t,column_id FROM gl_time_columns ORDER BY result_id,t,column_id',
+        self.time_columns = table('SELECT result_id,t,column_id FROM result_time_columns ORDER BY result_id,t,column_id',
                                   ('r', 't', 'col'), (i32, i64, i32), lambda x: (r[x[0]], x[1], x[2]))
-        self.times = table('SELECT result_id,t FROM gl_times ORDER BY result_id,t', ('r', 't'), (i32, i64),
+        self.times = table('SELECT result_id,t FROM result_times ORDER BY result_id,t', ('r', 't'), (i32, i64),
                            lambda x: (r[x[0]], x[1]))
         self.hourly = table('SELECT result_id,column_id,t,low,low_contingency,high,high_contingency,violations '
-                            'FROM gl_n1_hourly ORDER BY result_id,t,column_id',
+                            'FROM n1_hourly ORDER BY result_id,t,column_id',
                             ('r', 'col', 't', 'low', 'low_c', 'high', 'high_c', 'violations'),
                             (i32, i32, i64, f64, i32, f64, i32, i32),
                             lambda x: (r[x[0]], x[1], x[2], x[3], c.get(x[4]), x[5], c.get(x[6]), x[7]))
         self.columns = [(r[x[0]], x[1], self.element[x[2]], x[2], x[3], x[4], x[5], x[6],
                          x[6].split(':')[2] if x[6].count(':') == 2 else '', x[7], x[8]) for x in db.execute(
-            'SELECT result_id,column_id,element_id,name,path,class_name,variable,metric,unit FROM gl_columns')]
+            'SELECT result_id,column_id,element_id,name,path,class_name,variable,metric,unit FROM result_columns')]
         self.contingencies = [(r[x[0]], c[x[1]], x[1], x[2], x[3], x[4]) for x in db.execute(
-            'SELECT result_id,id,name,path,equipment FROM gl_contingencies')]
+            'SELECT result_id,id,name,path,equipment FROM contingencies')]
         self.n1_columns = [(r[x[0]], x[1], x[2], x[3], x[4], c.get(x[5]), x[6], x[7], c.get(x[8]), *x[9:]) for x in db.execute(
             'SELECT result_id,column_id,metric,low,low_t,low_contingency,high,high_t,high_contingency,lower,upper,'
-            'severity,violation_times,violations FROM gl_n1_columns')]
+            'severity,violation_times,violations FROM n1_columns')]
         self.n1_pairs = [(r[x[0]], c[x[1]], *x[2:]) for x in db.execute(
-            'SELECT result_id,contingency_id,column_id,post,t,over_n,upper FROM gl_n1_pairs')]
+            'SELECT result_id,contingency_id,column_id,post,t,over_n,upper FROM n1_pairs')]
         db.close()
         self.span = pc.max(self.times['t']).as_py() - pc.min(self.times['t']).as_py() + 3600
 
@@ -138,20 +138,20 @@ def rows_of(source, name, table, strings):
     columns = [table[n].to_pylist() for n in table.column_names]
     data = dict(zip(table.column_names, columns))
     if not strings:
-        order = {'gl_values': ('r', 'c', 'col', 't', 'value', 'code', 'state'), 'gl_pairs': ('r', 't', 'c'),
-                 'gl_time_columns': ('r', 't', 'col'), 'gl_times': ('r', 't'),
-                 'gl_n1_hourly': ('r', 'col', 't', 'low', 'low_c', 'high', 'high_c', 'violations')}[name]
+        order = {'result_values': ('r', 'c', 'col', 't', 'value', 'code', 'state'), 'result_pairs': ('r', 't', 'c'),
+                 'result_time_columns': ('r', 't', 'col'), 'result_times': ('r', 't'),
+                 'n1_hourly': ('r', 'col', 't', 'low', 'low_c', 'high', 'high_c', 'violations')}[name]
         return list(zip(*(data[n] for n in order)))
     rid = [source.r_id[v] for v in data['r']]
     cid = source.c_id
-    if name == 'gl_values':
+    if name == 'result_values':
         return list(zip(rid, data['t'], [cid[v] for v in data['c']], data['col'], data['value'], data['code'],
                         [STATES[v] for v in data['state']]))
-    if name == 'gl_pairs':
+    if name == 'result_pairs':
         return list(zip(rid, data['t'], [cid[v] for v in data['c']]))
-    if name == 'gl_time_columns':
+    if name == 'result_time_columns':
         return list(zip(rid, data['t'], data['col']))
-    if name == 'gl_times':
+    if name == 'result_times':
         return list(zip(rid, data['t']))
     return list(zip(rid, data['col'], data['t'], data['low'], [cid.get(v) for v in data['low_c']], data['high'],
                     [cid.get(v) for v in data['high_c']], data['violations']))
@@ -165,18 +165,18 @@ def connect(path):
 
 
 def fact_tables(source):
-    return {'gl_values': source.values, 'gl_pairs': source.pairs, 'gl_time_columns': source.time_columns,
-            'gl_times': source.times, 'gl_n1_hourly': source.hourly}
+    return {'result_values': source.values, 'result_pairs': source.pairs, 'result_time_columns': source.time_columns,
+            'result_times': source.times, 'n1_hourly': source.hourly}
 
 
 def summaries_today(source):
     cid = source.c_id
     return {
-        'gl_columns': [(source.r_id[x[0]], x[1], x[3], x[4], x[5], x[6], x[7], x[9], x[10]) for x in source.columns],
-        'gl_contingencies': [(source.r_id[x[0]], x[2], x[3], x[4], x[5]) for x in source.contingencies],
-        'gl_n1_columns': [(source.r_id[x[0]], x[1], x[2], x[3], x[4], cid.get(x[5]), x[6], x[7], cid.get(x[8]), *x[9:])
+        'result_columns': [(source.r_id[x[0]], x[1], x[3], x[4], x[5], x[6], x[7], x[9], x[10]) for x in source.columns],
+        'contingencies': [(source.r_id[x[0]], x[2], x[3], x[4], x[5]) for x in source.contingencies],
+        'n1_columns': [(source.r_id[x[0]], x[1], x[2], x[3], x[4], cid.get(x[5]), x[6], x[7], cid.get(x[8]), *x[9:])
                           for x in source.n1_columns],
-        'gl_n1_pairs': [(source.r_id[x[0]], cid[x[1]], *x[2:]) for x in source.n1_pairs],
+        'n1_pairs': [(source.r_id[x[0]], cid[x[1]], *x[2:]) for x in source.n1_pairs],
     }
 
 
@@ -188,8 +188,8 @@ def write_sqlite(source, path, scale, noise, strings):
         summaries = summaries_today(source)
     else:
         db.executescript(INTEGER_SCHEMA + DIMENSIONS)
-        summaries = {'gl_columns': source.columns, 'gl_contingencies': source.contingencies,
-                     'gl_n1_columns': source.n1_columns, 'gl_n1_pairs': source.n1_pairs}
+        summaries = {'result_columns': source.columns, 'contingencies': source.contingencies,
+                     'n1_columns': source.n1_columns, 'n1_pairs': source.n1_pairs}
     seconds = {}
     for name, base in fact_tables(source).items():
         spent = 0.0
@@ -216,26 +216,26 @@ def write_sqlite(source, path, scale, noise, strings):
     return seconds
 
 
-SORT = {'gl_values': ('c', 'col', 't'), 'gl_pairs': ('c', 't'), 'gl_time_columns': ('t', 'col'), 'gl_n1_hourly': ('col', 't')}
+SORT = {'result_values': ('c', 'col', 't'), 'result_pairs': ('c', 't'), 'result_time_columns': ('t', 'col'), 'n1_hourly': ('col', 't')}
 
 
 def write_parquet(source, folder, scale, noise):
     """One file per result and table. Timed like the SQLite insert: from the same Python rows to the finished file."""
     folder.mkdir()
     db = connect(folder / 'dimensions.sqlite3')
-    db.executescript(DIMENSIONS + 'CREATE TABLE gl_times (r INTEGER, t INTEGER, PRIMARY KEY(r,t)) WITHOUT ROWID;')
-    for name, rows in (('gl_columns', source.columns), ('gl_contingencies', source.contingencies),
-                       ('gl_n1_columns', source.n1_columns), ('gl_n1_pairs', source.n1_pairs)):
+    db.executescript(DIMENSIONS + 'CREATE TABLE result_times (r INTEGER, t INTEGER, PRIMARY KEY(r,t)) WITHOUT ROWID;')
+    for name, rows in (('result_columns', source.columns), ('contingencies', source.contingencies),
+                       ('n1_columns', source.n1_columns), ('n1_pairs', source.n1_pairs)):
         if rows:
             db.executemany(f'INSERT INTO {name} VALUES ({",".join("?" * len(rows[0]))})', rows)
     for k in range(scale):
-        db.executemany('INSERT INTO gl_times VALUES (?,?)', rows_of(source, 'gl_times', source.scaled(source.times, k, noise), False))
+        db.executemany('INSERT INTO result_times VALUES (?,?)', rows_of(source, 'result_times', source.scaled(source.times, k, noise), False))
     db.commit()
     db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
     db.close()
     seconds = {}
     for name, base in fact_tables(source).items():
-        if name == 'gl_times':
+        if name == 'result_times':
             continue
         spent = 0.0
         for result in sorted(set(base['r'].to_pylist())):
@@ -246,9 +246,9 @@ def write_parquet(source, folder, scale, noise):
                 table = whole_copy.filter(pc.equal(whole_copy['r'], result))
                 for start in range(0, table.num_rows, BATCH):
                     rows = rows_of(source, name, table.slice(start, BATCH), False)
-                    names = {'gl_values': ('r', 'c', 'col', 't', 'value', 'code', 'state'), 'gl_pairs': ('r', 't', 'c'),
-                             'gl_time_columns': ('r', 't', 'col'),
-                             'gl_n1_hourly': ('r', 'col', 't', 'low', 'low_c', 'high', 'high_c', 'violations')}[name]
+                    names = {'result_values': ('r', 'c', 'col', 't', 'value', 'code', 'state'), 'result_pairs': ('r', 't', 'c'),
+                             'result_time_columns': ('r', 't', 'col'),
+                             'n1_hourly': ('r', 'col', 't', 'low', 'low_c', 'high', 'high_c', 'violations')}[name]
                     began = time.perf_counter()
                     columns = list(zip(*rows))
                     parts.append(pa.table({n: pa.array(v, base.schema.field(n).type) for n, v in zip(names, columns) if n != 'r'}))
@@ -306,18 +306,18 @@ class Sqlite:
         if self.strings:
             rid, cid = self.source.r_id[r], self.source.c_id[c]
             rows = self.run(
-                'SELECT tm.t, p.t, k.t, v.value, v.code, v.state FROM gl_times tm '
-                'LEFT JOIN gl_pairs p ON p.result_id=tm.result_id AND p.t=tm.t AND p.contingency_id=? '
-                'LEFT JOIN gl_time_columns k ON k.result_id=tm.result_id AND k.t=tm.t AND k.column_id=? '
-                'LEFT JOIN gl_values v ON v.result_id=tm.result_id AND v.t=tm.t AND v.contingency_id=? AND v.column_id=? '
+                'SELECT tm.t, p.t, k.t, v.value, v.code, v.state FROM result_times tm '
+                'LEFT JOIN result_pairs p ON p.result_id=tm.result_id AND p.t=tm.t AND p.contingency_id=? '
+                'LEFT JOIN result_time_columns k ON k.result_id=tm.result_id AND k.t=tm.t AND k.column_id=? '
+                'LEFT JOIN result_values v ON v.result_id=tm.result_id AND v.t=tm.t AND v.contingency_id=? AND v.column_id=? '
                 'WHERE tm.result_id=? ORDER BY tm.t', (cid, col, cid, col, rid))
             state = {s: i for i, s in enumerate(STATES)}
             return [(a, b is not None, k is not None, v, code, None if s is None else state[s]) for a, b, k, v, code, s in rows]
         rows = self.run(
-            'SELECT tm.t, p.t, k.t, v.value, v.code, v.state FROM gl_times tm '
-            'LEFT JOIN gl_pairs p ON p.r=tm.r AND p.t=tm.t AND p.c=? '
-            'LEFT JOIN gl_time_columns k ON k.r=tm.r AND k.t=tm.t AND k.col=? '
-            'LEFT JOIN gl_values v ON v.r=tm.r AND v.t=tm.t AND v.c=? AND v.col=? WHERE tm.r=? ORDER BY tm.t',
+            'SELECT tm.t, p.t, k.t, v.value, v.code, v.state FROM result_times tm '
+            'LEFT JOIN result_pairs p ON p.r=tm.r AND p.t=tm.t AND p.c=? '
+            'LEFT JOIN result_time_columns k ON k.r=tm.r AND k.t=tm.t AND k.col=? '
+            'LEFT JOIN result_values v ON v.r=tm.r AND v.t=tm.t AND v.c=? AND v.col=? WHERE tm.r=? ORDER BY tm.t',
             (c, col, c, col, r))
         return [(a, b is not None, k is not None, v, code, s) for a, b, k, v, code, s in rows]
 
@@ -327,32 +327,32 @@ class Sqlite:
         if self.strings:
             rows = self.run(
                 'SELECT v.contingency_id, v.column_id, MAX(v.value), v.t, SUM(CASE WHEN v.value>COALESCE(k.upper,100) THEN 1 '
-                'ELSE 0 END) over_n, k.upper FROM gl_values v JOIN gl_n1_columns k ON k.result_id=v.result_id AND '
+                'ELSE 0 END) over_n, k.upper FROM result_values v JOIN n1_columns k ON k.result_id=v.result_id AND '
                 "k.column_id=v.column_id WHERE v.result_id=? AND k.metric='loading' AND v.contingency_id<>'' AND v.value IS NOT "
                 f'NULL{window} GROUP BY v.contingency_id, v.column_id HAVING over_n>0', (self.source.r_id[r], *extra))
             return [(self.source.c[x[0]], *x[1:]) for x in rows]
         return self.run(
             'SELECT v.c, v.col, MAX(v.value), v.t, SUM(CASE WHEN v.value>COALESCE(k.upper,100) THEN 1 ELSE 0 END) over_n, k.upper '
-            'FROM gl_values v JOIN gl_n1_columns k ON k.r=v.r AND k.col=v.col '
+            'FROM result_values v JOIN n1_columns k ON k.r=v.r AND k.col=v.col '
             f"WHERE v.r=? AND k.metric='loading' AND v.c<>0 AND v.value IS NOT NULL{window} GROUP BY v.c, v.col HAVING over_n>0",
             (r, *extra))
 
     def comparison(self, r, reference):
         if self.strings:
             rows = self.run(
-                'SELECT v.contingency_id, v.column_id, v.t, v.value, o.value FROM gl_values v '
-                'JOIN gl_columns c ON c.result_id=v.result_id AND c.column_id=v.column_id '
-                'JOIN gl_contingencies ct ON ct.result_id=v.result_id AND ct.id=v.contingency_id '
-                'LEFT JOIN gl_columns rc ON rc.result_id=? AND rc.element_id=c.element_id AND rc.metric=c.metric '
-                'LEFT JOIN gl_values o ON o.result_id=rc.result_id AND o.column_id=rc.column_id AND '
+                'SELECT v.contingency_id, v.column_id, v.t, v.value, o.value FROM result_values v '
+                'JOIN result_columns c ON c.result_id=v.result_id AND c.column_id=v.column_id '
+                'JOIN contingencies ct ON ct.result_id=v.result_id AND ct.id=v.contingency_id '
+                'LEFT JOIN result_columns rc ON rc.result_id=? AND rc.element_id=c.element_id AND rc.metric=c.metric '
+                'LEFT JOIN result_values o ON o.result_id=rc.result_id AND o.column_id=rc.column_id AND '
                 "o.contingency_id=v.contingency_id AND o.t=v.t WHERE v.result_id=? AND c.metric='loading'",
                 (self.source.r_id[reference], self.source.r_id[r]))
             return [(self.source.c[x[0]], *x[1:]) for x in rows]
         return self.run(
-            'SELECT v.c, v.col, v.t, v.value, o.value FROM gl_values v JOIN gl_columns c ON c.r=v.r AND c.col=v.col '
-            'JOIN gl_contingencies ct ON ct.r=v.r AND ct.c=v.c '
-            'LEFT JOIN gl_columns rc ON rc.r=? AND rc.element=c.element AND rc.metric=c.metric '
-            'LEFT JOIN gl_values o ON o.r=rc.r AND o.col=rc.col AND o.c=v.c AND o.t=v.t '
+            'SELECT v.c, v.col, v.t, v.value, o.value FROM result_values v JOIN result_columns c ON c.r=v.r AND c.col=v.col '
+            'JOIN contingencies ct ON ct.r=v.r AND ct.c=v.c '
+            'LEFT JOIN result_columns rc ON rc.r=? AND rc.element=c.element AND rc.metric=c.metric '
+            'LEFT JOIN result_values o ON o.r=rc.r AND o.col=rc.col AND o.c=v.c AND o.t=v.t '
             "WHERE v.r=? AND c.metric='loading'", (reference, r))
 
     def validation(self, r):
@@ -362,14 +362,14 @@ class Sqlite:
                 "SELECT COALESCE(SUM(v.value IS NOT NULL AND (typeof(v.value) NOT IN ('integer','real') OR "
                 "abs(v.value)>1.7976931348623157e308 OR (c.metric IN ('loading','voltage') AND v.value<0))),0),"
                 f"COALESCE(SUM(v.state NOT IN ({marks}) OR (v.state='value' AND v.value IS NULL) OR (v.state<>'value' AND "
-                'v.value IS NOT NULL)),0), COALESCE(SUM(c.column_id IS NULL),0), COUNT(*) FROM gl_values v LEFT JOIN '
-                'gl_columns c ON c.result_id=v.result_id AND c.column_id=v.column_id WHERE v.result_id=?',
+                'v.value IS NOT NULL)),0), COALESCE(SUM(c.column_id IS NULL),0), COUNT(*) FROM result_values v LEFT JOIN '
+                'result_columns c ON c.result_id=v.result_id AND c.column_id=v.column_id WHERE v.result_id=?',
                 (*STATES, self.source.r_id[r]))
         return self.run(
             "SELECT COALESCE(SUM(v.value IS NOT NULL AND (abs(v.value)>1.7976931348623157e308 OR (c.metric IN "
             "('loading','voltage') AND v.value<0))),0), COALESCE(SUM(v.state NOT BETWEEN 0 AND 6 OR (v.state=0 AND v.value "
             'IS NULL) OR (v.state<>0 AND v.value IS NOT NULL)),0), COALESCE(SUM(c.col IS NULL),0), COUNT(*) '
-            'FROM gl_values v LEFT JOIN gl_columns c ON c.r=v.r AND c.col=v.col WHERE v.r=?', (r,))
+            'FROM result_values v LEFT JOIN result_columns c ON c.r=v.r AND c.col=v.col WHERE v.r=?', (r,))
 
 
 class Parquet:
@@ -378,11 +378,11 @@ class Parquet:
         self.con = duckdb.connect()
         with closing(sqlite3.connect(folder / 'dimensions.sqlite3')) as db:
             for name, sql, schema in (
-                    ('times', 'SELECT r,t FROM gl_times', (('r', pa.int32()), ('t', pa.int64()))),
-                    ('cols', 'SELECT r,col,element,metric FROM gl_columns',
+                    ('times', 'SELECT r,t FROM result_times', (('r', pa.int32()), ('t', pa.int64()))),
+                    ('cols', 'SELECT r,col,element,metric FROM result_columns',
                      (('r', pa.int32()), ('col', pa.int32()), ('element', pa.int32()), ('metric', pa.string()))),
-                    ('cont', 'SELECT r,c FROM gl_contingencies', (('r', pa.int32()), ('c', pa.int32()))),
-                    ('limits', 'SELECT r,col,metric,upper FROM gl_n1_columns',
+                    ('cont', 'SELECT r,c FROM contingencies', (('r', pa.int32()), ('c', pa.int32()))),
+                    ('limits', 'SELECT r,col,metric,upper FROM n1_columns',
                      (('r', pa.int32()), ('col', pa.int32()), ('metric', pa.string()), ('upper', pa.float64())))):
                 columns = list(zip(*db.execute(sql).fetchall())) or [[] for _ in schema]
                 self.con.register('loading', pa.table({n: pa.array(v, k) for (n, k), v in zip(schema, columns)}))
@@ -399,9 +399,9 @@ class Parquet:
     def series(self, r, c, col):
         return self.run(
             f'SELECT tm.t, p.t IS NOT NULL, k.t IS NOT NULL, v.value, v.code, v.state FROM times tm '
-            f'LEFT JOIN (SELECT t FROM {self.file("gl_pairs", r)} WHERE c=?) p ON p.t=tm.t '
-            f'LEFT JOIN (SELECT t FROM {self.file("gl_time_columns", r)} WHERE col=?) k ON k.t=tm.t '
-            f'LEFT JOIN (SELECT t,value,code,state FROM {self.file("gl_values", r)} WHERE c=? AND col=?) v ON v.t=tm.t '
+            f'LEFT JOIN (SELECT t FROM {self.file("result_pairs", r)} WHERE c=?) p ON p.t=tm.t '
+            f'LEFT JOIN (SELECT t FROM {self.file("result_time_columns", r)} WHERE col=?) k ON k.t=tm.t '
+            f'LEFT JOIN (SELECT t,value,code,state FROM {self.file("result_values", r)} WHERE c=? AND col=?) v ON v.t=tm.t '
             'WHERE tm.r=? ORDER BY tm.t', (c, col, c, col, r))
 
     def pairs(self, r, start):
@@ -409,16 +409,16 @@ class Parquet:
         extra = () if start is None else (start,)
         return self.run(
             'SELECT v.c, v.col, MAX(v.value), arg_max(v.t, v.value), COUNT(*) FILTER (WHERE v.value>COALESCE(k.upper,100)) over_n, '
-            f'k.upper FROM {self.file("gl_values", r)} v JOIN limits k ON k.r=? AND k.col=v.col '
+            f'k.upper FROM {self.file("result_values", r)} v JOIN limits k ON k.r=? AND k.col=v.col '
             f"WHERE k.metric='loading' AND v.c<>0 AND v.value IS NOT NULL{window} GROUP BY v.c, v.col, k.upper "
             'HAVING COUNT(*) FILTER (WHERE v.value>COALESCE(k.upper,100))>0', (r, *extra))
 
     def comparison(self, r, reference):
         return self.run(
-            f'SELECT v.c, v.col, v.t, v.value, o.value FROM {self.file("gl_values", r)} v '
+            f'SELECT v.c, v.col, v.t, v.value, o.value FROM {self.file("result_values", r)} v '
             'JOIN cols c ON c.r=? AND c.col=v.col JOIN cont ct ON ct.r=? AND ct.c=v.c '
             'LEFT JOIN cols rc ON rc.r=? AND rc.element=c.element AND rc.metric=c.metric '
-            f'LEFT JOIN {self.file("gl_values", reference)} o ON o.col=rc.col AND o.c=v.c AND o.t=v.t '
+            f'LEFT JOIN {self.file("result_values", reference)} o ON o.col=rc.col AND o.c=v.c AND o.t=v.t '
             "WHERE c.metric='loading'", (r, r, reference))
 
     def validation(self, r):
@@ -426,7 +426,7 @@ class Parquet:
             "SELECT COALESCE(SUM((v.value IS NOT NULL AND (NOT isfinite(v.value) OR (c.metric IN ('loading','voltage') AND "
             'v.value<0)))::INT),0), COALESCE(SUM((v.state NOT BETWEEN 0 AND 6 OR (v.state=0 AND v.value IS NULL) OR (v.state<>0 '
             'AND v.value IS NOT NULL))::INT),0), COALESCE(SUM((c.col IS NULL)::INT),0), COUNT(*) '
-            f'FROM {self.file("gl_values", r)} v LEFT JOIN cols c ON c.r=? AND c.col=v.col', (r,))
+            f'FROM {self.file("result_values", r)} v LEFT JOIN cols c ON c.r=? AND c.col=v.col', (r,))
 
 
 def canonical(query, rows):
@@ -441,10 +441,10 @@ def run_queries(source, work, scale):
     shutil.copy(work / 'today.sqlite3', work / 'today_indexed.sqlite3')
     with closing(sqlite3.connect(work / 'today_indexed.sqlite3')) as db:
         began = time.perf_counter()
-        db.execute('CREATE INDEX gl_columns_element ON gl_columns(result_id, element_id, metric)')
+        db.execute('CREATE INDEX result_columns_element ON result_columns(result_id, element_id, metric)')
         db.commit()
         index = {'build_s': time.perf_counter() - began,
-                 'bytes': db.execute("SELECT SUM(pgsize) FROM dbstat WHERE name='gl_columns_element'").fetchone()[0]}
+                 'bytes': db.execute("SELECT SUM(pgsize) FROM dbstat WHERE name='result_columns_element'").fetchone()[0]}
     print('   extra index on today:', index, flush=True)
     engines = {
         'today': Sqlite(source, work / 'today.sqlite3', True),

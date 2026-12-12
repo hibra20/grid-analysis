@@ -61,7 +61,7 @@ def test_stress_costs_cover_every_hour_scenario_generator_and_balance(generated)
         delivery=demo.add_costs(store,model,timeline)
         assert delivery['rows']==len(timeline['times'])*len(timeline['scenarios'])*len(model.sources)
         totals={}
-        for row in store.db.execute('SELECT scenario_id,start_t,energy_mwh,cost_eur FROM rd_hours WHERE import_id=?',(delivery['id'],)):
+        for row in store.db.execute('SELECT scenario_id,start_t,energy_mwh,cost_eur FROM redispatch_hours WHERE import_id=?',(delivery['id'],)):
             energy,cost=totals.get((row[0],row[1]),(Decimal(0),Decimal(0)))
             totals[row[0],row[1]]=energy+Decimal(row[2]),cost+Decimal(row[3])
         assert all(energy==0 and cost>=0 for energy,cost in totals.values())

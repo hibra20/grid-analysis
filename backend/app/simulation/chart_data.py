@@ -117,7 +117,7 @@ def run_clock(store, run):
     stamps = [
         r[0]
         for r in store.db.execute(
-            "SELECT t FROM pf_run_times WHERE run_id=? ORDER BY t", (run,)
+            "SELECT t FROM run_times WHERE run_id=? ORDER BY t", (run,)
         )
     ]
     if not stamps:
@@ -131,7 +131,7 @@ def run_clock(store, run):
             )
         ]
     native = store.db.execute(
-        "SELECT metadata FROM gl_results WHERE analysis_run_id=? LIMIT 1", (run,)
+        "SELECT metadata FROM assessment_results WHERE analysis_run_id=? LIMIT 1", (run,)
     ).fetchone()
     metadata = json.loads(native[0]) if native else {}
     explicit = metadata.get("step_seconds") or metadata.get("sample_interval_seconds")
@@ -231,7 +231,7 @@ def analytical_data(store, query):
         equipment_ids = {
             r[0]
             for r in store.db.execute(
-                "SELECT element_id FROM gl_elements WHERE assessment_id=? AND class_name IN ("
+                "SELECT element_id FROM elements WHERE assessment_id=? AND class_name IN ("
                 + ",".join("?" for _ in classes)
                 + ")",
                 (analysis, *classes),
@@ -307,8 +307,8 @@ def analytical_data(store, query):
             "SELECT s.id,s.element_id,s.metric_id,e.name,e.path,m.unit,COALESCE(l.lower,m.lower),COALESCE(l.upper,m.upper),"
             "g.grid,g.nominal_kv FROM analysis_series s JOIN analysis_elements e ON e.run_id=s.run_id AND e.id=s.element_id "
             "JOIN analysis_metrics m ON m.run_id=s.run_id AND m.id=s.metric_id "
-            "LEFT JOIN pf_element_limits l ON l.run_id=s.run_id AND l.element_id=s.element_id AND l.metric_id=s.metric_id "
-            "LEFT JOIN gl_elements g ON g.assessment_id=? AND g.element_id=s.element_id WHERE s.run_id=?",
+            "LEFT JOIN element_limits l ON l.run_id=s.run_id AND l.element_id=s.element_id AND l.metric_id=s.metric_id "
+            "LEFT JOIN elements g ON g.assessment_id=? AND g.element_id=s.element_id WHERE s.run_id=?",
             (analysis, run),
         ):
             sid, element, metric, name, path, unit, lower, upper, grid, kv = r
@@ -375,7 +375,7 @@ def analytical_data(store, query):
     delivery_rows = []
     if delivered and not economic_only:
         names = {r[0]: (r[1], r[2], r[3], r[4]) for r in store.db.execute(
-            "SELECT element_id,name,path,grid,nominal_kv FROM gl_elements WHERE assessment_id=?", (analysis,))}
+            "SELECT element_id,name,path,grid,nominal_kv FROM elements WHERE assessment_id=?", (analysis,))}
         for index, (run, element, metric) in enumerate(sorted(delivered)):
             sid = -(index + 1)
             name, path, grid, kv = names.get(element, (element, "", None, None))

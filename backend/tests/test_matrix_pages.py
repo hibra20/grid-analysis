@@ -6,7 +6,7 @@ from tests.test_maps import api, database
 
 def scenario_of(database):
     with closing(sqlite3.connect(database)) as db:
-        return db.execute('SELECT id FROM pf_scenarios LIMIT 1').fetchone()[0]
+        return db.execute('SELECT id FROM scenarios LIMIT 1').fetchone()[0]
 
 
 def test_summary_pages_preserve_every_element_and_native_cell(api,database):
@@ -46,7 +46,7 @@ def test_complete_pages_validate_limits_and_keep_default_cache_separate(api,data
 def test_complete_pages_apply_the_same_time_range_to_every_summary(api,database):
     identifier=scenario_of(database);route='/api/simulation/across-scenarios/cells'
     with closing(sqlite3.connect(database)) as db:
-        start=db.execute('SELECT MIN(t) FROM pf_run_times').fetchone()[0]
+        start=db.execute('SELECT MIN(t) FROM run_times').fetchone()[0]
     params={'ids':identifier,'start':start,'end':start+3600}
     existing=api.get(route,params=params).json()['cells'][identifier]
     paged=api.get(route,params={**params,'full':'true','limit':1000}).json()['cells'][identifier]

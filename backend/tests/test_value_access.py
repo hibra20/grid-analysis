@@ -30,7 +30,7 @@ def parquet_run(db, path, run):
         writer.add(sid, [p[0] for p in points], [p[1] for p in points])
     record = writer.close(db)
     with db:
-        db.execute('INSERT INTO pf_run_values VALUES(?,?,?,?,?,?)', (run, *record))
+        db.execute('INSERT INTO run_values VALUES(?,?,?,?,?,?)', (run, *record))
         db.execute('DELETE FROM analysis_values WHERE series_id IN (SELECT id FROM analysis_series WHERE run_id=?)', (run,))
     return data
 
@@ -82,7 +82,7 @@ def test_independent_runs_build_concurrently_on_one_repository(tmp_path, monkeyp
     monkeypatch.setattr(values._Engine, '__init__', build)
     with ThreadPoolExecutor(2) as pool:
         assert list(pool.map(repo.sample_count, runs)) == [s[0] for s in repo.db.execute(
-            'SELECT rows FROM pf_run_values ORDER BY run_id')]
+            'SELECT rows FROM run_values ORDER BY run_id')]
     repo.close()
 
 
@@ -101,7 +101,7 @@ def test_replaced_file_does_not_reuse_cached_engine(tmp_path):
     replacement = file.with_suffix('.new')
     pq.write_table(table, replacement)
     os.replace(replacement, file)
-    store.db.execute('UPDATE pf_run_values SET sha256=? WHERE run_id=?', (values.checksum(file), run))
+    store.db.execute('UPDATE run_values SET sha256=? WHERE run_id=?', (values.checksum(file), run))
     assert values.query(store.db, run, 'SELECT MAX(value) FROM analysis_values')[0][0] == 9999 != before
     store.close()
 
@@ -125,7 +125,7 @@ def test_empty_parquet_run_and_missing_sidecars_are_readable(tmp_path):
     with store.db:
         store.db.execute("INSERT INTO analysis_runs VALUES('empty','empty','p','s','test','completed')")
         writer = values.ValueWriter(path, 'empty')
-        store.db.execute('INSERT INTO pf_run_values VALUES(?,?,?,?,?,?)', ('empty', *writer.close(store.db)))
+        store.db.execute('INSERT INTO run_values VALUES(?,?,?,?,?,?)', ('empty', *writer.close(store.db)))
     assert list(values.iter_samples(store.db)) == []
     for file in values.folder(path).glob('empty.*.parquet'):
         file.chmod(0o600)
@@ -140,12 +140,12 @@ def test_layout_15_reads_empty_evaluations_without_migration_or_inventing_verdic
     path = create_dummy_database(tmp_path / 'layout15.sqlite3')
     with sqlite3.connect(path) as db:
         before = db.execute('SELECT COUNT(*) FROM analysis_values').fetchone()[0]
-        db.execute('DROP TABLE gl_evaluations')
+        db.execute('DROP TABLE evaluations')
         db.execute('PRAGMA user_version=15')
     store = ScenarioStore(path)
     try:
         assert store.db.execute('PRAGMA user_version').fetchone()[0] == 15
-        assert store.db.execute('SELECT COUNT(*) FROM gl_evaluations').fetchone()[0] == 0
+        assert store.db.execute('SELECT COUNT(*) FROM evaluations').fetchone()[0] == 0
         assert store.db.execute('SELECT COUNT(*) FROM analysis_values').fetchone()[0] == before
     finally:
         store.close()
@@ -184,7 +184,7 @@ def test_dense_parquet_time_slice_excludes_unrequested_series(tmp_path):
             db.execute("INSERT INTO analysis_runs VALUES('dense','dense','p','s','test','completed')")
             for sid in range(400):
                 writer.add(sid, [0], [None if sid == 1 else float(sid)])
-            db.execute("INSERT INTO pf_run_values VALUES(?,?,?,?,?,?)", ("dense", *writer.close()))
+            db.execute("INSERT INTO run_values VALUES(?,?,?,?,?,?)", ("dense", *writer.close()))
         ids = [i for i in range(400) if i % 3 != 2]
         assert values.samples_at(db, "dense", 0, ids) == {i: None if i == 1 else float(i) for i in ids}
         assert values.samples_at(db, "dense", 1, ids) == {}

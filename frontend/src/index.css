@@ -1487,31 +1487,31 @@ body {
    in the light block directly below the defaults.
    --------------------------------------------------------------------------- */
 .across-scope {
-  --ab-ok: #66bb94;
-  --ab-high: #e0aa54;
-  --ab-light: #e99155;
-  --ab-clear: #e47b70;
-  --ab-severe: #c94f55;
+  --ab-ok: #34d399;
+  --ab-high: #fbbf24;
+  --ab-light: #fb923c;
+  --ab-clear: #f87171;
+  --ab-severe: #dc2626;
   --ab-pos: #e99155;
   --ab-neg: #64b7c2;
   --ab-lodf: #6fa4ef;
   --ab-severe-ink: #ffffff;
-  --ab-pass: #66bb94;
+  --ab-pass: #34d399;
   --ab-v-permissible: var(--ab-pass);
   --ab-v-conditional: var(--ab-high);
-  --ab-v-not-permissible: var(--grid-danger-text);
-  --ab-v-unknown: var(--ab-ok);
+  --ab-v-not-permissible: var(--ab-clear);
+  --ab-v-unknown: var(--grid-muted);
 }
 [data-grid-theme="light"] .across-scope {
-  --ab-ok: #2f8062;
-  --ab-high: #a96c18;
-  --ab-light: #c4642f;
-  --ab-clear: #bd554f;
-  --ab-severe: #a93b3b;
+  --ab-ok: #15803d;
+  --ab-high: #d97706;
+  --ab-light: #c2410c;
+  --ab-clear: #dc2626;
+  --ab-severe: #991b1b;
   --ab-pos: #c4642f;
   --ab-neg: #287f8d;
   --ab-lodf: #3f6f9a;
-  --ab-pass: #2f8062;
+  --ab-pass: #15803d;
 }
 .across-scope .ab-fill--ok { background: color-mix(in srgb, var(--ab-ok) 12%, var(--grid-surface)); }
 .across-scope .ab-fill--high { background: color-mix(in srgb, var(--ab-high) 34%, var(--grid-surface)); }
@@ -1523,9 +1523,9 @@ body {
 .across-scope .ab-ink--ok, .across-scope .ab-ink--high, .across-scope .ab-ink--light { color: var(--grid-text); }
 .across-scope .ab-text--ok { color: var(--grid-muted); }
 .across-scope .ab-text--high { color: var(--grid-warning-text, var(--ab-high)); }
-.across-scope .ab-text--light { color: var(--grid-warning-text); }
+.across-scope .ab-text--light { color: var(--ab-light); }
 .across-scope .ab-text--clear { color: var(--ab-clear); }
-.across-scope .ab-text--severe { color: var(--grid-danger-text); font-weight: 600; }
+.across-scope .ab-text--severe { color: var(--ab-clear); font-weight: 600; }
 
 .across-card {
   border: 1px solid var(--grid-border-soft);
@@ -1730,7 +1730,7 @@ body {
 /* Full-width technical tables and consistent section disclosures. */
 .dashboard-shell { --query-rail-gutter: 0px; }
 .across-scope, .across-card, .ab-table-wide { width: 100%; max-width: none; min-width: 0; }
-.ab-scenario-table { table-layout: fixed; min-width: 1100px; }
+.ab-scenario-table { table-layout: fixed; min-width: 900px; }
 .ab-scenario-table th, .ab-scenario-table td { padding: 12px; white-space: normal; }
 .ab-scenario-table .ab-timeline { display: block; }
 .ab-scenario-table tbody tr[aria-selected="true"] td { background: color-mix(in srgb, var(--grid-primary) 7%, transparent); }
@@ -1766,6 +1766,27 @@ body {
   color: var(--grid-text); border: 1px solid color-mix(in srgb, var(--v) 55%, transparent); background: color-mix(in srgb, var(--v) 14%, var(--grid-surface));
 }
 .ab-vcount span:first-child { color: var(--v); font-weight: 800; font-size: 14px; }
+/* Results at a glance: solid traffic-light colours, the same in both themes, always with glyph and text. */
+.ab-verdict--permissible { --fill: #15803d; --ink: #ffffff; }
+.ab-verdict--conditional { --fill: #f59e0b; --ink: #291800; }
+.ab-verdict--not-permissible { --fill: #c81e1e; --ink: #ffffff; }
+.ab-verdict--unknown { --fill: #6b7280; --ink: #ffffff; }
+.ab-verdict, .ab-vcount { background: var(--fill); border-color: var(--fill); color: var(--ink); }
+.ab-verdict__glyph, .ab-vcount span:first-child { color: inherit; }
+.ab-vcount[data-count="0"] { opacity: 0.35; }
+.across-scope td[data-verdict="permissible"] { background: color-mix(in srgb, #15803d 12%, transparent); }
+.across-scope td[data-verdict="conditional"] { background: color-mix(in srgb, #f59e0b 18%, transparent); }
+.across-scope td[data-verdict="not-permissible"] { background: color-mix(in srgb, #c81e1e 13%, transparent); }
+[data-grid-theme] .ab-kpi.ab-kpi--good { --status: #15803d; }
+[data-grid-theme] .ab-kpi.ab-kpi--warn { --status: #f59e0b; }
+[data-grid-theme] .ab-kpi.ab-kpi--bad { --status: #c81e1e; }
+/* The status is a small flag in front of the title; the box itself stays neutral. */
+.ab-kpi:is(.ab-kpi--good, .ab-kpi--warn, .ab-kpi--bad) .ab-kpi__label::before,
+.ab-sm__state:not(.ab-sm__state--na) .ab-sm__tag::before {
+  content: ""; display: inline-block; width: 11px; height: 8px; margin-right: 6px; background: var(--status);
+  clip-path: polygon(0 0, 100% 0, 68% 50%, 100% 100%, 0 100%);
+}
+.ab-sm__state:not(.ab-sm__state--na) .ab-sm__tag::before { background: var(--s); }
 .ab-type {
   display: inline-block; min-width: 15px; margin-right: 6px; padding: 0 3px; border-radius: 3px; font-size: 10px; font-weight: 700; line-height: 14px; text-align: center; vertical-align: 1px;
   color: var(--grid-primary); background: color-mix(in srgb, var(--grid-primary) 12%, var(--grid-surface)); border: 1px solid color-mix(in srgb, var(--grid-primary) 35%, transparent);
@@ -1818,9 +1839,6 @@ body {
 /* Network map (SVG exported from Figma, coloured by the values at one time). */
 .ab-map { display: grid; gap: 6px; }
 .ab-map__frame { position: relative; height: min(62vh, 620px); overflow: hidden; border: 1px solid var(--grid-border-soft); border-radius: 8px; background: #fff; cursor: grab; touch-action: none; }
-/* Dark theme: the sheet is the dark surface; the export's own white background rectangle (marked data-map-paper) lets it show. */
-[data-grid-theme="dark"] .ab-map__frame { background: var(--grid-subpanel); }
-[data-grid-theme="dark"] .ab-map__svg [data-map-paper] { fill: transparent; }
 .ab-map__canvas { width: 100%; height: 100%; transform-origin: 0 0; }
 .ab-map__svg { width: 100%; height: 100%; display: block; }
 .ab-map__svg [data-index] { cursor: pointer; }
@@ -2133,8 +2151,8 @@ body {
 .ab-sm__state {
   display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; text-align: left;
   color: var(--grid-text); cursor: pointer; --s: var(--ab-ok);
-  border: 1px solid color-mix(in srgb, var(--s) 55%, transparent);
-  background: color-mix(in srgb, var(--s) 10%, var(--grid-surface));
+  border: 1px solid var(--grid-border-soft);
+  background: var(--grid-surface);
 }
 .ab-sm__state--bad { --s: var(--grid-danger-text); }
 .ab-sm__state--na { --s: var(--grid-muted-2); cursor: default; }

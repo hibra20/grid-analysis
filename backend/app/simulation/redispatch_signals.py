@@ -7,7 +7,7 @@ complete UTC hour. A run shows the delivery of its scenario (OUTAGE run) or the 
 
 from app.simulation import redispatch
 
-# code of the measurement type -> (metric id inside the charts, unit, rd_hours column)
+# code of the measurement type -> (metric id inside the charts, unit, redispatch_hours column)
 SIGNALS = {
     "RE": ("redispatch_energy", "MWh", "energy_mwh"),
     "RP": ("redispatch_price", "EUR/MWh", "price_eur_per_mwh"),
@@ -18,18 +18,18 @@ METRIC_IDS = {metric: code for code, (metric, _unit, _column) in SIGNALS.items()
 
 def _context(db, run_id, element_id):
     """(delivery, kind, scenario ids) when the element is a generator of this run's analysis with a delivery."""
-    owner = db.execute("SELECT assessment_id FROM gl_results WHERE analysis_run_id=? LIMIT 1", (run_id,)).fetchone()
+    owner = db.execute("SELECT assessment_id FROM assessment_results WHERE analysis_run_id=? LIMIT 1", (run_id,)).fetchone()
     if not owner:
         return None
     plant = db.execute(
-        "SELECT 1 FROM gl_elements WHERE assessment_id=? AND element_id=? AND class_name IN ("
+        "SELECT 1 FROM elements WHERE assessment_id=? AND element_id=? AND class_name IN ("
         + ",".join("?" for _ in redispatch.PLANT_CLASSES) + ")",
         (owner[0], element_id, *redispatch.PLANT_CLASSES),
     ).fetchone()
     delivery = redispatch.latest(db, owner[0]) if plant else None
     if not delivery:
         return None
-    runs = db.execute("SELECT scenario_id,kind FROM pf_scenario_runs WHERE run_id=?", (run_id,)).fetchall()
+    runs = db.execute("SELECT scenario_id,kind FROM scenario_runs WHERE run_id=?", (run_id,)).fetchall()
     kinds = {r[1] for r in runs}
     if "OUTAGE" in kinds:
         return delivery, "OUTAGE", [r[0] for r in runs if r[1] == "OUTAGE"]
@@ -44,11 +44,11 @@ def hours(db, run_id, element_id, code):
     delivery, kind, scenarios = context
     column = SIGNALS[code][2]
     if kind == "OUTAGE":
-        sql = (f"SELECT start_t,{column} FROM rd_hours WHERE import_id=? AND element_id=? AND scenario_id IN ("
+        sql = (f"SELECT start_t,{column} FROM redispatch_hours WHERE import_id=? AND element_id=? AND scenario_id IN ("
                + ",".join("?" for _ in scenarios) + ") ORDER BY start_t")
         params = (delivery["id"], element_id, *scenarios)
     else:
-        sql = f"SELECT start_t,{column} FROM rd_reference_hours WHERE import_id=? AND element_id=? AND run_id=? ORDER BY start_t"
+        sql = f"SELECT start_t,{column} FROM redispatch_reference_hours WHERE import_id=? AND element_id=? AND run_id=? ORDER BY start_t"
         params = (delivery["id"], element_id, run_id)
     return [(t, float(value)) for t, value in db.execute(sql, params)]
 

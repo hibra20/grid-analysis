@@ -1,3 +1,4 @@
+import EquipmentConnections from '../components/network/EquipmentConnections';
 import { useCollapsible } from '../hooks/useCollapsible';
 import { useSectionExpansion } from '../hooks/useSectionExpansion';
 import { isWorkspaceId, workspaceHref } from '../util/workspaces';
@@ -33,7 +34,7 @@ import { timeConfidence } from '../util/scenarioIntelligence';
 import { LiquidGlassSurface } from '../components/liquid/LiquidGlass';
 import { costMagnitude } from '../util/map/mapHeat';
 import NetworkMap from '../components/views/NetworkMap';
-import RedispatchImportDialog from '../components/network/RedispatchImportDialog';
+import CinematicThemeSwitch from '../components/ui/cinematic-theme-switcher';
 import MapFilterBar from '../components/network/MapFilterBar';
 import { FILTER_TEXTS, FilterLanguage } from '../components/table/filterLanguage';
 import { useUndoHistory } from '../hooks/useUndoHistory';
@@ -199,7 +200,7 @@ export default function NetworkPage() {
   // The drawing needs neither results nor a Figma ↔ PowerFactory mapping; without them it is shown uncoloured, with a notice.
   // Results exist for this page: valid data with at least one case. The map itself needs none of it.
   const results = canDisplay && !!data && scenarios.length > 0;
-  const showInspector = results && !mapFocus && inspectorVisible;
+  const showInspector = (results || element !== null) && !mapFocus && inspectorVisible;
   const mapResults = results && t !== null && scenario?.has_qds ? scenario.id : null;
   const noResultsReason = !canDisplay ? 'Keine gültige Ergebnisdatenbank geöffnet (Validierungsbericht unten).'
     : error ? 'Die Netzdaten konnten nicht geladen werden.'
@@ -222,7 +223,7 @@ export default function NetworkPage() {
   },[eventKey,scenario?.id,scenario?.has_qds,range,grid,kv,scope]);
   const criticalTimes=useMemo(()=>eventTimes?.key===eventKey?eventTimes.data.times.filter((_stamp,index)=>(eventTimes.data.outage.loading_over[index]??0)>0||(eventTimes.data.outage.voltage_outside[index]??0)>0):[],[eventTimes,eventKey]);
   const pickScenario = (id: string) => setScenarioId(id);
-  const pickElement = (id: string | null) => {setElement(id);writeParam('element',id);};
+  const pickElement = (id: string | null) => {setElement(id);writeParam('element',id);if(id){setInspectorVisible(true);setInspectorOpen(true);}};
   const openElementPlot = (id: string) => {
     pickElement(id);
     const item = mapElements.find(element => element[0] === id);
@@ -258,6 +259,7 @@ export default function NetworkPage() {
         extra.set(plant.element_id, { id: plant.element_id, name: plant.name });
       }
     }
+    if (current?.element && !mapChoices.names.has(current.element.element_id)) extra.set(current.element.element_id, {id: current.element.element_id, name: current.element.name});
     if (!extra.size) return mapChoices.choices;
     return [...mapChoices.choices.filter(item => !extra.has(item.id)), ...extra.values()].sort(compareAssets);
   }, [mapChoices, current]);
@@ -280,7 +282,7 @@ export default function NetworkPage() {
   };
   const mapToggle = <button type="button" className="nw-panel-toggle" aria-label={mapOpen ? 'Netzkarte einklappen' : 'Netzkarte ausklappen'} aria-expanded={mapOpen} aria-controls="network-map-body" onClick={toggleMapPanel}><ChevronDown size={20} aria-hidden />Netzkarte</button>;
   const mapTools = <div className="nw-panel-tools">{results&&confidence!=='confirmed'&&<span className="nw-quality-badge" role="status" title="Neutrale Farben sind kein Zulässigkeitsurteil. Details unter Informationen zur Netzkarte."><TriangleAlert size={14}/>{confidence==='not-converged'?'Nicht konvergiert':'Unbestätigt'}</span>}
-              <button type="button" className="nw-icon" aria-label="Zeitreihe öffnen" title="Zeitreihe des gewählten Betriebsmittels öffnen" disabled={!element} onClick={() => { if (element) openElementPlot(element); }}><ChartLine size={16}/></button>
+              <button type="button" className="nw-icon" aria-label="Zeitreihe öffnen" title="Zeitreihe des gewählten Betriebsmittels öffnen" disabled={!element || !mapChoices.names.has(element)} onClick={() => { if (element) openElementPlot(element); }}><ChartLine size={16}/></button>
             </div>;
   const mapControls = <>
     {mapToggle}
@@ -304,8 +306,7 @@ export default function NetworkPage() {
         <button className="nw-icon" aria-label="Rückgängig (Strg/Cmd+Z)" title="Rückgängig (Strg/Cmd+Z): Kartenfilter, Szenario, Auswahl, Kartenmodus" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16}/></button>
         <button className="nw-icon" aria-label="Wiederholen (Strg/Cmd+Umschalt+Z)" title="Wiederholen (Strg/Cmd+Umschalt+Z)" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16}/></button>
         <div className="section-expansion-controls"><button type="button" className="nw-button" onClick={() => { setAll(false); mapPlots.setAllMinimized(true); }}>Alles einklappen</button><button type="button" className="nw-button" onClick={() => { setAll(true); mapPlots.setAllMinimized(false); }}>Alles ausklappen</button></div>
-        {!mapFocus&&<button className="nw-button" aria-pressed={inspectorVisible} onClick={()=>setInspectorVisible(v=>!v)}>{inspectorVisible?'Details ausblenden':'Details anzeigen'}</button>}<LimitsDialog/>{allowed&&<RedispatchImportDialog data={current} onImported={()=>setRevision(n=>n+1)}/>}
-        <button className="nw-button" onClick={()=>setTheme(theme==='dark'?'light':'dark')}>{theme==='dark'?'Hell':'Dunkel'}</button>
+        {!mapFocus&&<button className="nw-button" aria-pressed={inspectorVisible} onClick={()=>setInspectorVisible(v=>!v)}>{inspectorVisible?'Details ausblenden':'Details anzeigen'}</button>}<LimitsDialog/>
         <a className="nw-button" href={workspaceHref('assessment',window.location.search)}>Dashboard</a>
         <button className="nw-icon" aria-label="Ergebnisse neu laden" onClick={()=>setRevision(n=>n+1)}><RefreshCw size={16}/></button>
         <button className="nw-icon" aria-label={mapFocus?'Vollmodus verlassen':'Karten-Vollmodus'} aria-pressed={mapFocus} onClick={()=>{
@@ -313,6 +314,7 @@ export default function NetworkPage() {
           if(!next&&document.fullscreenElement)void document.exitFullscreen?.().catch(()=>undefined);
           else if(next)void document.documentElement.requestFullscreen?.().catch(()=>undefined);
         }}>{mapFocus?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
+        <CinematicThemeSwitch value={theme} onChange={setTheme} />
       </div>
     </header>
     {mapFocus && <button type="button" className="nw-button nw-map-focus-exit" aria-label="Vollmodus verlassen" onClick={leaveMapFocus}><Minimize2 size={15}/> Vollbild verlassen</button>}
@@ -351,8 +353,9 @@ export default function NetworkPage() {
             value={element} onChange={pickElement} emptyHint="Keine passenden Betriebsmittel" allowReset={false} />
           <p className="nw-muted">{current?.element ? `${current.element.grid} · ${number(current.element.nominal_kv)} kV` : 'Ein Klick zeigt die zeitgleichen Werte in allen Szenarien.'}</p>
           <div className="nw-inspector-stats"><div><span>{selectedName?'Szenariowert':'Max. Auslastung · Gesamtnetz'}</span><strong>{number(selectedName?selectedHour?.value:selectedHour?.loading_max,3)} <small>{selectedName?currentUnit:'%'}</small></strong></div><div><span>{selectedName?'Referenz REF':'Grenzverletzungen · Gesamtnetz'}</span><strong>{number(selectedName?selectedHour?.ref:selectedHour?.loading_over,3)} <small>{selectedName?currentUnit:''}</small></strong></div></div>
+          {element && <EquipmentConnections analysis={data?.analysis ?? analysis} elementId={element} revision={revision} onPick={pickElement} />}
           <div className="nw-table-title"><h3>Alle Szenarien</h3></div>
-          {hourError?<p className="nw-error" role="alert">{hourError}</p>:!current?empty:<div className="nw-scenario-list">{current.scenarios.map(s=>{
+          {hourError?<p className="nw-error" role="alert">{hourError}</p>:!current?(t===null?<p className="nw-muted">Im gewählten Zeitraum liegen keine Messzeitpunkte. Die Anschlussdaten bleiben verfügbar.</p>:empty):<div className="nw-scenario-list">{current.scenarios.map(s=>{
             const cost = generatorSelected ? current.plants.find(p=>p.scenario_id===s.id&&p.element_id===element)?.cost_eur : s.redispatch?.cost_eur;
             const value = selectedName?s.value:s.loading_max;
             return <button className="nw-scenario-row" key={s.id} aria-pressed={s.id===scenario?.id} onClick={()=>pickScenario(s.id)} title={s.name}>

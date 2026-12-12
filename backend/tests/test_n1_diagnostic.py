@@ -80,7 +80,7 @@ def test_database_diagnosis_does_not_upgrade_or_modify_old_database(tmp_path):
     db.close()
     before = path.read_bytes()
     report = diagnostic.database_results(path)
-    assert report['layout'] == 12 and 'gl_results' in report['error']
+    assert report['layout'] == 12 and 'assessment_results' in report['error']
     assert path.read_bytes() == before
 
 
@@ -89,9 +89,9 @@ def test_database_diagnosis_reports_imported_n1_metadata(tmp_path):
     path = tmp_path / 'n1.sqlite3'
     db = sqlite3.connect(path)
     db.executescript(TABLES)
-    db.execute("INSERT INTO gl_assessments(id,native_run_id,project,study_case,engine_version,created_at,settings,configuration,mode) "
+    db.execute("INSERT INTO assessments(id,native_run_id,project,study_case,engine_version,created_at,settings,configuration,mode) "
                "VALUES(?,?,?,?,?,?,?,?,?)", ('a', 'run', 'P', 'S', '8.2', '2026-11-16', '{}', '{"analysis_name":"Test n-1","assessments":["n-1"]}', 'calculated'))
-    db.execute("INSERT INTO gl_results VALUES(?,?,?,?,?,?,?,?,?,?)", ('r', 'a', 'C1', 'n-1', 'Native', 'P/Native', 'incomplete', 'Unresolved row', '{}', None))
+    db.execute("INSERT INTO assessment_results VALUES(?,?,?,?,?,?,?,?,?,?)", ('r', 'a', 'C1', 'n-1', 'Native', 'P/Native', 'incomplete', 'Unresolved row', '{}', None))
     db.execute('PRAGMA user_version=17')
     db.commit()
     db.close()
@@ -100,7 +100,7 @@ def test_database_diagnosis_reports_imported_n1_metadata(tmp_path):
     assert report['analyses'][0]['name'] == 'Test n-1'
     assert report['n1_results'][0]['status'] == 'incomplete'
     assert report['n1_results'][0]['kind'] == 'n-1'
-    assert report['n1_results'][0]['counts']['gl_n1_columns'] == 0
+    assert report['n1_results'][0]['counts']['n1_columns'] == 0
     assert path.read_bytes() == before
 
 

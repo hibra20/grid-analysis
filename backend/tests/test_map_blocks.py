@@ -57,16 +57,16 @@ def test_sqlite_numeric_block_is_exact_and_does_not_expand_the_selection():
 def test_native_series_binary_retains_sparse_presence_and_signed_return_codes(chart_store):
     from app.simulation import gridlens_store as raw
     db = chart_store.db
-    db.execute("INSERT INTO gl_results VALUES('n','a','C1','n-1','n','','completed','','{}',NULL)")
-    db.execute("INSERT INTO gl_columns VALUES('n',0,'L','Line','A/Line','ElmLne','c:loading','loading','%')")
-    db.execute("INSERT INTO gl_contingencies VALUES('n','c','C','c','[]')")
+    db.execute("INSERT INTO assessment_results VALUES('n','a','C1','n-1','n','','completed','','{}',NULL)")
+    db.execute("INSERT INTO result_columns VALUES('n',0,'L','Line','A/Line','ElmLne','c:loading','loading','%')")
+    db.execute("INSERT INTO contingencies VALUES('n','c','C','c','[]')")
     for t in range(0,21600,3600):
-        db.execute("INSERT INTO gl_times VALUES('n',?)",(t,))
+        db.execute("INSERT INTO result_times VALUES('n',?)",(t,))
         if t != 7200:
-            db.execute("INSERT INTO gl_pairs VALUES('n',?,'c')",(t,))
+            db.execute("INSERT INTO result_pairs VALUES('n',?,'c')",(t,))
         if t != 10800:
-            db.execute("INSERT INTO gl_time_columns VALUES('n',?,0)",(t,))
-    db.executemany("INSERT INTO gl_values VALUES('n',?,'c',0,?,?,?)",[(0,0,0,'value'),(14400,None,-9,'read_error'),(18000,None,2,'invalid')])
+            db.execute("INSERT INTO result_time_columns VALUES('n',?,0)",(t,))
+    db.executemany("INSERT INTO result_values VALUES('n',?,'c',0,?,?,?)",[(0,0,0,'value'),(14400,None,-9,'read_error'),(18000,None,2,'invalid')])
     expected = raw.series(db,'n',0,'c')
     meta,c = decode(raw.series_columns(db,'n',0,'c'))
     actual = [{'timestamp':t,'value':v,'code':code,'state':meta['states'][state]}
@@ -82,9 +82,9 @@ def test_map_blocks_match_native_samples_and_reuse_static_columns(database, monk
     monkeypatch.delenv('OA_MAP_DIR',raising=False)
     store = ScenarioStore(str(database))
     try:
-        scenario = store.db.execute('SELECT id FROM pf_scenarios LIMIT 1').fetchone()[0]
-        run = store.db.execute("SELECT run_id FROM pf_scenario_runs WHERE kind='OUTAGE' LIMIT 1").fetchone()[0]
-        stamp = store.db.execute('SELECT MIN(t) FROM pf_run_times WHERE run_id=?',(run,)).fetchone()[0]
+        scenario = store.db.execute('SELECT id FROM scenarios LIMIT 1').fetchone()[0]
+        run = store.db.execute("SELECT run_id FROM scenario_runs WHERE kind='OUTAGE' LIMIT 1").fetchone()[0]
+        stamp = store.db.execute('SELECT MIN(t) FROM run_times WHERE run_id=?',(run,)).fetchone()[0]
         meta, c = decode(maps.block(store,'plant',scenario,stamp,steps=12)[0])
         matched = maps.match(store.db,'plant')
         layout = maps._layout(store,matched,run)
@@ -107,8 +107,8 @@ def test_map_blocks_match_native_samples_and_reuse_static_columns(database, monk
 
 def test_binary_map_route_keeps_json_and_validates_limits(api,database):
     with closing(sqlite3.connect(database)) as db:
-        scenario = db.execute('SELECT id FROM pf_scenarios LIMIT 1').fetchone()[0]
-        t = db.execute('SELECT MIN(t) FROM pf_run_times').fetchone()[0]
+        scenario = db.execute('SELECT id FROM scenarios LIMIT 1').fetchone()[0]
+        t = db.execute('SELECT MIN(t) FROM run_times').fetchone()[0]
     params = {'scenario':scenario,'t':t}
     response = api.get('/api/simulation/maps/plant/block',params=params)
     assert response.status_code == 200, response.text
@@ -128,9 +128,9 @@ def test_planned_mapping_reuses_masks_and_invalidates_with_revision(database, mo
     revision, calls = [0], []
     monkeypatch.setattr(maps,'database_revision',lambda db: ('planned-test',revision[0]))
     with closing(ScenarioStore(str(database))) as store:
-        scenario = store.db.execute('SELECT id FROM pf_scenarios LIMIT 1').fetchone()[0]
-        t = store.db.execute('SELECT MIN(t) FROM pf_run_times').fetchone()[0]
-        element,path = store.db.execute('SELECT element_id,path FROM gl_elements LIMIT 1').fetchone()
+        scenario = store.db.execute('SELECT id FROM scenarios LIMIT 1').fetchone()[0]
+        t = store.db.execute('SELECT MIN(t) FROM run_times').fetchone()[0]
+        element,path = store.db.execute('SELECT element_id,path FROM elements LIMIT 1').fetchone()
         def context(*args):
             calls.append(1)
             paths = [path] if revision[0] == 0 else []
@@ -156,8 +156,8 @@ def test_block_size_does_not_change_any_native_sample(database,monkeypatch,count
     monkeypatch.delenv('OA_MAP_DIR',raising=False)
     store = ScenarioStore(str(database))
     try:
-        scenario = store.db.execute('SELECT id FROM pf_scenarios LIMIT 1').fetchone()[0]
-        t = store.db.execute('SELECT MIN(t) FROM pf_run_times').fetchone()[0]
+        scenario = store.db.execute('SELECT id FROM scenarios LIMIT 1').fetchone()[0]
+        t = store.db.execute('SELECT MIN(t) FROM run_times').fetchone()[0]
         meta, block = decode(maps.block(store,'plant',scenario,t,steps=count)[0])
         single = decode(maps.block(store,'plant',scenario,t,steps=1)[0])[1]
         row = block['t'].index(t)*meta['elements']

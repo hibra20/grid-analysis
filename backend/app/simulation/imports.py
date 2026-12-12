@@ -59,22 +59,22 @@ def recover(db, database):
     only generated UUID/hash-named files absent from the committed manifest; leave unrelated files untouched.
     """
     removed = []
-    referenced = {r[0] for r in db.execute('SELECT path FROM pf_run_values')}
-    kept = referenced | {values.sidecar(p, table) for p in referenced for table in values._METADATA}
-    pattern = re.compile(r'^(?:[0-9a-f]{32}|[0-9a-f]{64})(?:\.(?:analysis_series|analysis_elements|pf_element_limits))?\.parquet(?:\.partial)?$')
+    referenced = {r[0] for r in db.execute('SELECT path FROM run_values')}
+    kept = referenced | {name for p in referenced for table in values._METADATA for name in values.sidecar_names(p, table)}
+    pattern = re.compile(r'^(?:[0-9a-f]{32}|[0-9a-f]{64})(?:\.(?:analysis_series|analysis_elements|element_limits|pf_element_limits))?\.parquet(?:\.partial)?$')
     for file in values.folder(database).glob('*'):
         if file.is_file() and file.name not in kept and pattern.fullmatch(file.name):
             file.chmod(stat.S_IRUSR | stat.S_IWUSR)
             file.unlink()
             removed.append(file.name)
     with db:
-        db.execute("UPDATE gl_evaluations SET payload=? WHERE assessment_id IN "
-                   "(SELECT id FROM gl_assessments WHERE status='evaluating') AND json_extract(payload,'$.status')='pending'",
+        db.execute("UPDATE evaluations SET payload=? WHERE assessment_id IN "
+                   "(SELECT id FROM assessments WHERE status='evaluating') AND json_extract(payload,'$.status')='pending'",
                    ('{"status":"failed","reason":"Original evaluation was interrupted; reimport kept native results."}',))
-        db.execute("UPDATE gl_assessments SET status='evaluation_failed' WHERE status='evaluating'")
-        db.execute("UPDATE gl_cases SET status='IMPORT FAILED',reason='Previous import was interrupted; reimport kept native results.' "
-                   "WHERE assessment_id IN (SELECT id FROM gl_assessments WHERE status='importing') "
-                   "AND NOT EXISTS (SELECT 1 FROM gl_results r WHERE r.assessment_id=gl_cases.assessment_id "
-                   "AND r.case_id=gl_cases.case_id AND r.kind='QDS' AND r.analysis_run_id IS NOT NULL)")
-        changed = db.execute("UPDATE gl_assessments SET status='failed' WHERE status='importing'").rowcount
+        db.execute("UPDATE assessments SET status='evaluation_failed' WHERE status='evaluating'")
+        db.execute("UPDATE cases SET status='IMPORT FAILED',reason='Previous import was interrupted; reimport kept native results.' "
+                   "WHERE assessment_id IN (SELECT id FROM assessments WHERE status='importing') "
+                   "AND NOT EXISTS (SELECT 1 FROM assessment_results r WHERE r.assessment_id=cases.assessment_id "
+                   "AND r.case_id=cases.case_id AND r.kind='QDS' AND r.analysis_run_id IS NOT NULL)")
+        changed = db.execute("UPDATE assessments SET status='failed' WHERE status='importing'").rowcount
     return {'assessments': changed, 'removed': removed}

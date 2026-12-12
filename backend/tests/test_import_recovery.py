@@ -45,20 +45,20 @@ def test_recovery_retains_committed_data_and_retry_appends(tmp_path):
     unrelated = values.folder(path) / 'notes.txt'
     unrelated.write_text('keep')
     with db:
-        db.execute("UPDATE gl_assessments SET status='importing'")
-        db.execute("INSERT INTO gl_cases VALUES(?, 'pending','pending','READY','','{}')", (original['assessment_id'],))
+        db.execute("UPDATE assessments SET status='importing'")
+        db.execute("INSERT INTO cases VALUES(?, 'pending','pending','READY','','{}')", (original['assessment_id'],))
     with imports.serialized(path):
         outcome = imports.recover(db, path)
         assert outcome['assessments'] == 1 and set(outcome['removed']) == {orphan.name, partial.name}
         assert imports.recover(db, path) == {'assessments': 0, 'removed': []}
     assert unrelated.read_text() == 'keep'
     assert {name: values.checksum(values.folder(path) / name) for name in kept} == kept
-    assert db.execute("SELECT status FROM gl_cases WHERE case_id='pending'").fetchone()[0] == 'IMPORT FAILED'
-    assert db.execute('SELECT COUNT(*) FROM pf_scenarios').fetchone()[0] == 2
+    assert db.execute("SELECT status FROM cases WHERE case_id='pending'").fetchone()[0] == 'IMPORT FAILED'
+    assert db.execute('SELECT COUNT(*) FROM scenarios').fetchone()[0] == 2
     store.close()
     retry = large_dataset.build(path, branches=6, cases=2, contingencies=0, window=24, spacing=48)
     store = ScenarioStore(path)
     assert retry['assessment_id'] != original['assessment_id']
-    assert store.db.execute('SELECT COUNT(*) FROM pf_scenarios').fetchone()[0] == 4
-    assert store.db.execute("SELECT status FROM gl_assessments WHERE id=?", (retry['assessment_id'],)).fetchone()[0] == 'complete'
+    assert store.db.execute('SELECT COUNT(*) FROM scenarios').fetchone()[0] == 4
+    assert store.db.execute("SELECT status FROM assessments WHERE id=?", (retry['assessment_id'],)).fetchone()[0] == 'complete'
     store.close()

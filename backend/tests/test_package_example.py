@@ -23,7 +23,7 @@ def built(tmp_path_factory):
     database = folder / "ieee39.sqlite3"
     large_dataset.build(database, branches=6, cases=1, contingencies=0, window=24)
     open_reader = sqlite3.connect(database)  # a dashboard still has it open: the package must not depend on it
-    open_reader.execute("SELECT COUNT(*) FROM pf_scenarios").fetchone()
+    open_reader.execute("SELECT COUNT(*) FROM scenarios").fetchone()
     svg = folder / "ieee39.svg"
     svg.write_text(ieee39.map_svg(), encoding="utf-8")
     store = ScenarioStore(str(database))

@@ -21,8 +21,8 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 BATCH = 50_000
-FACTS = ('gl_values','gl_pairs','gl_time_columns','gl_times','gl_n1_hourly')
-META = ('gl_columns','gl_contingencies','gl_n1_columns','gl_n1_pairs')
+FACTS = ('result_values','result_pairs','result_time_columns','result_times','n1_hourly')
+META = ('result_columns','contingencies','n1_columns','n1_pairs')
 CONTINGENCIES = ('contingency_id','low_contingency','high_contingency')
 
 
@@ -70,13 +70,13 @@ def trial(database, work, scale):
     with closing(sqlite3.connect(database.resolve().as_uri()+'?mode=ro',uri=True)) as db:
         db.execute('PRAGMA cache_size=-8192')
         db.execute('PRAGMA temp_store=FILE')
-        results = [r[0] for r in db.execute("SELECT id FROM gl_results WHERE kind IN ('n-1',\"(n-1)'\") ORDER BY id")]
-        states = [r[0] for r in db.execute('SELECT DISTINCT state FROM gl_values ORDER BY state')]
-        low,high = db.execute('SELECT MIN(t),MAX(t) FROM gl_times').fetchone()
+        results = [r[0] for r in db.execute("SELECT id FROM assessment_results WHERE kind IN ('n-1',\"(n-1)'\") ORDER BY id")]
+        states = [r[0] for r in db.execute('SELECT DISTINCT state FROM result_values ORDER BY state')]
+        low,high = db.execute('SELECT MIN(t),MAX(t) FROM result_times').fetchone()
         span = (high-low+3600) if low is not None else 3600
         manifest = {'format':'gridlens.n1-storage-trial','scale':scale,'native_states':states,'results':{},'files':files}
         for index,result in enumerate(results):
-            contingencies = list(dict.fromkeys(['']+[r[0] for r in db.execute('SELECT id FROM gl_contingencies WHERE result_id=? ORDER BY id',(result,))]))
+            contingencies = list(dict.fromkeys(['']+[r[0] for r in db.execute('SELECT id FROM contingencies WHERE result_id=? ORDER BY id',(result,))]))
             manifest['results'][result] = contingencies
             for table in FACTS+META:
                 file = folder/f'{index}.{table}.parquet'

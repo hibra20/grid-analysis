@@ -3,7 +3,7 @@
 The results live in **one SQLite file and the folder of the same name with `.values`** beside it (default
 `backend\data\outage-assessment.sqlite3` and `outage-assessment.values\`, configured in
 `outage-assessment.config.json`). SQLite holds analyses, scenarios, elements, limits and every summary written at
-import; the folder holds the raw QDS values, one immutable Parquet file per run (`pf_run_values` names it, decision
+import; the folder holds the raw QDS values, one immutable Parquet file per run (`run_values` names it, decision
 E2, see [STORAGE.md](STORAGE.md)). Both belong together: copy, back up and delete them together. Runs imported
 before layout 14, and databases restored by older releases, keep their values in `analysis_values`; the
 dashboard reads both. New archive restorations retain Parquet. PowerFactory writes native results; the local
@@ -13,7 +13,7 @@ The SQLite file uses WAL mode, so reading never blocks the script and the script
 Layout version: **24** (`PRAGMA user_version`; results schema 2 in `schema_migrations`). The tables are defined in
 `backend/app/analysis/migrations/002_analysis.sql` (results), `backend/app/simulation/store.py` (PowerFactory bridge,
 summaries, views) and `backend/app/simulation/gridlens_store.py` (analyses, master data, native results). An older
-file is read through connection-local TEMP adapters without changing its schema, rows or layout number. Persistent extensions occur only at a controlled write boundary (import/worker), or an explicitly requested migration. Unknown SQLite files are refused and never initialized as results databases. Layout 24 adds `gl_assets` and `gl_element_assets` (durable equipment identity across analyses, see Identity below); they are filled for analyses imported from then on, nothing older is changed. Layout 22 adds `gl_n1_pairs` (per sweep, contingency and overloaded branch: highest loading after the contingency, its time and the study times above the limit; written at import so the n-1 pairs chart never aggregates raw cells; results carry `metadata.n1_pairs = 1`); layout 23 its rank index. Layout 21 adds `rd_reference_hours` for explicit reference-run Redispatch costs. Layout 20 adds the cross-analysis table `map_element_links(map_id, figma_id, element_id)` with a composite primary key on the first two columns. [Figma mapping guide](FIGMA-ZUORDNUNG.md). Layout 19 indexes generator lookups and hourly Redispatch reads. Layout 18 adds `rd_imports` and `rd_hours`, defined in
+file is read through connection-local TEMP adapters without changing its schema, rows or layout number. Persistent extensions occur only at a controlled write boundary (import/worker), or an explicitly requested migration. Unknown SQLite files are refused and never initialized as results databases. Layout 24 adds `assets` and `element_assets` (durable equipment identity across analyses, see Identity below); they are filled for analyses imported from then on, nothing older is changed. Layout 22 adds `n1_pairs` (per sweep, contingency and overloaded branch: highest loading after the contingency, its time and the study times above the limit; written at import so the n-1 pairs chart never aggregates raw cells; results carry `metadata.n1_pairs = 1`); layout 23 its rank index. Layout 21 adds `redispatch_reference_hours` for explicit reference-run Redispatch costs. Layout 20 adds the cross-analysis table `map_element_links(map_id, figma_id, element_id)` with a composite primary key on the first two columns. [Figma mapping guide](FIGMA-ZUORDNUNG.md). Layout 19 indexes generator lookups and hourly Redispatch reads. Layout 18 adds `redispatch_imports` and `redispatch_hours`, defined in
 `backend/app/simulation/redispatch.py`: immutable delivery revisions and supplied hourly MWh, EUR/MWh and exact
 signed costs. These are distinct from native power-flow measurements and included in analysis archives.
 The import contract is described in [REDISPATCH.md](REDISPATCH.md).
@@ -53,37 +53,37 @@ Spannung; P, Q und I stehen in Zeitreihen und Custom Charts zur Verfügung.
 Three groups of tables: the **analysis** of one PowerFactory run with its scenarios and QDS values (diagram 1), the
 **native results** of the run as PowerFactory kept them, above all the n-1 sweeps (diagram 2), and a few
 **operational** tables (diagram 3). Solid lines are foreign keys; dashed lines are links by the same identifier
-(the element id is the same hash in `analysis_elements`, `gl_elements` and `gl_columns`).
+(the element id is the same hash in `analysis_elements`, `elements` and `result_columns`).
 
 ### 1 · Analysis, scenarios, runs and values
 
 ```mermaid
 erDiagram
-    gl_assessments ||--o{ pf_scenarios : "analysis_id"
-    gl_assessments ||--o{ gl_elements : "master data"
-    gl_assessments ||--o{ gl_branch_ends : "areas at both ends"
-    pf_scenarios ||--o{ pf_scenario_runs : "REF and OUTAGE"
-    pf_scenarios ||--o| pf_scenario_provenance : "catalog it was calculated with"
-    pf_scenarios ||--o{ pf_scenario_cells : "evaluation summary"
-    pf_scenario_runs }o--|| analysis_runs : run
+    assessments ||--o{ scenarios : "analysis_id"
+    assessments ||--o{ elements : "master data"
+    assessments ||--o{ branch_ends : "areas at both ends"
+    scenarios ||--o{ scenario_runs : "REF and OUTAGE"
+    scenarios ||--o| scenario_provenance : "catalog it was calculated with"
+    scenarios ||--o{ scenario_cells : "evaluation summary"
+    scenario_runs }o--|| analysis_runs : run
     analysis_runs ||--o{ analysis_elements : contains
     analysis_runs ||--o{ analysis_metrics : measures
     analysis_runs ||--o{ analysis_series : has
     analysis_elements ||--o{ analysis_series : of
     analysis_metrics ||--o{ analysis_series : of
     analysis_series ||--o{ analysis_values : "one value per time"
-    analysis_elements ||--o{ pf_element_limits : "limits per metric"
-    analysis_runs ||--o| pf_run_notes : "why not completed"
-    analysis_runs ||--o{ pf_run_times : "per time: extremes, violations"
-    analysis_runs ||--o{ pf_area_times : "per area and time: load, generation"
-    analysis_runs ||--o{ pf_area_flows : "per area pair and time: flow"
-    analysis_runs ||--o| pf_run_values : "values in <db>.values/<run>.parquet"
-    gl_elements |o..o{ analysis_elements : "same element id"
-    gl_branch_ends |o..|| gl_elements : "branch"
-    gl_assets ||--o{ gl_element_assets : "same equipment"
-    gl_elements ||--o| gl_element_assets : "is asset"
+    analysis_elements ||--o{ element_limits : "limits per metric"
+    analysis_runs ||--o| run_notes : "why not completed"
+    analysis_runs ||--o{ run_times : "per time: extremes, violations"
+    analysis_runs ||--o{ area_times : "per area and time: load, generation"
+    analysis_runs ||--o{ area_flows : "per area pair and time: flow"
+    analysis_runs ||--o| run_values : "values in <db>.values/<run>.parquet"
+    elements |o..o{ analysis_elements : "same element id"
+    branch_ends |o..|| elements : "branch"
+    assets ||--o{ element_assets : "same equipment"
+    elements ||--o| element_assets : "is asset"
 
-    gl_assessments {
+    assessments {
         text id PK
         text native_run_id
         text project
@@ -92,13 +92,13 @@ erDiagram
         int period_start
         int period_end
     }
-    pf_scenarios {
+    scenarios {
         text id PK "assessment id - case id"
         text name
         text outages "JSON outage ids"
         text analysis_id FK
     }
-    pf_scenario_runs {
+    scenario_runs {
         text scenario_id PK
         text run_id PK
         text kind "REF or OUTAGE"
@@ -126,31 +126,31 @@ erDiagram
         int t PK "epoch seconds UTC"
         real value "NULL: no valid value"
     }
-    gl_elements {
+    elements {
         text assessment_id PK
         text element_id PK
         text grid "area"
         real nominal_kv
         text mrid "CIM RDF ID, else NULL"
     }
-    gl_assets {
+    assets {
         text id PK
         text mrid "unique, NULL if unknown"
         text first_assessment_id
     }
-    gl_element_assets {
+    element_assets {
         text assessment_id PK
         text element_id PK
         text asset_id FK
         text match "mrid, element, new, ambiguous"
     }
-    gl_branch_ends {
+    branch_ends {
         text assessment_id PK
         text element_id PK
         text from_grid "bus1 or bushv"
         text to_grid "bus2 or buslv"
     }
-    pf_run_times {
+    run_times {
         text run_id PK
         int t PK
         real loading_max
@@ -158,7 +158,7 @@ erDiagram
         real voltage_min
         int voltage_outside
     }
-    pf_area_times {
+    area_times {
         text run_id PK
         text area PK
         int t PK
@@ -167,14 +167,14 @@ erDiagram
         real external
         int missing
     }
-    pf_area_flows {
+    area_flows {
         text run_id PK
         text from_area PK
         text to_area PK
         int t PK
         real p "positive from_area to to_area"
     }
-    pf_run_values {
+    run_values {
         text run_id PK
         text format "parquet"
         text path "file in <db>.values"
@@ -183,26 +183,26 @@ erDiagram
     }
 ```
 
-`analysis_values` (series × time → value) keeps the values of runs without a `pf_run_values` row; a run file has the
+`analysis_values` (series × time → value) keeps the values of runs without a `run_values` row; a run file has the
 same three columns (`series_id`, `t`, `value`), in row groups of 1,000 series × one week.
 
 ### 2 · Native results (QDS runs and n-1 sweeps as PowerFactory kept them)
 
 ```mermaid
 erDiagram
-    gl_assessments ||--o{ gl_cases : "planning cases"
-    gl_assessments ||--o{ gl_results : "kept results"
-    gl_results ||--o{ gl_times : "study times"
-    gl_results ||--o{ gl_columns : "recorded columns"
-    gl_results ||--o{ gl_contingencies : "n-1 contingencies"
-    gl_columns ||--o{ gl_values : "cells"
-    gl_contingencies ||--o{ gl_pairs : "row exists at time"
-    gl_columns ||--o{ gl_time_columns : "column exists at time"
-    gl_results ||--o{ gl_n1_hourly : "per column and hour: worst and trigger"
-    gl_results ||--o{ gl_n1_columns : "per column: extremes"
-    gl_results |o..o| analysis_runs : "analysis_run_id (QDS)"
+    assessments ||--o{ cases : "planning cases"
+    assessments ||--o{ assessment_results : "kept results"
+    assessment_results ||--o{ result_times : "study times"
+    assessment_results ||--o{ result_columns : "recorded columns"
+    assessment_results ||--o{ contingencies : "n-1 contingencies"
+    result_columns ||--o{ result_values : "cells"
+    contingencies ||--o{ result_pairs : "row exists at time"
+    result_columns ||--o{ result_time_columns : "column exists at time"
+    assessment_results ||--o{ n1_hourly : "per column and hour: worst and trigger"
+    assessment_results ||--o{ n1_columns : "per column: extremes"
+    assessment_results |o..o| analysis_runs : "analysis_run_id (QDS)"
 
-    gl_results {
+    assessment_results {
         text id PK
         text assessment_id FK
         text case_id
@@ -210,7 +210,7 @@ erDiagram
         text status
         text analysis_run_id
     }
-    gl_values {
+    result_values {
         text result_id PK
         int t PK
         text contingency_id PK
@@ -219,7 +219,7 @@ erDiagram
         int code "PowerFactory cell code"
         text state "value, not_recorded, missing_row ..."
     }
-    gl_n1_hourly {
+    n1_hourly {
         text result_id PK
         int column_id PK
         int t PK
@@ -231,8 +231,8 @@ erDiagram
 
 ### 3 · Operational tables (no links)
 
-`pf_jobs` (calculation requests; one per scenario id), `pf_progress` (what the script is doing right now),
-`pf_catalog` (last import's catalog, fallback only), `pf_lodf` / `pf_lodf_undefined` (by `outage_key`, no data
+`calculation_jobs` (calculation requests; one per scenario id), `calculation_progress` (what the script is doing right now),
+`study_catalog` (last import's catalog, fallback only), `lodf` / `lodf_undefined` (by `outage_key`, no data
 source in the current workflow), `schema_migrations` (results schema version).
 
 A **scenario** is one named planned-outage case. It has two **runs**: `REF` (every planned outage
@@ -255,28 +255,28 @@ REF run: it is stored once and linked to each of them.
 
 | Table | Content |
 |---|---|
-| `pf_catalog` | one row: project, Study Case, simulated period and every planned outage (JSON) as seen by the **last** import. The dashboard uses the provenance of each scenario instead; this row is only a fallback for scenarios without one |
-| `pf_jobs` | calculation requests and their outcome (`completed`, `failed`, message) |
-| `pf_scenarios` | saved scenarios: `id`, `name`, project, Study Case, `outages` (JSON list of outage ids), `created_at`, `analysis_id` (the analysis it belongs to; NULL for scenarios saved without one) |
-| `pf_scenario_runs` | `scenario_id`, `run_id`, `kind` (`REF` / `OUTAGE`) |
-| `pf_scenario_provenance` | per scenario the catalog it was calculated with (JSON): project and Study Case paths, period, run period, its planned outages with windows and equipment, settings, `assessment_id` |
-| `pf_element_limits` | voltage band per busbar and run: `lower`, `upper` |
-| `pf_run_notes` | only for a run that is not `completed`: `status` (`not_converged`: the calculation ended with an error code and the results stop there; `incomplete`: time points without any value) and the explanation `note` |
-| `pf_scenario_cells` | per scenario the dashboard's summary (reduced values per element, JSON), prepared by the script right after it saved the scenario, so the first view does not read every value again (measured: 23 ms instead of 780 ms per scenario with 455 series × 8,784 h). Used only while it matches the loading limits and the LODF it was made with; otherwise the dashboard reduces the values itself. Can be deleted at any time |
-| `pf_lodf` | `outage_key`, `element_id`, `lodf` (signed fraction at the bus1 side), `p_pre`, `p_post`, `computed_at`; the current PowerFactory workflow fills it no more (no LODF is calculated), the dashboard then shows "not calculated" |
-| `pf_progress` | one row: what the script is doing right now (`state` running / finished / failed / stopped, `step`, `detail`, `current` of `total` scenarios, `started_at`, `updated_at`); the dashboard shows it as a banner while the script calculates |
-| `pf_lodf_undefined` | `outage_key`, `reason`: outages whose LODF is not defined (no contingency, no solution, no equipment), see [ASSESSMENT.md](ASSESSMENT.md) |
+| `study_catalog` | one row: project, Study Case, simulated period and every planned outage (JSON) as seen by the **last** import. The dashboard uses the provenance of each scenario instead; this row is only a fallback for scenarios without one |
+| `calculation_jobs` | calculation requests and their outcome (`completed`, `failed`, message) |
+| `scenarios` | saved scenarios: `id`, `name`, project, Study Case, `outages` (JSON list of outage ids), `created_at`, `analysis_id` (the analysis it belongs to; NULL for scenarios saved without one) |
+| `scenario_runs` | `scenario_id`, `run_id`, `kind` (`REF` / `OUTAGE`) |
+| `scenario_provenance` | per scenario the catalog it was calculated with (JSON): project and Study Case paths, period, run period, its planned outages with windows and equipment, settings, `assessment_id` |
+| `element_limits` | voltage band per busbar and run: `lower`, `upper` |
+| `run_notes` | only for a run that is not `completed`: `status` (`not_converged`: the calculation ended with an error code and the results stop there; `incomplete`: time points without any value) and the explanation `note` |
+| `scenario_cells` | per scenario the dashboard's summary (reduced values per element, JSON), prepared by the script right after it saved the scenario, so the first view does not read every value again (measured: 23 ms instead of 780 ms per scenario with 455 series × 8,784 h). Used only while it matches the loading limits and the LODF it was made with; otherwise the dashboard reduces the values itself. Can be deleted at any time |
+| `lodf` | `outage_key`, `element_id`, `lodf` (signed fraction at the bus1 side), `p_pre`, `p_post`, `computed_at`; the current PowerFactory workflow fills it no more (no LODF is calculated), the dashboard then shows "not calculated" |
+| `calculation_progress` | one row: what the script is doing right now (`state` running / finished / failed / stopped, `step`, `detail`, `current` of `total` scenarios, `started_at`, `updated_at`); the dashboard shows it as a banner while the script calculates |
+| `lodf_undefined` | `outage_key`, `reason`: outages whose LODF is not defined (no contingency, no solution, no equipment), see [ASSESSMENT.md](ASSESSMENT.md) |
 
 ### Analyses (layout 10)
 
-Every import of a PowerFactory run is one **analysis** (`gl_assessments`). The dashboard shows the scenarios of one
+Every import of a PowerFactory run is one **analysis** (`assessments`). The dashboard shows the scenarios of one
 analysis at a time, by default the newest one that has a scenario (`GET /api/simulation/analyses`); scenarios of
 different imports are never evaluated together. Columns added in layout 10: `status` (`importing`, `complete`,
 `failed`; `unknown` only for imports before layout 10), `source_system`, `calculation_types` (JSON list such as
 `["QDS","n-1","(n-1)'"]`), `project_path`, `study_case_path`, `created_by`, `period_start`, `period_end` (epoch seconds
 of the period the runs covered) and `result_schema_version` (4; 1/2/3 for earlier imports).
 
-`gl_elements` holds the master data of every monitored element of an analysis: `element_id` (the internal key below),
+`elements` holds the master data of every monitored element of an analysis: `element_id` (the internal key below),
 `name`, `class_name`, `path`, `grid`, `nominal_kv` and `mrid`. `mrid` is the PowerFactory object's CIM RDF ID (`cimRdfId`, since 28.11.2026; to be
 confirmed on a real project) and NULL when it has none or several different ones; nothing is guessed.
 
@@ -284,30 +284,39 @@ A file of layout 9 is read without migration. Connection-local views derive scen
 from the recorded provenance, result kinds and case status. Missing master-data tables remain empty. The original
 rows and `PRAGMA user_version` stay unchanged. An import may explicitly persist these extensions before writing.
 
+### Native terminals (layout 25)
+
+`element_terminals` records each monitored element's actual native cubicle terminal: `assessment_id`,
+`element_id`, `terminal` (`bus1`, `bus2`, `bushv`, `busmv`, `buslv`), `bus_id`, `bus_name`, `bus_path` and the
+terminal's own `nominal_kv` (NULL when unknown). The key is analysis + element + terminal. `bus_id` uses the same
+project/path identity as `elements`, but a referenced bus may be outside the monitored equipment selection.
+These are structural native connections, not an assertion that a switch is closed. The PowerFactory script does
+not write them; opening a file never fills or guesses them. Layout-24 archives remain valid without this optional table.
+
 ### Time summary (layout 11)
 
-`pf_run_times` holds per QDS run and time the highest branch loading (`loading_max`), how many branches exceed their
+`run_times` holds per QDS run and time the highest branch loading (`loading_max`), how many branches exceed their
 limit (`loading_over`), the lowest and highest node voltage (`voltage_min`, `voltage_max`) and how many nodes leave
-their band (`voltage_outside`), with the limits of `pf_element_limits`. The bridge writes it while it imports the run
+their band (`voltage_outside`), with the limits of `element_limits`. The bridge writes it while it imports the run
 (about 1 s per run of 660 series over a year); the time-point view reads it by key. For runs imported before layout 11
 the dashboard aggregates the same figures from the stored values once (a few seconds) and keeps them in memory.
 
 ### Areas (layout 13)
 
-`pf_area_times` holds per QDS run, area (grid) and time the summed active power of loads, generators and external
+`area_times` holds per QDS run, area (grid) and time the summed active power of loads, generators and external
 grids (NULL when the area has no such element recorded) and how many of its series had no valid value;
-`pf_area_flows` the summed active power of the branches between two areas, positive from `from_area` to `to_area`.
-`gl_branch_ends` records the grids at both ends of every branch, read from its terminals at import. The bridge writes
+`area_flows` the summed active power of the branches between two areas, positive from `from_area` to `to_area`.
+`branch_ends` records the grids at both ends of every branch, read from its terminals at import. The bridge writes
 all three while it imports a run, only for what PowerFactory recorded; see [AREAS.md](AREAS.md).
 
 Layout 12 adds the index `analysis_elements_name (run_id, name)` for the equipment list in name order and the
 switched-off equipment of a scenario (100,000 elements: from 970 ms to 1.5 ms for the scenario index).
 
-`gl_columns_element (result_id, element_id, metric, column_id)` finds an element's column in the reference sweep of the
+`result_columns_element (result_id, element_id, metric, column_id)` finds an element's column in the reference sweep of the
 n-1 comparison. Without it that query reads all columns of the sweep for every cell (30,000 elements: not finished
 within 60 s; with the index 1.2 s per sweep). A new database gets it with its tables and every import creates it;
 an existing database is **not** changed by being opened. To add it there (81 MB, 0.5 s for that database; no result,
-table or layout number changes, `DROP INDEX gl_columns_element` removes it):
+table or layout number changes, `DROP INDEX result_columns_element` removes it):
 
 ```
 backend/.venv/bin/python scripts/add_indexes.py <database.sqlite3>            # report only
@@ -325,14 +334,14 @@ Every value the API cannot give as a number carries a state from one versioned c
 
 | Identifier | Built from | Stable across |
 |---|---|---|
-| element `id` | SHA-256 of `<project path>|<element path>` | all runs and calculations of one project; renaming or moving the element in PowerFactory starts a new identity. The CGMES mRID (`gl_elements.mrid`) is kept beside it and links the element to its asset (below) |
+| element `id` | SHA-256 of `<project path>|<element path>` | all runs and calculations of one project; renaming or moving the element in PowerFactory starts a new identity. The CGMES mRID (`elements.mrid`) is kept beside it and links the element to its asset (below) |
 | outage id | SHA-256 of the planned outage's PowerFactory path | all calculations |
 | `outage_key` | the sorted outage ids of a scenario, comma-separated | scenarios with the same outages |
 | run `id` | random per stored run (REF and every case); a scenario is `<assessment id>-<case id>` | – |
 
 ### Identity across analyses (layout 24)
 
-`gl_assets` is a piece of equipment independent of any analysis; `gl_element_assets` says which asset each element
+`assets` is a piece of equipment independent of any analysis; `element_assets` says which asset each element
 of an analysis is (`app/simulation/assets.py`, written when an import completes). `match` records the evidence:
 
 | match | Meaning |
@@ -354,7 +363,7 @@ backend/.venv/bin/python scripts/check_database.py <database.sqlite3> [--quick] 
 
 Reads only. It runs SQLite's `quick_check` and `foreign_key_check`, follows the references the schema does not
 declare (results to runs, n-1 summaries to columns and contingencies, map links, asset links), reports incomplete
-analyses and repeated mRIDs, warns about a missing index, and verifies every value file against `pf_run_values` (present, size, SHA-256, row
+analyses and repeated mRIDs, warns about a missing index, and verifies every value file against `run_values` (present, size, SHA-256, row
 count) and lists files no run refers to. Exit code 1 when there are errors. `--quick` skips the checksums.
 
 The grid (ElmNet) of an element is the folder name before `.ElmNet` in its `path`
@@ -403,7 +412,7 @@ The file can be read while the dashboard runs. Open it **read-only**, never writ
 | `v_lodf_undefined` | scenario without LODF | scenario, reason |
 
 Filter `v_samples` at least by scenario and element (or metric). It holds the values stored in SQLite only; the
-values of runs in `pf_run_values` are Parquet files any Parquet reader opens (DuckDB, pandas, Power BI, Excel via
+values of runs in `run_values` are Parquet files any Parquet reader opens (DuckDB, pandas, Power BI, Excel via
 Power Query), with `series_id` joining `analysis_series`.
 
 ### Complete access across SQLite and Parquet (layout 15)
@@ -502,7 +511,7 @@ import fails immediately with a retry message. Dashboard readers do not acquire 
 
 After the next importer acquires ownership it marks interrupted `importing` assessments as `failed`, marks
 unstored cases `IMPORT FAILED`, and removes generated UUID/hash Parquet/sidecar/partial files absent from
-`pf_run_values`. Committed runs and unrelated files remain. Reimport the kept native results through the case
+`run_values`. Committed runs and unrelated files remain. Reimport the kept native results through the case
 manager; this appends a new assessment and retains the partial earlier analysis for audit.
 
 A raw file and sidecars become final before their SQLite commit. A crash can therefore leave orphan files, but
@@ -518,19 +527,19 @@ inspect/remove that orphan folder before retrying the same restore destination. 
 overwritten.
 
 
-Layout 16 adds `gl_evaluations(assessment_id, case_id, payload)` for original 8.2 source verdicts,
+Layout 16 adds `evaluations(assessment_id, case_id, payload)` for original 8.2 source verdicts,
 n-0 episodes with locations, and n-1 statistics. Analysis schema remains 2; the native result contract is 3.
 Existing layouts upgrade without rewriting values. Archives include evaluations; older contract-2 archives
 remain restorable without this optional table. Original evaluation status is separate from native import
 success: `evaluating` blocks archiving until the assessment becomes `complete`.
 
 
-Layout 17 / native result contract 4 adds `gl_unresolved_rows(result_id,t,row_index,diagnostic,cells)`.
+Layout 17 / native result contract 4 adds `unresolved_rows(result_id,t,row_index,diagnostic,cells)`.
 These are native contingency rows with unreadable identities, kept independently from identified
-`gl_contingencies`, `gl_pairs` and `gl_values`. Their native result has status `incomplete` and metadata
+`contingencies`, `result_pairs` and `result_values`. Their native result has status `incomplete` and metadata
 `unresolved_rows`; the original n-1 evaluation stays NOT EVALUATED. Archives include the diagnostic rows;
 contract-2/3 archives without this optional table remain compatible. Names of complete calculations are
-stored in `gl_assessments.configuration.analysis_name` and exposed as `name` by the analysis APIs.
+stored in `assessments.configuration.analysis_name` and exposed as `name` by the analysis APIs.
 
 ## Optional numeric transfer and bounded caches
 

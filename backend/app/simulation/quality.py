@@ -2,17 +2,19 @@
 
 The criterion is the one of the source evaluation (gridlens_runtime.read_qds): a time step at which no line or
 transformer has a loading value means the load flow failed there; a branch out of operation leaves only its own
-series without a value. pf_run_times already holds the highest branch loading per time (NULL when no branch has
+series without a value. run_times already holds the highest branch loading per time (NULL when no branch has
 a value), so the figure needs no scan of the raw values and works for every imported database.
 
 Separately, steps at which single series have no valid value (de-energised parts, invalid numbers) are counted
-from gl_values; they do not make the load flow unconverged but limit what the step says.
+from result_values; they do not make the load flow unconverged but limit what the step says.
 
-The expected time steps come from the study, not from the rows present: the period of the analysis (gl_assessments)
+The expected time steps come from the study, not from the rows present: the period of the analysis (assessments)
 on the regular grid of the run (the most frequent spacing of its rows). Steps missing before the first row, between
 rows and after the last row are counted apart; the period end itself is not expected (whether the run writes a row
 there is not known), so a missing step is certain and never an artefact of the end.
 """
+
+from app.simulation.names import has_table
 
 LOADING = "loading"
 # A spacing of at least this many grid steps leaves at least one time step without a row.
@@ -60,29 +62,29 @@ def run_quality(db, run_id):
     `convergence_source` says what the figure rests on: "solver" when the import read PowerFactory's own per-step
     flag (b:noconv) as well, "derived" when only the presence of branch loading values was checked."""
     steps, failed, first, last = db.execute(
-        "SELECT COUNT(*), COALESCE(SUM(loading_max IS NULL), 0), MIN(t), MAX(t) FROM pf_run_times WHERE run_id=?",
+        "SELECT COUNT(*), COALESCE(SUM(loading_max IS NULL), 0), MIN(t), MAX(t) FROM run_times WHERE run_id=?",
         (run_id,)).fetchone()
     if not steps:
         return None
     judged = failed < steps or db.execute(
         "SELECT 1 FROM analysis_series WHERE run_id=? AND metric_id=? LIMIT 1", (run_id, LOADING)).fetchone() is not None
     times = [t for (t,) in db.execute(
-        "SELECT t FROM pf_run_times WHERE run_id=? AND loading_max IS NULL ORDER BY t", (run_id,))] if judged and failed else []
-    # IN (subquery) makes SQLite search gl_values by its primary key (result_id first); a JOIN let it scan the
+        "SELECT t FROM run_times WHERE run_id=? AND loading_max IS NULL ORDER BY t", (run_id,))] if judged and failed else []
+    # IN (subquery) makes SQLite search result_values by its primary key (result_id first); a JOIN let it scan the
     # whole table, which holds every n-1 cell as well (2.7 million rows: 0.2 s per run instead of 0.05 ms).
     missing = db.execute(
-        "SELECT COUNT(DISTINCT t) FROM gl_values WHERE result_id IN "
-        "(SELECT id FROM gl_results WHERE analysis_run_id=? AND kind='QDS') AND state='invalid_or_missing'",
-        (run_id,)).fetchone()[0] if _has_table(db, "gl_values") else 0
-    stamps = [t for (t,) in db.execute("SELECT t FROM pf_run_times WHERE run_id=? ORDER BY t", (run_id,))]
+        "SELECT COUNT(DISTINCT t) FROM result_values WHERE result_id IN "
+        "(SELECT id FROM assessment_results WHERE analysis_run_id=? AND kind='QDS') AND state='invalid_or_missing'",
+        (run_id,)).fetchone()[0] if _has_table(db, "result_values") else 0
+    stamps = [t for (t,) in db.execute("SELECT t FROM run_times WHERE run_id=? ORDER BY t", (run_id,))]
     grid = nominal_step(stamps)
     period = db.execute(
-        "SELECT a.period_start, a.period_end FROM gl_results r JOIN gl_assessments a ON a.id=r.assessment_id "
-        "WHERE r.analysis_run_id=? LIMIT 1", (run_id,)).fetchone() if _has_table(db, "gl_assessments") else None
+        "SELECT a.period_start, a.period_end FROM assessment_results r JOIN assessments a ON a.id=r.assessment_id "
+        "WHERE r.analysis_run_id=? LIMIT 1", (run_id,)).fetchone() if _has_table(db, "assessments") else None
     expected, before, inside, after, gaps = expected_steps(stamps, grid, tuple(period) if period else None)
     flag = db.execute(
-        "SELECT MAX(json_extract(metadata, '$.nonconverged_flag')) FROM gl_results WHERE analysis_run_id=? AND kind='QDS'",
-        (run_id,)).fetchone()[0] if _has_table(db, "gl_results") else None
+        "SELECT MAX(json_extract(metadata, '$.nonconverged_flag')) FROM assessment_results WHERE analysis_run_id=? AND kind='QDS'",
+        (run_id,)).fetchone()[0] if _has_table(db, "assessment_results") else None
     return {
         "convergence_source": "solver" if flag else "derived",
         "run_id": run_id,
@@ -105,7 +107,7 @@ def run_quality(db, run_id):
 
 
 def _has_table(db, name):
-    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
+    return has_table(db, name)
 
 
 def n1_quality(db, scenario_id):
@@ -113,12 +115,12 @@ def n1_quality(db, scenario_id):
     could not be read, the recording limits (cells inside them are not recorded: they are OK only where the limit
     proves it) and the status PowerFactory gave; None for a kind that was not calculated."""
     import json
-    if not _has_table(db, "gl_results"):
+    if not _has_table(db, "assessment_results"):
         return {}
     assessment, _sep, case = scenario_id.rpartition('-')
     found = {}
     for kind, status, reason, metadata in db.execute(
-            "SELECT kind, status, reason, metadata FROM gl_results WHERE assessment_id=? AND case_id=? "
+            "SELECT kind, status, reason, metadata FROM assessment_results WHERE assessment_id=? AND case_id=? "
             "AND kind IN ('n-1', \"(n-1)'\")", (assessment, case)):
         meta = json.loads(metadata or "{}")
         requested, calculated = meta.get("requested_times") or [], meta.get("calculated_times") or []

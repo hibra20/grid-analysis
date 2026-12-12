@@ -26,7 +26,7 @@ def test_dummy_qds_is_small_complete_and_idempotent(tmp_path):
         store.db.execute("SELECT DISTINCT source FROM analysis_runs").fetchone()[0]
         == "Dummy QDS (synthetic)"
     )
-    assert store.db.execute("SELECT COUNT(*) FROM pf_lodf").fetchone()[0] > 0
+    assert store.db.execute("SELECT COUNT(*) FROM lodf").fetchone()[0] > 0
     provenance = store.overview()["scenarios"][0]["provenance"]
     assert provenance["data_source"] == "synthetic"
     assert provenance["powerfactory_version"] is None

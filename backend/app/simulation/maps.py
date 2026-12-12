@@ -161,7 +161,7 @@ def element_layers(svg):
 def _elements(db, analysis):
     if db is None or analysis is None or analysis == across.UNASSIGNED:
         return []
-    return db.execute("SELECT element_id, name, class_name, grid, path, nominal_kv FROM gl_elements "
+    return db.execute("SELECT element_id, name, class_name, grid, path, nominal_kv FROM elements "
                       "WHERE assessment_id = ?", (analysis,)).fetchall()
 
 
@@ -260,7 +260,7 @@ def _describe(issues):
 def _targets(db, analysis):
     if db is None or analysis is None or analysis == across.UNASSIGNED:
         return None
-    return {r[0] for r in db.execute("SELECT element_id FROM gl_elements WHERE assessment_id=?", (analysis,))}
+    return {r[0] for r in db.execute("SELECT element_id FROM elements WHERE assessment_id=?", (analysis,))}
 
 
 def _file_mapping(name, layers, targets):
@@ -365,7 +365,7 @@ def mapping_rows(db, name, analysis, *, catalogue=False):
         raise FileNotFoundError(name)
     if catalogue:
         yield ("element_id", "name", "grid", "class_name", "path")
-        yield from db.execute("SELECT element_id,name,grid,class_name,path FROM gl_elements "
+        yield from db.execute("SELECT element_id,name,grid,class_name,path FROM elements "
                               "WHERE assessment_id=? ORDER BY grid,name,element_id", (analysis,))
         return
     # The template: every assignable object. Filled with the assignment in force (the CSV); otherwise, as a suggestion
@@ -462,7 +462,7 @@ def _layout(store, matched, run_id):
         by_element = {}
         for series, element, metric, lower, upper in store.db.execute(
             "SELECT s.id, s.element_id, s.metric_id, l.lower, l.upper FROM analysis_series s "
-            "LEFT JOIN pf_element_limits l ON l.run_id=s.run_id AND l.element_id=s.element_id "
+            "LEFT JOIN element_limits l ON l.run_id=s.run_id AND l.element_id=s.element_id "
             "AND l.metric_id=s.metric_id WHERE s.run_id=? AND s.metric_id IN (?,?,?)",
             (run_id, *METRICS),
         ):
@@ -505,7 +505,7 @@ def values(store, name, scenario_id, t, *, display=False, known_layout=None):
     """All values by default. The renderer requests scenario samples and reuses a matching layout."""
     row, runs = timepoint._scenario(store, scenario_id)
     if row is None:
-        if store.db.execute("SELECT 1 FROM pf_scenarios WHERE id=?", (scenario_id,)).fetchone() is not None:
+        if store.db.execute("SELECT 1 FROM scenarios WHERE id=?", (scenario_id,)).fetchone() is not None:
             raise NoTimeSeries(scenario_id)
         return None
     matched = match(store.db, name, row["analysis_id"])
@@ -542,7 +542,7 @@ def block(store, name, scenario_id, t, *, steps=12, known_layout=None):
         raise ValueError('A map block must contain between 1 and 24 study times.')
     scenario, runs = timepoint._scenario(store, scenario_id)
     if scenario is None:
-        if store.db.execute('SELECT 1 FROM pf_scenarios WHERE id=?', (scenario_id,)).fetchone():
+        if store.db.execute('SELECT 1 FROM scenarios WHERE id=?', (scenario_id,)).fetchone():
             raise NoTimeSeries(scenario_id)
         return None
     matched = match(store.db, name, scenario['analysis_id'])
@@ -596,7 +596,7 @@ def block(store, name, scenario_id, t, *, steps=12, known_layout=None):
         # Local PowerFactory paths identify equipment only within this analysis.
         # Repeated names never reconcile assets or assign switching flags.
         by_path = {}
-        for element_id,path in store.db.execute('SELECT element_id,path FROM gl_elements WHERE assessment_id=?',(scenario['analysis_id'],)):
+        for element_id,path in store.db.execute('SELECT element_id,path FROM elements WHERE assessment_id=?',(scenario['analysis_id'],)):
             by_path.setdefault(path,[]).append(element_id)
         plans, unresolved = [], 0
         for outage in chosen:

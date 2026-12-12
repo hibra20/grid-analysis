@@ -15,6 +15,7 @@ from app.analysis.models import Element, Metric, Run, RunBundle
 from app.core.cache import TTLCache
 from app.core.errors import StorageUnavailableError
 from app.core.validation import describe, issue, report, require_valid, schema_errors, reject_nonfinite_json
+from app.simulation.names import EARLIER, current_names
 
 # Both keys hold every input of the check (database, WAL and Parquet file identities, stored checksum), so an entry
 # can never describe other data than its key; it is kept until evicted by newer entries instead of expiring. Expiry
@@ -22,7 +23,7 @@ from app.core.validation import describe, issue, report, require_valid, schema_e
 _reports = TTLCache(max_entries=16, ttl_seconds=float('inf'))
 _raw = TTLCache(max_entries=128, ttl_seconds=float('inf'))
 BASE_TABLES = {"schema_migrations", "analysis_runs", "analysis_elements", "analysis_metrics", "analysis_series",
-               "analysis_values", "pf_catalog", "pf_jobs", "pf_scenarios", "pf_scenario_runs", "pf_element_limits"}
+               "analysis_values", "study_catalog", "calculation_jobs", "scenarios", "scenario_runs", "element_limits"}
 
 
 @lru_cache(maxsize=1)
@@ -47,7 +48,7 @@ def structure(db, source, *, upgrade=False):
     added = {(table, name) for table, name, _ in ADDED_COLUMNS}
     for table, fields in expected_tables().items():
         if table not in actual:
-            if older and (table not in BASE_TABLES or table.startswith('pf_')):
+            if older and (table not in BASE_TABLES or EARLIER.get(table, table).startswith('pf_')):
                 continue  # existing supported layouts are extended by ScenarioStore after this check
             issue(result, table, {row[1]: row[2] for row in fields}, {"type": "missing_table"},
                   "Die vollständige Ergebnisdatenbank bzw. das vollständige Archiv verwenden; fehlende Tabellen erneut exportieren.", code="missing_table")
@@ -100,6 +101,7 @@ def inspect_database(source, analysis=None, *, all_analyses=False, upgrade=False
             with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
                 db.row_factory = sqlite3.Row
                 db.execute('PRAGMA busy_timeout=5000')
+                current_names(db)
                 from app.simulation.store import LAYOUT_VERSION
                 if not upgrade and db.execute('PRAGMA user_version').fetchone()[0] < LAYOUT_VERSION:
                     # Check the actual structure before installing connection-local read adapters.
@@ -143,10 +145,10 @@ def _inspect_contents(db, path, analysis, result, all_analyses):
     from app.simulation import across
     chosen = across.resolve_analysis(db, analysis) if not all_analyses else None
     if chosen is None and not all_analyses:
-        newest = db.execute('SELECT id FROM gl_assessments ORDER BY created_at DESC,rowid DESC LIMIT 1').fetchone()
+        newest = db.execute('SELECT id FROM assessments ORDER BY created_at DESC,rowid DESC LIMIT 1').fetchone()
         chosen = newest[0] if newest else None
     result['analysis'] = chosen
-    assessments = db.execute('SELECT * FROM gl_assessments' + ('' if all_analyses else ' WHERE id=?'),
+    assessments = db.execute('SELECT * FROM assessments' + ('' if all_analyses else ' WHERE id=?'),
                              () if all_analyses else (chosen,)).fetchall()
     if analysis and analysis != across.UNASSIGNED and not assessments:
         issue(result, 'analysis', 'Kennung einer vorhandenen Analyse', analysis,
@@ -156,21 +158,21 @@ def _inspect_contents(db, path, analysis, result, all_analyses):
         name = a['id']
         for field in ('native_run_id', 'project', 'study_case', 'source_system'):
             if not isinstance(a[field], str) or not a[field].strip():
-                issue(result, f'gl_assessments[{name}].{field}', 'Nichtleere Text-Metadaten', describe(a[field]),
+                issue(result, f'assessments[{name}].{field}', 'Nichtleere Text-Metadaten', describe(a[field]),
                       'Pflichtmetadaten der Analyse ergänzen und erneut importieren.', code='missing_field', model=a['project'])
         for field, kind in (('settings', dict), ('configuration', dict), ('calculation_types', list)):
-            parsed = _json(result, f'gl_assessments[{name}].{field}', a[field], kind, model=a['project'])
+            parsed = _json(result, f'assessments[{name}].{field}', a[field], kind, model=a['project'])
             if field == 'calculation_types' and parsed is not None and any(not isinstance(item, str) for item in parsed):
-                issue(result, f'gl_assessments[{name}].{field}', 'Liste von Berechnungsarten als Text', describe(parsed),
+                issue(result, f'assessments[{name}].{field}', 'Liste von Berechnungsarten als Text', describe(parsed),
                       'Berechnungsarten gemäß dem vorhandenen Importvertrag exportieren.', code='invalid_type', model=a['project'])
             if field == 'configuration' and parsed is not None and 'analysis_name' in parsed and not isinstance(parsed['analysis_name'], str):
-                issue(result, f'gl_assessments[{name}].configuration.analysis_name', 'Analysename als Text', describe(parsed['analysis_name']),
+                issue(result, f'assessments[{name}].configuration.analysis_name', 'Analysename als Text', describe(parsed['analysis_name']),
                       'Den Analysenamen als Text übergeben.', code='invalid_type', model=a['project'])
         if a['status'] != 'complete':
-            issue(result, f'gl_assessments[{name}].status', 'complete', a['status'],
+            issue(result, f'assessments[{name}].status', 'complete', a['status'],
                   'Import/Berechnung abschließen oder gespeicherte native Ergebnisse erneut importieren. Nur vorhandene Ergebnisse sind auswertbar.',
                   severity='warning', code='incomplete_analysis', model=a['project'])
-        for case in db.execute("SELECT name,status,reason FROM gl_cases WHERE assessment_id=? AND status IN ('IMPORT FAILED','FAILED')", (name,)):
+        for case in db.execute("SELECT name,status,reason FROM cases WHERE assessment_id=? AND status IN ('IMPORT FAILED','FAILED')", (name,)):
             try:
                 native_report = json.loads(case['reason'])
             except (ValueError, TypeError):
@@ -179,13 +181,13 @@ def _inspect_contents(db, path, analysis, result, all_analyses):
                 for item in native_report['issues']:
                     if (not isinstance(item, dict) or not {'field', 'expected', 'actual', 'solution', 'code', 'severity'} <= item.keys()
                             or item['severity'] not in ('error', 'warning') or not isinstance(item['field'], str)):
-                        issue(result, f'gl_cases[{case["name"]}].reason', 'Vollständiger Validierungsbefund', describe(item),
+                        issue(result, f'cases[{case["name"]}].reason', 'Vollständiger Validierungsbefund', describe(item),
                               'Den fehlgeschlagenen Import erneut ausführen.', code='invalid_diagnostic', scenario=case['name'], model=a['project'])
                         continue
                     issue(result, item['field'], item['expected'], item['actual'], item['solution'], code=item['code'],
                           severity=item['severity'], scenario=item.get('scenario') or case['name'], model=item.get('model') or a['project'])
             else:
-                issue(result, f'gl_cases[{case["name"]}].status', 'Vollständig importierte Ergebnisse', case['reason'] or case['status'],
+                issue(result, f'cases[{case["name"]}].status', 'Vollständig importierte Ergebnisse', case['reason'] or case['status'],
                       'Fehlerursache der Berechnung bzw. des Imports beheben und erneut importieren.',
                       severity='warning', code='failed_case', scenario=case['name'], model=a['project'])
         try:
@@ -193,59 +195,59 @@ def _inspect_contents(db, path, analysis, result, all_analyses):
             if stamp.utcoffset() is None:
                 raise ValueError('Zeitzone fehlt')
         except (ValueError, TypeError, AttributeError):
-            issue(result, f'gl_assessments[{name}].created_at', 'ISO-8601-Zeitstempel mit Zeitzone', describe(a['created_at']),
+            issue(result, f'assessments[{name}].created_at', 'ISO-8601-Zeitstempel mit Zeitzone', describe(a['created_at']),
                   'Erstellungszeitpunkt mit Zeitzone ergänzen.', model=a['project'])
         start, end = a['period_start'], a['period_end']
         if start is not None and end is not None and (not isinstance(start, int) or not isinstance(end, int) or end < start):
-            issue(result, f'gl_assessments[{name}].period', 'UTC-Epoch-Sekunden; Ende >= Beginn', [start, end],
+            issue(result, f'assessments[{name}].period', 'UTC-Epoch-Sekunden; Ende >= Beginn', [start, end],
                   'Simulationszeitraum als UTC-Epoch-Sekunden korrigieren.', model=a['project'])
-    scenarios = db.execute('SELECT * FROM pf_scenarios' + ('' if all_analyses else ' WHERE analysis_id IS ?'),
+    scenarios = db.execute('SELECT * FROM scenarios' + ('' if all_analyses else ' WHERE analysis_id IS ?'),
                            () if all_analyses else (None if chosen == across.UNASSIGNED else chosen,)).fetchall()
     run_ids = set()
     for s in scenarios:
         context = dict(scenario=s['name'], model=s['project'])
-        outages = _json(result, f'pf_scenarios[{s["id"]}].outages', s['outages'], list, **context)
+        outages = _json(result, f'scenarios[{s["id"]}].outages', s['outages'], list, **context)
         if outages is not None and any(not isinstance(item, str) for item in outages):
-            issue(result, f'pf_scenarios[{s["id"]}].outages', 'JSON-Liste von Ausfallkennungen (Text)', describe(outages),
+            issue(result, f'scenarios[{s["id"]}].outages', 'JSON-Liste von Ausfallkennungen (Text)', describe(outages),
                   'Ausfälle als Liste gültiger Kennungen exportieren.', code='invalid_type', **context)
-        provenance = db.execute('SELECT payload FROM pf_scenario_provenance WHERE scenario_id=?', (s['id'],)).fetchone()
+        provenance = db.execute('SELECT payload FROM scenario_provenance WHERE scenario_id=?', (s['id'],)).fetchone()
         if provenance:
-            catalog = _json(result, f'pf_scenario_provenance[{s["id"]}]', provenance[0], dict, **context)
+            catalog = _json(result, f'scenario_provenance[{s["id"]}]', provenance[0], dict, **context)
         else:
-            fallback = db.execute('SELECT payload FROM pf_catalog WHERE id=1').fetchone()
-            catalog = _json(result, 'pf_catalog.payload', fallback[0], dict, **context) if fallback else None
+            fallback = db.execute('SELECT payload FROM study_catalog WHERE id=1').fetchone()
+            catalog = _json(result, 'study_catalog.payload', fallback[0], dict, **context) if fallback else None
         if catalog:
             _catalog(result, catalog, s['id'], outages, context)
-        linked = db.execute('SELECT run_id FROM pf_scenario_runs WHERE scenario_id=?', (s['id'],)).fetchall()
+        linked = db.execute('SELECT run_id FROM scenario_runs WHERE scenario_id=?', (s['id'],)).fetchall()
         if not linked:
-            issue(result, f'pf_scenario_runs[{s["id"]}]', 'Referenz auf gespeicherte QDS- oder native n-1-Ergebnisse', 'missing',
+            issue(result, f'scenario_runs[{s["id"]}]', 'Referenz auf gespeicherte QDS- oder native n-1-Ergebnisse', 'missing',
                   'Das Szenario mit Ergebnissen erneut importieren.', severity='warning', code='missing_results', **context)
         for (run_id,) in linked:
             run_ids.add(run_id)
     if all_analyses or chosen in (None, across.UNASSIGNED):
         run_ids.update(r[0] for r in db.execute('SELECT id FROM analysis_runs WHERE NOT EXISTS '
-                                               '(SELECT 1 FROM pf_scenario_runs sr WHERE sr.run_id=analysis_runs.id)'))
+                                               '(SELECT 1 FROM scenario_runs sr WHERE sr.run_id=analysis_runs.id)'))
     for run_id in sorted(run_ids):
-        owners = [s['name'] for s in scenarios if db.execute('SELECT 1 FROM pf_scenario_runs WHERE scenario_id=? AND run_id=?',
+        owners = [s['name'] for s in scenarios if db.execute('SELECT 1 FROM scenario_runs WHERE scenario_id=? AND run_id=?',
                                                             (s['id'], run_id)).fetchone()]
         _inspect_run(db, path, run_id, result, ', '.join(owners) or run_id)
     # Native n-1-only analyses have no analysis_runs. Validate their own recorded contract as well.
     for a in assessments:
-        if not db.execute('SELECT 1 FROM gl_results WHERE assessment_id=? LIMIT 1', (a['id'],)).fetchone():
-            issue(result, f'gl_results[{a["id"]}]', 'Gespeicherte Simulationsergebnisse', 'missing',
+        if not db.execute('SELECT 1 FROM assessment_results WHERE assessment_id=? LIMIT 1', (a['id'],)).fetchone():
+            issue(result, f'assessment_results[{a["id"]}]', 'Gespeicherte Simulationsergebnisse', 'missing',
                   'Berechnung und Import abschließen; für diese Analyse sind noch keine Ergebnisse verfügbar.',
                   severity='warning', code='missing_results', model=a['project'])
-        for r in db.execute('SELECT * FROM gl_results WHERE assessment_id=?', (a['id'],)):
-            _json(result, f'gl_results[{r["id"]}].metadata', r['metadata'], dict, r['case_id'], a['project'])
+        for r in db.execute('SELECT * FROM assessment_results WHERE assessment_id=?', (a['id'],)):
+            _json(result, f'assessment_results[{r["id"]}].metadata', r['metadata'], dict, r['case_id'], a['project'])
             if r['status'] != 'completed':
-                issue(result, f'gl_results[{r["id"]}].status', 'completed', {'status': r['status'], 'reason': r['reason']},
+                issue(result, f'assessment_results[{r["id"]}].status', 'completed', {'status': r['status'], 'reason': r['reason']},
                       'Fehlende oder nicht berechnete Ergebnisse im Fallmanager prüfen und erneut importieren.',
                       severity='warning', code='incomplete_result', scenario=r['case_id'], model=a['project'])
-            for c in db.execute("SELECT column_id,metric,unit FROM gl_columns WHERE result_id=? AND metric IN ('loading','voltage')", (r['id'],)):
-                validate_unit(result, f'gl_columns[{r["id"]},{c[0]}].unit', c[1], c[2], r['case_id'], a['project'])
-            unresolved = db.execute('SELECT COUNT(*) FROM gl_unresolved_rows WHERE result_id=?', (r['id'],)).fetchone()[0]
+            for c in db.execute("SELECT column_id,metric,unit FROM result_columns WHERE result_id=? AND metric IN ('loading','voltage')", (r['id'],)):
+                validate_unit(result, f'result_columns[{r["id"]},{c[0]}].unit', c[1], c[2], r['case_id'], a['project'])
+            unresolved = db.execute('SELECT COUNT(*) FROM unresolved_rows WHERE result_id=?', (r['id'],)).fetchone()[0]
             if unresolved:
-                issue(result, f'gl_results[{r["id"]}].contingencies', 'Eindeutig zugeordnete Ausfälle', {'unresolved_rows': unresolved},
+                issue(result, f'assessment_results[{r["id"]}].contingencies', 'Eindeutig zugeordnete Ausfälle', {'unresolved_rows': unresolved},
                       'Ausfallzuordnung in PowerFactory korrigieren und neu importieren.', severity='warning', code='unresolved_results',
                       scenario=r['case_id'], model=a['project'])
             _native_values(db, path, r, result, a['project'])
@@ -294,7 +296,7 @@ def _native_values(db, path, native, result, model):
             f"COALESCE(SUM(v.state NOT IN ({placeholders}) OR (v.state='value' AND v.value IS NULL) OR (v.state<>'value' AND v.value IS NOT NULL)),0),"
             "COALESCE(SUM(c.column_id IS NULL),0),"
             "COALESCE(SUM(v.state IN ('invalid','read_error','missing_row','missing_column','invalid_or_missing')),0) "
-            "FROM gl_values v LEFT JOIN gl_columns c ON c.result_id=v.result_id AND c.column_id=v.column_id WHERE v.result_id=?",
+            "FROM result_values v LEFT JOIN result_columns c ON c.result_id=v.result_id AND c.column_id=v.column_id WHERE v.result_id=?",
             (*CELL_STATES, identifier)).fetchone())
     counts = _raw.get_or_compute(key, scan)
     conditions = (
@@ -308,14 +310,14 @@ def _native_values(db, path, native, result, model):
                                      CELL_STATES, 'Kennung einer gespeicherten Ergebnisspalte'), conditions):
         if count:
             examples = [dict(row) for row in db.execute(
-                'SELECT v.t,v.column_id,v.value,v.state FROM gl_values v LEFT JOIN gl_columns c '
+                'SELECT v.t,v.column_id,v.value,v.state FROM result_values v LEFT JOIN result_columns c '
                 f'ON c.result_id=v.result_id AND c.column_id=v.column_id WHERE v.result_id=? AND ({condition}) LIMIT 5',
                 (identifier, *CELL_STATES) if field == 'state' else (identifier,))]
-            issue(result, f'gl_values[{identifier}].{field}', expected, {'invalid_rows': count, 'examples': examples},
+            issue(result, f'result_values[{identifier}].{field}', expected, {'invalid_rows': count, 'examples': examples},
                   'Native Messwerte und ihre Zuordnung korrigieren und erneut importieren.', code='invalid_native_data',
                   scenario=native['case_id'], model=model)
     if counts[4]:
-        issue(result, f'gl_values[{identifier}].state', 'Gültige Messwerte oder explizite Lücken', {'missing_or_invalid_rows': counts[4]},
+        issue(result, f'result_values[{identifier}].state', 'Gültige Messwerte oder explizite Lücken', {'missing_or_invalid_rows': counts[4]},
               'Native Berechnungs- und Lesefehler prüfen; diese Zellen werden als fehlend behandelt.',
               severity='warning', code='missing_native_values', scenario=native['case_id'], model=model)
 
@@ -367,7 +369,7 @@ def _inspect_run(db, path, run_id, result, scenario):
     for (series_id,) in broken:
         issue(result, f'analysis_series[{series_id}]', 'Vorhandenes Betriebsmittel und vorhandene Messgröße', 'dangling reference',
               'Fehlende Betriebsmittel-/Messgrößenmetadaten ergänzen.', code='missing_reference', **context)
-    raw_file = db.execute('SELECT * FROM pf_run_values WHERE run_id=?', (run_id,)).fetchone()
+    raw_file = db.execute('SELECT * FROM run_values WHERE run_id=?', (run_id,)).fetchone()
     if raw_file:
         _inspect_parquet(db, path, raw_file, series, result, context)
     else:
@@ -433,7 +435,7 @@ def _inspect_parquet(db, path, stored, series, result, context):
     from app.simulation import values
     file = values.folder(path) / stored['path']
     if not file.resolve().is_relative_to(values.folder(path).resolve()) or not file.is_file():
-        issue(result, f'pf_run_values[{stored["run_id"]}].path', 'Vorhandene Parquet-Datei im zugehörigen .values-Ordner', str(file),
+        issue(result, f'run_values[{stored["run_id"]}].path', 'Vorhandene Parquet-Datei im zugehörigen .values-Ordner', str(file),
               'Die SQLite-Datei zusammen mit ihrem vollständigen .values-Ordner kopieren.', code='missing_file', **context)
         return
     import pyarrow as pa
@@ -442,7 +444,7 @@ def _inspect_parquet(db, path, stored, series, result, context):
     try:
         # Readers use these optional snapshots when present. Missing snapshots fall back to SQLite.
         for table, sql in values._METADATA.items():
-            side = values.folder(path) / values.sidecar(stored['path'], table)
+            side = values.find_sidecar(values.folder(path), stored['path'], table)
             if side.exists():
                 expected_metadata = values._metadata_table(pa, table, db.execute(sql, (stored['run_id'],)).fetchall())
                 with pq.ParquetFile(side) as metadata:

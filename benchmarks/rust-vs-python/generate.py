@@ -154,14 +154,14 @@ def build(directory, count, hours):
     db = store.db
     with db:
         db.execute('INSERT INTO analysis_runs VALUES (?,?,?,?,?,?)', (RUN, 'Benchmark year', 'Benchmark', 'Year', 'synthetic', 'completed'))
-        db.execute('INSERT INTO gl_assessments (id,native_run_id,project,study_case,engine_version,created_at,settings,'
+        db.execute('INSERT INTO assessments (id,native_run_id,project,study_case,engine_version,created_at,settings,'
                    'configuration,mode,status,source_system,period_start,period_end) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
                    (ANALYSIS, RUN, 'Benchmark', 'Year', '-', '2026-11-28T00:00:00Z', '{}', '{}', 'qds', 'complete',
                     'synthetic', START, START + 3600 * (hours - 1)))
         db.executemany('INSERT INTO analysis_elements VALUES (?,?,?,?,?,?)',
                        ((RUN, e['id'], e['name'], e['class'], 'equipment',
                          f"Net\\{e['grid']}.ElmNet\\{e['name']}.{e['class']}") for e in items))
-        db.executemany('INSERT INTO gl_elements (assessment_id,element_id,name,class_name,path,grid,nominal_kv) VALUES (?,?,?,?,?,?,?)',
+        db.executemany('INSERT INTO elements (assessment_id,element_id,name,class_name,path,grid,nominal_kv) VALUES (?,?,?,?,?,?,?)',
                        ((ANALYSIS, e['id'], e['name'], e['class'], f"Net\\{e['grid']}.ElmNet\\{e['name']}.{e['class']}",
                          e['grid'], e['kv']) for e in items))
         db.executemany('INSERT INTO analysis_metrics (run_id,id,name,unit) VALUES (?,?,?,?)', ((RUN, *m) for m in METRICS))
@@ -199,7 +199,7 @@ def build(directory, count, hours):
     spill.rmdir()
     with db:
         stored = writer.close(db)
-        db.execute('INSERT INTO pf_run_values (run_id,format,path,rows,bytes,sha256) VALUES (?,?,?,?,?,?)', (RUN, *stored))
+        db.execute('INSERT INTO run_values (run_id,format,path,rows,bytes,sha256) VALUES (?,?,?,?,?,?)', (RUN, *stored))
         drawing = svg(items)
         db.execute('CREATE TABLE bench_maps (name TEXT PRIMARY KEY, svg BLOB NOT NULL)')
         db.execute('INSERT INTO bench_maps VALUES (?,?)', (MAP, drawing.encode()))

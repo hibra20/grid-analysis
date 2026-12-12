@@ -25,10 +25,10 @@ is optional. PowerFactory needs Python 3.12 or newer.
    then case by case, each in its own transaction. As soon as the first
    planning case is stored the browser opens; the dashboard lists the other
    cases by itself as they arrive (progress banner). Each case is stored with
-   its dashboard summary (`pf_scenario_cells`), so the evaluation appears at
+   its dashboard summary (`scenario_cells`), so the evaluation appears at
    once instead of reducing every value on first view.
 6. n-1 sweeps follow; while their cells are read the bridge writes the n-1
-   summaries (`gl_n1_hourly`, `gl_n1_columns`: per column and study time the worst value and contingency, per
+   summaries (`n1_hourly`, `n1_columns`: per column and study time the worst value and contingency, per
    column the extremes, limits and violating times) used by the asset view and the n-1 charts.
 
 **n-1 study times per batch** in Settings limits a single native sweep (default 2,000 study times).
@@ -46,7 +46,7 @@ PowerFactory only calculates and exports: after the native import the run ends, 
 verdicts, no episodes, nothing held in memory for an evaluation). The assessment status changes from `importing` to
 `complete`. The dashboard evaluates the stored raw results itself (key figures, verdicts, result quality, charts,
 n-1 summaries). Databases written by earlier versions may still carry `evaluating` / `evaluation_failed` and stored
-source findings (`gl_evaluations`); these are shown as before.
+source findings (`evaluations`); these are shown as before.
 
 Untick n-0 for n-1 only. No ComStatsim is required: the source samples outage windows using the n-1 time
 step in Settings. These cases appear in the source panel with paginated contingency extremes. QDS widgets
@@ -106,7 +106,7 @@ It does not restrict results to report plot points or a report top-N list.
 
 The additional `gl_*` tables retain assessment/case definitions, settings,
 native names and full paths, actual timestamps, native columns, contingencies
-and sparse cell states. Raw native results remain separate from source classification in `gl_evaluations`. Existing dashboard widgets still apply their existing analyses
+and sparse cell states. Raw native results remain separate from source classification in `evaluations`. Existing dashboard widgets still apply their existing analyses
 when requested; they are not a reproduction of the PDF verdicts of the original PowerFactory report.
 New n-1 widgets can use the raw API below without adopting those analyses.
 
@@ -184,14 +184,14 @@ lies in that grid or at that nominal voltage; `limit` up to 100,000 ("All" in th
 
 The raw contract is not tied to QDS. A further calculation type adds result kinds, not tables:
 
-| Type | `gl_results.kind` | Time (`gl_times`) | Case dimension (`gl_contingencies`) |
+| Type | `assessment_results.kind` | Time (`result_times`) | Case dimension (`contingencies`) |
 |---|---|---|---|
 | QDS | `QDS` | every QDS step | – |
 | n-1 / (n-1)' | `n-1`, `(n-1)'` | study times | contingencies |
 | Load flow (planned) | e.g. `LF` | one row per operating point | – |
 | Short circuit (planned) | e.g. `SC` | calculation time | one row per fault (location, type, method in `equipment`/metadata) |
 
-Values go to `gl_values` with their state; `gl_assessments.calculation_types` lists the kinds of an analysis. Which
+Values go to `result_values` with their state; `assessments.calculation_types` lists the kinds of an analysis. Which
 PowerFactory commands and variables deliver load flow and short circuit is not verified yet.
 
 ## Runtime and acceptance
@@ -242,7 +242,7 @@ run stamp: this creates a new named import without repeating the PowerFactory ca
 For contingency results, the importer reads the row-axis object or resolves its stored index using `GetObj`.
 DIgSILENT explains the index/object distinction in its [ElmRes result-reading FAQ](https://www.digsilent.net/en/faq-reader-powerfactory/how-can-i-read-data-from-a-result-file-elmres-via-script.html).
 If no native contingency identity can be resolved, the import keeps the row's raw cells and diagnostic calls
-in `gl_unresolved_rows` and marks the result **incomplete** with the reason in the stored assessment.
+in `unresolved_rows` and marks the result **incomplete** with the reason in the stored assessment.
 It does not guess an identity or turn missing coverage into zero or a successful n-1 verdict. The original
 n-1 source evaluator reports **NOT EVALUATED** in that case. Other imported results remain available.
 
@@ -263,10 +263,10 @@ enabled: a calculation containing only n-1 selects n-1 automatically. The pair c
 an empty pair chart does not mean that no results were imported. Sparse code-3 cells have no numeric value
 to plot. The stored assessment and the `/results/{id}/extremes` API provide the source import status and extrema.
 
-Storage: `gl_results` links result kind/status to calculation and case, `gl_contingencies` identifies faults,
-`gl_times` records study times, `gl_columns` describes recorded quantities, and `gl_values` holds sparse raw
-cells. `gl_n1_columns` / `gl_n1_hourly` hold extrema and violation summaries. Unresolved native row identities
-are retained separately in `gl_unresolved_rows`.
+Storage: `assessment_results` links result kind/status to calculation and case, `contingencies` identifies faults,
+`result_times` records study times, `result_columns` describes recorded quantities, and `result_values` holds sparse raw
+cells. `n1_columns` / `n1_hourly` hold extrema and violation summaries. Unresolved native row identities
+are retained separately in `unresolved_rows`.
 
 For a real PowerFactory check, create another external **ComPython** pointing to
 `powerfactory/check_n1_results.py`. Activate the affected study case and execute it after the calculation.

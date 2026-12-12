@@ -9,20 +9,22 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.simulation import values
+from app.simulation.names import EARLIER, current
 
 CAP = 1_000_000
 # key column name -> table that owns it; used only when the table exists and has no declared reference for the column
 KEYS = {
-    "run_id": "analysis_runs", "analysis_run_id": "analysis_runs", "assessment_id": "gl_assessments",
-    "analysis_id": "gl_assessments", "scenario_id": "pf_scenarios", "import_id": "rd_imports",
-    "series_id": "analysis_series", "asset_id": "gl_assets",
+    "run_id": "analysis_runs", "analysis_run_id": "analysis_runs", "assessment_id": "assessments",
+    "analysis_id": "assessments", "scenario_id": "scenarios", "import_id": "redispatch_imports",
+    "series_id": "analysis_series", "asset_id": "assets",
 }
+# By the prefix a table had before it was renamed, or still has in its name.
 GROUPS = (("gl_", "Study and equipment"), ("pf_", "Scenarios and time"), ("analysis_", "Result series"),
           ("rd_", "Redispatch"), ("map_", "Network map"))
 
 
 def _group(name):
-    return next((label for prefix, label in GROUPS if name.startswith(prefix)), "Other")
+    return next((label for prefix, label in GROUPS if EARLIER.get(name, name).startswith(prefix)), "Other")
 
 
 def _count(db, table):
@@ -49,10 +51,10 @@ def _content(db, tables):
         if value is not None:
             items.append({"label": label, "value": value, "unit": unit})
 
-    if "gl_assessments" in have:
-        add("Analyses", "SELECT COUNT(*) FROM gl_assessments")
-    if "pf_scenarios" in have:
-        add("Scenarios", "SELECT COUNT(*) FROM pf_scenarios")
+    if "assessments" in have:
+        add("Analyses", "SELECT COUNT(*) FROM assessments")
+    if "scenarios" in have:
+        add("Scenarios", "SELECT COUNT(*) FROM scenarios")
     if "analysis_runs" in have:
         add("Runs", "SELECT COUNT(*) FROM analysis_runs")
     if "analysis_elements" in have:
@@ -61,31 +63,34 @@ def _content(db, tables):
     if "analysis_metrics" in have:
         for row in db.execute("SELECT id,MIN(unit) FROM analysis_metrics GROUP BY id ORDER BY id"):
             items.append({"label": f"Measurement: {row[0]}", "value": row[1] or "", "unit": ""})
-    if "pf_run_times" in have:
+    if "run_times" in have:
         for label, function in (("First time (UTC)", "MIN"), ("Last time (UTC)", "MAX")):
-            moment = _scalar(db, f"SELECT {function}(t) FROM pf_run_times")
+            moment = _scalar(db, f"SELECT {function}(t) FROM run_times")
             if moment is not None:
                 items.append({"label": label, "unit": "",
                               "value": datetime.fromtimestamp(moment, timezone.utc).strftime("%Y-%m-%d %H:%M")})
-    if "rd_imports" in have:
-        add("Redispatch deliveries", "SELECT COUNT(*) FROM rd_imports")
+    if "redispatch_imports" in have:
+        add("Redispatch deliveries", "SELECT COUNT(*) FROM redispatch_imports")
     return items
 
 
 def graph(db, path):
-    tables = [r[0] for r in db.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+    # Current names are shown; the structure and counts are read from the tables as the file has them.
+    stored = {current(r[0]): r[0] for r in db.execute(
+        "SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+    tables = sorted(stored)
     nodes, edges = [], {}
     for table in tables:
-        quoted = '"' + table.replace('"', '""') + '"'
+        quoted = '"' + stored[table].replace('"', '""') + '"'
         columns = [{"name": c[1], "type": c[2], "key": bool(c[5])} for c in db.execute(f"PRAGMA table_info({quoted})")]
         nodes.append({"id": table, "group": _group(table), "columns": columns,
-                      "indexes": len(db.execute(f"PRAGMA index_list({quoted})").fetchall()), **_count(db, table)})
+                      "indexes": len(db.execute(f"PRAGMA index_list({quoted})").fetchall()), **_count(db, stored[table])})
         declared = set()
         for fk in db.execute(f"PRAGMA foreign_key_list({quoted})"):
             declared.add(fk[3])
-            if fk[2] in tables and fk[2] != table:
-                found = edges.setdefault((table, fk[2]), {"from": table, "to": fk[2], "columns": [], "declared": True})
+            parent = current(fk[2])
+            if parent in tables and parent != table:
+                found = edges.setdefault((table, parent), {"from": table, "to": parent, "columns": [], "declared": True})
                 found["columns"].append(fk[3])
         for column in columns:
             target = KEYS.get(column["name"])

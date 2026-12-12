@@ -31,8 +31,8 @@ Lies vor jeder Planung diese Dateien: `README.md`, `docs/GRIDLENS.md`, `docs/DAT
 - `powerfactory/gridlens_runtime.py` ist eine Kopie von main.py mit **einem** Hook (`result_consumer`) nach der
   Wiederherstellung, statt Report-Auswertung und PDF. Pflege laut `powerfactory/SOURCE.md`.
 - `powerfactory/gridlens_dashboard.py` (Bridge): liest die kept `ElmRes` spaltenweise (`GetColumnValues`),
-  committet **pro Fall**, schreibt dabei die Dashboard-Zusammenfassung (`pf_scenario_cells`) und die
-  n-1-Verdichtung (`gl_n1_hourly`, `gl_n1_columns`). Der Browser öffnet sich nach dem ersten gespeicherten Fall.
+  committet **pro Fall**, schreibt dabei die Dashboard-Zusammenfassung (`scenario_cells`) und die
+  n-1-Verdichtung (`n1_hourly`, `n1_columns`). Der Browser öffnet sich nach dem ersten gespeicherten Fall.
 - Der **PDF-Reporting-Weg** (main.py mit IntReport) bleibt eigenständig und wird nicht mit dem Dashboard vermischt.
 
 ### 1.2 Datenhaltung (vorhanden)
@@ -131,7 +131,7 @@ QDS-Struktur zu pressen.
 | # | Frage | Vorschlag bis zur Entscheidung |
 |---|---|---|
 | E1 | Mehrbenutzerbetrieb mit zentralem Katalog (PostgreSQL), Netzlaufwerk und Rechten – ja/nein, ab wann? | Nein. Local-first bleibt; Phase 5 entwirft nur Konzept und Verträge. |
-| E2 | Datenformat: DuckDB/Parquet zusätzlich oder statt SQLite? | **Entschieden (Betreiber, 2026-11-07) und umgesetzt (2026-11-15):** Die Bridge schreibt die QDS-Rohwerte je Lauf direkt als Parquet (`<db>.values/<run>.parquet`, ZSTD, Blöcke 1.000 Reihen × 1 Woche, unveränderlich, SHA-256 in `pf_run_values`); das Dashboard liest sie mit DuckDB; SQLite behält Metadaten, Stammdaten und Verdichtungen (`docs/STORAGE.md`). Ältere Läufe und alte Wiederherstellungen bleiben in SQLite lesbar; neue Archiv-Wiederherstellungen behalten Parquet. Layout 15 ergänzt den vollständigen Lesezugang und die Speicherort-View; Messung: `docs/PERFORMANCE.md`. **Offen:** n-1-Zellen (`gl_values`) liegen noch in SQLite. |
+| E2 | Datenformat: DuckDB/Parquet zusätzlich oder statt SQLite? | **Entschieden (Betreiber, 2026-11-07) und umgesetzt (2026-11-15):** Die Bridge schreibt die QDS-Rohwerte je Lauf direkt als Parquet (`<db>.values/<run>.parquet`, ZSTD, Blöcke 1.000 Reihen × 1 Woche, unveränderlich, SHA-256 in `run_values`); das Dashboard liest sie mit DuckDB; SQLite behält Metadaten, Stammdaten und Verdichtungen (`docs/STORAGE.md`). Ältere Läufe und alte Wiederherstellungen bleiben in SQLite lesbar; neue Archiv-Wiederherstellungen behalten Parquet. Layout 15 ergänzt den vollständigen Lesezugang und die Speicherort-View; Messung: `docs/PERFORMANCE.md`. **Offen:** n-1-Zellen (`result_values`) liegen noch in SQLite. |
 | E3 | Netzkarte: gewünscht? Woher kommen Topologie/Koordinaten (CGMES-DL, PowerFactory-Grafik)? | **Entschieden (Betreiber, 2026-11-07): Figma-Weg.** Schematische Karte als SVG-Export der Figma-Netzkarte des Betreibers; Betriebsmittel als Ebenen in der Gruppe „Elements“, Ebenenname = PowerFactory-Name (bei Doppelungen mit Netzgebiet oder Pfad); kein Figma-Zugriff zur Laufzeit. **Umgesetzt** (`docs/MAP.md`, Beispiel IEEE 39-Bus über `scripts/try_example.sh`). Geo-Trassen als JSON optional später über dieselbe Zuordnung. |
 | E4 | LODF: weiter anzeigen (dann Berechnungsquelle nötig) oder entfernen? | Offen; aktuell ohne Datenquelle, zeigt „not calculated“. |
 | E5 | Anmeldung und Rechte (z. B. Windows-Anmeldung) | Nur mit E1. |
@@ -149,7 +149,7 @@ QDS-Struktur zu pressen.
 - A5 Die Werte für 100.000 Assets sind Hochrechnungen aus 660 Assets, nicht gemessen.
 - A6 Die synthetischen Daten taugen für Laufzeit- und Mengentests, nicht für fachliche Plausibilität.
 - A7 Aus welchem PowerFactory-Attribut die CGMES-mRID eines Objekts gelesen werden kann, ist nicht verifiziert;
-  `gl_elements.mrid` bleibt bis dahin leer.
+  `elements.mrid` bleibt bis dahin leer.
 - A9 Vorzeichen der Wirkleistung wie in PowerFactory: Lasten positiv bei Verbrauch, Erzeuger und ElmXnet positiv
   bei Einspeisung, Zweige positiv vom ersten Anschluss (bus1/bushv) in den Zweig. Am echten Lauf zu prüfen
   (`docs/AREAS.md`).
@@ -167,7 +167,7 @@ Ziel-Mengengerüst (bitte bestätigen oder korrigieren): bis 100.000 Assets je M
 bis 1.000 Ausfällen, hunderte gespeicherte Läufe.
 
 Das sind bis **≈ 2,6 Mrd. Werte je QDS-Lauf** (100.000 × 8.760 × 3). Daraus folgt: kein Request darf
-Rohdaten vollständig scannen. Verdichtungen werden beim Import geschrieben (Muster: `pf_scenario_cells`,
+Rohdaten vollständig scannen. Verdichtungen werden beim Import geschrieben (Muster: `scenario_cells`,
 `gl_n1_*`), Abfragen lesen per Schlüssel.
 
 Ziele (P95, warmer Cache, ein Nutzer; Mehrnutzer nur bei E1):
@@ -187,7 +187,7 @@ Messe P50/P95, CPU, RAM, Datei-I/O, kalter und warmer Cache. Benchmarks mit
 
 ## 6. Datenmodell – Erweiterung des Bestehenden
 
-- **Gemeinsame Laufmetadaten** (in `gl_assessments`/`gl_results` ergänzen): `run_id`, `analysis_id`,
+- **Gemeinsame Laufmetadaten** (in `assessments`/`assessment_results` ergänzen): `run_id`, `analysis_id`,
   `scenario_id`, `reference_analysis_id`, `calculation_type`, `source_system`, Projekt, Modell und
   Modellversion, Study Case, Zeitstempel, Status, `result_schema_version`.
 - **Ausfall-Dimension überall, wo sie fachlich existiert:** QDS-Werte (`run`, `asset`, `variable`, `t`),
@@ -219,7 +219,7 @@ Geprüft in Phase 1 (2026-11-07) gegen den Code; Diagramme, Messwerte und Belege
 | KPI-Übersicht reagiert auf Filter | vorhanden (Key figures) | um Spannungsebene/Zeitraum-Filter erweitern |
 | Szenario vs. Referenz, Deltas, Ranking | vorhanden (Matrix, Comparison, Detailtabelle); **Phase 3b:** Analyse A gegen B mit Vergleichbarkeitsprüfung (Projekt, Studienfall, Version, Zeitraum, Einstellungen, Elemente, Ausfallfenster), Szenariopaare nach ausgeschalteten Betriebsmitteln, je Paar alle Elemente mit A, B und B − A (seitenweise, Suche, CSV) | Vergleich eines Assets über mehrere Analysen |
 | n-1-Auswertung | **umgebaut (2026-11-15):** Arbeitsbereich „n-1 review“ und „Add chart“: Vorher → Nachher je Paar „überlastete Leitung ← Ausfall“ und Sankey Ausfall → überlastete Leitungen; der Gantt ist entfernt | Zeitverlauf eines Paars per Klick, Spannung |
-| Zeitpunkt-Ansicht (Netzzustand zu t) | **vorhanden (Phase 3):** Zeitverlauf je Szenario gegen REF, kritische Zeitpunkte, alle Elemente zu t (seitenweise, CSV); Verdichtung `pf_run_times` beim Import | Zeitverlauf bei 15-min-Daten reduziert ausliefern |
+| Zeitpunkt-Ansicht (Netzzustand zu t) | **vorhanden (Phase 3):** Zeitverlauf je Szenario gegen REF, kritische Zeitpunkte, alle Elemente zu t (seitenweise, CSV); Verdichtung `run_times` beim Import | Zeitverlauf bei 15-min-Daten reduziert ausliefern |
 | Asset-Explorer | **vorhanden (Phase 3):** Stammdaten, Kennzahlen je Szenario, n-1 je Fall, Zeitreihe gegen REF, CSV | Vergleich eines Assets über mehrere Analysen |
 | Globale Filter (Analyse, Referenz, Szenario, Zeitraum, Zeitpunkt, Grid, Spannungsebene, Asset-Typ, Variable, Status) | vorhanden: Analyse, Grid, **Spannungsebene (Phase 3)**, Szenario, Betriebsmittel, Messgröße, Art; Zeitpunkt in der Zeitpunkt-Ansicht; **Phase 3b:** Berechnungsstatus (alle / vollständig / mit Problemen) und Zeitraum (UTC) für Zeitverlauf und Asset-Zeitreihe, beide in der Adresse | Zeitraum für „Added charts“ umgesetzt; native Sonderfälle siehe CUSTOM_CHARTS.md |
 | Bookmarks für Filter/Layouts | **vorhanden (Phase 3b):** benannte Bookmarks (Analyse gepinnt, Grid, Spannungsebene, Szenario), als Link und als Datei teilbar; die Adresszeile ist immer die aktuelle Ansicht | Abschnitt und Diagramm-Layout im Bookmark |

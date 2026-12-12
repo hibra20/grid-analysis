@@ -30,6 +30,7 @@ from app.simulation.across import (LOADING, VOLTAGE, _outage_context, _runs, _wi
                                    resolve_analysis, scenario_index)
 from app.simulation.grids import FULL_SCOPE, grid_name, in_scope
 from app.simulation.store import database_revision
+from app.simulation.names import has_table
 
 # Most classes or thresholds of one view: more cannot be read in a chart.
 MAX_POINTS = 200
@@ -67,8 +68,8 @@ def _durations(counted, total, entries, step):
 def _run_step(db, run_id):
     """Time step of a run in hours: from its stored time summary when the bridge wrote one, else from the values."""
     def compute():
-        row = db.execute("SELECT COUNT(*), MIN(t), MAX(t) FROM pf_run_times WHERE run_id=?", (run_id,)).fetchone() \
-            if _has_table(db, "pf_run_times") else None
+        row = db.execute("SELECT COUNT(*), MIN(t), MAX(t) FROM run_times WHERE run_id=?", (run_id,)).fetchone() \
+            if _has_table(db, "run_times") else None
         if not row or not row[0]:
             row = values.query(db, run_id, "SELECT COUNT(DISTINCT v.t), MIN(v.t), MAX(v.t) FROM analysis_series se "
                                            "JOIN analysis_values v ON v.series_id = se.id WHERE se.run_id=?",
@@ -79,7 +80,7 @@ def _run_step(db, run_id):
 
 
 def _has_table(db, name):
-    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
+    return has_table(db, name)
 
 
 def _times_in(db, run_id, start, end):
@@ -113,7 +114,7 @@ def _count(db, run_id, metric, elements, start, end, expressions):
     if end is not None:
         where += " AND v.t<=?"
         extra.append(end)
-    join = (" LEFT JOIN pf_element_limits l ON l.run_id=se.run_id AND l.element_id=se.element_id"
+    join = (" LEFT JOIN element_limits l ON l.run_id=se.run_id AND l.element_id=se.element_id"
             " AND l.metric_id=se.metric_id") if metric == VOLTAGE else ""
     condition, chosen = elements.condition() if isinstance(elements, Elements) else (
         " AND se.element_id IN " + values.IDS, (values.IdList(elements),))
@@ -146,7 +147,7 @@ def _count_grouped(db, run_id, metric, elements, start, end, grids, lock=None):
     if end is not None:
         where += " AND v.t<=?"
         extra.append(end)
-    join = (" LEFT JOIN pf_element_limits l ON l.run_id=se.run_id AND l.element_id=se.element_id"
+    join = (" LEFT JOIN element_limits l ON l.run_id=se.run_id AND l.element_id=se.element_id"
             " AND l.metric_id=se.metric_id") if metric == VOLTAGE else ""
     bins = ", ".join("{} AS b{}".format(_bin(expression, *grid), index)
                      for index, (_name, expression, grid) in enumerate(grids))
@@ -193,8 +194,8 @@ def _elements(db, analysis_id, run_id, metric, scope, switched_off=()):
     rows = db.execute(
         "SELECT DISTINCT e.id, e.name, e.path FROM analysis_elements e JOIN analysis_series se"
         " ON se.run_id=e.run_id AND se.element_id=e.id AND se.metric_id=? WHERE e.run_id=?", (metric, run_id)).fetchall()
-    nominal = dict(db.execute("SELECT element_id, nominal_kv FROM gl_elements WHERE assessment_id=?", (analysis_id,))
-                   ) if _has_table(db, "gl_elements") else {}
+    nominal = dict(db.execute("SELECT element_id, nominal_kv FROM elements WHERE assessment_id=?", (analysis_id,))
+                   ) if _has_table(db, "elements") else {}
     kept = {row[0] for row in rows if row[1] not in switched_off and in_scope(grid_name(row[2]), nominal.get(row[0]), scope)}
     return Elements(sorted(kept), sorted({row[0] for row in rows} - kept))
 
@@ -274,7 +275,7 @@ def distribution(store, analysis=None, metric=LOADING, scope=FULL_SCOPE, start=N
         chosen = [s for s in index["scenarios"] if s["qds"] and (not scenarios or s["id"] in scenarios)]
         plans, references = [], {}
         for scenario in chosen:
-            row = db.execute("SELECT * FROM pf_scenarios WHERE id=?", (scenario["id"],)).fetchone()
+            row = db.execute("SELECT * FROM scenarios WHERE id=?", (scenario["id"],)).fetchone()
             runs = _runs(db, scenario["id"])
             _ids, _chosen, _windows, equipment = _outage_context(store, row)
             references.setdefault(runs["REF"], scenario)
@@ -359,7 +360,7 @@ def change_distribution(store, analysis=None, metric=LOADING, scope=FULL_SCOPE, 
         chosen = [s for s in index["scenarios"] if s["qds"] and (not scenarios or s["id"] in scenarios)]
         series = []
         for scenario in chosen:
-            row = db.execute("SELECT * FROM pf_scenarios WHERE id=?", (scenario["id"],)).fetchone()
+            row = db.execute("SELECT * FROM scenarios WHERE id=?", (scenario["id"],)).fetchone()
             runs = _runs(db, scenario["id"])
             _ids, _chosen, windows, equipment = _outage_context(store, row)
             windows = clip_windows(windows, (start, end)) if start is not None or end is not None else windows
@@ -418,15 +419,15 @@ def element_breakdown(store, analysis=None, metric=LOADING, view="full", lower=N
         chosen = [s for s in index["scenarios"] if s["qds"] and (not scenarios or s["id"] in scenarios)]
         runs_of, references = [], {}
         for scenario in chosen:
-            row = db.execute("SELECT * FROM pf_scenarios WHERE id=?", (scenario["id"],)).fetchone()
+            row = db.execute("SELECT * FROM scenarios WHERE id=?", (scenario["id"],)).fetchone()
             runs = _runs(db, scenario["id"])
             _ids, _chosen, _windows, equipment = _outage_context(store, row)
             references.setdefault(runs["REF"], scenario)
             runs_of.append((scenario["id"], scenario.get("name") or scenario["id"], runs["OUTAGE"], equipment))
         series = [("REF" if len(references) == 1 else "REF:" + run, "REF" if len(references) == 1 else
                    "REF {}".format(number), run, ()) for number, run in enumerate(references, 1)] + runs_of
-        nominal = dict(db.execute("SELECT element_id, nominal_kv FROM gl_elements WHERE assessment_id=?",
-                                  (analysis_id,))) if _has_table(db, "gl_elements") else {}
+        nominal = dict(db.execute("SELECT element_id, nominal_kv FROM elements WHERE assessment_id=?",
+                                  (analysis_id,))) if _has_table(db, "elements") else {}
         elements, listed = {}, []
         where, extra = "", []
         if lower is not None:
@@ -441,7 +442,7 @@ def element_breakdown(store, analysis=None, metric=LOADING, view="full", lower=N
         if end is not None:
             where += " AND v.t<=?"
             extra.append(end)
-        join = (" LEFT JOIN pf_element_limits l ON l.run_id=se.run_id AND l.element_id=se.element_id"
+        join = (" LEFT JOIN element_limits l ON l.run_id=se.run_id AND l.element_id=se.element_id"
                 " AND l.metric_id=se.metric_id") if metric == VOLTAGE else ""
         for ident, name, run_id, switched_off in series:
             kept = _elements(db, analysis_id, run_id, metric, scope, switched_off)

@@ -1,15 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { databaseProblem, databaseProblemFromReport, databaseProblemText, databaseProblemTitle, databaseProblemVersions } from '../databaseProblem.ts';
+import { databaseProblem, databaseProblemFromReport, databaseProblemText, databaseProblemVersions } from '../databaseProblem.ts';
 import { loadError } from '../loadError.ts';
 
 const body = {
-  detail: 'Die Ergebnisdatenbank „/d/analysis.sqlite3“ wurde mit einer älteren Programmversion geschrieben (Schema 1, erwartet: Schema 2) und wird nicht gelesen.',
-  message: 'Die Ergebnisdatenbank „/d/analysis.sqlite3“ wurde mit einer älteren Programmversion geschrieben (Schema 1, erwartet: Schema 2) und wird nicht gelesen.',
+  detail: 'Diese Datenbank stammt aus einer älteren Programmversion.',
+  message: 'Diese Datenbank stammt aus einer älteren Programmversion.',
   code: 'database_outdated', error_code: 'DATABASE_OUTDATED', path: '/d/analysis.sqlite3', found_version: 1, expected_version: 2, direction: 'older',
-  fixes: ['Die Datenbank löschen (Windows: scripts/stop-dashboard.cmd -DeleteDatabase) und neu rechnen.', 'Oder ANALYSIS_DB_PATH setzen.'],
+  fixes: ['Öffnen Sie eine andere Datenbank oder rechnen Sie die Bewertung in PowerFactory neu.'],
+  technical: ['Vor dem Neurechnen die alte Datenbank löschen (Windows: scripts/stop-dashboard.cmd -DeleteDatabase).'],
 };
 const failure = (data: unknown, status = 409) => ({ isAxiosError: true, response: { status, data } });
+/** What a user reads without opening the technical details. */
+const assertPlain = (text: string) => {
+  assert.doesNotMatch(text, /analysis\.sqlite3|Schema|scripts\/|ANALYSIS_DB_PATH/);
+  assert.ok(text.length < 200, `too long (${text.length}): ${text}`);
+};
 
 test('an outdated results database is read from the structured 409 answer', () => {
   const problem = databaseProblem(failure(body));
@@ -19,16 +25,18 @@ test('an outdated results database is read from the structured 409 answer', () =
   assert.equal(problem.foundVersion, 1);
   assert.equal(problem.expectedVersion, 2);
   assert.equal(problem.direction, 'older');
-  assert.equal(problem.fixes.length, 2);
+  assert.equal(problem.fixes.length, 1);
+  assert.match(problem.technical[0], /-DeleteDatabase/);
   assert.equal(databaseProblemVersions(problem), 'Schema 1 gefunden, Schema 2 erwartet');
-  assert.match(databaseProblemTitle(problem), /veraltet/);
 });
 
-test('newer, invalid and unversioned files are worded for their cause', () => {
-  const newer = databaseProblem(failure({ ...body, found_version: 3, direction: 'newer' }));
-  assert.match(databaseProblemTitle(newer!), /zu neu/);
+test('an answer without technical details still reads', () => {
+  const problem = databaseProblem(failure({ ...body, technical: undefined }));
+  assert.deepEqual(problem?.technical, []);
+});
+
+test('versions are worded for newer and unversioned files', () => {
   const invalid = databaseProblem(failure({ ...body, code: 'database_invalid', found_version: null, direction: null }));
-  assert.match(databaseProblemTitle(invalid!), /ungültig/);
   assert.equal(databaseProblemVersions(invalid!), 'Keine Schema-Version gefunden, Schema 2 erwartet');
 });
 
@@ -40,18 +48,17 @@ test('other failures are not database problems', () => {
   assert.equal(databaseProblem({ code: 'ERR_NETWORK' }), null);
 });
 
-test('a single line carries message, path and numbered fixes', () => {
+test('the single line is the cause and what to do, in plain words', () => {
   const text = databaseProblemText(databaseProblem(failure(body))!);
-  assert.match(text, /analysis\.sqlite3/);
-  assert.match(text, /Schema 1/);
-  assert.match(text, /1\. Die Datenbank löschen .*-DeleteDatabase.* 2\. Oder ANALYSIS_DB_PATH/);
+  assert.equal(text, `${body.message} ${body.fixes[0]}`);
+  assertPlain(text);
 });
 
 test('loadError names the database problem instead of a generic server failure', () => {
   const explained = loadError(failure(body));
   assert.equal(explained.kind, 'database');
   assert.equal(explained.problem?.code, 'database_outdated');
-  assert.match(explained.message, /-DeleteDatabase/);
+  assertPlain(explained.message);
   assert.equal(loadError(failure({ detail: 'locked' }, 503)).kind, 'server');
 });
 
@@ -64,8 +71,11 @@ test('a validation report of another schema version becomes the same notice', ()
   assert.equal(old?.direction, 'older');
   assert.equal(old?.path, '/d/a.sqlite3');
   assert.equal(databaseProblemVersions(old!), 'Schema 1 gefunden, Schema 2 erwartet');
-  assert.match(old!.fixes[0], /-DeleteDatabase/);
-  assert.equal(databaseProblemFromReport(report([issue('schema_version', 'schema_migrations.version', 2, 3)]))?.direction, 'newer');
+  assertPlain(databaseProblemText(old!));
+  assert.match(old!.technical.join(' '), /-DeleteDatabase/);
+  const newer = databaseProblemFromReport(report([issue('schema_version', 'schema_migrations.version', 2, 3)]));
+  assert.equal(newer?.direction, 'newer');
+  assertPlain(databaseProblemText(newer!));
   assert.equal(databaseProblemFromReport(report([issue('missing_table', 'analysis_series', {}, {})])), null);
   assert.equal(databaseProblemFromReport(report([issue('schema_version', 'schema_migrations.version', 2, null)])), null);
 });

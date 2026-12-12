@@ -11,45 +11,46 @@ from contextlib import closing
 from pathlib import Path
 
 from app.simulation import gridlens_store, values
+from app.simulation.names import current, current_names, has_table
 
 EXAMPLES = 5
 
 # References the schema does not declare as foreign keys: (severity, title, tables, query of the dangling rows).
 LOGICAL = (
-    ('error', 'pf_scenarios.analysis_id without analysis', ('pf_scenarios', 'gl_assessments'),
-     'SELECT p.id, p.analysis_id FROM pf_scenarios p WHERE p.analysis_id IS NOT NULL AND NOT EXISTS '
-     '(SELECT 1 FROM gl_assessments a WHERE a.id=p.analysis_id)'),
-    ('error', 'gl_results.analysis_run_id without run', ('gl_results', 'analysis_runs'),
-     'SELECT r.id, r.analysis_run_id FROM gl_results r WHERE r.analysis_run_id IS NOT NULL AND NOT EXISTS '
+    ('error', 'scenarios.analysis_id without analysis', ('scenarios', 'assessments'),
+     'SELECT p.id, p.analysis_id FROM scenarios p WHERE p.analysis_id IS NOT NULL AND NOT EXISTS '
+     '(SELECT 1 FROM assessments a WHERE a.id=p.analysis_id)'),
+    ('error', 'assessment_results.analysis_run_id without run', ('assessment_results', 'analysis_runs'),
+     'SELECT r.id, r.analysis_run_id FROM assessment_results r WHERE r.analysis_run_id IS NOT NULL AND NOT EXISTS '
      '(SELECT 1 FROM analysis_runs a WHERE a.id=r.analysis_run_id)'),
-    ('error', 'gl_n1_columns without column', ('gl_n1_columns', 'gl_columns'),
-     'SELECT n.result_id, n.column_id FROM gl_n1_columns n WHERE NOT EXISTS (SELECT 1 FROM gl_columns c '
+    ('error', 'n1_columns without column', ('n1_columns', 'result_columns'),
+     'SELECT n.result_id, n.column_id FROM n1_columns n WHERE NOT EXISTS (SELECT 1 FROM result_columns c '
      'WHERE c.result_id=n.result_id AND c.column_id=n.column_id)'),
-    ('error', 'gl_n1_hourly without column', ('gl_n1_hourly', 'gl_columns'),
-     'SELECT DISTINCT n.result_id, n.column_id FROM gl_n1_hourly n WHERE NOT EXISTS (SELECT 1 FROM gl_columns c '
+    ('error', 'n1_hourly without column', ('n1_hourly', 'result_columns'),
+     'SELECT DISTINCT n.result_id, n.column_id FROM n1_hourly n WHERE NOT EXISTS (SELECT 1 FROM result_columns c '
      'WHERE c.result_id=n.result_id AND c.column_id=n.column_id)'),
-    ('error', 'gl_n1_pairs without column or contingency', ('gl_n1_pairs', 'gl_columns', 'gl_contingencies'),
-     'SELECT n.result_id, n.contingency_id, n.column_id FROM gl_n1_pairs n WHERE NOT EXISTS (SELECT 1 FROM gl_columns c '
-     'WHERE c.result_id=n.result_id AND c.column_id=n.column_id) OR NOT EXISTS (SELECT 1 FROM gl_contingencies k '
+    ('error', 'n1_pairs without column or contingency', ('n1_pairs', 'result_columns', 'contingencies'),
+     'SELECT n.result_id, n.contingency_id, n.column_id FROM n1_pairs n WHERE NOT EXISTS (SELECT 1 FROM result_columns c '
+     'WHERE c.result_id=n.result_id AND c.column_id=n.column_id) OR NOT EXISTS (SELECT 1 FROM contingencies k '
      'WHERE k.result_id=n.result_id AND k.id=n.contingency_id)'),
     # QDS cells carry no contingency ('').
-    ('error', 'gl_values without contingency', ('gl_values', 'gl_contingencies'),
-     "SELECT DISTINCT v.result_id, v.contingency_id FROM gl_values v WHERE v.contingency_id<>'' AND NOT EXISTS "
-     '(SELECT 1 FROM gl_contingencies k WHERE k.result_id=v.result_id AND k.id=v.contingency_id)'),
-    ('warning', 'map_element_links to an element of no analysis', ('map_element_links', 'gl_elements'),
+    ('error', 'result_values without contingency', ('result_values', 'contingencies'),
+     "SELECT DISTINCT v.result_id, v.contingency_id FROM result_values v WHERE v.contingency_id<>'' AND NOT EXISTS "
+     '(SELECT 1 FROM contingencies k WHERE k.result_id=v.result_id AND k.id=v.contingency_id)'),
+    ('warning', 'map_element_links to an element of no analysis', ('map_element_links', 'elements'),
      'SELECT m.map_id, m.figma_id, m.element_id FROM map_element_links m WHERE NOT EXISTS '
-     '(SELECT 1 FROM gl_elements e WHERE e.element_id=m.element_id)'),
+     '(SELECT 1 FROM elements e WHERE e.element_id=m.element_id)'),
     # Analyses imported before the identity tables existed have no link at all and are not reported.
-    ('warning', 'element without asset in an analysis that has asset links', ('gl_element_assets', 'gl_elements'),
-     'SELECT e.assessment_id, e.element_id FROM gl_elements e WHERE EXISTS (SELECT 1 FROM gl_element_assets x '
-     'WHERE x.assessment_id=e.assessment_id) AND NOT EXISTS (SELECT 1 FROM gl_element_assets l '
+    ('warning', 'element without asset in an analysis that has asset links', ('element_assets', 'elements'),
+     'SELECT e.assessment_id, e.element_id FROM elements e WHERE EXISTS (SELECT 1 FROM element_assets x '
+     'WHERE x.assessment_id=e.assessment_id) AND NOT EXISTS (SELECT 1 FROM element_assets l '
      'WHERE l.assessment_id=e.assessment_id AND l.element_id=e.element_id)'),
-    ('warning', 'asset that no analysis uses', ('gl_assets', 'gl_element_assets'),
-     'SELECT a.id FROM gl_assets a WHERE NOT EXISTS (SELECT 1 FROM gl_element_assets l WHERE l.asset_id=a.id)'),
-    ('warning', 'analysis not completely imported', ('gl_assessments',),
-     "SELECT id, status FROM gl_assessments WHERE status NOT IN ('complete', 'unknown')"),
-    ('warning', 'mRID carried by several elements of one analysis', ('gl_elements',),
-     'SELECT assessment_id, mrid, COUNT(*) FROM gl_elements WHERE mrid IS NOT NULL GROUP BY assessment_id, mrid '
+    ('warning', 'asset that no analysis uses', ('assets', 'element_assets'),
+     'SELECT a.id FROM assets a WHERE NOT EXISTS (SELECT 1 FROM element_assets l WHERE l.asset_id=a.id)'),
+    ('warning', 'analysis not completely imported', ('assessments',),
+     "SELECT id, status FROM assessments WHERE status NOT IN ('complete', 'unknown')"),
+    ('warning', 'mRID carried by several elements of one analysis', ('elements',),
+     'SELECT assessment_id, mrid, COUNT(*) FROM elements WHERE mrid IS NOT NULL GROUP BY assessment_id, mrid '
      'HAVING COUNT(*)>1'),
 )
 
@@ -77,6 +78,7 @@ def check(database, *, checksums=True):
         return found
     try:
         with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+            current_names(db)
             _check_sqlite(db, report, found['checked'])
             _check_values(db, path, report, found['checked'], checksums)
     except sqlite3.DatabaseError as error:
@@ -95,8 +97,8 @@ def _check_sqlite(db, report, checked):
     for (table, target), rows in sorted(broken.items()):
         report('error', f'foreign key {table} -> {target}', [f'rowid {r}' for r in rows], len(rows))
     checked.append('declared foreign keys')
-    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    if 'gl_columns' in tables:
+    tables = {current(row[0]) for row in db.execute("SELECT name FROM main.sqlite_master WHERE type='table'")}
+    if 'result_columns' in tables:
         for name in gridlens_store.missing_indexes(db):
             report('warning', 'index missing: ' + name, ['add with scripts/add_indexes.py <database> --apply'])
         checked.append('indexes')
@@ -110,14 +112,15 @@ def _check_sqlite(db, report, checked):
 
 
 def _check_values(db, path, report, checked, checksums):
-    if db.execute("SELECT 1 FROM sqlite_master WHERE name='pf_run_values'").fetchone() is None:
+    if not has_table(db, 'run_values'):
         return
     folder = values.folder(path)
     listed = set()
-    for run, name, rows, size, digest in db.execute('SELECT run_id, path, rows, bytes, sha256 FROM pf_run_values'):
+    for run, name, rows, size, digest in db.execute('SELECT run_id, path, rows, bytes, sha256 FROM run_values'):
         file = folder / name
         listed.add(name)
-        listed.update(values.sidecar(name, table) for table in ('analysis_series', 'analysis_elements', 'pf_element_limits'))
+        listed.update(known for table in ('analysis_series', 'analysis_elements', 'element_limits')
+                      for known in values.sidecar_names(name, table))
         if Path(name).name != name:
             report('error', 'value file path leaves the values folder', [f'{run}: {name}'])
         elif not file.is_file():

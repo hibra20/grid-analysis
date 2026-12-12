@@ -123,24 +123,26 @@ def database_results(path):
     db.row_factory = sqlite3.Row
     try:
         db.execute('BEGIN')
-        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        names = load_module('gridlens_names', ROOT / 'backend/app/simulation/names.py')
+        names.current_names(db)
+        tables = {names.current(r[0]) for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table'")}
         report['layout'] = db.execute('PRAGMA user_version').fetchone()[0]
-        if 'gl_results' not in tables:
-            report['error'] = 'Diese Datei enthält keine native Ergebnistabelle des Multi-Source Intelligence Dashboard gl_results.'
+        if 'assessment_results' not in tables:
+            report['error'] = 'Diese Datei enthält keine native Ergebnistabelle des Multi-Source Intelligence Dashboard assessment_results.'
             return report
-        for row in db.execute('SELECT * FROM gl_assessments ORDER BY created_at DESC,rowid DESC LIMIT 20'):
+        for row in db.execute('SELECT * FROM assessments ORDER BY created_at DESC,rowid DESC LIMIT 20'):
             config = json.loads(row['configuration'])
             report['analyses'].append({'id': row['id'], 'name': config.get('analysis_name'),
                                       'native_run_id': row['native_run_id'], 'status': row['status'],
                                       'created_at': row['created_at'], 'assessments': config.get('assessments'),
                                       'kinds': [dict(r) for r in db.execute(
-                                          'SELECT kind,status,COUNT(*) AS results FROM gl_results WHERE assessment_id=? GROUP BY kind,status', (row['id'],))]})
-        for row in db.execute("SELECT * FROM gl_results WHERE kind IN (?,?) ORDER BY rowid DESC LIMIT 20", ('n-1', "(n-1)'")):
+                                          'SELECT kind,status,COUNT(*) AS results FROM assessment_results WHERE assessment_id=? GROUP BY kind,status', (row['id'],))]})
+        for row in db.execute("SELECT * FROM assessment_results WHERE kind IN (?,?) ORDER BY rowid DESC LIMIT 20", ('n-1', "(n-1)'")):
             item = {key: row[key] for key in ('id', 'assessment_id', 'case_id', 'kind', 'status', 'reason', 'native_path')}
             item['metadata'] = json.loads(row['metadata'])
             item['counts'] = {table: db.execute('SELECT COUNT(*) FROM ' + table + ' WHERE result_id=?', (row['id'],)).fetchone()[0]
-                              for table in ('gl_columns', 'gl_times', 'gl_contingencies', 'gl_n1_columns', 'gl_unresolved_rows') if table in tables}
-            item['has_explicit_cells'] = db.execute('SELECT 1 FROM gl_values WHERE result_id=? LIMIT 1', (row['id'],)).fetchone() is not None
+                              for table in ('result_columns', 'result_times', 'contingencies', 'n1_columns', 'unresolved_rows') if table in tables}
+            item['has_explicit_cells'] = db.execute('SELECT 1 FROM result_values WHERE result_id=? LIMIT 1', (row['id'],)).fetchone() is not None
             report['n1_results'].append(item)
     finally:
         db.close()

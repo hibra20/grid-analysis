@@ -88,7 +88,7 @@ class Elements:
     Every kept result of one run records the same objects; name, class, grid
     scope, nominal voltage and voltage band are asked once and reused by every later QDS run and
     sweep. Without a grid selection every element is in scope and its grid is not
-    read at all, as main.py does. Every assessed element is written once to gl_elements (the master data
+    read at all, as main.py does. Every assessed element is written once to elements (the master data
     of the analysis), inside the transaction of the run that first records it: `flush()` writes the elements met
     since the last call in one statement.
     """
@@ -102,8 +102,8 @@ class Elements:
 
     def flush(self):
         if self.db is not None:
-            self.db.executemany('INSERT OR IGNORE INTO gl_elements VALUES(?,?,?,?,?,?,?,?)', self._rows)
-            self.db.executemany('INSERT OR IGNORE INTO gl_branch_ends VALUES(?,?,?,?)', self._ends)
+            self.db.executemany('INSERT OR IGNORE INTO elements VALUES(?,?,?,?,?,?,?,?)', self._rows)
+            self.db.executemany('INSERT OR IGNORE INTO branch_ends VALUES(?,?,?,?)', self._ends)
         self._rows, self._ends = [], []
 
     def get(self, obj):
@@ -145,15 +145,15 @@ def _column(db, result_id, column_id, entry, variable, unit, checked=None):
     metric = STANDARD_METRICS.get(variable, variable.replace(':', '_'))
     if checked is not None:
         from app.analysis.validation import validate_unit
-        validate_unit(checked, f'gl_columns[{result_id},{column_id}].unit', metric, unit, result_id, entry.get('area'))
-    db.execute('INSERT OR IGNORE INTO gl_columns VALUES(?,?,?,?,?,?,?,?,?)',
+        validate_unit(checked, f'result_columns[{result_id},{column_id}].unit', metric, unit, result_id, entry.get('area'))
+    db.execute('INSERT OR IGNORE INTO result_columns VALUES(?,?,?,?,?,?,?,?,?)',
                (result_id, column_id, entry['id'], entry['name'], entry['key'], entry['class'], variable, metric, unit))
     return metric
 
 
 def _native_result(db, assessment_id, case_id, kind, obj, status, reason='', metadata=None, analysis_run_id=None):
     result_id = uuid.uuid4().hex
-    db.execute('INSERT INTO gl_results VALUES(?,?,?,?,?,?,?,?,?,?)', (
+    db.execute('INSERT INTO assessment_results VALUES(?,?,?,?,?,?,?,?,?,?)', (
         result_id, assessment_id, case_id, kind,
         engine.object_name(obj) if obj is not None else '',
         engine.object_key(obj) if obj is not None else '', status, reason,
@@ -247,7 +247,7 @@ def _nonconverged_rows(result, column, rows):
     return flagged
 
 
-# Per time of a QDS run: extremes and violations (pf_run_times), aggregated in groups of series with pyarrow.
+# Per time of a QDS run: extremes and violations (run_times), aggregated in groups of series with pyarrow.
 RunTimes = prepared.RunTimes
 ScenarioStats = prepared.RunStats
 
@@ -280,7 +280,7 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
         count = int(obj.GetNumberOfColumns())
         db.execute('INSERT INTO analysis_runs VALUES(?,?,?,?,?,?)', (
             analysis_id, run.get('name') or case_id, catalog['project'], catalog['study_case'], 'PowerFactory / Multi-Source Intelligence Dashboard', 'completed'))
-        db.executemany('INSERT INTO gl_times VALUES(?,?)', zip(repeat(result_id), timestamps))
+        db.executemany('INSERT INTO result_times VALUES(?,?)', zip(repeat(result_id), timestamps))
         chosen = {}
         noconv_column = None
         for column in range(count):
@@ -335,12 +335,12 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
             series_id = next_id + offset
             series.append((series_id, analysis_id, metric, entry['id']))
         require_valid(checked)
-        db.executemany('INSERT INTO gl_columns VALUES(?,?,?,?,?,?,?,?,?)', columns)
+        db.executemany('INSERT INTO result_columns VALUES(?,?,?,?,?,?,?,?,?)', columns)
         db.executemany('INSERT INTO analysis_elements VALUES(?,?,?,?,?,?)', equipment.values())
         db.executemany('INSERT INTO analysis_metrics VALUES(?,?,?,?,?,?)', metrics.values())
-        db.executemany('INSERT INTO pf_element_limits VALUES(?,?,?,?,?)', limits)
+        db.executemany('INSERT INTO element_limits VALUES(?,?,?,?,?)', limits)
         db.executemany('INSERT INTO analysis_series VALUES(?,?,?,?)', series)
-        metadata_rows = {'analysis_series': series, 'analysis_elements': equipment.values(), 'pf_element_limits': limits}
+        metadata_rows = {'analysis_series': series, 'analysis_elements': equipment.values(), 'element_limits': limits}
         masked = False
         for row, (_priority, column, entry, variable) in zip(series, ordered):
             series_id, _run, metric, _element = row
@@ -380,14 +380,14 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
                      for row in rows.to_pylist() if not failed[row]]
             if cells:
                 incomplete = True
-                db.executemany('INSERT INTO gl_values VALUES(?,?,?,?,?,?,?)', cells)
+                db.executemany('INSERT INTO result_values VALUES(?,?,?,?,?,?,?)', cells)
         per_time.store(db, analysis_id, timestamps)
         per_area.store(db, analysis_id, timestamps)
-        db.execute('INSERT INTO pf_run_values VALUES(?,?,?,?,?,?)', (analysis_id, *writer.close(db, metadata_rows)))
+        db.execute('INSERT INTO run_values VALUES(?,?,?,?,?,?)', (analysis_id, *writer.close(db, metadata_rows)))
         metadata.update(time_encoding=encoding, time_unit='epoch_seconds_utc', rows=len(timestamps), columns=len(chosen),
                         nonconverged_flag=noconv_column is not None, not_converged_times=not_converged)
         status = 'incomplete' if incomplete or not_converged else 'completed'
-        db.execute('UPDATE gl_results SET metadata=?,status=? WHERE id=?', (text_json(metadata), status, result_id))
+        db.execute('UPDATE assessment_results SET metadata=?,status=? WHERE id=?', (text_json(metadata), status, result_id))
         run_status = 'not_converged' if not_converged else status
         db.execute('UPDATE analysis_runs SET status=? WHERE id=?', (run_status, analysis_id))
         notes = []
@@ -398,7 +398,7 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
         if incomplete:
             notes.append('One or more native QDS values are invalid or missing.')
         if notes:
-            db.execute('INSERT INTO pf_run_notes VALUES(?,?,?)', (analysis_id, run_status, ' '.join(notes)))
+            db.execute('INSERT INTO run_notes VALUES(?,?,?)', (analysis_id, run_status, ' '.join(notes)))
     except BaseException:
         if writer is not None:
             writer.abort()  # the run's transaction rolls back; its file must not stay behind
@@ -438,7 +438,7 @@ def _sweep_cells(sub, column, rows):
 
 
 class SweepSummary:
-    """The n-1 summaries of one sweep, built while its cells are read (gl_n1_hourly, gl_n1_columns).
+    """The n-1 summaries of one sweep, built while its cells are read (n1_hourly, n1_columns).
 
     A sweep holds millions of cells; the dashboard reads these summaries by key instead and answers in
     milliseconds whatever the size of the sweep. Limits are those of the run's settings.
@@ -471,7 +471,7 @@ class SweepSummary:
             self.flush()
 
     def flush(self):
-        self.db.executemany('INSERT INTO gl_n1_hourly VALUES(?,?,?,?,?,?,?,?)', self.hourly)
+        self.db.executemany('INSERT INTO n1_hourly VALUES(?,?,?,?,?,?,?,?)', self.hourly)
         self.hourly.clear()
 
     def finish(self):
@@ -485,7 +485,7 @@ class SweepSummary:
                       if value is not None]
             rows.append((self.result_id, slot, info['metric'], *info['low'], *info['high'], lower, upper,
                          max(beyond) if beyond else None, info['times'], info['violations']))
-        self.db.executemany('INSERT OR REPLACE INTO gl_n1_columns VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', rows)
+        self.db.executemany('INSERT OR REPLACE INTO n1_columns VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', rows)
 
 
 def _read_sweep_part(db, obj, result_id, elements, checked, column_ids, moments, summary, contingency, filtered):
@@ -501,7 +501,7 @@ def _read_sweep_part(db, obj, result_id, elements, checked, column_ids, moments,
         if moment in moments:
             raise engine.OutageAssessmentError('Contingency result contains duplicate study times.')
         moments.add(moment)
-        db.execute('INSERT INTO gl_times VALUES(?,?)', (result_id, moment))
+        db.execute('INSERT INTO result_times VALUES(?,?)', (result_id, moment))
         summary.start(moment)
         sub.Load()
         try:
@@ -520,7 +520,7 @@ def _read_sweep_part(db, obj, result_id, elements, checked, column_ids, moments,
                     summary.column(column_ids[key], metric, *elements.limits(element, metric))
                 columns.append((column, column_ids[key]))
             require_valid(checked)
-            db.executemany('INSERT INTO gl_time_columns VALUES(?,?,?)', ((result_id, moment, slot) for _c, slot in columns))
+            db.executemany('INSERT INTO result_time_columns VALUES(?,?,?)', ((result_id, moment, slot) for _c, slot in columns))
             rows = int(sub.GetNumberOfRows())
             identities = []
             for row in range(rows):
@@ -551,11 +551,11 @@ def _read_sweep_part(db, obj, result_id, elements, checked, column_ids, moments,
                     number = engine.finite_number(value) if code == 0 else None
                     state = 'value' if number is not None else 'not_recorded' if code == 3 else 'invalid' if code == 0 else 'read_error'
                     raw_cells.append({'column_id': slot, 'code': code, 'value': number, 'state': state})
-                db.execute('INSERT INTO gl_unresolved_rows VALUES(?,?,?,?,?)',
+                db.execute('INSERT INTO unresolved_rows VALUES(?,?,?,?,?)',
                            (result_id, moment, row, text_json(diagnostic), text_json(raw_cells)))
                 unresolved += 1
                 faults.append(None)
-            db.executemany('INSERT INTO gl_pairs VALUES(?,?,?)',
+            db.executemany('INSERT INTO result_pairs VALUES(?,?,?)',
                            ((result_id, moment, fault) for fault in faults if fault is not None))
             for column, slot in columns:
                 lower, upper = summary.columns[slot]['lower'], summary.columns[slot]['upper']
@@ -579,11 +579,11 @@ def _read_sweep_part(db, obj, result_id, elements, checked, column_ids, moments,
                 if high is not None:
                     summary.add(slot, low, low_fault, high, high_fault, violating)
                 if len(cells) >= CELL_BATCH:
-                    db.executemany('INSERT INTO gl_values VALUES(?,?,?,?,?,?,?)', cells)
+                    db.executemany('INSERT INTO result_values VALUES(?,?,?,?,?,?,?)', cells)
                     cells.clear()
         finally:
             sub.Release()
-    db.executemany('INSERT INTO gl_values VALUES(?,?,?,?,?,?,?)', cells)
+    db.executemany('INSERT INTO result_values VALUES(?,?,?,?,?,?,?)', cells)
     elements.flush()
     return unreadable, unresolved, duplicate_rows
 
@@ -616,7 +616,7 @@ def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
         contingency_id = identifier(path)
         if contingency_id not in known:
             known.add(contingency_id)
-            db.execute('INSERT OR IGNORE INTO gl_contingencies VALUES(?,?,?,?,?)',
+            db.execute('INSERT OR IGNORE INTO contingencies VALUES(?,?,?,?,?)',
                        (result_id, contingency_id, name, path, text_json(sorted(elements_of.get(path) or ()))))
         return contingency_id
 
@@ -658,12 +658,12 @@ def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
                 notes.append('Raw cells and diagnostics retained separately.')
             if sweep.get('failure'):
                 notes.append(sweep['failure'])
-            db.execute('UPDATE gl_results SET metadata=?,reason=? WHERE id=?',
+            db.execute('UPDATE assessment_results SET metadata=?,reason=? WHERE id=?',
                        (text_json(metadata), ' '.join(notes), result_id))
     with db:
         raw_store.build_n1_pairs(db, result_id)
         metadata['n1_pairs'] = 1
-        db.execute('UPDATE gl_results SET metadata=?,status=? WHERE id=?',
+        db.execute('UPDATE assessment_results SET metadata=?,status=? WHERE id=?',
                    (text_json(metadata), 'incomplete' if notes else 'completed', result_id))
     return result_id
 
@@ -674,9 +674,9 @@ def _save_scenario(db, assessment_id, plan, loaded, reused, catalog):
     scenario_id = assessment_id + '-' + case_id
     payload = {'name': plan['name'], 'outage_ids': [identifier(r['key']) for r in plan['members']]}
     stamp = datetime.now(timezone.utc).isoformat()
-    db.execute('INSERT INTO pf_jobs(id,kind,payload,status,created_at,finished_at,message) VALUES(?,?,?,?,?,?,?)',
+    db.execute('INSERT INTO calculation_jobs(id,kind,payload,status,created_at,finished_at,message) VALUES(?,?,?,?,?,?,?)',
                (scenario_id, 'gridlens', text_json(payload), 'completed', stamp, stamp, 'Native Multi-Source Intelligence Dashboard results imported.'))
-    db.execute('INSERT INTO pf_scenarios(id,name,project,study_case,outages,created_at,analysis_id) VALUES(?,?,?,?,?,?,?)',
+    db.execute('INSERT INTO scenarios(id,name,project,study_case,outages,created_at,analysis_id) VALUES(?,?,?,?,?,?,?)',
                (scenario_id, plan['name'], catalog['project'], catalog['study_case'], text_json(payload['outage_ids']), stamp,
                 assessment_id))
     provenance = catalog['provenance']
@@ -684,18 +684,18 @@ def _save_scenario(db, assessment_id, plan, loaded, reused, catalog):
     if description:
         # The text of the case in the case manager, kept in the scenario's own provenance JSON (no schema change).
         provenance = text_json({**json.loads(provenance), 'description': description})
-    db.execute('INSERT INTO pf_scenario_provenance VALUES(?,?)', (scenario_id, provenance))
+    db.execute('INSERT INTO scenario_provenance VALUES(?,?)', (scenario_id, provenance))
     for key, kind in ((engine.REFERENCE_CASE_ID, 'REF'), (case_id, 'OUTAGE')):
         if key in loaded:
-            db.execute('INSERT INTO pf_scenario_runs VALUES(?,?,?)', (scenario_id, loaded[key][1], kind))
+            db.execute('INSERT INTO scenario_runs VALUES(?,?,?)', (scenario_id, loaded[key][1], kind))
     if case_id in reused and case_id in loaded:
         alias_id, source_id = uuid.uuid4().hex, loaded[case_id][0]
-        db.execute('INSERT INTO gl_results SELECT ?,assessment_id,?,kind,native_name,native_path,status,reason,metadata,analysis_run_id FROM gl_results WHERE id=?',
+        db.execute('INSERT INTO assessment_results SELECT ?,assessment_id,?,kind,native_name,native_path,status,reason,metadata,analysis_run_id FROM assessment_results WHERE id=?',
                    (alias_id, case_id, source_id))
         for table, fields in (
-            ('gl_columns', 'column_id,element_id,name,path,class_name,variable,metric,unit'),
-            ('gl_times', 't'),
-            ('gl_values', 't,contingency_id,column_id,value,code,state'),
+            ('result_columns', 'column_id,element_id,name,path,class_name,variable,metric,unit'),
+            ('result_times', 't'),
+            ('result_values', 't,contingency_id,column_id,value,code,state'),
         ):
             db.execute('INSERT INTO ' + table + ' SELECT ?,' + fields + ' FROM ' + table + ' WHERE result_id=?',
                        (alias_id, source_id))
@@ -818,7 +818,7 @@ def _import_results(bundle, database, on_saved=None):
             kinds = (['QDS'] if any(not run.get('failed') for run in runs) else []) + sorted(
                 {kind for _case, _side, kind in sweeps if kind})
             db.execute(
-                'INSERT INTO gl_assessments(id,native_run_id,project,study_case,engine_version,created_at,settings,'
+                'INSERT INTO assessments(id,native_run_id,project,study_case,engine_version,created_at,settings,'
                 'configuration,mode,status,source_system,calculation_types,project_path,study_case_path,created_by,'
                 'period_start,period_end,result_schema_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', (
                     assessment_id, request['run_id'], catalog['project'], catalog['study_case'], engine.PUBLISHER_VERSION,
@@ -827,7 +827,7 @@ def _import_results(bundle, database, on_saved=None):
                                    or '{} - {}'.format(catalog['project'], request['run_id']))), 'kept' if request.get('evaluate_stamp') else 'calculated',
                     'importing', 'PowerFactory', text_json(kinds), catalog['project_path'], catalog['study_case_path'],
                     engine._generated_by(), *(None if t is None else int(t) for t in run_period), RESULT_SCHEMA_VERSION))
-            db.execute('INSERT INTO pf_catalog VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at',
+            db.execute('INSERT INTO study_catalog VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at',
                        (catalog['provenance'], datetime.now(timezone.utc).isoformat()))
             for plan in plans.values():
                 definition = {
@@ -836,9 +836,9 @@ def _import_results(bundle, database, on_saved=None):
                     'background_ids': [identifier(record['key']) for record in request['background']],
                     'states': [(lo, hi, sorted(keys)) for lo, hi, keys in plan['states']],
                 }
-                db.execute('INSERT INTO gl_evaluations VALUES(?,?,?)',
+                db.execute('INSERT INTO evaluations VALUES(?,?,?)',
                            (assessment_id, plan['id'], text_json({'status': 'not_evaluated', 'reason': plan['reason']})))
-                db.execute('INSERT INTO gl_cases VALUES(?,?,?,?,?,?)',
+                db.execute('INSERT INTO cases VALUES(?,?,?,?,?,?)',
                            (assessment_id, plan['id'], plan['name'], plan['status'], plan['reason'], text_json(definition)))
         for run in runs:
             with db:
@@ -848,7 +848,7 @@ def _import_results(bundle, database, on_saved=None):
                     loaded[run['id']] = loaded[run['reuse_of']]
                 elif run.get('failed') or run.get('snapshot') is None:
                     _native_result(db, assessment_id, run['id'], 'QDS', None, 'failed', str(run.get('failed') or 'No result'))
-                    db.execute('UPDATE gl_cases SET status=?,reason=? WHERE assessment_id=? AND case_id=?',
+                    db.execute('UPDATE cases SET status=?,reason=? WHERE assessment_id=? AND case_id=?',
                                ('FAILED', str(run.get('failed') or 'No result'), assessment_id, run['id']))
                 else:
                     logger.detail('Reading QDS ' + run['id'] + ': ' + engine.object_key(run['snapshot']))
@@ -883,7 +883,7 @@ def _import_results(bundle, database, on_saved=None):
                 _read_sweep(db, assessment_id, case_id, kind, entry[side], entry, elements)
             saved(kind + ' ' + case_id)
         with db:
-            db.execute("UPDATE gl_assessments SET status='complete' WHERE id=?", (assessment_id,))
+            db.execute("UPDATE assessments SET status='complete' WHERE id=?", (assessment_id,))
         # Identity across analyses is additional: a problem here never turns a stored result into a failed import.
         try:
             with db:
@@ -901,10 +901,10 @@ def _import_results(bundle, database, on_saved=None):
         # What is committed stays visible; the cases without a stored run say why they are missing.
         try:
             with db:
-                db.executemany('UPDATE gl_cases SET status=?,reason=? WHERE assessment_id=? AND case_id=?',
+                db.executemany('UPDATE cases SET status=?,reason=? WHERE assessment_id=? AND case_id=?',
                                (('IMPORT FAILED', diagnostic, assessment_id, case_id)
                                 for case_id in plans if case_id not in loaded))
-                db.execute("UPDATE gl_assessments SET status='failed' WHERE id=?", (assessment_id,))
+                db.execute("UPDATE assessments SET status='failed' WHERE id=?", (assessment_id,))
             imports.recover(db, database)
         except Exception:
             pass

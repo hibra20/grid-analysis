@@ -42,9 +42,9 @@ def elements(identifier: str, offset: int = Query(0, ge=0), limit: int = Query(1
     """Master data of the monitored elements of one analysis, in pages (internal key, name, class, grid, kV, mRID)."""
     if raw.assessment(db.db, identifier) is None:
         raise HTTPException(404, 'Multi-Source Intelligence Dashboard assessment not found.')
-    rows = db.db.execute('SELECT element_id, name, class_name, path, grid, nominal_kv, mrid FROM gl_elements '
+    rows = db.db.execute('SELECT element_id, name, class_name, path, grid, nominal_kv, mrid FROM elements '
                          'WHERE assessment_id=? ORDER BY name, element_id LIMIT ? OFFSET ?', (identifier, limit, offset))
-    total = db.db.execute('SELECT COUNT(*) FROM gl_elements WHERE assessment_id=?', (identifier,)).fetchone()[0]
+    total = db.db.execute('SELECT COUNT(*) FROM elements WHERE assessment_id=?', (identifier,)).fetchone()[0]
     return {'elements': [dict(row) for row in rows], 'total': total, 'offset': offset, 'limit': limit}
 
 
@@ -56,7 +56,7 @@ def result(identifier: str, db=Depends(store)):
 @router.get('/results/{identifier}/columns')
 def columns(identifier: str, offset: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=1000), db=Depends(store)):
     required_result(db.db, identifier)
-    rows = db.db.execute('SELECT * FROM gl_columns WHERE result_id=? ORDER BY column_id LIMIT ? OFFSET ?',
+    rows = db.db.execute('SELECT * FROM result_columns WHERE result_id=? ORDER BY column_id LIMIT ? OFFSET ?',
                          (identifier, limit, offset))
     return {'columns': [dict(row) for row in rows], 'offset': offset, 'limit': limit}
 
@@ -81,11 +81,11 @@ def series(identifier: str, column_id: int = Query(..., ge=0), contingency_id: s
     native = required_result(db.db, identifier)
     if start is not None and end is not None and start >= end:
         raise HTTPException(422, 'end must be after start (end exclusive).')
-    column = db.db.execute('SELECT * FROM gl_columns WHERE result_id=? AND column_id=?', (identifier, column_id)).fetchone()
+    column = db.db.execute('SELECT * FROM result_columns WHERE result_id=? AND column_id=?', (identifier, column_id)).fetchone()
     if column is None:
         raise HTTPException(404, 'Result column not found.')
     if native['kind'] != 'QDS':
-        if not db.db.execute('SELECT 1 FROM gl_contingencies WHERE result_id=? AND id=?', (identifier, contingency_id)).fetchone():
+        if not db.db.execute('SELECT 1 FROM contingencies WHERE result_id=? AND id=?', (identifier, contingency_id)).fetchone():
             raise HTTPException(404, 'Contingency not found in this result.')
     elif contingency_id:
         raise HTTPException(422, 'A QDS series has no additional contingency.')
@@ -102,7 +102,7 @@ def series(identifier: str, column_id: int = Query(..., ge=0), contingency_id: s
 def extremes(identifier: str, offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=1000),
              q: str = Query('', max_length=500), db=Depends(store)):
     required_result(db.db, identifier)
-    where, params = 'FROM gl_n1_columns n JOIN gl_columns c USING(result_id,column_id) WHERE n.result_id=? ', [identifier]
+    where, params = 'FROM n1_columns n JOIN result_columns c USING(result_id,column_id) WHERE n.result_id=? ', [identifier]
     if q.strip():
         # Only with a search: a Python function per row is cheap alone but serialises concurrent requests.
         where += 'AND text_match(?,c.name,c.variable,c.unit,c.class_name)=1 '
@@ -117,8 +117,8 @@ def extremes(identifier: str, offset: int = Query(0, ge=0), limit: int = Query(5
 @router.get('/results/{identifier}/unresolved-rows')
 def unresolved_rows(identifier: str, offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=1000), db=Depends(store)):
     required_result(db.db, identifier)
-    rows = db.db.execute('SELECT t,row_index,diagnostic,cells FROM gl_unresolved_rows WHERE result_id=? '
+    rows = db.db.execute('SELECT t,row_index,diagnostic,cells FROM unresolved_rows WHERE result_id=? '
                          'ORDER BY t,row_index LIMIT ? OFFSET ?', (identifier, limit, offset))
-    total = db.db.execute('SELECT COUNT(*) FROM gl_unresolved_rows WHERE result_id=?', (identifier,)).fetchone()[0]
+    total = db.db.execute('SELECT COUNT(*) FROM unresolved_rows WHERE result_id=?', (identifier,)).fetchone()[0]
     return {'rows': [raw.decode_row(row, ('diagnostic', 'cells')) for row in rows], 'total': total,
             'offset': offset, 'limit': limit}

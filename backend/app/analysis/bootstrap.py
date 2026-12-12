@@ -9,6 +9,7 @@ from app.analysis import schema
 from app.analysis.repository import AnalysisRepository
 from app.core.validation import DataValidationError, require_valid, report, issue, describe
 from app.core.errors import StorageUnavailableError
+from app.simulation.names import current
 
 _repositories = {}
 _lock = RLock()
@@ -47,14 +48,14 @@ def select_database(value):
                 "analysis_metrics",
                 "analysis_series",
                 "analysis_values",
-                "pf_catalog",
-                "pf_jobs",
-                "pf_scenarios",
-                "pf_scenario_runs",
-                "pf_element_limits",
+                "study_catalog",
+                "calculation_jobs",
+                "scenarios",
+                "scenario_runs",
+                "element_limits",
             }
             tables = {
-                row[0]
+                current(row[0])
                 for row in db.execute(
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 )

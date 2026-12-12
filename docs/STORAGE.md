@@ -110,7 +110,7 @@ SQLite 231 MB · Parquet archive 60 MB (export 3.3 s, 242 MB peak memory). Peak 
   in under 1 ms from its primary key; DuckDB needs 2–8 ms because it opens and decodes a row group.
 - **Scans of a whole run** (aggregations over every value) are 4–100× faster in DuckDB, which reads only the needed
   columns and uses all cores (CPU time above wall time). The dashboard does not run these on request: the
-  per-time summary (`pf_run_times`), the evaluation cells (`pf_scenario_cells`) and the n-1 summaries are written
+  per-time summary (`run_times`), the evaluation cells (`scenario_cells`) and the n-1 summaries are written
   once at import. They matter in three places: an evaluation with limits other than the default (recomputed per
   scenario, 1.9 s at 100,000 elements), the per-time summary of runs imported before it existed (3.7 s), and any
   future analysis that is not pre-aggregated.
@@ -135,7 +135,7 @@ Import into SQLite ran at about 300,000 values per second (43.8 M values in 142 
 
 **Decided by the operator (2026-11-07): Parquet is required for raw results.** QDS values and n-1 cells are stored
 per run as Parquet (ZSTD, manifest, SHA-256, immutable) and read with DuckDB; SQLite keeps the metadata, the master
-data and the summaries written at import (`pf_run_times`, `pf_scenario_cells`, n-1 summaries), so the dashboard's
+data and the summaries written at import (`run_times`, `scenario_cells`, n-1 summaries), so the dashboard's
 lists and evaluation stay key lookups. Basis: the measurements above.
 
 1. Size: about 65 GB per one-year run at the target size in SQLite against about 10–21 GB in Parquet.
@@ -151,7 +151,7 @@ flowchart LR
   bridge -->|series, limits, summaries| db[(results.sqlite3)]
   bridge -->|values, streamed| part["results.values/&lt;run&gt;.parquet.partial"]
   part -->|run committed: rename, read-only| file["results.values/&lt;run&gt;.parquet"]
-  db -. pf_run_values names the file .-> file
+  db -. run_values names the file .-> file
   file -->|read_parquet| duck[DuckDB in the dashboard]
   db --> duck
 ```
@@ -159,7 +159,7 @@ flowchart LR
 - **Writing:** the bridge streams the values of a run into `<database>.values/<run id>.parquet` while it reads the
   ElmRes column by column (`app/simulation/values.py`, `ValueWriter`); every 1,000 series are cut into one-week
   blocks and written as row groups. The file is written as `.partial`, renamed when the run is complete, made
-  read-only, and recorded with rows, size and SHA-256 in `pf_run_values` in the run's transaction. A failed run
+  read-only, and recorded with rows, size and SHA-256 in `run_values` in the run's transaction. A failed run
   leaves no file.
 - **Reading:** every reader asks `values.query(db, run, sql)`. For a run in Parquet the same SQL runs in DuckDB on
   the file, with the run's series, elements and limits copied once into a cached schema of one shared DuckDB
@@ -171,7 +171,7 @@ flowchart LR
 - **Files:** a results database is now the SQLite file and its `.values` folder; copy and back up both (see
   [DATABASE.md](DATABASE.md)). The archive copies a run's file as it is; new restorations retain Parquet
   (archives of layout 13–15 restore). Older restorations in SQLite remain readable.
-- **Not yet in Parquet:** the n-1 cells (`gl_values`); they are sparse and stay in SQLite for now.
+- **Not yet in Parquet:** the n-1 cells (`result_values`); they are sparse and stay in SQLite for now.
 
 ### Measured after the change (2026-11-15)
 

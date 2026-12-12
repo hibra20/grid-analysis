@@ -299,7 +299,7 @@ def lodf(store, con, q, context):
     for scenario in context["scenarios"]:
         key = outage_key(json.loads(scenario["outages"]))
         for element, value in store.db.execute(
-            "SELECT element_id,lodf FROM pf_lodf WHERE outage_key=?", (key,)
+            "SELECT element_id,lodf FROM lodf WHERE outage_key=?", (key,)
         ):
             if (
                 context["allowed"] is not None
@@ -369,13 +369,13 @@ def lodf(store, con, q, context):
 
 
 # Every cell of one sweep with the value of the same element and contingency in the reference sweep. The reference
-# column (rc) is found by the index gl_columns_element (gridlens_store.INDEXES).
+# column (rc) is found by the index result_columns_element (gridlens_store.INDEXES).
 N1_COMPARISON_SQL = """SELECT v.*,c.element_id,c.name,c.unit,ct.name AS contingency_name,n.lower,n.upper,r.value AS reference_value
-    FROM gl_values v JOIN gl_columns c ON c.result_id=v.result_id AND c.column_id=v.column_id
-    JOIN gl_contingencies ct ON ct.result_id=v.result_id AND ct.id=v.contingency_id
-    LEFT JOIN gl_n1_columns n ON n.result_id=v.result_id AND n.column_id=v.column_id
-    LEFT JOIN gl_columns rc ON rc.result_id=? AND rc.element_id=c.element_id AND rc.metric=c.metric
-    LEFT JOIN gl_values r ON r.result_id=rc.result_id AND r.column_id=rc.column_id AND r.contingency_id=v.contingency_id AND r.t=v.t
+    FROM result_values v JOIN result_columns c ON c.result_id=v.result_id AND c.column_id=v.column_id
+    JOIN contingencies ct ON ct.result_id=v.result_id AND ct.id=v.contingency_id
+    LEFT JOIN n1_columns n ON n.result_id=v.result_id AND n.column_id=v.column_id
+    LEFT JOIN result_columns rc ON rc.result_id=? AND rc.element_id=c.element_id AND rc.metric=c.metric
+    LEFT JOIN result_values r ON r.result_id=rc.result_id AND r.column_id=rc.column_id AND r.contingency_id=v.contingency_id AND r.t=v.t
     WHERE v.result_id=? AND c.metric=?"""
 
 
@@ -397,19 +397,19 @@ def contingency(store, con, q, context):
     for scenario in context["scenarios"]:
         assessment, _, case = scenario["id"].rpartition("-")
         result = store.db.execute(
-            "SELECT id,metadata FROM gl_results WHERE assessment_id=? AND case_id=? AND kind=?",
+            "SELECT id,metadata FROM assessment_results WHERE assessment_id=? AND case_id=? AND kind=?",
             (assessment, case, q.n1_kind),
         ).fetchone()
         if not result:
             continue
         reference = store.db.execute(
-            "SELECT id FROM gl_results WHERE assessment_id=? AND case_id=? AND kind='n-1'",
+            "SELECT id FROM assessment_results WHERE assessment_id=? AND case_id=? AND kind='n-1'",
             (assessment, case),
         ).fetchone()
         stamps = [
             r[0]
             for r in store.db.execute(
-                "SELECT t FROM gl_times WHERE result_id=? ORDER BY t", (result["id"],)
+                "SELECT t FROM result_times WHERE result_id=? ORDER BY t", (result["id"],)
             )
         ]
         metadata = json.loads(result["metadata"])

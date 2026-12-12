@@ -53,13 +53,13 @@ run stamps, case IDs, calculation fingerprints or engineering criteria.
 pairs, and resolves exact stored object indices with `GetObj`. It accepts actual `ComOutage` identities;
 row numbers, case labels and name order are never treated as contingency IDs. See the local
 `PythonReference_en.pdf`, ElmRes.GetObjectValue/GetValue/GetObj, and the DIgSILENT result-reading FAQ.
-Both the importer and evaluator use this helper. Unresolved rows stay in `gl_unresolved_rows` with cells
+Both the importer and evaluator use this helper. Unresolved rows stay in `unresolved_rows` with cells
 and API diagnostics and mark the native result incomplete. When several rows at the same study time resolve
 to the same identity, the importer stores all of them as unresolved and continues with the uniquely assigned rows.
 The original n-1 evaluator reports unresolved and duplicate identities as NOT EVALUATED.
 
 `gridlens_dashboard.py` imports native QDS/n-1/(n-1)' results and persists original judgments, n-0 episodes,
-locations and n-1 statistics separately in `gl_evaluations`. Tuple-keyed source counters use JSON
+locations and n-1 statistics separately in `evaluations`. Tuple-keyed source counters use JSON
 `{"entries": [{"key": [...], "value": ...}]}`; sets become sorted lists. Native PowerFactory handles and
 large result value arrays are excluded. Browser assessment criteria remain separate from source judgments.
 

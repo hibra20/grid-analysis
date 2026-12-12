@@ -17,14 +17,14 @@ from app.simulation.imports import serialized
 PLANT_CLASSES = ("ElmSym", "ElmGenstat", "ElmPvsys")
 FIELDS = ("scenario_id", "element_id", "start_utc", "end_utc", "energy_mwh", "price_eur_per_mwh")
 TABLES = """
-CREATE TABLE IF NOT EXISTS rd_imports (
-    id TEXT PRIMARY KEY, analysis_id TEXT NOT NULL REFERENCES gl_assessments(id),
+CREATE TABLE IF NOT EXISTS redispatch_imports (
+    id TEXT PRIMARY KEY, analysis_id TEXT NOT NULL REFERENCES assessments(id),
     source TEXT NOT NULL, quantity_kind TEXT NOT NULL CHECK(quantity_kind IN ('requested','planned','delivered')),
     created_at TEXT NOT NULL, contract_version INTEGER NOT NULL CHECK(contract_version=1), rows INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS rd_imports_analysis ON rd_imports(analysis_id,created_at);
-CREATE TABLE IF NOT EXISTS rd_hours (
-    import_id TEXT NOT NULL REFERENCES rd_imports(id), scenario_id TEXT NOT NULL REFERENCES pf_scenarios(id),
+CREATE INDEX IF NOT EXISTS redispatch_imports_analysis ON redispatch_imports(analysis_id,created_at);
+CREATE TABLE IF NOT EXISTS redispatch_hours (
+    import_id TEXT NOT NULL REFERENCES redispatch_imports(id), scenario_id TEXT NOT NULL REFERENCES scenarios(id),
     element_id TEXT NOT NULL, start_t INTEGER NOT NULL, end_t INTEGER NOT NULL,
     energy_mwh TEXT NOT NULL, price_eur_per_mwh TEXT NOT NULL, cost_eur TEXT NOT NULL,
     CHECK(end_t=start_t+3600 AND start_t%3600=0), PRIMARY KEY(import_id,scenario_id,element_id,start_t)
@@ -33,8 +33,8 @@ CREATE TABLE IF NOT EXISTS rd_hours (
 
 
 REFERENCE_TABLE = """
-CREATE TABLE IF NOT EXISTS rd_reference_hours (
-    import_id TEXT NOT NULL REFERENCES rd_imports(id), run_id TEXT NOT NULL REFERENCES analysis_runs(id),
+CREATE TABLE IF NOT EXISTS redispatch_reference_hours (
+    import_id TEXT NOT NULL REFERENCES redispatch_imports(id), run_id TEXT NOT NULL REFERENCES analysis_runs(id),
     element_id TEXT NOT NULL, start_t INTEGER NOT NULL, end_t INTEGER NOT NULL,
     energy_mwh TEXT NOT NULL, price_eur_per_mwh TEXT NOT NULL, cost_eur TEXT NOT NULL,
     CHECK(end_t=start_t+3600 AND start_t%3600=0), PRIMARY KEY(import_id,run_id,element_id,start_t)
@@ -43,8 +43,8 @@ CREATE TABLE IF NOT EXISTS rd_reference_hours (
 
 
 def reference_runs(db, analysis):
-    return dict(db.execute("SELECT sr.scenario_id,sr.run_id FROM pf_scenario_runs sr "
-                           "JOIN pf_scenarios s ON s.id=sr.scenario_id WHERE s.analysis_id=? AND sr.kind='REF'",
+    return dict(db.execute("SELECT sr.scenario_id,sr.run_id FROM scenario_runs sr "
+                           "JOIN scenarios s ON s.id=sr.scenario_id WHERE s.analysis_id=? AND sr.kind='REF'",
                            (analysis,)))
 
 
@@ -81,7 +81,7 @@ def import_csv(store, analysis, source, quantity_kind, content):
 def import_rows(store, analysis, source, quantity_kind, stream, max_rows=None):
     from app.simulation import across
     analysis = across.resolve_analysis(store.db, analysis)
-    if analysis == across.UNASSIGNED or not store.db.execute('SELECT 1 FROM gl_assessments WHERE id=?', (analysis,)).fetchone():
+    if analysis == across.UNASSIGNED or not store.db.execute('SELECT 1 FROM assessments WHERE id=?', (analysis,)).fetchone():
         raise ValueError('Select a named calculation for Redispatch.')
     if quantity_kind not in ('requested', 'planned', 'delivered'):
         raise ValueError('Choose requested, planned or delivered quantities.')
@@ -91,14 +91,14 @@ def import_rows(store, analysis, source, quantity_kind, stream, max_rows=None):
     if len(references) == 1:
         ref_keys["REF"] = next(iter(references))
     plants = {r[0] for r in store.db.execute(
-        "SELECT element_id FROM gl_elements WHERE assessment_id=? AND class_name IN ('ElmSym','ElmGenstat','ElmPvsys')", (analysis,))}
+        "SELECT element_id FROM elements WHERE assessment_id=? AND class_name IN ('ElmSym','ElmGenstat','ElmPvsys')", (analysis,))}
     reader = csv.DictReader(stream)
     if reader.fieldnames != list(FIELDS):
         raise ValueError('CSV columns must be: ' + ','.join(FIELDS))
     identifier = uuid.uuid4().hex
     with serialized(store.path), store.db:
         store.ensure_current_layout()
-        store.db.execute('INSERT INTO rd_imports VALUES(?,?,?,?,?,?,?)', (
+        store.db.execute('INSERT INTO redispatch_imports VALUES(?,?,?,?,?,?,?)', (
             identifier, analysis, source, quantity_kind, datetime.now(timezone.utc).isoformat(), 1, 0))
         count = 0
         for number, row in enumerate(reader, 2):
@@ -115,7 +115,7 @@ def import_rows(store, analysis, source, quantity_kind, stream, max_rows=None):
                 if start % 3600 or end != start + 3600:
                     raise ValueError('Each row must cover exactly one complete UTC hour [start, end).')
                 energy, price = _decimal(row['energy_mwh']), _decimal(row['price_eur_per_mwh'])
-                table = 'rd_reference_hours' if ref else 'rd_hours'
+                table = 'redispatch_reference_hours' if ref else 'redispatch_hours'
                 store.db.execute('INSERT INTO ' + table + ' VALUES(?,?,?,?,?,?,?,?)',
                                  (identifier, ref or owner, row['element_id'], start, end,
                                   str(energy), str(price), str(product(energy, price))))
@@ -130,12 +130,12 @@ def import_rows(store, analysis, source, quantity_kind, stream, max_rows=None):
                 raise ValueError(f'CSV row {number}: {exc}') from None
         if not count:
             raise ValueError('The CSV has no hourly rows.')
-        store.db.execute('UPDATE rd_imports SET rows=? WHERE id=?', (count, identifier))
+        store.db.execute('UPDATE redispatch_imports SET rows=? WHERE id=?', (count, identifier))
     return {'id': identifier, 'analysis_id': analysis, 'rows': count}
 
 
 def latest(db, analysis):
-    row = db.execute('SELECT * FROM rd_imports WHERE analysis_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1', (analysis,)).fetchone()
+    row = db.execute('SELECT * FROM redispatch_imports WHERE analysis_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1', (analysis,)).fetchone()
     return dict(row) if row else None
 
 
@@ -152,7 +152,7 @@ def for_hour(db, delivery, t):
         return {}
     hour = t - t % 3600
     return {(r['scenario_id'], r['element_id']): dict(r) for r in db.execute(
-        'SELECT * FROM rd_hours WHERE import_id=? AND start_t=?', (delivery['id'], hour))}
+        'SELECT * FROM redispatch_hours WHERE import_id=? AND start_t=?', (delivery['id'], hour))}
 
 
 class Energy:
@@ -193,7 +193,7 @@ def comparison(db, scenarios, refs, delivery, allowed=None, start=None, end=None
         context.prec = 64
         totals, counts, ref_energy = {}, {}, {}
         for run, cost, plant, energy in db.execute(
-                "SELECT run_id,cost_eur,element_id,energy_mwh FROM rd_reference_hours WHERE import_id=?"
+                "SELECT run_id,cost_eur,element_id,energy_mwh FROM redispatch_reference_hours WHERE import_id=?"
                 + span.format(t=""), (delivery['id'], *bounds)):
             if allowed is not None and plant not in allowed:
                 continue
@@ -209,11 +209,11 @@ def comparison(db, scenarios, refs, delivery, allowed=None, start=None, end=None
             n = matched = 0
             if run in totals:
                 samples = db.execute(
-                    "SELECT s.cost_eur,r.cost_eur,s.element_id,s.energy_mwh FROM rd_hours s LEFT JOIN rd_reference_hours r "
+                    "SELECT s.cost_eur,r.cost_eur,s.element_id,s.energy_mwh FROM redispatch_hours s LEFT JOIN redispatch_reference_hours r "
                     "ON r.import_id=s.import_id AND r.run_id=? AND r.element_id=s.element_id AND r.start_t=s.start_t "
                     "WHERE s.import_id=? AND s.scenario_id=?" + span.format(t="s."), (run, delivery['id'], sid, *bounds))
             else:
-                samples = db.execute("SELECT cost_eur,NULL,element_id,energy_mwh FROM rd_hours WHERE import_id=? AND scenario_id=?"
+                samples = db.execute("SELECT cost_eur,NULL,element_id,energy_mwh FROM redispatch_hours WHERE import_id=? AND scenario_id=?"
                                      + span.format(t=""), (delivery['id'], sid, *bounds))
             for cost, baseline, plant, supplied in samples:
                 if allowed is not None and plant not in allowed:
@@ -274,12 +274,12 @@ def profile(db, scenarios, refs, delivery, allowed=None, start=None, end=None, r
             if run is not None and run not in used_refs:
                 used_refs.append(run)
         for number, run in enumerate(used_refs, 1):
-            found = collect("SELECT " + bucket + ",element_id,cost_eur,energy_mwh FROM rd_reference_hours"
+            found = collect("SELECT " + bucket + ",element_id,cost_eur,energy_mwh FROM redispatch_reference_hours"
                             " WHERE import_id=? AND run_id=?" + span, (delivery['id'], run, *bounds))
             buckets.update(found)
             series.append(('REF' if len(used_refs) == 1 else 'REF {}'.format(number), 'REF', found))
         for scenario in scenarios:
-            found = collect("SELECT " + bucket + ",element_id,cost_eur,energy_mwh FROM rd_hours"
+            found = collect("SELECT " + bucket + ",element_id,cost_eur,energy_mwh FROM redispatch_hours"
                             " WHERE import_id=? AND scenario_id=?" + span, (delivery['id'], scenario['id'], *bounds))
             buckets.update(found)
             series.append((scenario['name'], scenario['id'], found))

@@ -18,16 +18,16 @@ def store(tmp_path):
 def analysis(db, identifier, created, elements):
     """One analysis with elements {element_id: mrid}."""
     with db:
-        db.execute('INSERT INTO gl_assessments (id,native_run_id,project,study_case,engine_version,created_at,settings,'
+        db.execute('INSERT INTO assessments (id,native_run_id,project,study_case,engine_version,created_at,settings,'
                    "configuration,mode) VALUES (?,?,'p','s','1',?,'{}','{}','calculated')", (identifier, identifier, created))
-        db.executemany("INSERT INTO gl_elements VALUES (?,?,?,'ElmLne',?,'G',110,?)",
+        db.executemany("INSERT INTO elements VALUES (?,?,?,'ElmLne',?,'G',110,?)",
                        ((identifier, element, 'same name', element, mrid) for element, mrid in elements.items()))
         return assets.assign(db, identifier)
 
 
 def links(db, identifier):
     return {r[0]: (r[1], r[2]) for r in db.execute(
-        'SELECT element_id, asset_id, match FROM gl_element_assets WHERE assessment_id=?', (identifier,))}
+        'SELECT element_id, asset_id, match FROM element_assets WHERE assessment_id=?', (identifier,))}
 
 
 def test_a_renamed_element_stays_the_same_asset_when_its_mrid_is_the_same(store):
@@ -41,7 +41,7 @@ def test_without_an_mrid_the_same_path_matches_but_is_marked_as_unconfirmed(stor
     assert analysis(store.db, 'b', '2026-02-01', {'path': None, 'other': None}) == {'element': 1, 'new': 1}
     assert links(store.db, 'a')['path'][0] == links(store.db, 'b')['path'][0]
     # Names are never used: every element above has the same name.
-    assert store.db.execute('SELECT COUNT(*) FROM gl_assets').fetchone()[0] == 2
+    assert store.db.execute('SELECT COUNT(*) FROM assets').fetchone()[0] == 2
 
 
 def test_another_mrid_at_the_same_path_is_another_piece_of_equipment(store):
@@ -61,7 +61,7 @@ def test_an_mrid_shared_by_two_elements_is_not_used(store):
     assert analysis(store.db, 'a', '2026-01-01', {'one': '_m', 'two': '_m'}) == {'ambiguous': 2}
     found = links(store.db, 'a')
     assert found['one'][0] != found['two'][0]
-    assert store.db.execute('SELECT COUNT(*) FROM gl_assets WHERE mrid IS NOT NULL').fetchone()[0] == 0
+    assert store.db.execute('SELECT COUNT(*) FROM assets WHERE mrid IS NOT NULL').fetchone()[0] == 0
 
 
 def test_a_path_taken_over_by_a_moved_element_does_not_steal_the_asset(store):
@@ -75,14 +75,14 @@ def test_a_path_taken_over_by_a_moved_element_does_not_steal_the_asset(store):
 
 def test_assigning_again_changes_nothing_and_older_analyses_are_left_alone(store):
     with store.db:
-        store.db.execute('INSERT INTO gl_assessments (id,native_run_id,project,study_case,engine_version,created_at,settings,'
+        store.db.execute('INSERT INTO assessments (id,native_run_id,project,study_case,engine_version,created_at,settings,'
                          "configuration,mode) VALUES ('old','o','p','s','1','2025-01-01','{}','{}','calculated')")
-        store.db.execute("INSERT INTO gl_elements VALUES ('old','path','n','ElmLne','path','G',110,NULL)")
+        store.db.execute("INSERT INTO elements VALUES ('old','path','n','ElmLne','path','G',110,NULL)")
     analysis(store.db, 'a', '2026-01-01', {'path': None})
     with store.db:
         assert assets.assign(store.db, 'a') == {}
     assert links(store.db, 'old') == {}
     with pytest.raises(sqlite3.IntegrityError):
-        store.db.execute("INSERT INTO gl_element_assets VALUES ('a','path','missing','new')")
+        store.db.execute("INSERT INTO element_assets VALUES ('a','path','missing','new')")
     with pytest.raises(ValueError):
         assets.assign(store.db, 'unknown')

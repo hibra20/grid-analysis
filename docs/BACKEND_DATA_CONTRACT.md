@@ -30,12 +30,12 @@ Für ein `RunBundle` sind `run`, eine nichtleere `elements`-Liste, eine nichtlee
 
 Für eine vollständige benannte Analyse zusätzlich:
 
-1. `gl_assessments`: stabile Analyse-ID, `native_run_id` als externe Laufkennung, Projekt, Study Case, Erstellungszeit, Settings und Konfiguration als JSON, Importstatus und Ergebnis-Schemaversion. `source_system` kann das externe Werkzeug benennen. Für externe Systeme keine erfundene PowerFactory-Version angeben; `engine_version` benennt die tatsächlich verwendete Engine/Version.
-2. `gl_elements`: analyseweite Stammdaten mit `element_id`, Name, Klasse, Pfad und Grid; Nennspannung in kV oder `NULL`, niemals 0 für unbekannt. `mrid` nur bei tatsächlich gelieferter/verifizierter Kennung.
-3. `pf_jobs` und `pf_scenarios`: Szenario-ID, Name, Projekt, Study Case, JSON-Ausfallkennungen, Erstellungszeit, `analysis_id`. Diese bestehenden Tabellennamen werden auch für externe Ergebnisse verwendet.
-4. `pf_scenario_runs`: Szenario → Lauf, mit `kind='REF'` oder `kind='OUTAGE'`. Ein REF-Lauf darf von mehreren Szenarien gemeinsam verwendet werden. Jeder OUTAGE-Lauf muss zu seinem Berechnungsfall passen.
+1. `assessments`: stabile Analyse-ID, `native_run_id` als externe Laufkennung, Projekt, Study Case, Erstellungszeit, Settings und Konfiguration als JSON, Importstatus und Ergebnis-Schemaversion. `source_system` kann das externe Werkzeug benennen. Für externe Systeme keine erfundene PowerFactory-Version angeben; `engine_version` benennt die tatsächlich verwendete Engine/Version.
+2. `elements`: analyseweite Stammdaten mit `element_id`, Name, Klasse, Pfad und Grid; Nennspannung in kV oder `NULL`, niemals 0 für unbekannt. `mrid` nur bei tatsächlich gelieferter/verifizierter Kennung.
+3. `calculation_jobs` und `scenarios`: Szenario-ID, Name, Projekt, Study Case, JSON-Ausfallkennungen, Erstellungszeit, `analysis_id`. Diese bestehenden Tabellennamen werden auch für externe Ergebnisse verwendet.
+4. `scenario_runs`: Szenario → Lauf, mit `kind='REF'` oder `kind='OUTAGE'`. Ein REF-Lauf darf von mehreren Szenarien gemeinsam verwendet werden. Jeder OUTAGE-Lauf muss zu seinem Berechnungsfall passen.
 5. `analysis_runs`, `analysis_elements`, `analysis_metrics`, `analysis_series`, Werte in `analysis_values` bzw. Parquet. Ein vorhandener Lauf ohne Serien/Werte gilt nicht als vollständig.
-6. `pf_scenario_provenance.payload`: vollständiger JSON-Kontext des Falls. Insbesondere Ausfalldefinitionen mit `id`, Name und UTC-Fenster ermöglichen den Vergleich innerhalb derselben Freischaltungszeiten. Ohne diese Metadaten können ältere Ergebnisse nur über den gesamten Lauf betrachtet werden; das ist eine gekennzeichnete Einschränkung.
+6. `scenario_provenance.payload`: vollständiger JSON-Kontext des Falls. Insbesondere Ausfalldefinitionen mit `id`, Name und UTC-Fenster ermöglichen den Vergleich innerhalb derselben Freischaltungszeiten. Ohne diese Metadaten können ältere Ergebnisse nur über den gesamten Lauf betrachtet werden; das ist eine gekennzeichnete Einschränkung.
 
 Das Beispieldatenbank-Skript erzeugt alle leeren Tabellen mit `ScenarioStore`; es erfindet keine verkürzte, inkompatible SQL-Struktur. Nicht verwendete Zusatzbereiche dürfen leer bleiben. SQL-Pflichtspalten ohne Default dürfen nicht ausgelassen werden.
 
@@ -43,51 +43,51 @@ Das Beispieldatenbank-Skript erzeugt alle leeren Tabellen mit `ScenarioStore`; e
 
 ```mermaid
 flowchart LR
- A[gl_assessments.id] --> S[pf_scenarios.analysis_id]
- A --> E[gl_elements.assessment_id]
- S --> SR[pf_scenario_runs: REF / OUTAGE]
+ A[assessments.id] --> S[scenarios.analysis_id]
+ A --> E[elements.assessment_id]
+ S --> SR[scenario_runs: REF / OUTAGE]
  SR --> R[analysis_runs.id]
  R --> SE[analysis_series: run + element + metric]
  SE --> V[analysis_values: series_id + t + value]
- A --> NR[gl_results: QDS / n-1 / n-1 prime]
- NR --> C[gl_columns: column_id + element_id + metric + unit]
- NR --> T[gl_times: UTC t]
- NR --> F[gl_contingencies: contingency_id]
- C --> NV[gl_values: result + contingency + column + t]
+ A --> NR[assessment_results: QDS / n-1 / n-1 prime]
+ NR --> C[result_columns: column_id + element_id + metric + unit]
+ NR --> T[result_times: UTC t]
+ NR --> F[contingencies: contingency_id]
+ C --> NV[result_values: result + contingency + column + t]
  T --> NV
  F --> NV
 ```
 
 ### N-0 und QDS
 
-N-0-Werte stehen nicht in einer Tabelle namens `n0_loading` und benötigen kein erfundenes Flag `is_n0`. Die native Ergebnisart heißt **`QDS`** in `gl_results.kind`. `analysis_run_id` verknüpft diesen Datensatz mit einem `analysis_runs.id`. `pf_scenario_runs.kind` unterscheidet den Referenzlauf (`REF`, ohne die geplante Freischaltung) vom Falllauf (`OUTAGE`, mit der geplanten Freischaltung). Eine OUTAGE-QDS-Rechnung ist weiterhin ein Lastfluss ohne zusätzlich ausgelöste N-1-Kontingenz.
+N-0-Werte stehen nicht in einer Tabelle namens `n0_loading` und benötigen kein erfundenes Flag `is_n0`. Die native Ergebnisart heißt **`QDS`** in `assessment_results.kind`. `analysis_run_id` verknüpft diesen Datensatz mit einem `analysis_runs.id`. `scenario_runs.kind` unterscheidet den Referenzlauf (`REF`, ohne die geplante Freischaltung) vom Falllauf (`OUTAGE`, mit der geplanten Freischaltung). Eine OUTAGE-QDS-Rechnung ist weiterhin ein Lastfluss ohne zusätzlich ausgelöste N-1-Kontingenz.
 
-Zeitreihenschlüssel: `(run_id, metric_id, element_id)` identifiziert eine `analysis_series.id`; `(series_id,t)` identifiziert einen Messwert. Kein Join allein über Anzeigenamen. `analysis_elements` und `analysis_metrics` sind pro Lauf definiert; `gl_elements` enthält die gemeinsamen Stammdaten pro Analyse.
+Zeitreihenschlüssel: `(run_id, metric_id, element_id)` identifiziert eine `analysis_series.id`; `(series_id,t)` identifiziert einen Messwert. Kein Join allein über Anzeigenamen. `analysis_elements` und `analysis_metrics` sind pro Lauf definiert; `elements` enthält die gemeinsamen Stammdaten pro Analyse.
 
 ### Freischaltung
 
-`pf_scenarios.outages` ist eine JSON-Liste von Ausfallkennungen. Die fachlichen Ausfalldefinitionen befinden sich in der Szenarioprovenienz, insbesondere `outages[]` mit `id`, `name`, optionalem `equipment_name`, `start`, `end`. `gl_cases.definition` speichert zusätzlich native Falldefinitionen, etwa Fenster und Zustandsintervalle. Ein hypothetisches Feld `outage_status` ersetzt diese Zuordnung nicht.
+`scenarios.outages` ist eine JSON-Liste von Ausfallkennungen. Die fachlichen Ausfalldefinitionen befinden sich in der Szenarioprovenienz, insbesondere `outages[]` mit `id`, `name`, optionalem `equipment_name`, `start`, `end`. `cases.definition` speichert zusätzlich native Falldefinitionen, etwa Fenster und Zustandsintervalle. Ein hypothetisches Feld `outage_status` ersetzt diese Zuordnung nicht.
 
 Die Bewertung verwendet OUTAGE gegen die verknüpfte REF und die relevanten Ausfallfenster. Die neue UI-Auswahl eines anderen Referenzszenarios steuert den zusätzlichen Szenariovergleich, nicht die fachliche Definition der gespeicherten REF. Verschiedene Fallfenster dürfen nicht stillschweigend als identische Berechnungsbedingungen dargestellt werden.
 
 ### N-1 und N-1 während Freischaltung
 
-- `gl_results.kind='n-1'`: Kontingenzrechnung der Referenzkonfiguration.
-- `gl_results.kind="(n-1)'"`: Kontingenzrechnung während der geplanten Freischaltung. Das Apostroph gehört zum vorhandenen Wert.
-- `gl_results.case_id` gehört zu `gl_cases.case_id` innerhalb derselben Analyse. Szenario-IDs der Bridge bestehen häufig aus Analyse-ID und Case-ID; externe Adapter sollten diese bestehende Zuordnung konsistent übernehmen, statt Case- und Szenario-ID zu verwechseln.
-- `gl_columns`: `column_id` ist nur innerhalb eines `result_id` eindeutig. `element_id` verweist fachlich auf das überwachte Betriebsmittel der Analyse. `variable` ist die tatsächlich gelieferte Ergebnisvariable; native Beispiele sind `c:loading` und `m:u`. `metric` ist die normalisierte Messgröße `loading` bzw. `voltage`.
-- `gl_contingencies`: `id`, Name, Pfad und JSON-`equipment` beschreiben den **auslösenden** Ausfall. Das ist nicht das überwachte Betriebsmittel der Ergebnisspalte.
-- `gl_times`: jeder untersuchte UTC-Zeitpunkt.
-- `gl_time_columns`: welche Spalten zu welchem Zeitpunkt tatsächlich vorhanden waren.
-- `gl_pairs`: welche Kontingenz-Zeitpunkt-Paare untersucht wurden.
-- `gl_values`: Primärschlüssel `(result_id, contingency_id, column_id, t)`, dazu `value`, nativer `code` und expliziter `state`.
-- `gl_n1_hourly`, `gl_n1_columns`, `gl_n1_pairs`: importierte Verdichtungen für extreme Werte, Grenzverletzungen und Vorher/Nachher-/Sankey-Ansichten. Bei fehlenden Paar-Caches kann das Backend aus Rohzellen aggregieren; fehlende Pflichtverdichtungen nicht durch Nullwerte vortäuschen. Das Beispiel erzeugt die erforderlichen N-1-Verdichtungen und baut den Paar-Cache mit `build_n1_pairs`.
+- `assessment_results.kind='n-1'`: Kontingenzrechnung der Referenzkonfiguration.
+- `assessment_results.kind="(n-1)'"`: Kontingenzrechnung während der geplanten Freischaltung. Das Apostroph gehört zum vorhandenen Wert.
+- `assessment_results.case_id` gehört zu `cases.case_id` innerhalb derselben Analyse. Szenario-IDs der Bridge bestehen häufig aus Analyse-ID und Case-ID; externe Adapter sollten diese bestehende Zuordnung konsistent übernehmen, statt Case- und Szenario-ID zu verwechseln.
+- `result_columns`: `column_id` ist nur innerhalb eines `result_id` eindeutig. `element_id` verweist fachlich auf das überwachte Betriebsmittel der Analyse. `variable` ist die tatsächlich gelieferte Ergebnisvariable; native Beispiele sind `c:loading` und `m:u`. `metric` ist die normalisierte Messgröße `loading` bzw. `voltage`.
+- `contingencies`: `id`, Name, Pfad und JSON-`equipment` beschreiben den **auslösenden** Ausfall. Das ist nicht das überwachte Betriebsmittel der Ergebnisspalte.
+- `result_times`: jeder untersuchte UTC-Zeitpunkt.
+- `result_time_columns`: welche Spalten zu welchem Zeitpunkt tatsächlich vorhanden waren.
+- `result_pairs`: welche Kontingenz-Zeitpunkt-Paare untersucht wurden.
+- `result_values`: Primärschlüssel `(result_id, contingency_id, column_id, t)`, dazu `value`, nativer `code` und expliziter `state`.
+- `n1_hourly`, `n1_columns`, `n1_pairs`: importierte Verdichtungen für extreme Werte, Grenzverletzungen und Vorher/Nachher-/Sankey-Ansichten. Bei fehlenden Paar-Caches kann das Backend aus Rohzellen aggregieren; fehlende Pflichtverdichtungen nicht durch Nullwerte vortäuschen. Das Beispiel erzeugt die erforderlichen N-1-Verdichtungen und baut den Paar-Cache mit `build_n1_pairs`.
 
-Die Methode `gridlens_store.build_n1_pairs` setzt passend vorbereitete `gl_n1_columns` und Rohwerte voraus. Externe Adapter müssen Extreme, auslösende Kontingenzen, Überwachungsgrenzen und untersuchte Zeiten korrekt aus ihrem Werkzeug ableiten. Ein `post`-Wert darf keine neu berechnete Näherung durch dieses Dashboard sein.
+Die Methode `gridlens_store.build_n1_pairs` setzt passend vorbereitete `n1_columns` und Rohwerte voraus. Externe Adapter müssen Extreme, auslösende Kontingenzen, Überwachungsgrenzen und untersuchte Zeiten korrekt aus ihrem Werkzeug ableiten. Ein `post`-Wert darf keine neu berechnete Näherung durch dieses Dashboard sein.
 
 ### Inselnetze
 
-Im vorhandenen Schema gibt es **keine eigenständige Inselnetz-Topologie oder garantierte Felder `island_id`, `is_islanded` oder `island_count`**. `gl_branch_ends` verbindet Gebiete/Grids, nicht vollständige elektrische Terminalknoten. Native Falldiagnosen, `pf_lodf_undefined.reason`, Importgründe und Konvergenzzustände können Hinweise liefern; Nichtkonvergenz allein beweist keine Inselbildung. Der gemeinsame Menüpunkt zeigt diese vorhandenen Informationen und N-1-Ergebnisse.
+Im vorhandenen Schema gibt es **keine eigenständige Inselnetz-Topologie oder garantierte Felder `island_id`, `is_islanded` oder `island_count`**. `branch_ends` verbindet Gebiete/Grids, nicht vollständige elektrische Terminalknoten. Native Falldiagnosen, `lodf_undefined.reason`, Importgründe und Konvergenzzustände können Hinweise liefern; Nichtkonvergenz allein beweist keine Inselbildung. Der gemeinsame Menüpunkt zeigt diese vorhandenen Informationen und N-1-Ergebnisse.
 
 **Vorgeschlagenes Erweiterungsschema, nicht implementiert:** Für eine spätere explizite Inselnetzanalyse wären versionierte Zuordnungen von Analyse/Szenario/Zeitpunkt zu Inseln und Mitgliedsbetriebsmitteln sowie ein belastbarer Herkunftsnachweis erforderlich. Diese Daten sind derzeit kein Pflichtbestandteil des Backend-Vertrags.
 
@@ -99,10 +99,10 @@ Im vorhandenen Schema gibt es **keine eigenständige Inselnetz-Topologie oder ga
 | `voltage` | `p.u.`/`pu`/`p.u` oder `kV`/`kv`, numerisch >= 0. Nennspannung separat in kV. Spannungsgrenzen müssen zur Einheit passen. |
 | `active_power` | Konvention der vorhandenen Netz-/Gebietsansichten: MW. Generator-, Last- und Flussrichtung aus der dokumentierten Quelle übernehmen. Ein Lastfluss-Delta ist kein Redispatch. |
 | Andere `analysis_metrics.id` | Der Source-neutral-Vertrag erlaubt IDs gemäß Regex im JSON-Schema und explizite Einheiten. Unbekannte Größen können als Zeitreihen dargestellt werden; spezielle technische Auswertungen setzen ihre bekannten Messgrößen voraus. |
-| `pf_element_limits` | Betriebsmittel-/Lauf-spezifische `lower`/`upper`; `NULL` bedeutet unbekannte Grenze. Nicht als 0 interpretieren. |
-| `pf_lodf.lodf` | Dimensionsloser Faktor; `p_pre`/`p_post` beziehen sich auf die verwendete Leistungsgröße. Nicht mit N-1-Auslastung gleichsetzen. |
-| `pf_run_times` | Je Lauf und `t`: maximale Auslastung, Zahl der thermischen Grenzverletzungen, kleinste/größte Spannung, Zahl der Spannungsbandverletzungen. `loading_max=NULL` bedeutet keine verfügbare gültige Branch-Auslastung an diesem Schritt. |
-| `pf_area_times`, `pf_area_flows`, `gl_branch_ends` | Voraggregierte Gebietsleistung und gerichtete Flüsse, Quelle und Vorzeichen dokumentieren. Ohne diese Daten fehlen entsprechende Gebietsansichten; sie dürfen nicht durch 0 ergänzt werden. |
+| `element_limits` | Betriebsmittel-/Lauf-spezifische `lower`/`upper`; `NULL` bedeutet unbekannte Grenze. Nicht als 0 interpretieren. |
+| `lodf.lodf` | Dimensionsloser Faktor; `p_pre`/`p_post` beziehen sich auf die verwendete Leistungsgröße. Nicht mit N-1-Auslastung gleichsetzen. |
+| `run_times` | Je Lauf und `t`: maximale Auslastung, Zahl der thermischen Grenzverletzungen, kleinste/größte Spannung, Zahl der Spannungsbandverletzungen. `loading_max=NULL` bedeutet keine verfügbare gültige Branch-Auslastung an diesem Schritt. |
+| `area_times`, `area_flows`, `branch_ends` | Voraggregierte Gebietsleistung und gerichtete Flüsse, Quelle und Vorzeichen dokumentieren. Ohne diese Daten fehlen entsprechende Gebietsansichten; sie dürfen nicht durch 0 ergänzt werden. |
 
 Einheiten werden nicht anhand des Zahlenbereichs erraten. Daten dürfen nicht zwischen MW/kW oder p.u./kV umetikettiert werden, ohne dass der externe Adapter die Werte korrekt umgerechnet hat.
 
@@ -114,7 +114,7 @@ QDS-/Szenario-Zeitfenster werden in bestehenden Endpunkten inklusive Ende behand
 
 ### Zustände statt erfundener Nullen
 
-| `gl_values.state` | Bedeutung |
+| `result_values.state` | Bedeutung |
 |---|---|
 | `value` | Endlicher tatsächlicher Messwert einschließlich echter 0. |
 | `invalid_or_missing` | QDS: fehlender/ungültiger Messwert, `value=NULL`. |
@@ -124,21 +124,21 @@ QDS-/Szenario-Zeitfenster werden in bestehenden Endpunkten inklusive Ende behand
 | `invalid` | Native Zelle ohne endliche Zahl. |
 | `read_error` | Wert konnte nicht gelesen werden. |
 
-Die implizite Bedeutung einer nicht gespeicherten Zelle ergibt sich aus dem versionierten nativen Vertrag und den vorhandenen Paar-/Spalten-/Zeitzuordnungen, nicht allein aus ihrer Abwesenheit. Unaufgelöste native Zeilen gehören in `gl_unresolved_rows` und dürfen nicht willkürlich einer Kontingenz zugeordnet werden.
+Die implizite Bedeutung einer nicht gespeicherten Zelle ergibt sich aus dem versionierten nativen Vertrag und den vorhandenen Paar-/Spalten-/Zeitzuordnungen, nicht allein aus ihrer Abwesenheit. Unaufgelöste native Zeilen gehören in `unresolved_rows` und dürfen nicht willkürlich einer Kontingenz zugeordnet werden.
 
-**Nicht konvergierte Zeitschritte:** Ein QDS-Zeitschritt, den PowerFactory mit `b:noconv` ≠ 0 markiert oder an dem keine Leitung und kein Transformator einen Auslastungswert hat (mit NaN gefüllter Lastfluss), bleibt in der Zeitachse (`gl_times`, `pf_run_times`), aber **alle** Werte dieses Schritts werden als `NULL` gespeichert – auch wenn das Ergebnisobjekt dort noch Zahlen der letzten Iteration enthält. Für diese Schritte werden keine Einzelzellen `invalid_or_missing` angelegt; der Lauf erhält `analysis_runs.status='not_converged'` mit Hinweis in `pf_run_notes`, die QDS-Ergebnismetadaten enthalten `not_converged_times`. Das Dashboard zeigt und bewertet diese Schritte nicht; externe Werkzeuge sollen nicht konvergierte Schritte ebenso als `NULL` liefern, niemals als 0.
+**Nicht konvergierte Zeitschritte:** Ein QDS-Zeitschritt, den PowerFactory mit `b:noconv` ≠ 0 markiert oder an dem keine Leitung und kein Transformator einen Auslastungswert hat (mit NaN gefüllter Lastfluss), bleibt in der Zeitachse (`result_times`, `run_times`), aber **alle** Werte dieses Schritts werden als `NULL` gespeichert – auch wenn das Ergebnisobjekt dort noch Zahlen der letzten Iteration enthält. Für diese Schritte werden keine Einzelzellen `invalid_or_missing` angelegt; der Lauf erhält `analysis_runs.status='not_converged'` mit Hinweis in `run_notes`, die QDS-Ergebnismetadaten enthalten `not_converged_times`. Das Dashboard zeigt und bewertet diese Schritte nicht; externe Werkzeuge sollen nicht konvergierte Schritte ebenso als `NULL` liefern, niemals als 0.
 
-`analysis_runs.status` wird für native Läufe zusätzlich mit `incomplete` und `not_converged` verwendet. `gl_assessments.status` unterscheidet `importing`, `complete`, `failed`, `evaluating`, `evaluation_failed`, `unknown`. Native Ergebnissätze und Falldefinitionen haben eigene Statuskataloge; nicht dieselben Werte in alle Tabellen kopieren. Der vollständige Katalog ist `GET /api/simulation/states`.
+`analysis_runs.status` wird für native Läufe zusätzlich mit `incomplete` und `not_converged` verwendet. `assessments.status` unterscheidet `importing`, `complete`, `failed`, `evaluating`, `evaluation_failed`, `unknown`. Native Ergebnissätze und Falldefinitionen haben eigene Statuskataloge; nicht dieselben Werte in alle Tabellen kopieren. Der vollständige Katalog ist `GET /api/simulation/states`.
 
 ## 5. Speicherung, Skalierung und abgeleitete Daten
 
-Kleine Adapter können Werte in `analysis_values` schreiben. Große native Datenbestände speichern Rohwerte pro Lauf als `<database-stem>.values/<run>.parquet`, mit Spalten `series_id:int64 NOT NULL`, `t:int64 NOT NULL`, `value:float64 NULL`. `pf_run_values` muss Pfad, Format, Zeilenanzahl, Byteanzahl und SHA-256 korrekt nennen. Optionale Metadaten-Snapshots neben der Run-Datei müssen SQLite entsprechen. Dateien innerhalb des `.values`-Ordners dürfen nach Abschluss nicht verändert werden.
+Kleine Adapter können Werte in `analysis_values` schreiben. Große native Datenbestände speichern Rohwerte pro Lauf als `<database-stem>.values/<run>.parquet`, mit Spalten `series_id:int64 NOT NULL`, `t:int64 NOT NULL`, `value:float64 NULL`. `run_values` muss Pfad, Format, Zeilenanzahl, Byteanzahl und SHA-256 korrekt nennen. Optionale Metadaten-Snapshots neben der Run-Datei müssen SQLite entsprechen. Dateien innerhalb des `.values`-Ordners dürfen nach Abschluss nicht verändert werden.
 
 Die SQLite-Datei **zusammen mit ihrem `.values`-Ordner** übertragen. Ein ZIP nur der SQLite-Datei kann vollständig gültige Metadaten und trotzdem unlesbare Zeitreihen enthalten. Alternativ das vollständige Dashboard-Archiv verwenden; dessen `manifest.json` enthält Dateien, Spalten, Typen, Größen, Prüfsummen und Versionen.
 
 Für 30.000 Assets Zeitreihen blockweise schreiben und nicht den kompletten Datensatz in ein JSON-Request laden. Die vorhandene `ValueWriter`-Klasse schreibt pro Lauf immutable Parquet-Dateien; `imports.serialized` koordiniert genau einen Importeur pro Datenbank. SQLite-Lauf, Serien und File-Manifest müssen gemeinsam sichtbar werden. Das Beispiel schreibt bewusst eine neue, kleine SQLite-Datei; produktive externe Adapter benötigen denselben transaktionalen/append-only Vertrag.
 
-`pf_scenario_cells` ist ein abgeleiteter UI-Cache mit JSON-Payload, kein externes Messwertformat. Er kann für passende REF/OUTAGE-Szenarien mit `across.prepare_cells` aufgebaut werden. Keine Handpflege von Cache-Payloads. `gl_evaluations` enthält native Originalbewertungen, nicht den vom Dashboard berechneten Freischaltungsentscheid. Neue Importquellen dürfen diese Inhalte nicht als angeblich nativ berechnet ausgeben.
+`scenario_cells` ist ein abgeleiteter UI-Cache mit JSON-Payload, kein externes Messwertformat. Er kann für passende REF/OUTAGE-Szenarien mit `across.prepare_cells` aufgebaut werden. Keine Handpflege von Cache-Payloads. `evaluations` enthält native Originalbewertungen, nicht den vom Dashboard berechneten Freischaltungsentscheid. Neue Importquellen dürfen diese Inhalte nicht als angeblich nativ berechnet ausgeben.
 
 ## 6. Redispatch
 
@@ -150,7 +150,7 @@ scenario_id,element_id,start_utc,end_utc,energy_mwh,price_eur_per_mwh
 
 Szenario-ID und Generator-ID müssen in der gewählten Analyse existieren; unterstützte Generator-Klassen sind `ElmSym`, `ElmGenstat`, `ElmPvsys`. Für Referenzmengen `REF:<run_id>` verwenden; `REF` ist nur bei genau einem eindeutigen Referenzlauf zulässig. `source` und `quantity_kind` (`requested`, `planned`, `delivered`) werden beim Import separat angegeben. Jede Lieferung ist eine vollständige neue Revision; die neueste wird angezeigt, fehlende Zeilen bleiben unbekannt.
 
-Menge und Preis sind vorzeichengetreue Dezimalzahlen mit Punkt, höchstens neun Nachkommastellen und Betrag <= 1e12. In den SQL-Tabellen werden diese Dezimalwerte als **TEXT** gespeichert, um exakte Rechnung mit `Decimal` zu erhalten. `cost_eur` wird durch den Import als MWh × EUR/MWh erzeugt; nicht durch unbestätigte Float-Rundungen ersetzen. `rd_hours` enthält Szenariolieferungen, `rd_reference_hours` Referenzläufe. Die Anwendung leitet keine Redispatch-Mengen aus REF/OUTAGE-Lastflussdifferenzen ab.
+Menge und Preis sind vorzeichengetreue Dezimalzahlen mit Punkt, höchstens neun Nachkommastellen und Betrag <= 1e12. In den SQL-Tabellen werden diese Dezimalwerte als **TEXT** gespeichert, um exakte Rechnung mit `Decimal` zu erhalten. `cost_eur` wird durch den Import als MWh × EUR/MWh erzeugt; nicht durch unbestätigte Float-Rundungen ersetzen. `redispatch_hours` enthält Szenariolieferungen, `redispatch_reference_hours` Referenzläufe. Die Anwendung leitet keine Redispatch-Mengen aus REF/OUTAGE-Lastflussdifferenzen ab.
 
 ## 7. Prüfung und Integration
 
@@ -176,7 +176,7 @@ Der generische QDS-Python-Import selbst ist atomar und lehnt doppelte Lauf-IDs a
 2. SVG nach `<Ordner der geöffneten SQLite-Datei>/maps/<name>.svg` kopieren; alternativ gilt der explizite Serverpfad `OA_MAP_DIR`. Die tatsächlich verwendete Position zeigt **Figma-Karte laden · Speicherort & Zuordnung** in der bestehenden Karte.
 3. Unten rechts das Figma-Symbol öffnen, **Karten neu laden** klicken und die SVG wählen. Der Server muss nicht neu gestartet werden. Das Dashboard kontaktiert Figma nicht.
 4. Bei UUID-Karten den Betriebsmittelkatalog und die Zuordnungs-CSV laden. Die CSV verknüpft `figma_id` mit der tatsächlichen `element_id`; Import über die vorhandene Zuordnungsfunktion schreibt `map_element_links`. Exakte CSV-Struktur: [MAP.md](MAP.md) und exportierte Vorlagen des Endpunkts `/maps/<name>/mapping.csv` verwenden.
-5. Ein Figma-Frame- oder SVG-Dateiname definiert **kein** Netzmodell. Die Analyse kommt aus `gl_assessments`, das Grid aus den Betriebsmittelstammdaten und dem `.ElmNet`-Pfad. Die Karte zeigt die aktive SVG und die tatsächlich zugeordneten Grids; unbekannte und mehrdeutige Zuordnungen werden separat ausgewiesen. Einheiten/Farben und ungeklärte Zuordnungen dürfen nicht durch Umbenennung von Messwerten vorgetäuscht werden.
+5. Ein Figma-Frame- oder SVG-Dateiname definiert **kein** Netzmodell. Die Analyse kommt aus `assessments`, das Grid aus den Betriebsmittelstammdaten und dem `.ElmNet`-Pfad. Die Karte zeigt die aktive SVG und die tatsächlich zugeordneten Grids; unbekannte und mehrdeutige Zuordnungen werden separat ausgewiesen. Einheiten/Farben und ungeklärte Zuordnungen dürfen nicht durch Umbenennung von Messwerten vorgetäuscht werden.
 
 SVG benötigt außerdem eine Ergebnisdatenbank mit passenden Stammdaten und für Zeitpunkte gültige Messwerte. Heatmap-Farben sind Ergebnis-Hintergründe; die originalen Spannungsebenenfarben des Netzplans bleiben erhalten. Details: [Kartenvertrag](MAP.md).
 
@@ -192,7 +192,7 @@ JSON bleibt kompatibel. Große Kartenblöcke und begrenzte native Ergebniszeitre
 
 ## Vollständiges Tabellen- und Spaltenverzeichnis
 
-Automatisch aus dem laufenden Backend erzeugt: SQLite-Schema **2**, Layout **24**, natives Ergebnisschema **4**, Zustandskatalog **2**.
+Automatisch aus dem laufenden Backend erzeugt: SQLite-Schema **2**, Layout **26**, natives Ergebnisschema **4**, Zustandskatalog **2**.
 
 Die Kennzeichnung `NOT NULL` entspricht exakt `PRAGMA table_info`; fachlich erforderliche Kennungen müssen zusätzlich nichtleere Zeichenketten sein. `DEFAULT` bedeutet, dass die SQL-Spalte beim Insert ausgelassen werden kann. Die vollständigen CHECK-Constraints und Indizes stehen in [schema.sql](data-contract/schema.sql).
 
@@ -265,7 +265,56 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 - FK 0: `series_id` → `analysis_series.id`; ON DELETE `NO ACTION`.
 
-### `gl_assessments`
+### `area_flows`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `run_id` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `from_area` | `TEXT` | NOT NULL; PK 2 | `—` |
+| `to_area` | `TEXT` | NOT NULL; PK 3 | `—` |
+| `t` | `INTEGER` | NOT NULL; PK 4 | `—` |
+| `p` | `REAL` | NOT NULL | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `run_id` → `analysis_runs.id`; ON DELETE `NO ACTION`.
+
+### `area_times`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `run_id` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `area` | `TEXT` | NOT NULL; PK 2 | `—` |
+| `t` | `INTEGER` | NOT NULL; PK 3 | `—` |
+| `load` | `REAL` | NULL erlaubt | `—` |
+| `generation` | `REAL` | NULL erlaubt | `—` |
+| `external` | `REAL` | NULL erlaubt | `—` |
+| `missing` | `INTEGER` | NOT NULL | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `run_id` → `analysis_runs.id`; ON DELETE `NO ACTION`.
+
+### `assessment_results`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `id` | `TEXT` | NULL erlaubt; PK 1 | `—` |
+| `assessment_id` | `TEXT` | NOT NULL | `—` |
+| `case_id` | `TEXT` | NOT NULL | `—` |
+| `kind` | `TEXT` | NOT NULL | `—` |
+| `native_name` | `TEXT` | NOT NULL | `—` |
+| `native_path` | `TEXT` | NOT NULL | `—` |
+| `status` | `TEXT` | NOT NULL | `—` |
+| `reason` | `TEXT` | NOT NULL | `—` |
+| `metadata` | `TEXT` | NOT NULL | `—` |
+| `analysis_run_id` | `TEXT` | NULL erlaubt | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `assessment_id` → `assessments.id`; ON DELETE `NO ACTION`.
+
+### `assessments`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -288,7 +337,7 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 | `period_end` | `INTEGER` | NULL erlaubt | `—` |
 | `result_schema_version` | `INTEGER` | NOT NULL | `1` |
 
-### `gl_assets`
+### `assets`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -297,7 +346,7 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 | `first_assessment_id` | `TEXT` | NOT NULL | `—` |
 | `created_at` | `TEXT` | NOT NULL | `—` |
 
-### `gl_branch_ends`
+### `branch_ends`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -308,9 +357,35 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `assessment_id` → `gl_assessments.id`; ON DELETE `NO ACTION`.
+- FK 0: `assessment_id` → `assessments.id`; ON DELETE `NO ACTION`.
 
-### `gl_cases`
+### `calculation_jobs`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `id` | `TEXT` | NULL erlaubt; PK 1 | `—` |
+| `kind` | `TEXT` | NOT NULL | `—` |
+| `payload` | `TEXT` | NOT NULL | `—` |
+| `status` | `TEXT` | NOT NULL | `—` |
+| `created_at` | `TEXT` | NOT NULL | `—` |
+| `started_at` | `TEXT` | NULL erlaubt | `—` |
+| `finished_at` | `TEXT` | NULL erlaubt | `—` |
+| `message` | `TEXT` | NOT NULL | `''` |
+
+### `calculation_progress`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `id` | `INTEGER` | NULL erlaubt; PK 1 | `—` |
+| `state` | `TEXT` | NOT NULL | `—` |
+| `step` | `TEXT` | NOT NULL | `—` |
+| `detail` | `TEXT` | NOT NULL | `''` |
+| `current` | `INTEGER` | NULL erlaubt | `—` |
+| `total` | `INTEGER` | NULL erlaubt | `—` |
+| `started_at` | `TEXT` | NOT NULL | `—` |
+| `updated_at` | `TEXT` | NOT NULL | `—` |
+
+### `cases`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -323,27 +398,9 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `assessment_id` → `gl_assessments.id`; ON DELETE `NO ACTION`.
+- FK 0: `assessment_id` → `assessments.id`; ON DELETE `NO ACTION`.
 
-### `gl_columns`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `result_id` | `TEXT` | NOT NULL; PK 1 | `—` |
-| `column_id` | `INTEGER` | NOT NULL; PK 2 | `—` |
-| `element_id` | `TEXT` | NOT NULL | `—` |
-| `name` | `TEXT` | NOT NULL | `—` |
-| `path` | `TEXT` | NOT NULL | `—` |
-| `class_name` | `TEXT` | NOT NULL | `—` |
-| `variable` | `TEXT` | NOT NULL | `—` |
-| `metric` | `TEXT` | NOT NULL | `—` |
-| `unit` | `TEXT` | NOT NULL | `—` |
-
-SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
-
-- FK 0: `result_id` → `gl_results.id`; ON DELETE `NO ACTION`.
-
-### `gl_contingencies`
+### `contingencies`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -355,9 +412,9 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `result_id` → `gl_results.id`; ON DELETE `NO ACTION`.
+- FK 0: `result_id` → `assessment_results.id`; ON DELETE `NO ACTION`.
 
-### `gl_element_assets`
+### `element_assets`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -368,11 +425,42 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `assessment_id` → `gl_elements.assessment_id`; ON DELETE `NO ACTION`.
-- FK 0: `element_id` → `gl_elements.element_id`; ON DELETE `NO ACTION`.
-- FK 1: `asset_id` → `gl_assets.id`; ON DELETE `NO ACTION`.
+- FK 0: `assessment_id` → `elements.assessment_id`; ON DELETE `NO ACTION`.
+- FK 0: `element_id` → `elements.element_id`; ON DELETE `NO ACTION`.
+- FK 1: `asset_id` → `assets.id`; ON DELETE `NO ACTION`.
 
-### `gl_elements`
+### `element_limits`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `run_id` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `element_id` | `TEXT` | NOT NULL; PK 2 | `—` |
+| `metric_id` | `TEXT` | NOT NULL; PK 3 | `—` |
+| `lower` | `REAL` | NULL erlaubt | `—` |
+| `upper` | `REAL` | NULL erlaubt | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `run_id` → `analysis_elements.run_id`; ON DELETE `NO ACTION`.
+- FK 0: `element_id` → `analysis_elements.id`; ON DELETE `NO ACTION`.
+
+### `element_terminals`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `assessment_id` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `element_id` | `TEXT` | NOT NULL; PK 2 | `—` |
+| `terminal` | `TEXT` | NOT NULL; PK 3 | `—` |
+| `bus_id` | `TEXT` | NOT NULL | `—` |
+| `bus_name` | `TEXT` | NOT NULL | `—` |
+| `bus_path` | `TEXT` | NOT NULL | `—` |
+| `nominal_kv` | `REAL` | NULL erlaubt | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `assessment_id` → `assessments.id`; ON DELETE `NO ACTION`.
+
+### `elements`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -387,9 +475,9 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `assessment_id` → `gl_assessments.id`; ON DELETE `NO ACTION`.
+- FK 0: `assessment_id` → `assessments.id`; ON DELETE `NO ACTION`.
 
-### `gl_evaluations`
+### `evaluations`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -399,9 +487,36 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `assessment_id` → `gl_assessments.id`; ON DELETE `NO ACTION`.
+- FK 0: `assessment_id` → `assessments.id`; ON DELETE `NO ACTION`.
 
-### `gl_n1_columns`
+### `lodf`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `outage_key` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `element_id` | `TEXT` | NOT NULL; PK 2 | `—` |
+| `lodf` | `REAL` | NOT NULL | `—` |
+| `p_pre` | `REAL` | NULL erlaubt | `—` |
+| `p_post` | `REAL` | NULL erlaubt | `—` |
+| `computed_at` | `TEXT` | NOT NULL | `—` |
+
+### `lodf_undefined`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `outage_key` | `TEXT` | NULL erlaubt; PK 1 | `—` |
+| `reason` | `TEXT` | NOT NULL | `—` |
+| `computed_at` | `TEXT` | NOT NULL | `—` |
+
+### `map_element_links`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `map_id` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `figma_id` | `TEXT` | NOT NULL; PK 2 | `—` |
+| `element_id` | `TEXT` | NOT NULL | `—` |
+
+### `n1_columns`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -420,7 +535,7 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 | `violation_times` | `INTEGER` | NOT NULL | `—` |
 | `violations` | `INTEGER` | NOT NULL | `—` |
 
-### `gl_n1_hourly`
+### `n1_hourly`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -433,7 +548,7 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 | `high_contingency` | `TEXT` | NULL erlaubt | `—` |
 | `violations` | `INTEGER` | NOT NULL | `—` |
 
-### `gl_n1_pairs`
+### `n1_pairs`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -445,7 +560,77 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 | `over_n` | `INTEGER` | NOT NULL | `—` |
 | `upper` | `REAL` | NULL erlaubt | `—` |
 
-### `gl_pairs`
+### `redispatch_hours`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `import_id` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `scenario_id` | `TEXT` | NOT NULL; PK 2 | `—` |
+| `element_id` | `TEXT` | NOT NULL; PK 3 | `—` |
+| `start_t` | `INTEGER` | NOT NULL; PK 4 | `—` |
+| `end_t` | `INTEGER` | NOT NULL | `—` |
+| `energy_mwh` | `TEXT` | NOT NULL | `—` |
+| `price_eur_per_mwh` | `TEXT` | NOT NULL | `—` |
+| `cost_eur` | `TEXT` | NOT NULL | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `scenario_id` → `scenarios.id`; ON DELETE `NO ACTION`.
+- FK 1: `import_id` → `redispatch_imports.id`; ON DELETE `NO ACTION`.
+
+### `redispatch_imports`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `id` | `TEXT` | NULL erlaubt; PK 1 | `—` |
+| `analysis_id` | `TEXT` | NOT NULL | `—` |
+| `source` | `TEXT` | NOT NULL | `—` |
+| `quantity_kind` | `TEXT` | NOT NULL | `—` |
+| `created_at` | `TEXT` | NOT NULL | `—` |
+| `contract_version` | `INTEGER` | NOT NULL | `—` |
+| `rows` | `INTEGER` | NOT NULL | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `analysis_id` → `assessments.id`; ON DELETE `NO ACTION`.
+
+### `redispatch_reference_hours`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `import_id` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `run_id` | `TEXT` | NOT NULL; PK 2 | `—` |
+| `element_id` | `TEXT` | NOT NULL; PK 3 | `—` |
+| `start_t` | `INTEGER` | NOT NULL; PK 4 | `—` |
+| `end_t` | `INTEGER` | NOT NULL | `—` |
+| `energy_mwh` | `TEXT` | NOT NULL | `—` |
+| `price_eur_per_mwh` | `TEXT` | NOT NULL | `—` |
+| `cost_eur` | `TEXT` | NOT NULL | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `run_id` → `analysis_runs.id`; ON DELETE `NO ACTION`.
+- FK 1: `import_id` → `redispatch_imports.id`; ON DELETE `NO ACTION`.
+
+### `result_columns`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `result_id` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `column_id` | `INTEGER` | NOT NULL; PK 2 | `—` |
+| `element_id` | `TEXT` | NOT NULL | `—` |
+| `name` | `TEXT` | NOT NULL | `—` |
+| `path` | `TEXT` | NOT NULL | `—` |
+| `class_name` | `TEXT` | NOT NULL | `—` |
+| `variable` | `TEXT` | NOT NULL | `—` |
+| `metric` | `TEXT` | NOT NULL | `—` |
+| `unit` | `TEXT` | NOT NULL | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `result_id` → `assessment_results.id`; ON DELETE `NO ACTION`.
+
+### `result_pairs`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -455,29 +640,10 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `result_id` → `gl_contingencies.result_id`; ON DELETE `NO ACTION`.
-- FK 0: `contingency_id` → `gl_contingencies.id`; ON DELETE `NO ACTION`.
+- FK 0: `result_id` → `contingencies.result_id`; ON DELETE `NO ACTION`.
+- FK 0: `contingency_id` → `contingencies.id`; ON DELETE `NO ACTION`.
 
-### `gl_results`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `id` | `TEXT` | NULL erlaubt; PK 1 | `—` |
-| `assessment_id` | `TEXT` | NOT NULL | `—` |
-| `case_id` | `TEXT` | NOT NULL | `—` |
-| `kind` | `TEXT` | NOT NULL | `—` |
-| `native_name` | `TEXT` | NOT NULL | `—` |
-| `native_path` | `TEXT` | NOT NULL | `—` |
-| `status` | `TEXT` | NOT NULL | `—` |
-| `reason` | `TEXT` | NOT NULL | `—` |
-| `metadata` | `TEXT` | NOT NULL | `—` |
-| `analysis_run_id` | `TEXT` | NULL erlaubt | `—` |
-
-SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
-
-- FK 0: `assessment_id` → `gl_assessments.id`; ON DELETE `NO ACTION`.
-
-### `gl_time_columns`
+### `result_time_columns`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -487,10 +653,10 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `result_id` → `gl_columns.result_id`; ON DELETE `NO ACTION`.
-- FK 0: `column_id` → `gl_columns.column_id`; ON DELETE `NO ACTION`.
+- FK 0: `result_id` → `result_columns.result_id`; ON DELETE `NO ACTION`.
+- FK 0: `column_id` → `result_columns.column_id`; ON DELETE `NO ACTION`.
 
-### `gl_times`
+### `result_times`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -499,23 +665,9 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `result_id` → `gl_results.id`; ON DELETE `NO ACTION`.
+- FK 0: `result_id` → `assessment_results.id`; ON DELETE `NO ACTION`.
 
-### `gl_unresolved_rows`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `result_id` | `TEXT` | NOT NULL; PK 1 | `—` |
-| `t` | `INTEGER` | NOT NULL; PK 2 | `—` |
-| `row_index` | `INTEGER` | NOT NULL; PK 3 | `—` |
-| `diagnostic` | `TEXT` | NOT NULL | `—` |
-| `cells` | `TEXT` | NOT NULL | `—` |
-
-SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
-
-- FK 0: `result_id` → `gl_results.id`; ON DELETE `NO ACTION`.
-
-### `gl_values`
+### `result_values`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -529,116 +681,10 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `result_id` → `gl_columns.result_id`; ON DELETE `NO ACTION`.
-- FK 0: `column_id` → `gl_columns.column_id`; ON DELETE `NO ACTION`.
+- FK 0: `result_id` → `result_columns.result_id`; ON DELETE `NO ACTION`.
+- FK 0: `column_id` → `result_columns.column_id`; ON DELETE `NO ACTION`.
 
-### `map_element_links`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `map_id` | `TEXT` | NOT NULL; PK 1 | `—` |
-| `figma_id` | `TEXT` | NOT NULL; PK 2 | `—` |
-| `element_id` | `TEXT` | NOT NULL | `—` |
-
-### `pf_area_flows`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `run_id` | `TEXT` | NOT NULL; PK 1 | `—` |
-| `from_area` | `TEXT` | NOT NULL; PK 2 | `—` |
-| `to_area` | `TEXT` | NOT NULL; PK 3 | `—` |
-| `t` | `INTEGER` | NOT NULL; PK 4 | `—` |
-| `p` | `REAL` | NOT NULL | `—` |
-
-SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
-
-- FK 0: `run_id` → `analysis_runs.id`; ON DELETE `NO ACTION`.
-
-### `pf_area_times`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `run_id` | `TEXT` | NOT NULL; PK 1 | `—` |
-| `area` | `TEXT` | NOT NULL; PK 2 | `—` |
-| `t` | `INTEGER` | NOT NULL; PK 3 | `—` |
-| `load` | `REAL` | NULL erlaubt | `—` |
-| `generation` | `REAL` | NULL erlaubt | `—` |
-| `external` | `REAL` | NULL erlaubt | `—` |
-| `missing` | `INTEGER` | NOT NULL | `—` |
-
-SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
-
-- FK 0: `run_id` → `analysis_runs.id`; ON DELETE `NO ACTION`.
-
-### `pf_catalog`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `id` | `INTEGER` | NULL erlaubt; PK 1 | `—` |
-| `payload` | `TEXT` | NOT NULL | `—` |
-| `updated_at` | `TEXT` | NOT NULL | `—` |
-
-### `pf_element_limits`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `run_id` | `TEXT` | NOT NULL; PK 1 | `—` |
-| `element_id` | `TEXT` | NOT NULL; PK 2 | `—` |
-| `metric_id` | `TEXT` | NOT NULL; PK 3 | `—` |
-| `lower` | `REAL` | NULL erlaubt | `—` |
-| `upper` | `REAL` | NULL erlaubt | `—` |
-
-SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
-
-- FK 0: `run_id` → `analysis_elements.run_id`; ON DELETE `NO ACTION`.
-- FK 0: `element_id` → `analysis_elements.id`; ON DELETE `NO ACTION`.
-
-### `pf_jobs`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `id` | `TEXT` | NULL erlaubt; PK 1 | `—` |
-| `kind` | `TEXT` | NOT NULL | `—` |
-| `payload` | `TEXT` | NOT NULL | `—` |
-| `status` | `TEXT` | NOT NULL | `—` |
-| `created_at` | `TEXT` | NOT NULL | `—` |
-| `started_at` | `TEXT` | NULL erlaubt | `—` |
-| `finished_at` | `TEXT` | NULL erlaubt | `—` |
-| `message` | `TEXT` | NOT NULL | `''` |
-
-### `pf_lodf`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `outage_key` | `TEXT` | NOT NULL; PK 1 | `—` |
-| `element_id` | `TEXT` | NOT NULL; PK 2 | `—` |
-| `lodf` | `REAL` | NOT NULL | `—` |
-| `p_pre` | `REAL` | NULL erlaubt | `—` |
-| `p_post` | `REAL` | NULL erlaubt | `—` |
-| `computed_at` | `TEXT` | NOT NULL | `—` |
-
-### `pf_lodf_undefined`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `outage_key` | `TEXT` | NULL erlaubt; PK 1 | `—` |
-| `reason` | `TEXT` | NOT NULL | `—` |
-| `computed_at` | `TEXT` | NOT NULL | `—` |
-
-### `pf_progress`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `id` | `INTEGER` | NULL erlaubt; PK 1 | `—` |
-| `state` | `TEXT` | NOT NULL | `—` |
-| `step` | `TEXT` | NOT NULL | `—` |
-| `detail` | `TEXT` | NOT NULL | `''` |
-| `current` | `INTEGER` | NULL erlaubt | `—` |
-| `total` | `INTEGER` | NULL erlaubt | `—` |
-| `started_at` | `TEXT` | NOT NULL | `—` |
-| `updated_at` | `TEXT` | NOT NULL | `—` |
-
-### `pf_run_notes`
+### `run_notes`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -650,7 +696,7 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 - FK 0: `run_id` → `analysis_runs.id`; ON DELETE `NO ACTION`.
 
-### `pf_run_times`
+### `run_times`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -666,7 +712,7 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 - FK 0: `run_id` → `analysis_runs.id`; ON DELETE `NO ACTION`.
 
-### `pf_run_values`
+### `run_values`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -681,7 +727,7 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 - FK 0: `run_id` → `analysis_runs.id`; ON DELETE `NO ACTION`.
 
-### `pf_scenario_cells`
+### `scenario_cells`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -692,9 +738,9 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `scenario_id` → `pf_scenarios.id`; ON DELETE `NO ACTION`.
+- FK 0: `scenario_id` → `scenarios.id`; ON DELETE `NO ACTION`.
 
-### `pf_scenario_provenance`
+### `scenario_provenance`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -703,9 +749,9 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `scenario_id` → `pf_scenarios.id`; ON DELETE `NO ACTION`.
+- FK 0: `scenario_id` → `scenarios.id`; ON DELETE `NO ACTION`.
 
-### `pf_scenario_runs`
+### `scenario_runs`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -716,9 +762,9 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 - FK 0: `run_id` → `analysis_runs.id`; ON DELETE `NO ACTION`.
-- FK 1: `scenario_id` → `pf_scenarios.id`; ON DELETE `NO ACTION`.
+- FK 1: `scenario_id` → `scenarios.id`; ON DELETE `NO ACTION`.
 
-### `pf_scenarios`
+### `scenarios`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
@@ -732,65 +778,35 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
-- FK 0: `id` → `pf_jobs.id`; ON DELETE `NO ACTION`.
-
-### `rd_hours`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `import_id` | `TEXT` | NOT NULL; PK 1 | `—` |
-| `scenario_id` | `TEXT` | NOT NULL; PK 2 | `—` |
-| `element_id` | `TEXT` | NOT NULL; PK 3 | `—` |
-| `start_t` | `INTEGER` | NOT NULL; PK 4 | `—` |
-| `end_t` | `INTEGER` | NOT NULL | `—` |
-| `energy_mwh` | `TEXT` | NOT NULL | `—` |
-| `price_eur_per_mwh` | `TEXT` | NOT NULL | `—` |
-| `cost_eur` | `TEXT` | NOT NULL | `—` |
-
-SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
-
-- FK 0: `scenario_id` → `pf_scenarios.id`; ON DELETE `NO ACTION`.
-- FK 1: `import_id` → `rd_imports.id`; ON DELETE `NO ACTION`.
-
-### `rd_imports`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `id` | `TEXT` | NULL erlaubt; PK 1 | `—` |
-| `analysis_id` | `TEXT` | NOT NULL | `—` |
-| `source` | `TEXT` | NOT NULL | `—` |
-| `quantity_kind` | `TEXT` | NOT NULL | `—` |
-| `created_at` | `TEXT` | NOT NULL | `—` |
-| `contract_version` | `INTEGER` | NOT NULL | `—` |
-| `rows` | `INTEGER` | NOT NULL | `—` |
-
-SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
-
-- FK 0: `analysis_id` → `gl_assessments.id`; ON DELETE `NO ACTION`.
-
-### `rd_reference_hours`
-
-| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
-|---|---|---|---|
-| `import_id` | `TEXT` | NOT NULL; PK 1 | `—` |
-| `run_id` | `TEXT` | NOT NULL; PK 2 | `—` |
-| `element_id` | `TEXT` | NOT NULL; PK 3 | `—` |
-| `start_t` | `INTEGER` | NOT NULL; PK 4 | `—` |
-| `end_t` | `INTEGER` | NOT NULL | `—` |
-| `energy_mwh` | `TEXT` | NOT NULL | `—` |
-| `price_eur_per_mwh` | `TEXT` | NOT NULL | `—` |
-| `cost_eur` | `TEXT` | NOT NULL | `—` |
-
-SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
-
-- FK 0: `run_id` → `analysis_runs.id`; ON DELETE `NO ACTION`.
-- FK 1: `import_id` → `rd_imports.id`; ON DELETE `NO ACTION`.
+- FK 0: `id` → `calculation_jobs.id`; ON DELETE `NO ACTION`.
 
 ### `schema_migrations`
 
 | Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
 |---|---|---|---|
 | `version` | `INTEGER` | NULL erlaubt; PK 1 | `—` |
+
+### `study_catalog`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `id` | `INTEGER` | NULL erlaubt; PK 1 | `—` |
+| `payload` | `TEXT` | NOT NULL | `—` |
+| `updated_at` | `TEXT` | NOT NULL | `—` |
+
+### `unresolved_rows`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `result_id` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `t` | `INTEGER` | NOT NULL; PK 2 | `—` |
+| `row_index` | `INTEGER` | NOT NULL; PK 3 | `—` |
+| `diagnostic` | `TEXT` | NOT NULL | `—` |
+| `cells` | `TEXT` | NOT NULL | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `result_id` → `assessment_results.id`; ON DELETE `NO ACTION`.
 
 ## Vorhandene SQL-Views
 

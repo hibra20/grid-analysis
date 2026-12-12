@@ -4,7 +4,7 @@ import { progressView } from '../util/progress';
 import { isSynthetic, provenancePeriod, resultContexts, runProblems } from '../util/resultProvenance';
 import type { OutageOverview } from '../hooks/useOutageManagement';
 import DatabaseProblemNotice from './DatabaseProblemNotice';
-import { databaseProblemTitle } from '../util/databaseProblem';
+import { DATABASE_PROBLEM_TITLE } from '../util/databaseProblem';
 import { caseDescription } from '../util/across/caseDescription';
 /** What the PowerFactory script is doing now, and runs with problems. */
 export function RunProgressNotes({ overview }: OutageOverview) {
@@ -45,7 +45,7 @@ export function CalculationContext({ overview, error, problem = null, scenarioId
   const first = contexts[0]?.provenance;
   const summary = contexts.length
     ? [scenarios.length ? `${scenarios.length} ${scenarios.length === 1 ? 'scenario' : 'scenarios'}` : 'Current model', first?.project, first?.study_case].filter(Boolean).join(' · ')
-    : problem ? databaseProblemTitle(problem) : error || (overview ? 'No calculation context for this selection' : 'Loading calculation context …');
+    : problem ? DATABASE_PROBLEM_TITLE : error || (overview ? 'No calculation context for this selection' : 'Loading calculation context …');
   const body = (<>
     {contexts.length === 0 && !error && !problem && <p className="ab-sub">{summary}</p>}
     {catalog && <p className="ab-sub">Synchronised calculation context · no saved results</p>}

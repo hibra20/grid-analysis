@@ -75,7 +75,7 @@ def test_endpoint_returns_the_aggregation_read_only(tmp_path, monkeypatch):
         body = client.get("/api/simulation/across-scenarios").json()
     assert len(body["scenarios"]) == 8 and len(body["lines"]) == 10 and body["has_lodf"]
     store = ScenarioStore(str(path))
-    assert store.db.execute("SELECT COUNT(*) FROM pf_scenarios").fetchone()[0] == 8
+    assert store.db.execute("SELECT COUNT(*) FROM scenarios").fetchone()[0] == 8
     store.close()
 
 
@@ -227,7 +227,7 @@ def test_the_summary_prepared_by_the_script_is_read_instead_of_reducing_every_va
     from app.simulation import across
 
     store = ScenarioStore(str(create_dummy_database(tmp_path / "prepared.sqlite3")))
-    ids = [row[0] for row in store.db.execute("SELECT id FROM pf_scenarios")]
+    ids = [row[0] for row in store.db.execute("SELECT id FROM scenarios")]
     computed = {i: json.loads(json.dumps(across._with_nominal_kv(store.db, i, across._scenario_cells(store, i, across.DEFAULT_LIMITS))))
                 for i in ids}
     for i in ids:
@@ -247,7 +247,7 @@ def test_a_prepared_summary_is_not_used_after_its_lodf_was_calculated_again(tmp_
     from app.simulation import across
 
     store = ScenarioStore(str(create_dummy_database(tmp_path / "stale.sqlite3")))
-    row = store.db.execute("SELECT id, outages FROM pf_scenarios").fetchone()
+    row = store.db.execute("SELECT id, outages FROM scenarios").fetchone()
     across.prepare_cells(store, row["id"])
     assert across._prepared_cells(store.db, row["id"], across.DEFAULT_LIMITS) is not None
     key = ",".join(sorted(json.loads(row["outages"])))
@@ -267,7 +267,7 @@ def test_a_scenario_calculated_again_replaces_the_earlier_runs_in_the_scenario_l
     path = create_dummy_database(tmp_path / "again.sqlite3")
     store = ScenarioStore(str(path))
     earlier = {r[0] for r in store.db.execute(
-        "SELECT run_id FROM pf_scenario_runs r JOIN pf_scenarios s ON s.id = r.scenario_id WHERE s.name = 'Outage Line North'")}
+        "SELECT run_id FROM scenario_runs r JOIN scenarios s ON s.id = r.scenario_id WHERE s.name = 'Outage Line North'")}
     catalog = store.catalog()
     store.enqueue("run", {"name": "Outage Line North", "outage_ids": ["outage-line"], "catalog_signature": catalog_signature(catalog)})
     job = store.claim()
@@ -292,7 +292,7 @@ def test_custom_limits_on_prepared_cells_match_full_reduction(tmp_path):
 
     store = ScenarioStore(create_dummy_database(tmp_path / "thresholds.sqlite3"))
     try:
-        scenarios = [row[0] for row in store.db.execute("SELECT id FROM pf_scenarios")]
+        scenarios = [row[0] for row in store.db.execute("SELECT id FROM scenarios")]
         for scenario in scenarios:
             across.prepare_cells(store, scenario)
             for limits in [(120.0, 100.0, 120.0), (77.5, 83.0, 110.0)]:
@@ -310,7 +310,7 @@ def test_cached_evaluation_tracks_wal_commits_and_response_encoding(tmp_path, mo
     monkeypatch.setattr(settings, "ANALYSIS_DB_PATH", str(path))
     store = ScenarioStore(path)
     try:
-        scenario = store.db.execute("SELECT id FROM pf_scenarios LIMIT 1").fetchone()[0]
+        scenario = store.db.execute("SELECT id FROM scenarios LIMIT 1").fetchone()[0]
         across.prepare_cells(store, scenario)
         url = f"/api/simulation/across-scenarios/{scenario}/cells"
         with TestClient(app) as client:
@@ -324,7 +324,7 @@ def test_cached_evaluation_tracks_wal_commits_and_response_encoding(tmp_path, mo
             missing = "/api/simulation/across-scenarios/no-such-scenario/cells"
             assert client.get(missing, headers={"If-None-Match": "*"}).status_code == 404
             with store.db:
-                store.db.execute("UPDATE pf_scenario_cells SET payload=json_set(payload,'$.period_hours',9876) "
+                store.db.execute("UPDATE scenario_cells SET payload=json_set(payload,'$.period_hours',9876) "
                                  "WHERE scenario_id=?", (scenario,))
             assert client.get(url, headers=validator).json()["period_hours"] == 9876
     finally:
@@ -414,7 +414,7 @@ def test_a_time_range_cuts_the_windows_and_the_period():
 def test_cells_of_a_time_range_cover_only_that_range(tmp_path):
     from app.simulation.across import scenario_cells
     store = ScenarioStore(str(create_dummy_database(tmp_path / "demo.sqlite3")))
-    ids = {row["name"]: row["id"] for row in store.db.execute("SELECT id, name FROM pf_scenarios")}
+    ids = {row["name"]: row["id"] for row in store.db.execute("SELECT id, name FROM scenarios")}
     scenario = ids["Outage Line North"]
     whole = scenario_cells(store, scenario)
     first = whole["lines"][0]

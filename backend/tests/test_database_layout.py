@@ -65,7 +65,7 @@ def test_reading_works_while_the_powerfactory_script_writes(tmp_path, monkeypatc
     path = create_dummy_database(tmp_path / "busy.sqlite3")
     writer = sqlite3.connect(path, isolation_level=None)
     writer.execute("BEGIN IMMEDIATE")  # the script is in the middle of save_scenario
-    writer.execute("UPDATE pf_catalog SET updated_at='now'")
+    writer.execute("UPDATE study_catalog SET updated_at='now'")
     connect = sqlite3.connect
     monkeypatch.setattr(store_module.sqlite3, "connect", lambda *a, **k: connect(*a, **{**k, "timeout": 1}))
     store = ScenarioStore(str(path))
@@ -150,9 +150,9 @@ def test_the_dashboard_reads_while_powerfactory_is_writing_and_sees_a_scenario_o
     monkeypatch.setattr(settings, "ANALYSIS_DB_PATH", str(path))
     script = sqlite3.connect(path, isolation_level=None)  # the PowerFactory script
     script.execute("BEGIN IMMEDIATE")  # the write lock is held until the scenario is complete
-    script.execute("INSERT INTO pf_jobs(id,kind,payload,status,created_at) VALUES('j','run','{}','completed','x')")
-    script.execute("INSERT INTO pf_scenarios(id,name,project,study_case,outages,created_at) VALUES('j','New outage','P','SC',?, 'x')", (json.dumps(["o"]),))
-    script.execute("INSERT INTO pf_progress VALUES(1,'running','STEP 5/5 · Scenarios','Scenario 9/9 · New outage',9,9,'t0','t1')")
+    script.execute("INSERT INTO calculation_jobs(id,kind,payload,status,created_at) VALUES('j','run','{}','completed','x')")
+    script.execute("INSERT INTO scenarios(id,name,project,study_case,outages,created_at) VALUES('j','New outage','P','SC',?, 'x')", (json.dumps(["o"]),))
+    script.execute("INSERT INTO calculation_progress VALUES(1,'running','STEP 5/5 · Scenarios','Scenario 9/9 · New outage',9,9,'t0','t1')")
     with TestClient(app) as client:
         started = time.perf_counter()
         overview = client.get("/api/simulation/outage-management").json()
@@ -178,7 +178,7 @@ def test_the_progress_row_is_created_by_the_first_note_and_updated_in_place(tmp_
     assert second["started_at"] == first["started_at"] and second["step"] == "STEP 5/5" and second["current"] == 1
     store.set_progress("running", "STEP 1/5", restart=True)  # a new run
     assert store.progress()["started_at"] >= first["started_at"] and store.progress()["current"] is None
-    assert store.db.execute("SELECT COUNT(*) FROM pf_progress").fetchone()[0] == 1
+    assert store.db.execute("SELECT COUNT(*) FROM calculation_progress").fetchone()[0] == 1
     store.close()
 
 
@@ -186,7 +186,7 @@ def test_layout_18_gains_hourly_lookup_indexes(tmp_path):
     from app.simulation.store import LAYOUT_VERSION
 
     path = create_dummy_database(tmp_path / "indexed.sqlite3")
-    indexes = ("gl_plants_by_name", "rd_hours_by_time")
+    indexes = ("plants_by_name", "redispatch_hours_by_time")
     with sqlite3.connect(path) as db:
         for name in indexes:
             db.execute(f"DROP INDEX {name}")

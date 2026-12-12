@@ -24,33 +24,25 @@ from app.analysis.schema import OutdatedDatabaseError
 
 HTTP_STATUS = 409  # the file's state conflicts with this installation; a retry changes nothing
 
-_ALTERNATIVES = (
-    'Oder mit einer anderen Datenbank starten: Umgebungsvariable ANALYSIS_DB_PATH auf eine Ergebnisdatenbank '
-    'dieser Version setzen.',
-    'Oder im Dashboard über „Datenbank“ (Datenbankbibliothek) eine andere Datenbank öffnen.',
-)
-
-
 def problem(kind: str, path: str | None, found: int | None = None, expected: int | None = None) -> dict[str, Any]:
     """The answer body for a database this version cannot read. `kind`: outdated, newer or unversioned/invalid."""
-    where = f' „{path}“' if path else ''
+    # `message` and `fixes` are for the user: short, no paths, versions or commands. Those go into `technical`.
     if kind == 'outdated':
         code, direction = 'database_outdated', 'older'
-        message = (f'Die Ergebnisdatenbank{where} wurde mit einer älteren Programmversion geschrieben '
-                   f'(Schema {found}, erwartet: Schema {expected}) und wird nicht gelesen.')
-        fixes = ['Die Datenbank löschen (Windows: scripts/stop-dashboard.cmd -DeleteDatabase) und die Bewertung '
-                 'in PowerFactory neu rechnen.', *_ALTERNATIVES]
+        message = 'Diese Datenbank stammt aus einer älteren Programmversion.'
+        fixes = ['Öffnen Sie eine andere Datenbank oder rechnen Sie die Bewertung in PowerFactory neu.']
+        technical = ['Vor dem Neurechnen die alte Datenbank löschen (Windows: scripts/stop-dashboard.cmd -DeleteDatabase).']
     elif kind == 'newer':
         code, direction = 'database_outdated', 'newer'
-        message = (f'Die Ergebnisdatenbank{where} wurde mit einer neueren Programmversion geschrieben '
-                   f'(Schema {found}, erwartet: Schema {expected}) und wird nicht gelesen.')
-        fixes = ['Diese Installation auf die neuere Version aktualisieren.', *_ALTERNATIVES]
+        message = 'Diese Datenbank stammt aus einer neueren Programmversion.'
+        fixes = ['Aktualisieren Sie das Programm oder öffnen Sie eine andere Datenbank.']
+        technical = []
     else:
         code, direction = 'database_invalid', None
-        message = (f'Die Datei{where} ist keine Ergebnisdatenbank des Multi-Source Intelligence Dashboards '
-                   'oder nicht lesbar und wird nicht verändert.')
-        fixes = ['Eine intakte Ergebnisdatenbank dieser Version verwenden.', *_ALTERNATIVES,
-                 'Wird die Datei nicht mehr gebraucht, sie löschen und die Bewertung neu rechnen.']
+        message = 'Diese Datei ist keine gültige Ergebnisdatenbank.'
+        fixes = ['Öffnen Sie eine andere Datenbank oder rechnen Sie die Bewertung in PowerFactory neu.']
+        technical = ['Die Datei wird nicht verändert.']
+    technical = [*technical, 'Andere Datei beim Start wählen: Umgebungsvariable ANALYSIS_DB_PATH.']
     return {
         'detail': message,
         'message': message,
@@ -61,7 +53,8 @@ def problem(kind: str, path: str | None, found: int | None = None, expected: int
         'expected_version': expected,
         'direction': direction,
         'fixes': fixes,
-        'suggested_action': ' '.join(f'{number}. {fix}' for number, fix in enumerate(fixes, 1)),
+        'technical': technical,
+        'suggested_action': ' '.join(fixes),
     }
 
 
@@ -117,7 +110,9 @@ def main(argv: list[str] | None = None) -> int:
             path = settings.ANALYSIS_DB_PATH
         found = inspect(path)
         if found:
-            print(f"WARNING: {found['message']} {found['fixes'][0]} {found['fixes'][1]}")
+            # The console is for whoever starts the server: here the file, the version and the command do help.
+            version = f", Schema {found['found_version']}, erwartet {found['expected_version']}" if found['found_version'] is not None else ''
+            print(f"WARNING: {found['message']} ({found['path']}{version}) {' '.join(found['fixes'] + found['technical'])}")
     except Exception:
         pass
     return 0

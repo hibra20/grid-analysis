@@ -23,7 +23,7 @@ flowchart LR
     end
     DB[("SQLite file, WAL<br/>analysis_*, pf_*, gl_*")]
     Bridge -- "one transaction per run" --> DB
-    Start -- "pf_progress" --> DB
+    Start -- "calculation_progress" --> DB
     subgraph Server["Dashboard process (backend/.venv, uvicorn)"]
         Main["app/main.py<br/>FastAPI, static frontend/dist"]
         Routes["simulation/routes.py<br/>overview, across, grids"]
@@ -64,13 +64,13 @@ sequenceDiagram
     R->>B: bundle (request, runs, n1_runs)
     B->>D: assessment, cases (commit)
     loop every QDS run, REF first
-        B->>D: values + scenario + pf_scenario_cells (commit)
+        B->>D: values + scenario + scenario_cells (commit)
         B-->>S: on_saved(done, total, scenarios)
-        S->>D: pf_progress
+        S->>D: calculation_progress
         S->>W: first scenario: wait until ready, open browser
     end
     loop every n-1 sweep
-        B->>D: sparse cells + gl_n1_hourly / gl_n1_columns (commit)
+        B->>D: sparse cells + n1_hourly / n1_columns (commit)
     end
     F->>W: poll /outage-management every 3 s, reload on new scenarios
 ```
@@ -79,16 +79,16 @@ sequenceDiagram
 
 | Tables | Written by | Read by |
 |---|---|---|
-| `analysis_runs`, `analysis_elements`, `analysis_metrics`, `analysis_series`, `analysis_values`, `pf_element_limits`, `pf_run_notes` | bridge (`_read_qds`) | `data.py` (time series, analytics), `across.py` (evaluation) |
-| `pf_scenarios`, `pf_scenario_runs`, `pf_jobs`, `pf_scenario_provenance` | bridge (`_save_scenario`) | `across.py`, overview |
-| `pf_catalog` (one row) | bridge, replaced by every import | fallback only; `across.py` reads each scenario's own provenance |
-| `gl_elements` (master data per analysis) | bridge (`Elements`) | `/facilities/{run}/components` (nominal kV), `/gridlens/assessments/{id}/elements` |
-| `pf_scenario_cells` | bridge (`across.prepare_cells`, same transaction as the scenario) | `across.scenario_cells` |
-| `pf_progress` | starter | overview banner |
-| `gl_assessments`, `gl_cases`, `gl_results`, `gl_columns`, `gl_times`, `gl_time_columns`, `gl_pairs`, `gl_contingencies`, `gl_values` | bridge | `gridlens_routes.py` (raw API) |
-| `gl_n1_hourly`, `gl_n1_columns` | bridge (`SweepSummary`) | asset view, limits of the n-1 charts |
-| `pf_run_times` (per run and time: extremes, violation counts) | bridge (`RunTimes`) | time-point view (`timepoint.py`) |
-| `pf_lodf`, `pf_lodf_undefined` | nothing (only the test fixture) | LODF parts of the evaluation |
+| `analysis_runs`, `analysis_elements`, `analysis_metrics`, `analysis_series`, `analysis_values`, `element_limits`, `run_notes` | bridge (`_read_qds`) | `data.py` (time series, analytics), `across.py` (evaluation) |
+| `scenarios`, `scenario_runs`, `calculation_jobs`, `scenario_provenance` | bridge (`_save_scenario`) | `across.py`, overview |
+| `study_catalog` (one row) | bridge, replaced by every import | fallback only; `across.py` reads each scenario's own provenance |
+| `elements` (master data per analysis) | bridge (`Elements`) | `/facilities/{run}/components` (nominal kV), `/gridlens/assessments/{id}/elements` |
+| `scenario_cells` | bridge (`across.prepare_cells`, same transaction as the scenario) | `across.scenario_cells` |
+| `calculation_progress` | starter | overview banner |
+| `assessments`, `cases`, `assessment_results`, `result_columns`, `result_times`, `result_time_columns`, `result_pairs`, `contingencies`, `result_values` | bridge | `gridlens_routes.py` (raw API) |
+| `n1_hourly`, `n1_columns` | bridge (`SweepSummary`) | asset view, limits of the n-1 charts |
+| `run_times` (per run and time: extremes, violation counts) | bridge (`RunTimes`) | time-point view (`timepoint.py`) |
+| `lodf`, `lodf_undefined` | nothing (only the test fixture) | LODF parts of the evaluation |
 
 ## Dashboard views and their requests
 
@@ -163,7 +163,7 @@ Resolved in phase 2 (tests: `backend/tests/test_analysis_contract.py`) and phase
   dashboard evaluates one at a time and each scenario uses its own provenance.
 - ~~Missing values dropped in the time-series API, mean as default reduction~~: gaps carry their state; `MINMAX`
   is the default reduction.
-- ~~No nominal voltage stored~~: `gl_elements.nominal_kv`; voltage-level filter in the header.
+- ~~No nominal voltage stored~~: `elements.nominal_kv`; voltage-level filter in the header.
 - ~~PNG export in two chart types only, no CSV~~: PNG for every chart, CSV for the detail table, time point and asset.
 
 Open:

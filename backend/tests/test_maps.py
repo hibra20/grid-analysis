@@ -58,7 +58,7 @@ def test_legacy_layers_are_assigned_only_by_the_csv_and_names_are_template_sugge
     (tmp_path / "plant.svg").write_text(SVG)
     store = ScenarioStore(str(database))
     try:
-        names = dict(store.db.execute("SELECT element_id, name FROM gl_elements").fetchall())
+        names = dict(store.db.execute("SELECT element_id, name FROM elements").fetchall())
         analysis = across.resolve_analysis(store.db)
         # Without the CSV nothing is assigned, although the layer names match PowerFactory names.
         assert maps.match(store.db, "plant")["counts"]["matched"] == 0
@@ -91,8 +91,8 @@ def test_map_values_come_as_columns_in_the_order_of_the_matched_elements(databas
     monkeypatch.setattr(settings, "ANALYSIS_DB_PATH", str(database))
     store = ScenarioStore(str(database))
     try:
-        scenario = store.db.execute("SELECT id FROM pf_scenarios").fetchone()[0]
-        t = store.db.execute("SELECT MIN(t) FROM pf_run_times").fetchone()[0]
+        scenario = store.db.execute("SELECT id FROM scenarios").fetchone()[0]
+        t = store.db.execute("SELECT MIN(t) FROM run_times").fetchone()[0]
         result = maps.values(store, "plant", scenario, t)
         order = [e[1] for e in maps.match(store.db, "plant")["elements"]]
         snapshot = {r["name"]: r for metric in ("loading", "voltage")
@@ -120,8 +120,8 @@ def test_batched_map_metrics_equal_individual_reads_preserve_missing_times_and_c
     from app.simulation import values
     store=ScenarioStore(str(database))
     try:
-        run=store.db.execute("SELECT run_id FROM pf_scenario_runs WHERE kind='OUTAGE' LIMIT 1").fetchone()[0]
-        t=store.db.execute('SELECT MIN(t) FROM pf_run_times WHERE run_id=?',(run,)).fetchone()[0]
+        run=store.db.execute("SELECT run_id FROM scenario_runs WHERE kind='OUTAGE' LIMIT 1").fetchone()[0]
+        t=store.db.execute('SELECT MIN(t) FROM run_times WHERE run_id=?',(run,)).fetchone()[0]
         expected={metric:timepoint._values_at(database,run,metric,t) for metric in maps.METRICS}
         timepoint._SAMPLE_CACHE.clear()
         original=values.query
@@ -162,8 +162,8 @@ def test_display_reuses_only_the_current_map_layout(api, database, tmp_path, mon
     _name_csv(database, file)
     store = ScenarioStore(database)
     try:
-        scenario = store.db.execute("SELECT id FROM pf_scenarios LIMIT 1").fetchone()[0]
-        times = [r[0] for r in store.db.execute("SELECT DISTINCT t FROM pf_run_times ORDER BY t LIMIT 2")]
+        scenario = store.db.execute("SELECT id FROM scenarios LIMIT 1").fetchone()[0]
+        times = [r[0] for r in store.db.execute("SELECT DISTINCT t FROM run_times ORDER BY t LIMIT 2")]
     finally:
         store.close()
     url = "/api/simulation/maps/plant/values"
@@ -204,8 +204,8 @@ def test_uuid_mapping_import_uses_explicit_ids_and_preserves_the_previous_result
     url = "/api/simulation/maps/uuid-plan"
     store = ScenarioStore(database)
     try:
-        scenario, analysis = store.db.execute("SELECT id,analysis_id FROM pf_scenarios LIMIT 1").fetchone()
-        t = store.db.execute("SELECT MIN(t) FROM pf_run_times").fetchone()[0]
+        scenario, analysis = store.db.execute("SELECT id,analysis_id FROM scenarios LIMIT 1").fetchone()
+        t = store.db.execute("SELECT MIN(t) FROM run_times").fetchone()[0]
     finally:
         store.close()
     params = {"analysis": analysis}
@@ -252,9 +252,9 @@ UUID_SVG = ('<svg viewBox="0 0 10 10"><g id="Netz"><g id="LK1">' + "".join(f'<pa
 def _analysis(database):
     store = ScenarioStore(str(database))
     try:
-        scenario, analysis = store.db.execute("SELECT id, analysis_id FROM pf_scenarios LIMIT 1").fetchone()
-        t = store.db.execute("SELECT MIN(t) FROM pf_run_times").fetchone()[0]
-        ids = dict(store.db.execute("SELECT name, element_id FROM gl_elements WHERE assessment_id=?", (analysis,)).fetchall())
+        scenario, analysis = store.db.execute("SELECT id, analysis_id FROM scenarios LIMIT 1").fetchone()
+        t = store.db.execute("SELECT MIN(t) FROM run_times").fetchone()[0]
+        ids = dict(store.db.execute("SELECT name, element_id FROM elements WHERE assessment_id=?", (analysis,)).fetchall())
     finally:
         store.close()
     return scenario, analysis, t, ids
@@ -450,18 +450,18 @@ def test_map_values_name_scenarios_without_time_series(api, database, tmp_path, 
     (tmp_path / "nord.svg").write_text(UUID_SVG)
     store = ScenarioStore(str(database))
     try:
-        row = dict(store.db.execute("SELECT * FROM pf_scenarios LIMIT 1").fetchone())
-        job = dict(store.db.execute("SELECT * FROM pf_jobs WHERE id=?", (row["id"],)).fetchone())
+        row = dict(store.db.execute("SELECT * FROM scenarios LIMIT 1").fetchone())
+        job = dict(store.db.execute("SELECT * FROM calculation_jobs WHERE id=?", (row["id"],)).fetchone())
         row["id"] = job["id"] = "n1-only-case"
-        store.db.execute("INSERT INTO pf_jobs({}) VALUES({})".format(",".join(job), ",".join("?" * len(job))), tuple(job.values()))
-        store.db.execute("INSERT INTO pf_scenarios({}) VALUES({})".format(",".join(row), ",".join("?" * len(row))), tuple(row.values()))
+        store.db.execute("INSERT INTO calculation_jobs({}) VALUES({})".format(",".join(job), ",".join("?" * len(job))), tuple(job.values()))
+        store.db.execute("INSERT INTO scenarios({}) VALUES({})".format(",".join(row), ",".join("?" * len(row))), tuple(row.values()))
         store.db.commit()
-        t = store.db.execute("SELECT MIN(t) FROM pf_run_times").fetchone()[0]
+        t = store.db.execute("SELECT MIN(t) FROM run_times").fetchone()[0]
         response = api.get("/api/simulation/maps/nord/values", params={"scenario": "n1-only-case", "t": t, "display": True})
         assert response.status_code == 409 and "no QDS time series" in response.json()["detail"]
         assert api.get("/api/simulation/maps/nord/values", params={"scenario": "missing", "t": t}).status_code == 404
     finally:
-        store.db.execute("DELETE FROM pf_scenarios WHERE id='n1-only-case'")
-        store.db.execute("DELETE FROM pf_jobs WHERE id='n1-only-case'")
+        store.db.execute("DELETE FROM scenarios WHERE id='n1-only-case'")
+        store.db.execute("DELETE FROM calculation_jobs WHERE id='n1-only-case'")
         store.db.commit()
         store.close()

@@ -19,7 +19,7 @@ def _run(series, metric="loading", limits=None):
     db.execute("CREATE TABLE analysis_elements (run_id TEXT, id TEXT, name TEXT, className TEXT, type TEXT, path TEXT)")
     db.execute("CREATE TABLE analysis_series (id INTEGER, run_id TEXT, metric_id TEXT, element_id TEXT)")
     db.execute("CREATE TABLE analysis_values (series_id INTEGER, t REAL, value REAL)")
-    db.execute("CREATE TABLE pf_element_limits (run_id TEXT, element_id TEXT, metric_id TEXT, lower REAL, upper REAL)")
+    db.execute("CREATE TABLE element_limits (run_id TEXT, element_id TEXT, metric_id TEXT, lower REAL, upper REAL)")
     for number, (element, values) in enumerate(series.items(), 1):
         db.execute("INSERT INTO analysis_elements VALUES ('R',?,?,'ElmLne','line',?)",
                    (element, element, "\\P\\North.ElmNet\\" + element))
@@ -27,7 +27,7 @@ def _run(series, metric="loading", limits=None):
         db.executemany("INSERT INTO analysis_values VALUES (?,?,?)",
                        [(number, hour * H, value) for hour, value in enumerate(values)])
         if limits:
-            db.execute("INSERT INTO pf_element_limits VALUES ('R',?,?,?,?)", (element, metric, *limits))
+            db.execute("INSERT INTO element_limits VALUES ('R',?,?,?,?)", (element, metric, *limits))
     return db
 
 

@@ -33,11 +33,11 @@ LABELS = {
 def parameters(database):
     """The run, element, time, window and n-1 result every query uses, chosen from the database."""
     db = sqlite3.connect(f"file:{Path(database).resolve()}?mode=ro", uri=True)
-    run = db.execute("SELECT run_id FROM pf_scenario_runs WHERE kind = 'OUTAGE' ORDER BY scenario_id LIMIT 1").fetchone()[0]
+    run = db.execute("SELECT run_id FROM scenario_runs WHERE kind = 'OUTAGE' ORDER BY scenario_id LIMIT 1").fetchone()[0]
     element = db.execute("SELECT element_id FROM analysis_series WHERE run_id = ? AND metric_id = 'loading' "
                          "ORDER BY id LIMIT 1 OFFSET 7", (run,)).fetchone()[0]
-    times = [r[0] for r in db.execute("SELECT t FROM pf_run_times WHERE run_id = ? ORDER BY t", (run,))]
-    result = db.execute("SELECT result_id, COUNT(*) c FROM gl_values GROUP BY result_id ORDER BY c DESC LIMIT 1").fetchone()
+    times = [r[0] for r in db.execute("SELECT t FROM run_times WHERE run_id = ? ORDER BY t", (run,))]
+    result = db.execute("SELECT result_id, COUNT(*) c FROM result_values GROUP BY result_id ORDER BY c DESC LIMIT 1").fetchone()
     db.close()
     third = len(times) // 3
     return {"run": run, "element": element, "t": times[len(times) // 2], "window": [times[third], times[2 * third]],
@@ -70,12 +70,12 @@ class SqliteEngine:
         if name == "per_time":
             return db.execute("SELECT v.t, MAX(v.value), SUM(CASE WHEN v.value > l.upper THEN 1 ELSE 0 END) "
                               "FROM analysis_series se JOIN analysis_values v ON v.series_id = se.id "
-                              "LEFT JOIN pf_element_limits l ON l.run_id = se.run_id AND l.element_id = se.element_id "
+                              "LEFT JOIN element_limits l ON l.run_id = se.run_id AND l.element_id = se.element_id "
                               "AND l.metric_id = se.metric_id WHERE se.run_id = ? AND se.metric_id = 'loading' "
                               "GROUP BY v.t ORDER BY v.t", (p["run"],)).fetchall()
         if name == "n1_column_max":
             # SQLite returns the contingency of the row that holds the maximum (bare column with MAX).
-            return db.execute("SELECT column_id, MAX(value), contingency_id FROM gl_values WHERE result_id = ? "
+            return db.execute("SELECT column_id, MAX(value), contingency_id FROM result_values WHERE result_id = ? "
                               "AND value IS NOT NULL GROUP BY column_id ORDER BY column_id", (p["result"],)).fetchall()
         raise ValueError(name)
 

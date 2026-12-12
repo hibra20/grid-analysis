@@ -11,8 +11,9 @@ from pathlib import Path
 from app.analysis import schema
 from app.analysis.series import insert_values
 from app.simulation import values
-from app.simulation.gridlens_store import N1_PAIRS_TABLE, TABLES as GRIDLENS_TABLES, ASSET_TABLES
+from app.simulation.gridlens_store import N1_PAIRS_TABLE, TABLES as GRIDLENS_TABLES, ASSET_TABLES, ELEMENT_TERMINALS_TABLE
 from app.simulation.redispatch import REFERENCE_TABLE, TABLES as REDISPATCH_TABLES
+from app.simulation.names import rename_tables
 from app.core import textfilter
 
 
@@ -59,78 +60,78 @@ def outage_key(outage_ids):
 
 # Tables of the PowerFactory bridge, next to the analysis tables of app/analysis/migrations.
 PF_TABLES = """
-    CREATE TABLE IF NOT EXISTS pf_catalog (
+    CREATE TABLE IF NOT EXISTS study_catalog (
         id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL, updated_at TEXT NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS pf_jobs (
+    CREATE TABLE IF NOT EXISTS calculation_jobs (
         id TEXT PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL,
         status TEXT NOT NULL, created_at TEXT NOT NULL, started_at TEXT,
         finished_at TEXT, message TEXT NOT NULL DEFAULT ''
     );
-    -- analysis_id: the gl_assessments row the scenario belongs to; NULL for scenarios saved without one.
-    CREATE TABLE IF NOT EXISTS pf_scenarios (
-        id TEXT PRIMARY KEY REFERENCES pf_jobs(id), name TEXT NOT NULL,
+    -- analysis_id: the assessments row the scenario belongs to; NULL for scenarios saved without one.
+    CREATE TABLE IF NOT EXISTS scenarios (
+        id TEXT PRIMARY KEY REFERENCES calculation_jobs(id), name TEXT NOT NULL,
         project TEXT NOT NULL, study_case TEXT NOT NULL,
         outages TEXT NOT NULL, created_at TEXT NOT NULL, analysis_id TEXT
     );
-    CREATE TABLE IF NOT EXISTS pf_scenario_runs (
-        scenario_id TEXT NOT NULL REFERENCES pf_scenarios(id),
+    CREATE TABLE IF NOT EXISTS scenario_runs (
+        scenario_id TEXT NOT NULL REFERENCES scenarios(id),
         run_id TEXT NOT NULL REFERENCES analysis_runs(id), kind TEXT NOT NULL,
         PRIMARY KEY(scenario_id, run_id)
     );
-    CREATE TABLE IF NOT EXISTS pf_scenario_provenance (
-        scenario_id TEXT PRIMARY KEY REFERENCES pf_scenarios(id),
+    CREATE TABLE IF NOT EXISTS scenario_provenance (
+        scenario_id TEXT PRIMARY KEY REFERENCES scenarios(id),
         payload TEXT NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS pf_element_limits (
+    CREATE TABLE IF NOT EXISTS element_limits (
         run_id TEXT NOT NULL, element_id TEXT NOT NULL, metric_id TEXT NOT NULL,
         lower REAL, upper REAL, PRIMARY KEY(run_id,element_id,metric_id),
         FOREIGN KEY(run_id,element_id) REFERENCES analysis_elements(run_id,id)
     );
     -- Per QDS run and time: highest branch loading and how many branches exceed their limit, lowest and highest
-    -- node voltage and how many nodes leave their band (limits of pf_element_limits). Written by the bridge
+    -- node voltage and how many nodes leave their band (limits of element_limits). Written by the bridge
     -- while it imports the run, so the time-point view never scans every series.
-    CREATE TABLE IF NOT EXISTS pf_run_times (
+    CREATE TABLE IF NOT EXISTS run_times (
         run_id TEXT NOT NULL REFERENCES analysis_runs(id), t INTEGER NOT NULL,
         loading_max REAL, loading_over INTEGER NOT NULL, voltage_min REAL, voltage_max REAL,
         voltage_outside INTEGER NOT NULL, PRIMARY KEY(run_id, t)
     ) WITHOUT ROWID;
     -- Per QDS run, area and time: summed active power of the loads, generators and external grids of the area
     -- (NULL: the area has no such element recorded) and how many of its series had no valid value at that time.
-    CREATE TABLE IF NOT EXISTS pf_area_times (
+    CREATE TABLE IF NOT EXISTS area_times (
         run_id TEXT NOT NULL REFERENCES analysis_runs(id), area TEXT NOT NULL, t INTEGER NOT NULL,
         load REAL, generation REAL, external REAL, missing INTEGER NOT NULL,
         PRIMARY KEY(run_id, area, t)
     ) WITHOUT ROWID;
     -- Per QDS run, pair of areas (from_area < to_area) and time: summed active power of the branches between them,
     -- positive from from_area to to_area.
-    CREATE TABLE IF NOT EXISTS pf_area_flows (
+    CREATE TABLE IF NOT EXISTS area_flows (
         run_id TEXT NOT NULL REFERENCES analysis_runs(id), from_area TEXT NOT NULL, to_area TEXT NOT NULL,
         t INTEGER NOT NULL, p REAL NOT NULL, PRIMARY KEY(run_id, from_area, to_area, t)
     ) WITHOUT ROWID;
-    CREATE TABLE IF NOT EXISTS pf_lodf (
+    CREATE TABLE IF NOT EXISTS lodf (
         outage_key TEXT NOT NULL, element_id TEXT NOT NULL,
         lodf REAL NOT NULL, p_pre REAL, p_post REAL, computed_at TEXT NOT NULL,
         PRIMARY KEY(outage_key, element_id)
     );
     -- Where the PowerFactory script is, so the dashboard can say so while no scenario is saved yet.
-    CREATE TABLE IF NOT EXISTS pf_progress (
+    CREATE TABLE IF NOT EXISTS calculation_progress (
         id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL, step TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '',
         current INTEGER, total INTEGER, started_at TEXT NOT NULL, updated_at TEXT NOT NULL
     );
     -- Why a run is not simply "completed": status 'not_converged' or 'incomplete' with the explanation.
-    CREATE TABLE IF NOT EXISTS pf_run_notes (
+    CREATE TABLE IF NOT EXISTS run_notes (
         run_id TEXT PRIMARY KEY REFERENCES analysis_runs(id), status TEXT NOT NULL, note TEXT NOT NULL
     );
     -- The dashboard's summary of a scenario (reduced values per element), prepared by the script right after
     -- saving it, so the dashboard does not have to read millions of values on first view. Valid for the
-    -- loading limits and the LODF of its outages (lodf_stamp = their pf_lodf.computed_at) it was made with.
-    CREATE TABLE IF NOT EXISTS pf_scenario_cells (
-        scenario_id TEXT PRIMARY KEY REFERENCES pf_scenarios(id), limits TEXT NOT NULL, lodf_stamp TEXT,
+    -- loading limits and the LODF of its outages (lodf_stamp = their lodf.computed_at) it was made with.
+    CREATE TABLE IF NOT EXISTS scenario_cells (
+        scenario_id TEXT PRIMARY KEY REFERENCES scenarios(id), limits TEXT NOT NULL, lodf_stamp TEXT,
         payload TEXT NOT NULL
     );
     -- Outages whose LODF is not defined (AC load flow without solution, equipment cut off), with the reason.
-    CREATE TABLE IF NOT EXISTS pf_lodf_undefined (
+    CREATE TABLE IF NOT EXISTS lodf_undefined (
         outage_key TEXT PRIMARY KEY, reason TEXT NOT NULL, computed_at TEXT NOT NULL
     );
 """
@@ -150,9 +151,9 @@ VIEWS = """
     CREATE VIEW v_scenarios AS
     SELECT s.id AS scenario_id, s.name AS scenario, s.analysis_id, s.project, s.study_case, s.created_at,
            s.outages AS outage_ids,
-           (SELECT r.run_id FROM pf_scenario_runs r WHERE r.scenario_id = s.id AND r.kind = 'REF') AS ref_run_id,
-           (SELECT r.run_id FROM pf_scenario_runs r WHERE r.scenario_id = s.id AND r.kind = 'OUTAGE') AS outage_run_id
-    FROM pf_scenarios s;
+           (SELECT r.run_id FROM scenario_runs r WHERE r.scenario_id = s.id AND r.kind = 'REF') AS ref_run_id,
+           (SELECT r.run_id FROM scenario_runs r WHERE r.scenario_id = s.id AND r.kind = 'OUTAGE') AS outage_run_id
+    FROM scenarios s;
 
     DROP VIEW IF EXISTS v_elements;
     CREATE VIEW v_elements AS
@@ -173,17 +174,17 @@ VIEWS = """
     -- Every calculated run with its state; a run without scenario is a REF saved before its scenarios.
     DROP VIEW IF EXISTS v_runs;
     CREATE VIEW v_runs AS
-    SELECT a.id AS run_id, a.name AS run, COALESCE((SELECT MIN(r.kind) FROM pf_scenario_runs r WHERE r.run_id = a.id), 'REF') AS case_kind,
+    SELECT a.id AS run_id, a.name AS run, COALESCE((SELECT MIN(r.kind) FROM scenario_runs r WHERE r.run_id = a.id), 'REF') AS case_kind,
            COALESCE(n.status, a.status) AS status, COALESCE(n.note, '') AS note,
-           (SELECT COUNT(*) FROM pf_scenario_runs r WHERE r.run_id = a.id) AS scenarios
-    FROM analysis_runs a LEFT JOIN pf_run_notes n ON n.run_id = a.id;
+           (SELECT COUNT(*) FROM scenario_runs r WHERE r.run_id = a.id) AS scenarios
+    FROM analysis_runs a LEFT JOIN run_notes n ON n.run_id = a.id;
 
     DROP VIEW IF EXISTS v_run_storage;
     CREATE VIEW v_run_storage AS
     SELECT r.id AS run_id, COALESCE(f.format, 'sqlite') AS storage_format,
            f.path AS relative_path, f.rows AS parquet_rows, f.bytes, f.sha256,
            CASE WHEN f.run_id IS NULL THEN 'analysis_values' ELSE '<database>.values/' || f.path END AS location
-    FROM analysis_runs r LEFT JOIN pf_run_values f ON f.run_id=r.id;
+    FROM analysis_runs r LEFT JOIN run_values f ON f.run_id=r.id;
 
     -- SQLite-only: use values.iter_samples or scripts/read_values.py for a complete cross-format export.
     DROP VIEW IF EXISTS v_samples;
@@ -192,8 +193,8 @@ VIEWS = """
            e.id AS element_id, e.name AS element, e.className AS element_class, e.type AS element_type,
            {grid} AS grid, m.id AS metric, m.unit,
            datetime(v.t, 'unixepoch') AS timestamp_utc, v.t AS epoch, v.value
-    FROM pf_scenarios sc
-    JOIN pf_scenario_runs r ON r.scenario_id = sc.id
+    FROM scenarios sc
+    JOIN scenario_runs r ON r.scenario_id = sc.id
     JOIN analysis_series se ON se.run_id = r.run_id
     JOIN analysis_values v ON v.series_id = se.id
     JOIN analysis_metrics m ON m.run_id = se.run_id AND m.id = se.metric_id
@@ -207,23 +208,23 @@ VIEWS = """
     JOIN analysis_values v ON v.series_id = se.id
     JOIN analysis_metrics m ON m.run_id = se.run_id AND m.id = se.metric_id
     JOIN analysis_elements e ON e.run_id = se.run_id AND e.id = se.element_id
-    WHERE NOT EXISTS (SELECT 1 FROM pf_scenario_runs r WHERE r.run_id = se.run_id);
+    WHERE NOT EXISTS (SELECT 1 FROM scenario_runs r WHERE r.run_id = se.run_id);
 
     DROP VIEW IF EXISTS v_lodf;
     CREATE VIEW v_lodf AS
     SELECT sc.id AS scenario_id, sc.name AS scenario, l.outage_key, e.id AS element_id, e.name AS element,
            e.className AS element_class, {grid} AS grid, l.lodf, l.p_pre, l.p_post, l.computed_at
-    FROM pf_scenarios sc
-    JOIN pf_scenario_runs r ON r.scenario_id = sc.id AND r.kind = 'OUTAGE'
-    JOIN pf_lodf l ON l.outage_key = (
+    FROM scenarios sc
+    JOIN scenario_runs r ON r.scenario_id = sc.id AND r.kind = 'OUTAGE'
+    JOIN lodf l ON l.outage_key = (
         SELECT group_concat(value, ',') FROM (SELECT value FROM json_each(sc.outages) ORDER BY value))
     JOIN analysis_elements e ON e.run_id = r.run_id AND e.id = l.element_id;
 
     DROP VIEW IF EXISTS v_lodf_undefined;
     CREATE VIEW v_lodf_undefined AS
     SELECT sc.id AS scenario_id, sc.name AS scenario, u.outage_key, u.reason, u.computed_at
-    FROM pf_scenarios sc
-    JOIN pf_lodf_undefined u ON u.outage_key = (
+    FROM scenarios sc
+    JOIN lodf_undefined u ON u.outage_key = (
         SELECT group_concat(value, ',') FROM (SELECT value FROM json_each(sc.outages) ORDER BY value));
 
     DROP VIEW IF EXISTS v_planned_outages;
@@ -233,11 +234,11 @@ VIEWS = """
            datetime(json_extract(o.value, '$.start'), 'unixepoch') AS start_utc,
            datetime(json_extract(o.value, '$.end'), 'unixepoch') AS end_utc,
            json_extract(o.value, '$.in_period') AS in_simulated_period, json_extract(o.value, '$.path') AS path
-    FROM pf_catalog c, json_each(c.payload, '$.outages') o;
+    FROM study_catalog c, json_each(c.payload, '$.outages') o;
 """.format(grid=GRID_SQL)
 
 # PRAGMA user_version after an explicit schema write. Readers adapt older layouts on their own connection.
-LAYOUT_VERSION = 24
+LAYOUT_VERSION = 26
 
 MAP_LINKS = """
     CREATE TABLE IF NOT EXISTS map_element_links (
@@ -247,47 +248,47 @@ MAP_LINKS = """
 """
 
 HOUR_INDEXES = """
-    CREATE INDEX IF NOT EXISTS gl_plants_by_name ON gl_elements(assessment_id, name)
+    CREATE INDEX IF NOT EXISTS plants_by_name ON elements(assessment_id, name)
         WHERE class_name IN ('ElmSym','ElmGenstat','ElmPvsys');
-    CREATE INDEX IF NOT EXISTS rd_hours_by_time ON rd_hours(import_id, start_t);
+    CREATE INDEX IF NOT EXISTS redispatch_hours_by_time ON redispatch_hours(import_id, start_t);
 """
 
 # Columns added to tables of earlier layouts: (table, column, declaration). New files get them from the CREATE.
 ADDED_COLUMNS = (
-    ("pf_scenarios", "analysis_id", "TEXT"),
-    ("gl_assessments", "status", "TEXT NOT NULL DEFAULT 'unknown'"),
-    ("gl_assessments", "source_system", "TEXT NOT NULL DEFAULT 'PowerFactory'"),
-    ("gl_assessments", "calculation_types", "TEXT NOT NULL DEFAULT '[]'"),
-    ("gl_assessments", "project_path", "TEXT NOT NULL DEFAULT ''"),
-    ("gl_assessments", "study_case_path", "TEXT NOT NULL DEFAULT ''"),
-    ("gl_assessments", "created_by", "TEXT NOT NULL DEFAULT ''"),
-    ("gl_assessments", "period_start", "INTEGER"),
-    ("gl_assessments", "period_end", "INTEGER"),
-    ("gl_assessments", "result_schema_version", "INTEGER NOT NULL DEFAULT 1"),
+    ("scenarios", "analysis_id", "TEXT"),
+    ("assessments", "status", "TEXT NOT NULL DEFAULT 'unknown'"),
+    ("assessments", "source_system", "TEXT NOT NULL DEFAULT 'PowerFactory'"),
+    ("assessments", "calculation_types", "TEXT NOT NULL DEFAULT '[]'"),
+    ("assessments", "project_path", "TEXT NOT NULL DEFAULT ''"),
+    ("assessments", "study_case_path", "TEXT NOT NULL DEFAULT ''"),
+    ("assessments", "created_by", "TEXT NOT NULL DEFAULT ''"),
+    ("assessments", "period_start", "INTEGER"),
+    ("assessments", "period_end", "INTEGER"),
+    ("assessments", "result_schema_version", "INTEGER NOT NULL DEFAULT 1"),
 )
 # What an earlier layout can tell about its imports: the analysis of each scenario and the facts of each analysis,
 # taken from the provenance every imported scenario carries. Runs once, when a file is brought to this layout.
 BACKFILL = """
-    UPDATE pf_scenarios SET analysis_id = (
-        SELECT json_extract(p.payload, '$.assessment_id') FROM pf_scenario_provenance p WHERE p.scenario_id = pf_scenarios.id
+    UPDATE scenarios SET analysis_id = (
+        SELECT json_extract(p.payload, '$.assessment_id') FROM scenario_provenance p WHERE p.scenario_id = scenarios.id
     ) WHERE analysis_id IS NULL;
-    UPDATE gl_assessments SET
-        calculation_types = (SELECT json_group_array(kind) FROM (SELECT DISTINCT kind FROM gl_results r
-                             WHERE r.assessment_id = gl_assessments.id ORDER BY kind)),
-        project_path = COALESCE((SELECT json_extract(p.payload, '$.project_path') FROM pf_scenarios s
-                                 JOIN pf_scenario_provenance p ON p.scenario_id = s.id
-                                 WHERE s.analysis_id = gl_assessments.id LIMIT 1), project_path),
-        study_case_path = COALESCE((SELECT json_extract(p.payload, '$.study_case_path') FROM pf_scenarios s
-                                    JOIN pf_scenario_provenance p ON p.scenario_id = s.id
-                                    WHERE s.analysis_id = gl_assessments.id LIMIT 1), study_case_path),
-        period_start = (SELECT json_extract(p.payload, '$.run_period[0]') FROM pf_scenarios s
-                        JOIN pf_scenario_provenance p ON p.scenario_id = s.id WHERE s.analysis_id = gl_assessments.id LIMIT 1),
-        period_end = (SELECT json_extract(p.payload, '$.run_period[1]') FROM pf_scenarios s
-                      JOIN pf_scenario_provenance p ON p.scenario_id = s.id WHERE s.analysis_id = gl_assessments.id LIMIT 1),
-        status = CASE WHEN EXISTS (SELECT 1 FROM gl_cases c WHERE c.assessment_id = gl_assessments.id
+    UPDATE assessments SET
+        calculation_types = (SELECT json_group_array(kind) FROM (SELECT DISTINCT kind FROM assessment_results r
+                             WHERE r.assessment_id = assessments.id ORDER BY kind)),
+        project_path = COALESCE((SELECT json_extract(p.payload, '$.project_path') FROM scenarios s
+                                 JOIN scenario_provenance p ON p.scenario_id = s.id
+                                 WHERE s.analysis_id = assessments.id LIMIT 1), project_path),
+        study_case_path = COALESCE((SELECT json_extract(p.payload, '$.study_case_path') FROM scenarios s
+                                    JOIN scenario_provenance p ON p.scenario_id = s.id
+                                    WHERE s.analysis_id = assessments.id LIMIT 1), study_case_path),
+        period_start = (SELECT json_extract(p.payload, '$.run_period[0]') FROM scenarios s
+                        JOIN scenario_provenance p ON p.scenario_id = s.id WHERE s.analysis_id = assessments.id LIMIT 1),
+        period_end = (SELECT json_extract(p.payload, '$.run_period[1]') FROM scenarios s
+                      JOIN scenario_provenance p ON p.scenario_id = s.id WHERE s.analysis_id = assessments.id LIMIT 1),
+        status = CASE WHEN EXISTS (SELECT 1 FROM cases c WHERE c.assessment_id = assessments.id
                                    AND c.status = 'IMPORT FAILED') THEN 'failed' ELSE 'complete' END
     WHERE status = 'unknown';
-    CREATE INDEX IF NOT EXISTS pf_scenarios_analysis ON pf_scenarios(analysis_id, created_at);
+    CREATE INDEX IF NOT EXISTS scenarios_analysis ON scenarios(analysis_id, created_at);
     -- Elements by name within a run: the equipment list in name order and the switched-off equipment of a scenario.
     CREATE INDEX IF NOT EXISTS analysis_elements_name ON analysis_elements(run_id, name);
 """
@@ -301,6 +302,7 @@ def prepare_write(db):
 
 def _set_up_connection(db):
     """Create what is missing and bring an earlier layout up to date; runs once per database file."""
+    rename_tables(db)  # before any CREATE, which would otherwise add an empty table beside the earlier one
     if schema.needs_setup(db, 18):
         db.execute("PRAGMA journal_mode=WAL")
         schema.apply(db)
@@ -311,7 +313,7 @@ def _set_up_connection(db):
         db.executescript(BACKFILL + VIEWS)
     if schema.needs_setup(db, 19):
         db.executescript(HOUR_INDEXES)
-    db.executescript(MAP_LINKS + REFERENCE_TABLE + N1_PAIRS_TABLE + ASSET_TABLES)
+    db.executescript(MAP_LINKS + REFERENCE_TABLE + N1_PAIRS_TABLE + ASSET_TABLES + ELEMENT_TERMINALS_TABLE)
     schema.mark_set_up(db, LAYOUT_VERSION)
 class ScenarioStore:
     def __init__(self, path, *, migrate=False):
@@ -346,7 +348,7 @@ class ScenarioStore:
         self.db.close()
 
     def catalog(self):
-        row = self.db.execute("SELECT * FROM pf_catalog WHERE id=1").fetchone()
+        row = self.db.execute("SELECT * FROM study_catalog WHERE id=1").fetchone()
         return (
             None
             if row is None
@@ -357,7 +359,7 @@ class ScenarioStore:
         self.ensure_current_layout()
         with self.db:
             self.db.execute(
-                "INSERT INTO pf_catalog VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at",
+                "INSERT INTO study_catalog VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at",
                 (json.dumps(catalog), now()),
             )
 
@@ -370,17 +372,17 @@ class ScenarioStore:
         self.ensure_current_layout()
         stamp = now()
         with self.db:
-            row = self.db.execute("SELECT started_at FROM pf_progress WHERE id=1").fetchone()
+            row = self.db.execute("SELECT started_at FROM calculation_progress WHERE id=1").fetchone()
             started = stamp if restart or row is None else row["started_at"]
             self.db.execute(
-                "INSERT INTO pf_progress VALUES(1,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                "INSERT INTO calculation_progress VALUES(1,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                 "state=excluded.state, step=excluded.step, detail=excluded.detail, current=excluded.current, "
                 "total=excluded.total, started_at=excluded.started_at, updated_at=excluded.updated_at",
                 (state, step, detail, current, total, started, stamp),
             )
 
     def progress(self):
-        row = self.db.execute("SELECT * FROM pf_progress WHERE id=1").fetchone()
+        row = self.db.execute("SELECT * FROM calculation_progress WHERE id=1").fetchone()
         return None if row is None else {k: row[k] for k in row.keys() if k != "id"}
 
     def save_lodf(self, rows, undefined=None):
@@ -397,14 +399,14 @@ class ScenarioStore:
         stamp = now()
         with self.db:
             for key in {row[0] for row in rows} | set(undefined):
-                self.db.execute("DELETE FROM pf_lodf WHERE outage_key=?", (key,))
-                self.db.execute("DELETE FROM pf_lodf_undefined WHERE outage_key=?", (key,))
+                self.db.execute("DELETE FROM lodf WHERE outage_key=?", (key,))
+                self.db.execute("DELETE FROM lodf_undefined WHERE outage_key=?", (key,))
             self.db.executemany(
-                "INSERT INTO pf_lodf_undefined VALUES(?,?,?)",
+                "INSERT INTO lodf_undefined VALUES(?,?,?)",
                 [(key, reason, stamp) for key, reason in undefined.items()],
             )
             self.db.executemany(
-                "INSERT INTO pf_lodf VALUES(?,?,?,?,?,?)",
+                "INSERT INTO lodf VALUES(?,?,?,?,?,?)",
                 [(*row, stamp) for row in rows],
             )
 
@@ -414,11 +416,11 @@ class ScenarioStore:
         self.db.execute("BEGIN IMMEDIATE")
         try:
             if self.db.execute(
-                "SELECT 1 FROM pf_jobs WHERE status IN ('queued','running')"
+                "SELECT 1 FROM calculation_jobs WHERE status IN ('queued','running')"
             ).fetchone():
                 raise ValueError("A PowerFactory job is already open.")
             self.db.execute(
-                "INSERT INTO pf_jobs(id,kind,payload,status,created_at) VALUES(?,?,?,'queued',?)",
+                "INSERT INTO calculation_jobs(id,kind,payload,status,created_at) VALUES(?,?,?,'queued',?)",
                 (job_id, kind, json.dumps(payload), now()),
             )
             self.db.commit()
@@ -433,17 +435,17 @@ class ScenarioStore:
         try:
             # A worker interrupted during native calculation must never rerun a job implicitly.
             if self.db.execute(
-                "SELECT 1 FROM pf_jobs WHERE status='running'"
+                "SELECT 1 FROM calculation_jobs WHERE status='running'"
             ).fetchone():
                 raise RuntimeError(
                     "A PowerFactory job is already running. An interrupted job requires explicit recovery."
                 )
             row = self.db.execute(
-                "SELECT * FROM pf_jobs WHERE status='queued' ORDER BY created_at LIMIT 1"
+                "SELECT * FROM calculation_jobs WHERE status='queued' ORDER BY created_at LIMIT 1"
             ).fetchone()
             if row:
                 self.db.execute(
-                    "UPDATE pf_jobs SET status='running',started_at=? WHERE id=?",
+                    "UPDATE calculation_jobs SET status='running',started_at=? WHERE id=?",
                     (now(), row["id"]),
                 )
             self.db.commit()
@@ -456,7 +458,7 @@ class ScenarioStore:
         self.ensure_current_layout()
         with self.db:
             self.db.execute(
-                "UPDATE pf_jobs SET status=?,finished_at=?,message=? WHERE id=?",
+                "UPDATE calculation_jobs SET status=?,finished_at=?,message=? WHERE id=?",
                 ("failed" if failed else "completed", now(), message, job_id),
             )
 
@@ -472,7 +474,7 @@ class ScenarioStore:
              run.get("source", "PowerFactory"), status),
         )
         if status != "completed":
-            self.db.execute("INSERT INTO pf_run_notes VALUES(?,?,?)", (run_id, status, run.get("note") or ""))
+            self.db.execute("INSERT INTO run_notes VALUES(?,?,?)", (run_id, status, run.get("note") or ""))
         self.db.executemany(
             "INSERT INTO analysis_elements VALUES(?,?,?,?,?,?)", [(run_id, *element) for element in run["elements"]]
         )
@@ -481,7 +483,7 @@ class ScenarioStore:
         )
         insert_values(self.db, run_id, run["samples"])
         self.db.executemany(
-            "INSERT INTO pf_element_limits VALUES(?,?,?,?,?)", [(run_id, *limit) for limit in run.get("limits", [])]
+            "INSERT INTO element_limits VALUES(?,?,?,?,?)", [(run_id, *limit) for limit in run.get("limits", [])]
         )
 
     def save_reference(self, catalog, run):
@@ -498,17 +500,17 @@ class ScenarioStore:
     def discard_unlinked_runs(self):
         """Delete every run that no scenario links to; returns how many (inside the caller's transaction or its own)."""
         ids = [r[0] for r in self.db.execute(
-            "SELECT id FROM analysis_runs WHERE id NOT IN (SELECT run_id FROM pf_scenario_runs) "
-            "AND id NOT IN (SELECT analysis_run_id FROM gl_results WHERE analysis_run_id IS NOT NULL)")]
+            "SELECT id FROM analysis_runs WHERE id NOT IN (SELECT run_id FROM scenario_runs) "
+            "AND id NOT IN (SELECT analysis_run_id FROM assessment_results WHERE analysis_run_id IS NOT NULL)")]
         for run_id in ids:
             self.db.execute("DELETE FROM analysis_values WHERE series_id IN (SELECT id FROM analysis_series WHERE run_id=?)", (run_id,))
-            stored = self.db.execute("SELECT path FROM pf_run_values WHERE run_id=?", (run_id,)).fetchone()
+            stored = self.db.execute("SELECT path FROM run_values WHERE run_id=?", (run_id,)).fetchone()
             if stored:
                 # No scenario links to the run any more; its file goes with it (also if this transaction rolls back,
                 # the run stays unlinked and is discarded next time).
                 values.remove(self.path, stored[0])
-            for table in ("analysis_series", "pf_element_limits", "analysis_metrics", "analysis_elements", "pf_run_notes",
-                          "pf_run_times", "pf_area_times", "pf_area_flows", "pf_run_values"):
+            for table in ("analysis_series", "element_limits", "analysis_metrics", "analysis_elements", "run_notes",
+                          "run_times", "area_times", "area_flows", "run_values"):
                 self.db.execute("DELETE FROM " + table + " WHERE run_id=?", (run_id,))
             self.db.execute("DELETE FROM analysis_runs WHERE id=?", (run_id,))
         return len(ids)
@@ -523,7 +525,7 @@ class ScenarioStore:
         self.ensure_current_layout()
         with self.db:
             self.db.execute(
-                "INSERT INTO pf_scenarios(id,name,project,study_case,outages,created_at,analysis_id) VALUES(?,?,?,?,?,?,?)",
+                "INSERT INTO scenarios(id,name,project,study_case,outages,created_at,analysis_id) VALUES(?,?,?,?,?,?,?)",
                 (
                     job["id"],
                     job["payload"]["name"],
@@ -535,7 +537,7 @@ class ScenarioStore:
                 ),
             )
             self.db.execute(
-                "INSERT INTO pf_scenario_provenance VALUES(?,?)",
+                "INSERT INTO scenario_provenance VALUES(?,?)",
                 (job["id"], json.dumps({k: v for k, v in catalog.items() if k not in ("outages", "updated_at")})),
             )
             for run in runs:
@@ -543,11 +545,11 @@ class ScenarioStore:
                 if not (run.get("shared") and self._run_exists(run_id)):
                     self._write_run(run_id, run, catalog, job["payload"]["name"] + " · " + run["kind"])
                 self.db.execute(
-                    "INSERT INTO pf_scenario_runs VALUES(?,?,?)",
+                    "INSERT INTO scenario_runs VALUES(?,?,?)",
                     (job["id"], run_id, run["kind"]),
                 )
             self.db.execute(
-                "UPDATE pf_jobs SET status='completed',finished_at=?,message=? WHERE id=?",
+                "UPDATE calculation_jobs SET status='completed',finished_at=?,message=? WHERE id=?",
                 (now(), "Scenario and reference results saved.", job["id"]),
             )
 
@@ -555,13 +557,13 @@ class ScenarioStore:
         jobs = [
             dict(row)
             for row in self.db.execute(
-                "SELECT id,kind,status,created_at,started_at,finished_at,message,json_extract(payload,'$.name') AS name FROM pf_jobs ORDER BY created_at DESC LIMIT 20"
+                "SELECT id,kind,status,created_at,started_at,finished_at,message,json_extract(payload,'$.name') AS name FROM calculation_jobs ORDER BY created_at DESC LIMIT 20"
             )
         ]
         scenarios = []
         for row in self.db.execute(
-            "SELECT s.*, p.payload AS provenance_json FROM pf_scenarios s "
-            "LEFT JOIN pf_scenario_provenance p ON p.scenario_id=s.id ORDER BY s.created_at DESC"
+            "SELECT s.*, p.payload AS provenance_json FROM scenarios s "
+            "LEFT JOIN scenario_provenance p ON p.scenario_id=s.id ORDER BY s.created_at DESC"
         ):
             scenario = dict(row)
             provenance = scenario.pop("provenance_json")
@@ -573,8 +575,8 @@ class ScenarioStore:
                 dict(r)
                 for r in self.db.execute(
                     "SELECT r.run_id,r.kind,a.source,COALESCE(n.status,a.status) AS status,COALESCE(n.note,'') AS note "
-                    "FROM pf_scenario_runs r JOIN analysis_runs a ON a.id=r.run_id "
-                    "LEFT JOIN pf_run_notes n ON n.run_id=r.run_id WHERE r.scenario_id=?",
+                    "FROM scenario_runs r JOIN analysis_runs a ON a.id=r.run_id "
+                    "LEFT JOIN run_notes n ON n.run_id=r.run_id WHERE r.scenario_id=?",
                     (row["id"],),
                 )
             ]

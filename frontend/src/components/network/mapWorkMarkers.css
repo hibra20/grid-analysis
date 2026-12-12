@@ -1,4 +1,4 @@
-/* The map sheet is white in the light theme, so the markers use fixed colours there; the dark variants are at the end of the file. */
+/* The map sheet is white in both themes, so the markers and the legend use fixed colours. */
 .map-work-marker { color:#a85a00; }
 /* The bubble lives in a <symbol>: inside its <use> instance only inherited values reach it, hence the fill variable. */
 .map-work-marker__background { fill:var(--map-marker-fill,#fff); stroke:currentColor; stroke-width:1.5px; }
@@ -12,11 +12,3 @@
 .ab-map__legend svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .ab-map__legend-mark--overload { color:#c62828; }
 .ab-map__legend-mark--work { color:#8f5a14; }
-
-/* Dark sheet: the bubbles take the sheet colour, lighter outlines (>= 3:1 on #0c1518) and a light count with a dark halo. */
-[data-grid-theme="dark"] .map-work-marker { color:#e3a94b; --map-marker-fill:var(--grid-subpanel); }
-[data-grid-theme="dark"] .map-work-marker__count { fill:var(--grid-text); stroke:var(--grid-subpanel); }
-[data-grid-theme="dark"] .map-work-marker--overload { color:#ff7b72; }
-[data-grid-theme="dark"] .ab-map__legend { background:rgba(12,21,24,.9); border-color:var(--grid-border); color:var(--grid-text); }
-[data-grid-theme="dark"] .ab-map__legend-mark--overload { color:#ff7b72; }
-[data-grid-theme="dark"] .ab-map__legend-mark--work { color:#e3a94b; }

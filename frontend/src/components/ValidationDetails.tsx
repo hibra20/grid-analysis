@@ -11,10 +11,11 @@ const text = (value: unknown) => typeof value === 'string' ? value : JSON.string
 
 export default function ValidationDetails({ report, title = 'Datenqualität · Validierung' }: { report: ValidationReport; title?: string }) {
   const invalid = report.status === 'invalid';
-  const problem = databaseProblemFromReport(report);  // another schema version: say so first, the findings follow
+  // Another schema version: the raw findings would only repeat it in technical terms, so the short notice replaces them.
+  const problem = databaseProblemFromReport(report);
+  if (problem) return <div className="py-3 pr-5"><DatabaseProblemNotice problem={problem} /></div>;
   return <SectionCard title={title} collapsible={false} summary={`${report.errors} Fehler · ${report.warnings} Warnungen`}
     actions={<button type="button" className="ab-chip" onClick={() => downloadText(`validierung-${fileSafe(report.file)}.json`, JSON.stringify(report, null, 2), 'application/json;charset=utf-8')}>Bericht exportieren (JSON)</button>}>
-    {problem && <DatabaseProblemNotice problem={problem} />}
     <p className="ab-sub break-words">Datei: {report.source} · Analyse: {report.analysis ?? 'nicht angegeben'}</p>
     <p className="ab-progress" role={invalid ? 'alert' : 'status'} data-tone={invalid ? 'failed' : undefined}>
       {invalid ? 'Diese Analyse kann wegen kritischer Datenfehler nicht geladen werden.' : report.warnings

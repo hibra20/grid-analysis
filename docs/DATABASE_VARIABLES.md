@@ -29,13 +29,13 @@ Beziehungen als Graph und eine Suche. Beschreibungen in der HTML-Datei ändern u
 
 ## Stammdaten der Betriebsmittel und Netzgebiete
 
-### `gl_elements`
+### `elements`
 
 Eine Zeile ist ein Betriebsmittel einer Analyse. Stammdaten: Name, Klasse, Pfad in PowerFactory, Netzgebiet, Nennspannung. Die CGMES-mRID ist die CIM-RDF-ID des Objekts, falls vorhanden.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `assessment_id` | text | Primärschlüssel | Analyse, zu der die Zeile gehört (gl_assessments.id). |
+| `assessment_id` | text | Primärschlüssel | Analyse, zu der die Zeile gehört (assessments.id). |
 | `element_id` | text | Primärschlüssel | Interner Schlüssel des Betriebsmittels: SHA-256 aus Projektpfad und Objektpfad. In allen Läufen desselben Projekts gleich; Umbenennen oder Verschieben in PowerFactory ergibt einen neuen Schlüssel. |
 | `name` | text |  | Name des Objekts in PowerFactory (nicht eindeutig). |
 | `class_name` | text |  | PowerFactory-Klasse: ElmLne Leitung, ElmTr2/ElmTr3 Transformator, ElmTerm Sammelschiene/Knoten, ElmLod Last, ElmSym Synchrongenerator, ElmXnet externes Netz. |
@@ -44,7 +44,7 @@ Eine Zeile ist ein Betriebsmittel einer Analyse. Stammdaten: Name, Klasse, Pfad 
 | `nominal_kv` | real |  | Nennspannung in kV; Grundlage des Spannungsebenen-Filters. Leer, wenn PowerFactory keine liefert. |
 | `mrid` | text |  | CGMES-mRID: die CIM-RDF-ID des PowerFactory-Objekts (cimRdfId). Leer, wenn das Objekt keine oder mehrere verschiedene hat; nie aus Namen oder Pfad abgeleitet. |
 
-### `gl_assets`
+### `assets`
 
 Eine Zeile ist ein Betriebsmittel unabhängig von einer Analyse. Die dauerhafte Identität: dasselbe Betriebsmittel behält diese Kennung über alle Analysen, auch wenn es in PowerFactory umbenannt wird (mit mRID).
 
@@ -55,15 +55,15 @@ Eine Zeile ist ein Betriebsmittel unabhängig von einer Analyse. Die dauerhafte 
 | `first_assessment_id` | text |  | Analyse, in der das Betriebsmittel zuerst gesehen wurde. |
 | `created_at` | text |  | Anlagezeit dieser ersten Analyse (ISO-Text, UTC). |
 
-### `gl_element_assets`
+### `element_assets`
 
 Eine Zeile ist die Zuordnung eines Betriebsmittels einer Analyse zur dauerhaften Identität. Sagt, welches Asset ein Element ist und worauf die Zuordnung beruht. Namen werden nie verwendet. Nur Analysen, die mit Layout 24 oder neuer importiert wurden, haben Zuordnungen.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `assessment_id` | text | Primärschlüssel | Analyse (gl_assessments.id). |
-| `element_id` | text | Primärschlüssel | Elementschlüssel in dieser Analyse (gl_elements.element_id). |
-| `asset_id` | text | Verweis | Dauerhaftes Betriebsmittel (gl_assets.id); je Analyse höchstens einmal. |
+| `assessment_id` | text | Primärschlüssel | Analyse (assessments.id). |
+| `element_id` | text | Primärschlüssel | Elementschlüssel in dieser Analyse (elements.element_id). |
+| `asset_id` | text | Verweis | Dauerhaftes Betriebsmittel (assets.id); je Analyse höchstens einmal. |
 | `match` | text |  | Beleg: mrid = gleiche mRID wie früher (einzige gesicherte Zuordnung); element = gleicher Projekt- und Objektpfad, nicht durch mRID bestätigt; new = erstmals gesehen; ambiguous = die mRID kommt in dieser Analyse mehrfach vor und wird nicht verwendet. |
 
 ### `map_element_links`
@@ -76,18 +76,32 @@ Eine Zeile ist eine Zuordnung zwischen Kartenobjekt und Betriebsmittel. Verbinde
 | `figma_id` | text | Primärschlüssel | id des Objekts in der Figma-SVG. |
 | `element_id` | text |  | Interner Schlüssel des Betriebsmittels: SHA-256 aus Projektpfad und Objektpfad. In allen Läufen desselben Projekts gleich; Umbenennen oder Verschieben in PowerFactory ergibt einen neuen Schlüssel. |
 
-### `gl_branch_ends`
+### `branch_ends`
 
 Eine Zeile ist ein Zweig (Leitung oder Transformator). Die Netzgebiete an seinen beiden Enden. Grundlage für die Flüsse zwischen Gebieten. Sammelschienen werden nicht gespeichert.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `assessment_id` | text | Primärschlüssel | Analyse, zu der die Zeile gehört (gl_assessments.id). |
+| `assessment_id` | text | Primärschlüssel | Analyse, zu der die Zeile gehört (assessments.id). |
 | `element_id` | text | Primärschlüssel | Interner Schlüssel des Betriebsmittels: SHA-256 aus Projektpfad und Objektpfad. In allen Läufen desselben Projekts gleich; Umbenennen oder Verschieben in PowerFactory ergibt einen neuen Schlüssel. Hier nur Leitungen und Transformatoren. |
 | `from_grid` | text |  | Netzgebiet am ersten Anschluss (bus1 bzw. Oberspannungsseite). |
 | `to_grid` | text |  | Netzgebiet am zweiten Anschluss (bus2 bzw. Unterspannungsseite). |
 
-### `pf_area_times`
+### `element_terminals`
+
+Eine Zeile ist ein aufgezeichneter nativer Anschluss eines Betriebsmittels. Verbindet das Betriebsmittel mit seiner tatsächlichen Sammelschiene (cubicle.cterm). Enthält die Spannung dieser Anschlussseite, nicht nur die Nennspannung des gesamten Betriebsmittels. Kein Nachweis der Schalterstellung. Seit Layout 25. Das PowerFactory-Skript schreibt diese Tabelle nicht; ohne andere Quelle bleibt sie leer.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `assessment_id` | text | Primärschlüssel | Analyse des importierten Anschlussmodells (assessments.id). |
+| `element_id` | text | Primärschlüssel | Interner Schlüssel des überwachten Betriebsmittels innerhalb dieser Analyse. |
+| `terminal` | text | Primärschlüssel | Native Anschlusskennung: bus1/bus2 bzw. bushv/busmv/buslv. |
+| `bus_id` | text | Verweis | Stabiler interner Schlüssel der nativen Sammelschiene. Kann außerhalb der Messauswahl liegen; deshalb kein verpflichtender Fremdschlüssel auf elements. |
+| `bus_name` | text |  | Gespeicherter nativer Name der angeschlossenen Sammelschiene. |
+| `bus_path` | text |  | Gespeicherter nativer Objektpfad der angeschlossenen Sammelschiene. |
+| `nominal_kv` | real |  | Nennspannung dieses Anschlusses in kV; NULL bei fehlender nativer Angabe. |
+
+### `area_times`
 
 Eine Zeile ist ein Netzgebiet zu einem Zeitpunkt in einem Lauf. Summe der Wirkleistung von Lasten, Erzeugern und externen Netzen, dazu die Zahl der Reihen ohne gültigen Wert.
 
@@ -101,7 +115,7 @@ Eine Zeile ist ein Netzgebiet zu einem Zeitpunkt in einem Lauf. Summe der Wirkle
 | `external` | real |  | Summe der Wirkleistung der externen Netze in MW. |
 | `missing` | integer |  | Anzahl der Reihen, die zu diesem Zeitpunkt keinen gültigen Wert hatten (die Summen sind dann unvollständig). |
 
-### `pf_area_flows`
+### `area_flows`
 
 Eine Zeile ist ein Gebietspaar zu einem Zeitpunkt in einem Lauf. Summierter Wirkleistungsfluss zwischen zwei Netzgebieten, positiv vom ersten zum zweiten.
 
@@ -141,7 +155,7 @@ Eine Zeile ist eine Messgröße in einem Lauf. Zum Beispiel Auslastung, Spannung
 | `lower` | real |  | Untere Grenze in der Einheit der Messgröße (z. B. Spannungsband in p.u.); leer, wenn es keine gibt. |
 | `upper` | real |  | Obere Grenze in der Einheit der Messgröße (z. B. Auslastungsgrenze in %); leer, wenn es keine gibt. |
 
-### `pf_element_limits`
+### `element_limits`
 
 Eine Zeile ist eine Grenze für ein Betriebsmittel und eine Messgröße. Untere und obere Grenze je Betriebsmittel, vor allem das Spannungsband der Sammelschienen.
 
@@ -174,7 +188,7 @@ Eine Zeile ist ein Wert einer Zeitreihe zu einem Zeitpunkt. Zeitreihenwerte in S
 | `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
 | `value` | real |  | Messwert in der Einheit der Messgröße. Leer (NULL) = kein gültiger Wert (z. B. abgeschaltet, nicht konvergiert); niemals als 0 lesen. |
 
-### `pf_run_values`
+### `run_values`
 
 Eine Zeile ist die Wertedatei eines Laufs. Verweist auf die Parquet-Datei des Laufs mit Zeilenzahl, Größe und Prüfsumme.
 
@@ -199,7 +213,7 @@ Eine Zeile ist ein Wert einer Zeitreihe zu einem Zeitpunkt (Datei, keine Tabelle
 
 ## Analyse, Szenarien, Läufe
 
-### `gl_assessments`
+### `assessments`
 
 Eine Zeile ist eine Analyse. Der Kopf jedes Imports: Projekt, Berechnungsfall, Version, Einstellungen, Status, Zeitraum und Rechenarten. Das Dashboard zeigt eine Analyse auf einmal.
 
@@ -224,27 +238,27 @@ Eine Zeile ist eine Analyse. Der Kopf jedes Imports: Projekt, Berechnungsfall, V
 | `period_end` | integer |  | Ende des Berechnungszeitraums. Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
 | `result_schema_version` | integer |  | Version des Ergebnislayouts. |
 
-### `pf_scenarios`
+### `scenarios`
 
 Eine Zeile ist ein Szenario. Name, Projekt, Berechnungsfall, Liste der Freischaltungen und die zugehörige Analyse.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `id` | text | Primärschlüssel | Kennung des Szenarios (<Analyse>-<Fall>), zugleich pf_jobs.id. |
+| `id` | text | Primärschlüssel | Kennung des Szenarios (<Analyse>-<Fall>), zugleich calculation_jobs.id. |
 | `name` | text |  | Name des Szenarios. |
 | `project` | text |  | Projekt. |
 | `study_case` | text |  | Study Case. |
 | `outages` | text |  | JSON-Liste der Kennungen der geplanten Freischaltungen. |
 | `created_at` | text |  | Anlagezeit. |
-| `analysis_id` | text |  | Analyse, zu der die Zeile gehört (gl_assessments.id). Leer bei Altbeständen. |
+| `analysis_id` | text |  | Analyse, zu der die Zeile gehört (assessments.id). Leer bei Altbeständen. |
 
-### `pf_scenario_runs`
+### `scenario_runs`
 
 Eine Zeile ist die Verbindung zwischen einem Szenario und einem Lauf. Legt fest, welcher Lauf REF und welcher OUTAGE ist. Der REF-Lauf wird einmal gespeichert und von allen Szenarien genutzt.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `scenario_id` | text | Primärschlüssel | Szenario (pf_scenarios.id). |
+| `scenario_id` | text | Primärschlüssel | Szenario (scenarios.id). |
 | `run_id` | text | Primärschlüssel | Lauf, zu dem die Zeile gehört (analysis_runs.id). |
 | `kind` | text |  | REF = Referenz ohne die geplanten Freischaltungen, OUTAGE = mit ihnen. |
 
@@ -261,7 +275,7 @@ Eine Zeile ist ein Lauf. Name, Projekt, Berechnungsfall, Quelle und Status. An i
 | `source` | text |  | Herkunft, z. B. „PowerFactory / Multi-Source Intelligence Dashboard“. |
 | `status` | text |  | completed, partial, incomplete, not_converged oder failed. |
 
-### `pf_run_times`
+### `run_times`
 
 Eine Zeile ist ein Zeitpunkt eines Laufs. Beim Import berechnet: höchste Auslastung, Zahl der Überlastungen, niedrigste und höchste Spannung, Zahl der Spannungsverletzungen.
 
@@ -275,7 +289,7 @@ Eine Zeile ist ein Zeitpunkt eines Laufs. Beim Import berechnet: höchste Auslas
 | `voltage_max` | real |  | Höchste Knotenspannung in p.u. |
 | `voltage_outside` | integer |  | Anzahl Knoten außerhalb ihres Spannungsbands. |
 
-### `pf_run_notes`
+### `run_notes`
 
 Eine Zeile ist ein nicht vollständig gerechneter Lauf. Begründung, warum der Lauf nicht abgeschlossen ist, etwa nicht konvergiert oder Zeitpunkte ohne Werte.
 
@@ -285,7 +299,7 @@ Eine Zeile ist ein nicht vollständig gerechneter Lauf. Begründung, warum der L
 | `status` | text |  | not_converged oder incomplete. |
 | `note` | text |  | Begründung im Klartext. |
 
-### `pf_scenario_cells`
+### `scenario_cells`
 
 Eine Zeile ist ein Szenario. Vorbereitete Bewertung: verdichtete Werte je Betriebsmittel als ein JSON-Dokument, damit die Übersicht nicht alle Rohwerte lesen muss.
 
@@ -296,7 +310,7 @@ Eine Zeile ist ein Szenario. Vorbereitete Bewertung: verdichtete Werte je Betrie
 | `lodf_stamp` | text |  | Stand der LODF-Werte, auf dem sie beruht. |
 | `payload` | text |  | Verdichtete Werte je Betriebsmittel als ein JSON-Dokument (Maxima, Dauer über Grenzen usw.). |
 
-### `pf_scenario_provenance`
+### `scenario_provenance`
 
 Eine Zeile ist ein Szenario. Herkunft: der Stand, mit dem gerechnet wurde (Pfade, Zeitraum, Freischaltungen mit Zeitfenstern, Einstellungen), als JSON.
 
@@ -307,14 +321,14 @@ Eine Zeile ist ein Szenario. Herkunft: der Stand, mit dem gerechnet wurde (Pfade
 
 ## Originalergebnisse aus PowerFactory (QDS und n-1)
 
-### `gl_results`
+### `assessment_results`
 
 Eine Zeile ist ein aufbewahrtes PowerFactory-Ergebnis. Ein Ergebnisobjekt eines Falls: QDS, n-1 oder (n-1)', mit Status, Begründung und Zusatzangaben.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
 | `id` | text | Primärschlüssel | Kennung des Ergebnisses. |
-| `assessment_id` | text | Verweis | Analyse, zu der die Zeile gehört (gl_assessments.id). |
+| `assessment_id` | text | Verweis | Analyse, zu der die Zeile gehört (assessments.id). |
 | `case_id` | text |  | Fall (C1, C2 …) oder REF. |
 | `kind` | text |  | QDS, n-1 oder (n-1)’. |
 | `native_name` | text |  | Name des ElmRes-Objekts in PowerFactory. |
@@ -324,36 +338,36 @@ Eine Zeile ist ein aufbewahrtes PowerFactory-Ergebnis. Ein Ergebnisobjekt eines 
 | `metadata` | text |  | JSON: Herkunft, Zeitkodierung, Zeilen- und Spaltenzahl, nicht konvergierte Zeitpunkte. |
 | `analysis_run_id` | text |  | Bei QDS: der zugehörige Lauf in analysis_runs; sonst leer. |
 
-### `gl_cases`
+### `cases`
 
 Eine Zeile ist ein Planungsfall einer Analyse. Name, Definition, Status und bei Problemen die Begründung.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `assessment_id` | text | Primärschlüssel | Analyse, zu der die Zeile gehört (gl_assessments.id). |
+| `assessment_id` | text | Primärschlüssel | Analyse, zu der die Zeile gehört (assessments.id). |
 | `case_id` | text | Primärschlüssel | Fallkennung (C1, C2 …). |
 | `name` | text |  | Name des Planungsfalls. |
 | `status` | text |  | Planungsstatus, z. B. READY. |
 | `reason` | text |  | Begründung, wenn der Fall nicht rechenbar ist. |
 | `definition` | text |  | JSON: Freischaltungen, Zeitfenster, Fingerprint der Berechnung. |
 
-### `gl_evaluations`
+### `evaluations`
 
 Eine Zeile ist die Originalbewertung eines Falls. Urteile und Statistiken, wie sie die Quelle selbst ermittelt hat, getrennt von der Bewertung des Dashboards.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `assessment_id` | text | Primärschlüssel | Analyse, zu der die Zeile gehört (gl_assessments.id). |
+| `assessment_id` | text | Primärschlüssel | Analyse, zu der die Zeile gehört (assessments.id). |
 | `case_id` | text | Primärschlüssel | Fall. |
 | `payload` | text |  | JSON der Bewertung der Quelle. Der heutige Ablauf schreibt nur „not_evaluated“. |
 
-### `gl_columns`
+### `result_columns`
 
-Eine Zeile ist eine Spalte eines Ergebnisses. Welches Betriebsmittel und welche Variable aufgezeichnet wurde, mit Messgröße und Einheit. Der Index gl_columns_element (Ergebnis, Betriebsmittel, Messgröße, Spalte) findet beim n-1-Vergleich die Spalte desselben Betriebsmittels im Referenzergebnis; neue Datenbanken und Importe legen ihn an, bestehende erhalten ihn nur mit scripts/add_indexes.py --apply.
+Eine Zeile ist eine Spalte eines Ergebnisses. Welches Betriebsmittel und welche Variable aufgezeichnet wurde, mit Messgröße und Einheit. Der Index result_columns_element (Ergebnis, Betriebsmittel, Messgröße, Spalte) findet beim n-1-Vergleich die Spalte desselben Betriebsmittels im Referenzergebnis; neue Datenbanken und Importe legen ihn an, bestehende erhalten ihn nur mit scripts/add_indexes.py --apply.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (gl_results.id). |
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
 | `column_id` | integer | Primärschlüssel | Spaltennummer im Ergebnis. |
 | `element_id` | text |  | Interner Schlüssel des Betriebsmittels: SHA-256 aus Projektpfad und Objektpfad. In allen Läufen desselben Projekts gleich; Umbenennen oder Verschieben in PowerFactory ergibt einen neuen Schlüssel. |
 | `name` | text |  | Name des Betriebsmittels. |
@@ -363,51 +377,51 @@ Eine Zeile ist eine Spalte eines Ergebnisses. Welches Betriebsmittel und welche 
 | `metric` | text |  | Messgröße im Dashboard (siehe Tabelle „Messgrößen“). |
 | `unit` | text |  | Einheit laut PowerFactory. |
 
-### `gl_contingencies`
+### `contingencies`
 
 Eine Zeile ist ein Ausfall einer n-1-Rechnung. Name, Pfad und die dabei abgeschalteten Betriebsmittel.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (gl_results.id). |
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
 | `id` | text | Primärschlüssel | Kennung des Ausfalls. |
 | `name` | text |  | Name des Ausfalls. |
 | `path` | text |  | Objektpfad des ComOutage. |
 | `equipment` | text |  | JSON/Text der dabei abgeschalteten Betriebsmittel. |
 
-### `gl_times`
+### `result_times`
 
 Eine Zeile ist ein Studienzeitpunkt eines Ergebnisses. Die Zeitpunkte, für die das Ergebnis gerechnet wurde (Sekunden, UTC).
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (gl_results.id). |
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
 | `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
 
 ## n-1: Zellen und Zusammenfassungen
 
-### `gl_n1_pairs`
+### `n1_pairs`
 
 Eine Zeile ist ein Paar aus Ausfall und überlastetem Zweig. Höchste Auslastung nach dem Ausfall, ihr Zeitpunkt und die Zahl der Zeitpunkte über der Grenze. Grundlage der n-1-Ansicht.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (gl_results.id). |
-| `contingency_id` | text | Primärschlüssel | Ausfall (gl_contingencies.id). |
-| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (gl_columns.column_id). Hier ein überlasteter Zweig. |
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
+| `contingency_id` | text | Primärschlüssel | Ausfall (contingencies.id). |
+| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (result_columns.column_id). Hier ein überlasteter Zweig. |
 | `post` | real |  | Höchste Auslastung nach diesem Ausfall in %. |
 | `t` | integer |  | Zeitpunkt dieses Höchstwerts. Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
 | `over_n` | integer |  | Anzahl der Studienzeitpunkte über der Grenze. |
 | `upper` | real |  | Verwendete Grenze in %. |
 
-### `gl_n1_columns`
+### `n1_columns`
 
 Eine Zeile ist eine überwachte Spalte über die ganze n-1-Rechnung. Niedrigster und höchster Wert mit Zeitpunkt und auslösendem Ausfall, Grenzen, Schwere und Anzahl der Verletzungen.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (gl_results.id). |
-| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (gl_columns.column_id). |
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
+| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (result_columns.column_id). |
 | `metric` | text |  | Messgröße. |
 | `low` | real |  | Niedrigster Wert über alle Ausfälle und Zeiten. |
 | `low_t` | integer |  | Zeitpunkt dazu. |
@@ -421,14 +435,14 @@ Eine Zeile ist eine überwachte Spalte über die ganze n-1-Rechnung. Niedrigster
 | `violation_times` | integer |  | Anzahl Zeitpunkte mit mindestens einer Verletzung. |
 | `violations` | integer |  | Anzahl verletzender Kombinationen aus Ausfall und Zeitpunkt. |
 
-### `gl_n1_hourly`
+### `n1_hourly`
 
 Eine Zeile ist eine Spalte zu einem Zeitpunkt. Niedrigster und höchster Wert über alle Ausfälle mit dem Auslöser. Wird gespeichert und archiviert; eine Dashboard-Abfrage, die sie liest, wurde nicht gefunden.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (gl_results.id). |
-| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (gl_columns.column_id). |
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
+| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (result_columns.column_id). |
 | `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
 | `low` | real |  | Niedrigster Wert über alle Ausfälle. |
 | `low_contingency` | text |  | Ausfall dazu. |
@@ -436,47 +450,47 @@ Eine Zeile ist eine Spalte zu einem Zeitpunkt. Niedrigster und höchster Wert ü
 | `high_contingency` | text |  | Ausfall dazu. |
 | `violations` | integer |  | Anzahl Ausfälle, die die Grenze verletzen. |
 
-### `gl_values`
+### `result_values`
 
 Eine Zeile ist eine n-1-Zelle: Zeitpunkt, Ausfall und Spalte. Rohwert mit PowerFactory-Code und Zustand, etwa „Wert“ oder „nicht aufgezeichnet“. Die größte Tabelle der n-1-Daten.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (gl_results.id). |
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
 | `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
-| `contingency_id` | text | Primärschlüssel | Ausfall (gl_contingencies.id). |
-| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (gl_columns.column_id). |
+| `contingency_id` | text | Primärschlüssel | Ausfall (contingencies.id). |
+| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (result_columns.column_id). |
 | `value` | real |  | Wert nach dem Ausfall in der Einheit der Spalte; leer, wenn keiner vorliegt. |
 | `code` | integer |  | PowerFactory-Rückgabecode beim Lesen (0 = ohne Fehler, 3 = nicht aufgezeichnet). |
 | `state` | text |  | value, not_recorded, invalid, read_error oder invalid_or_missing. |
 
-### `gl_pairs`
+### `result_pairs`
 
 Eine Zeile ist ein Ausfall zu einem Zeitpunkt. Hält fest, dass die Zeile im Ergebnis vorhanden war. So lässt sich „Zeile fehlt“ von „Wert fehlt“ unterscheiden.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (gl_results.id). |
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
 | `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
-| `contingency_id` | text | Primärschlüssel | Ausfall (gl_contingencies.id). |
+| `contingency_id` | text | Primärschlüssel | Ausfall (contingencies.id). |
 
-### `gl_time_columns`
+### `result_time_columns`
 
 Eine Zeile ist eine Spalte zu einem Zeitpunkt. Hält fest, dass die Spalte zu diesem Zeitpunkt vorhanden war.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (gl_results.id). |
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
 | `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
-| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (gl_columns.column_id). |
+| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (result_columns.column_id). |
 
-### `gl_unresolved_rows`
+### `unresolved_rows`
 
 Eine Zeile ist eine Ergebniszeile ohne lesbare Kennung. Zeilen, deren Ausfall nicht zugeordnet werden konnte, mit Diagnose. Sie gelten nie als in Ordnung.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (gl_results.id). |
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
 | `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
 | `row_index` | integer | Primärschlüssel | Zeilennummer im Ergebnisobjekt. |
 | `diagnostic` | text |  | Warum die Zeile keinem Ausfall zugeordnet werden konnte. |
@@ -484,21 +498,21 @@ Eine Zeile ist eine Ergebniszeile ohne lesbare Kennung. Zeilen, deren Ausfall ni
 
 ## Redispatch-Lieferungen
 
-### `rd_imports`
+### `redispatch_imports`
 
 Eine Zeile ist eine importierte Redispatch-Lieferung. Quelle, Mengenart (angefordert, geplant, geliefert), Zeitpunkt des Imports und Zeilenzahl. Die neueste Lieferung wird angezeigt.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
 | `id` | text | Primärschlüssel | Kennung der Lieferung. |
-| `analysis_id` | text | Verweis | Analyse, zu der die Zeile gehört (gl_assessments.id). |
+| `analysis_id` | text | Verweis | Analyse, zu der die Zeile gehört (assessments.id). |
 | `source` | text |  | Name der Quelle bzw. Datei. |
 | `quantity_kind` | text |  | requested (angefordert), planned (geplant) oder delivered (geliefert). |
 | `created_at` | text |  | Importzeit. |
 | `contract_version` | integer |  | Version des Lieferformats (1). |
 | `rows` | integer |  | Anzahl Datenzeilen. |
 
-### `rd_hours`
+### `redispatch_hours`
 
 Eine Zeile ist ein Kraftwerk in einer Stunde eines Szenarios. Gelieferte Energie in MWh, Preis in EUR je MWh und daraus die Kosten, mit Vorzeichen.
 
@@ -513,7 +527,7 @@ Eine Zeile ist ein Kraftwerk in einer Stunde eines Szenarios. Gelieferte Energie
 | `price_eur_per_mwh` | text |  | Preis in EUR je MWh (Dezimaltext). |
 | `cost_eur` | text |  | Kosten = Energie × Preis in EUR, mit Vorzeichen (Dezimaltext). |
 
-### `rd_reference_hours`
+### `redispatch_reference_hours`
 
 Eine Zeile ist ein Kraftwerk in einer Stunde eines REF-Laufs. Dasselbe für die Referenz, damit sich Mehrkosten gegenüber REF berechnen lassen.
 
@@ -530,7 +544,7 @@ Eine Zeile ist ein Kraftwerk in einer Stunde eines REF-Laufs. Dasselbe für die 
 
 ## Betrieb (Zustand des PowerFactory-Skripts)
 
-### `pf_jobs`
+### `calculation_jobs`
 
 Eine Zeile ist ein Berechnungsauftrag. Art, Inhalt, Status, Zeiten und Meldung. Jedes Szenario gehört zu einem Auftrag.
 
@@ -545,7 +559,7 @@ Eine Zeile ist ein Berechnungsauftrag. Art, Inhalt, Status, Zeiten und Meldung. 
 | `finished_at` | text |  | Beendet. |
 | `message` | text |  | Meldung, z. B. Fehlertext. |
 
-### `pf_progress`
+### `calculation_progress`
 
 Eine Zeile ist der aktuelle Fortschritt (nur eine Zeile). Was das Skript gerade tut; das Dashboard zeigt daraus den Fortschrittsbalken.
 
@@ -560,7 +574,7 @@ Eine Zeile ist der aktuelle Fortschritt (nur eine Zeile). Was das Skript gerade 
 | `started_at` | text |  | Beginn. |
 | `updated_at` | text |  | Letzte Meldung. |
 
-### `pf_catalog`
+### `study_catalog`
 
 Eine Zeile ist der Katalog des letzten Imports (nur eine Zeile). Projekt, Zeitraum und geplante Freischaltungen. Dient nur als Ersatz, wenn ein Szenario keine eigene Herkunft hat.
 
@@ -570,7 +584,7 @@ Eine Zeile ist der Katalog des letzten Imports (nur eine Zeile). Projekt, Zeitra
 | `payload` | text |  | Katalog des letzten Imports als JSON: Projekt, Zeitraum, geplante Freischaltungen. |
 | `updated_at` | text |  | Stand. |
 
-### `pf_lodf`
+### `lodf`
 
 Eine Zeile ist ein Betriebsmittel zu einer Freischaltung. LODF: Anteil des Leistungsflusses, der bei einem Ausfall auf ein anderes Betriebsmittel übergeht. Der heutige Ablauf füllt diese Tabelle nicht.
 
@@ -583,7 +597,7 @@ Eine Zeile ist ein Betriebsmittel zu einer Freischaltung. LODF: Anteil des Leist
 | `p_post` | real |  | Wirkleistung nach dem Ausfall in MW. |
 | `computed_at` | text |  | Berechnungszeit. |
 
-### `pf_lodf_undefined`
+### `lodf_undefined`
 
 Eine Zeile ist eine Freischaltung ohne berechenbaren LODF. Begründung, warum kein Wert bestimmt werden kann.
 

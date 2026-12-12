@@ -34,7 +34,7 @@ ist noch kein produktiver Rohdatenleser.
 
 Bereits vorhanden waren Parquet-QDS, DuckDB-Aggregationen, vorbereitete n-1-Zusammenfassungen,
 Arrow-Anbindung, JSON-Einzelstunden, SVG-Matching und mehrere Ergebnis-/Abfragecaches. Der bereits
-implementierte Index `gl_columns_element` wird beim kontrollierten Import angelegt und kann über
+implementierte Index `result_columns_element` wird beim kontrollierten Import angelegt und kann über
 `scripts/add_indexes.py` ausdrücklich geprüft/ergänzt werden. Das Öffnen erzeugt diesen Index nicht.
 
 Die Ergänzungen konzentrieren sich auf folgende Engpässe:
@@ -202,3 +202,13 @@ getrennt von diesen Regressionen dokumentiert. Die ursprünglichen Ergebnisdatei
 
 Benchmarkskripte und Rohwerte: [Anleitung](../benchmarks/production/README.md),
 [n-1-Experimente](../benchmarks/data-model/README.md).
+
+### Equipment plot availability and connections
+
+Availability queries aggregate finite OUTAGE samples by element and metric in the existing SQLite/Parquet
+reader. Clocks return timestamps only; complete regular clocks are losslessly compacted. Bounded caches
+retain at most 8 MiB of availability metadata and 32 MiB of clocks and include SQLite/WAL and external
+Parquet revisions. The exact-clock endpoint refuses more than 1,000,000 timestamps explicitly. The browser
+keeps UTC-day index spans and renders only the selected day's time options, without formatting a year's
+samples into one enormous dropdown. Native connections use an `(assessment_id,bus_id)` index and paginated
+responses; unrelated equipment is never scanned on pointer movement.

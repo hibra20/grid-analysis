@@ -171,9 +171,9 @@ def run_import(args):
     counts = {
         'runs': db.execute('SELECT COUNT(*) FROM analysis_runs').fetchone()[0],
         'series': db.execute('SELECT COUNT(*) FROM analysis_series').fetchone()[0],
-        'qds_values': db.execute('SELECT COALESCE(SUM(rows),0) FROM pf_run_values').fetchone()[0]
+        'qds_values': db.execute('SELECT COALESCE(SUM(rows),0) FROM run_values').fetchone()[0]
         + db.execute('SELECT COUNT(*) FROM analysis_values').fetchone()[0],
-        'n1_cells': db.execute('SELECT COUNT(*) FROM gl_values').fetchone()[0],
+        'n1_cells': db.execute('SELECT COUNT(*) FROM result_values').fetchone()[0],
     }
     db.close()
     report = {
@@ -201,10 +201,10 @@ def timed_requests(database, repeats):
     from app.simulation.data import component_id
 
     db = sqlite3.connect(f'file:{Path(database).resolve()}?mode=ro', uri=True)
-    scenarios = [r[0] for r in db.execute('SELECT id FROM pf_scenarios ORDER BY rowid')]
+    scenarios = [r[0] for r in db.execute('SELECT id FROM scenarios ORDER BY rowid')]
     scenario = scenarios[0]
-    runs = dict(db.execute('SELECT kind, run_id FROM pf_scenario_runs WHERE scenario_id=?', (scenario,)).fetchall())
-    times = [r[0] for r in db.execute('SELECT t FROM pf_run_times WHERE run_id=? ORDER BY t', (runs['OUTAGE'],))]
+    runs = dict(db.execute('SELECT kind, run_id FROM scenario_runs WHERE scenario_id=?', (scenario,)).fetchall())
+    times = [r[0] for r in db.execute('SELECT t FROM run_times WHERE run_id=? ORDER BY t', (runs['OUTAGE'],))]
     branches = [r[0] for r in db.execute("SELECT element_id FROM analysis_series WHERE run_id=? AND metric_id='loading' "
                                          "ORDER BY id", (runs['OUTAGE'],))]
     n_series = db.execute('SELECT COUNT(*) FROM analysis_series WHERE run_id=?', (runs['OUTAGE'],)).fetchone()[0]

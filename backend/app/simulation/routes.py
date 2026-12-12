@@ -28,7 +28,7 @@ from app.core.csv import spreadsheet_cell
 router = APIRouter(prefix="/api/simulation", tags=["PowerFactory scenarios"])
 MAP_WORKERS = BoundedSemaphore(4)
 
-from app.simulation import dbgraph, redispatch_signals
+from app.simulation import dbgraph, redispatch_signals, equipment_availability, equipment_topology, equipment_totals
 from app.simulation.chart_data import ChartQuery, EQUIPMENT_CLASSES
 
 
@@ -70,11 +70,11 @@ def custom_chart_catalog(analysis: str | None = Query(None,max_length=200), q: s
             clauses.append('class_name IN ('+','.join('?' for _ in classes)+')')
             params.extend(classes)
         where=' AND '.join(clauses)
-        total=connection.db.execute('SELECT COUNT(*) FROM gl_elements WHERE '+where,params).fetchone()[0]
+        total=connection.db.execute('SELECT COUNT(*) FROM elements WHERE '+where,params).fetchone()[0]
         kinds=' '.join("WHEN class_name IN ("+','.join(repr(c) for c in classes)+") THEN '"+kind+"'"
                        for kind,classes in EQUIPMENT_CLASSES.items() if kind!='branch')
         items=[dict(r) for r in connection.db.execute("SELECT element_id AS id,name,class_name,grid,nominal_kv,"
-            "CASE "+kinds+" ELSE 'other' END AS type FROM gl_elements WHERE "+where+
+            "CASE "+kinds+" ELSE 'other' END AS type FROM elements WHERE "+where+
             ' ORDER BY name,element_id LIMIT ? OFFSET ?',(*params,limit,offset))]
         scenarios=[{'id':r['id'],'name':r['name']} for r in across._scenario_rows(connection.db,chosen)]
         return {'items':items,'total':total,'scenarios':scenarios}
@@ -484,7 +484,7 @@ class Relevance(BaseModel):
         if self.full and len(ids)>2:
             raise HTTPException(422, 'Full summary pages support at most two scenarios per request.')
         marks = ','.join('?' for _ in ids)
-        owners = store.db.execute(f'SELECT DISTINCT analysis_id FROM pf_scenarios WHERE id IN ({marks})', ids)
+        owners = store.db.execute(f'SELECT DISTINCT analysis_id FROM scenarios WHERE id IN ({marks})', ids)
         for (owner,) in owners:
             require_valid(inspect_database(store.path, owner or across.UNASSIGNED))
         # Browsers advertise gzip as a plain token. Leave other encodings/quality
@@ -1040,7 +1040,7 @@ def elements(
     X-Total-Count gives the number of matches, so a client can tell a complete list from one page of a large one.
     """
     repo.run(run_id)  # an unknown run is a 404, as before
-    owner = repo.tuples("SELECT assessment_id FROM gl_results WHERE analysis_run_id = ? LIMIT 1", (run_id,))
+    owner = repo.tuples("SELECT assessment_id FROM assessment_results WHERE analysis_run_id = ? LIMIT 1", (run_id,))
     conditions, params = ["e.run_id = ?"], [run_id]
     if q:
         conditions.append("(e.name LIKE ? ESCAPE '\\' OR e.className LIKE ? ESCAPE '\\')")
@@ -1055,8 +1055,8 @@ def elements(
         conditions.append("g.nominal_kv = ?")
         params.append(kv)
     source = (
-        # The analysis is looked up once (a reused case repeats the gl_results row of its run).
-        "FROM analysis_elements e LEFT JOIN gl_elements g ON g.assessment_id = ? AND g.element_id = e.id WHERE "
+        # The analysis is looked up once (a reused case repeats the assessment_results row of its run).
+        "FROM analysis_elements e LEFT JOIN elements g ON g.assessment_id = ? AND g.element_id = e.id WHERE "
         + " AND ".join(conditions)
     )
     params = [owner[0][0] if owner else None] + params
@@ -1168,3 +1168,43 @@ def component_analysis(
     return JSONResponse(data.component_analytics(
         repo, identifier, kind, start, end, types
     ))
+
+
+@router.get('/network/equipment-availability')
+def network_equipment_availability(element: str = Query(..., min_length=1, max_length=200),
+                                   analysis: str | None = Query(None, max_length=200), db=Depends(store)):
+    return equipment_availability.availability(db, analysis, element)
+
+
+@router.get('/network/equipment-clock')
+def network_equipment_clock(element: str = Query(..., min_length=1, max_length=200),
+                            scenario: str = Query(..., min_length=1, max_length=200),
+                            metric: str = Query(..., pattern='^(loading|voltage|active_power|reactive_power|cost|energy)$'),
+                            analysis: str | None = Query(None, max_length=200), db=Depends(store)):
+    try:
+        return equipment_availability.clocks(db, analysis, element, scenario, metric)
+    except equipment_availability.ClockTooLargeError as error:
+        raise HTTPException(413, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(404, str(error)) from error
+
+
+@router.get('/network/equipment-totals')
+def network_equipment_totals(element: str = Query(..., min_length=1, max_length=200),
+                             scenario: str = Query(..., min_length=1, max_length=200),
+                             start: int | None = Query(None), end: int | None = Query(None),
+                             analysis: str | None = Query(None, max_length=200), db=Depends(store)):
+    try:
+        return equipment_totals.totals(db, analysis, element, scenario, start, end)
+    except ValueError as error:
+        raise HTTPException(404, str(error)) from error
+
+
+@router.get('/network/equipment-connections')
+def network_equipment_connections(element: str = Query(..., min_length=1, max_length=200),
+                                  analysis: str | None = Query(None, max_length=200),
+                                  offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=200), db=Depends(store)):
+    result = equipment_topology.connections(db, analysis, element, offset, limit)
+    if result is None:
+        raise HTTPException(404, 'Betriebsmittel in dieser Berechnung nicht gefunden.')
+    return result

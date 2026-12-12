@@ -37,7 +37,7 @@ def test_without_db_a_temporary_empty_store_is_served_and_the_dialog_opens(monke
     seen = _capture(monkeypatch)
     assert starter.main([]) == 0
     assert seen["browser"] == "http://127.0.0.1:1/?openDatabase=1"
-    assert seen["database"].name == "empty.sqlite3" and "pf_scenarios" in seen["tables"]
+    assert seen["database"].name == "empty.sqlite3" and "scenarios" in seen["tables"]
     # The session store lives in a temporary folder that is gone again, never in the user's data directory.
     assert not seen["database"].exists()
     assert "openDatabase=1" in capsys.readouterr().out

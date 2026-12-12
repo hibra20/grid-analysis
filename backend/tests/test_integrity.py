@@ -36,17 +36,17 @@ def test_a_fresh_import_has_no_findings_and_every_element_has_an_asset(database,
     found = integrity.check(database)
     assert found['errors'] == [] and found['warnings'] == [], found
     with sqlite3.connect(database) as db:
-        assert db.execute('SELECT COUNT(*) FROM gl_element_assets').fetchone() == db.execute('SELECT COUNT(*) FROM gl_elements').fetchone()
+        assert db.execute('SELECT COUNT(*) FROM element_assets').fetchone() == db.execute('SELECT COUNT(*) FROM elements').fetchone()
     assert check_database.main([str(database)]) == 0
     assert 'errors: 0' in capsys.readouterr().out
 
 
 def test_dangling_references_are_errors_with_examples(database, capsys):
     with sqlite3.connect(database) as db:
-        db.execute("UPDATE gl_results SET analysis_run_id='gone' WHERE analysis_run_id IS NOT NULL")
-        db.execute("INSERT INTO gl_n1_columns (result_id,column_id,metric,violation_times,violations) VALUES ('gone',1,'loading',0,0)")
+        db.execute("UPDATE assessment_results SET analysis_run_id='gone' WHERE analysis_run_id IS NOT NULL")
+        db.execute("INSERT INTO n1_columns (result_id,column_id,metric,violation_times,violations) VALUES ('gone',1,'loading',0,0)")
     found = integrity.check(database)
-    assert {'gl_results.analysis_run_id without run', 'gl_n1_columns without column'} <= titles(found, 'errors')
+    assert {'assessment_results.analysis_run_id without run', 'n1_columns without column'} <= titles(found, 'errors')
     assert all(item['count'] >= 1 and item['examples'] for item in found['errors'])
     assert check_database.main([str(database), '--json']) == 1
     assert json.loads(capsys.readouterr().out)['errors']

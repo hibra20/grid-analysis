@@ -85,12 +85,7 @@
 .ab-map__status-issues ul { margin:2px 0 6px 18px; max-height:180px; overflow:auto; font-family:ui-monospace, monospace; font-size:10.5px; }
 .nw-demo-notice { margin:0; padding:8px 24px; font-size:11px; color:var(--grid-warning); background:var(--grid-warning-soft); border-bottom:1px solid var(--grid-border); }
 .nw-heat-accessible { margin-top:12px; font-size:11px; color:var(--grid-muted); }.nw-heat-accessible summary { cursor:pointer; }.nw-heat-accessible label { display:flex; gap:10px; align-items:center; margin-top:12px; }.nw-heat-times { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
-.nw-import { width:min(680px,95vw); }
-.nw-import p { font-size:12px; color:var(--grid-muted); line-height:1.6; margin:12px 0; }
-.nw-import label { display:flex; flex-direction:column; gap:6px; font-size:12px; margin:16px 0; }
-.nw-csv-columns { display:block; padding:12px; margin:14px 0; font-size:10px; background:var(--grid-subpanel); overflow:auto; }
 .ab-map__cost-label { font:600 11px ui-monospace,monospace; fill:#172e43; stroke:#fff; stroke-width:4px; paint-order:stroke; cursor:pointer; }
-[data-grid-theme="dark"] .ab-map__cost-label { fill:var(--grid-text); stroke:var(--grid-subpanel); }
 @media(min-width:1700px) { .nw-stage { grid-template-columns:minmax(0,1fr) 380px; }.nw-map-panel .ab-map__frame { height:max(450px,calc(100dvh - 400px)); } }
 @media(max-width:1100px) { .nw-context { flex-wrap:wrap; }.nw-stage { grid-template-columns:minmax(0,1fr) 290px; }.nw-time-input { display:none; }.nw-clock { gap:16px; }.nw-context .nw-segment { margin-left:auto; }.nw-section-heading { align-items:flex-start; }.nw-section-heading>.nw-actions { justify-content:flex-end; } }
 @media(max-width:760px) { .nw-header { padding:12px; }.nw-brand p,.nw-header .nw-actions>.nw-button { display:none; }.nw-context { padding:10px 12px;gap:10px; }.nw-context>div,.nw-context>label { flex:1 1 42%; min-width:0; }.nw-context .min-w-\[260px\] { min-width:0; }.nw-stage { display:block; }.nw-map-panel { padding:12px; }.nw-map-panel .ab-map__frame { height:65dvh; min-height:350px; }.nw-state { display:none; }.nw-inspector { border-left:0; border-top:1px solid var(--grid-border); padding:16px; }.nw-scenario-list { max-height:230px; }.nw-section { padding:18px 12px; }.nw-section-heading { flex-direction:column;gap:12px; }.nw-clock { flex-wrap:wrap; gap:6px; padding:9px 12px; }.nw-clock-buttons { width:100%;justify-content:space-between; }.nw-clock-slider { width:100%; }.nw-clock-slider>div>span:nth-child(2) { display:none; }.nw-clock-buttons strong { font-size:13px; }.nw-clock-buttons .nw-eyebrow { display:none; }.nw-table-controls { flex-wrap:wrap; }.nw-table-controls input { max-width:100%;width:100%; } }
@@ -138,6 +133,8 @@
 .nw-frame-overlay { z-index:12; }
 .nw-plot-window.liquid-glass { position:absolute; display:flex; flex-direction:column; pointer-events:auto; padding:0; border:1px solid var(--plot-color); border-top:3px solid var(--plot-color); border-radius:12px; background:var(--grid-surface); color:var(--grid-text); box-shadow:var(--lp-shadow); overflow:hidden; min-width:0; isolation:isolate; }
 .nw-plot-window[hidden] { display:none; }
+/* They float over the white map sheet: a see-through dark surface would turn pale there. */
+[data-grid-theme="dark"] :is(.nw-plot-window.liquid-glass, .ab-map__hover) { background:#101b1e !important; }
 .nw-plot-window > :is(.nw-plot-titlebar,.nw-plot-content,.nw-plot-resize) { position:relative; z-index:1; }
 .nw-plot-titlebar { display:flex; align-items:center; flex:none; gap:3px; padding:4px 6px; border-bottom:1px solid var(--grid-border); }
 .nw-plot-titlebar .nw-icon { border:0; background:transparent; min-width:28px; min-height:28px; padding:4px; }
@@ -153,6 +150,11 @@
 .nw-plot-period label { flex:1; min-width:120px; }
 .nw-plot-period .nw-button, .nw-plot-period .nw-icon { min-height:28px; font-size:10px; padding:4px 6px; }
 .nw-plot-chart { flex:1 0 160px; min-height:160px; }
+.nw-plot-totals { flex:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:6px 0 8px; }
+.nw-plot-totals > div { padding:5px 8px; border:1px solid var(--grid-border); border-radius:6px; }
+.nw-plot-totals dt { color:var(--grid-muted); font-size:10px; }
+.nw-plot-totals dd { margin:0; font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; }
+.nw-plot-totals p { grid-column:1 / -1; margin:0; color:var(--grid-muted); font-size:10px; }
 .nw-plot-note { flex:none; color:var(--grid-muted); font-size:10px; margin:6px 0 0; line-height:1.45; }
 .nw-plot-window > .nw-plot-resize { position:absolute; right:0; bottom:0; padding:3px; color:var(--grid-muted); cursor:nwse-resize; touch-action:none; }
 .nw-plot-dock { position:absolute; display:flex; flex-wrap:wrap; gap:5px; bottom:8px; left:8px; right:8px; z-index:1000; pointer-events:none; }
@@ -192,3 +194,19 @@
 .nw-quality-badge { color:var(--grid-warning); font-size:11px; }
 .nw-plot-footer { flex:none; margin-top:8px; justify-content:space-between; }
 .nw-plot-footer .nw-button { font-size:10px; min-height:28px; padding:4px 8px; }
+
+.nw-recorded-time { border: 0; padding: 0; margin: 0; min-width: 0; flex: 1 1 200px; }
+.nw-recorded-time legend { color: var(--grid-muted); font-size: 10px; margin-bottom: 4px; }
+.nw-recorded-time > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(82px, .75fr); gap: 5px; }
+.nw-plot-period .nw-recorded-time select { width: 100%; min-width: 0; min-height: 28px; padding: 3px 5px; font-size: 11px; }
+.nw-connections { margin: 16px 0; padding-block: 12px; border-block: 1px solid var(--grid-border-soft); }
+.nw-connections h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
+.nw-connections ul { list-style: none; padding: 0; margin: 8px 0; }
+.nw-terminals li { display: grid; gap: 3px; margin-bottom: 8px; font-size: 11px; }
+.nw-terminals span, .nw-neighbor > span { color: var(--grid-muted); font-size: 10px; }
+.nw-neighbors { max-height: 280px; overflow: auto; }
+.nw-neighbor { display: grid; gap: 4px; width: 100%; border: 0; border-radius: 6px; background: transparent; padding: 8px 5px; text-align: left; color: var(--grid-text); cursor: pointer; }
+.nw-neighbor strong { font-size: 11px; }
+.nw-neighbor:hover:not(:disabled) { background: var(--grid-subpanel); }
+.nw-neighbor:disabled { cursor: default; }
+.nw-connections--compact { padding-inline: 8px; }

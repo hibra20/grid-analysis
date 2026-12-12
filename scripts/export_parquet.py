@@ -70,9 +70,11 @@ def main(argv=None):
 
 def _newest(database):
     import sqlite3
+    from app.simulation.names import current_names
     db = sqlite3.connect(f"file:{Path(database).resolve()}?mode=ro", uri=True)
     try:
-        row = db.execute("SELECT id FROM gl_assessments WHERE status = 'complete' "
+        current_names(db)
+        row = db.execute("SELECT id FROM assessments WHERE status = 'complete' "
                          "ORDER BY created_at DESC, rowid DESC LIMIT 1").fetchone()
         return row[0] if row else None
     finally:

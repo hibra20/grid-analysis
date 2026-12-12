@@ -83,10 +83,10 @@ def test_gui_and_native_qds_then_import_without_evaluation_or_report(native):
         assessment = raw.assessment(store.db, outcome['assessment_id'])
         assert assessment['engine_version'] == gl.PUBLISHER_VERSION
         assert len(assessment['results']) == 2
-        assert store.db.execute('SELECT SUM(rows) FROM pf_run_values').fetchone()[0] == 301 * 3 * 2
+        assert store.db.execute('SELECT SUM(rows) FROM run_values').fetchone()[0] == 301 * 3 * 2
         assert store.db.execute('SELECT COUNT(*) FROM analysis_values').fetchone()[0] == 0  # values live in Parquet
-        assert store.db.execute('SELECT COUNT(*) FROM pf_lodf').fetchone()[0] == 0
-        assert store.db.execute('SELECT COUNT(*) FROM pf_scenario_cells').fetchone()[0] == 1
+        assert store.db.execute('SELECT COUNT(*) FROM lodf').fetchone()[0] == 0
+        assert store.db.execute('SELECT COUNT(*) FROM scenario_cells').fetchone()[0] == 1
         scenario = store.overview()['scenarios'][0]
         assert {run['kind'] for run in scenario['runs']} == {'REF', 'OUTAGE'}
         for result in assessment['results']:
@@ -197,7 +197,7 @@ def test_sparse_codes_missing_rows_read_errors_and_zero_are_distinct(native, mon
             ('not_recorded', None, 3), ('value', 0.0, 0), ('read_error', None, 7), ('missing_row', None, None)]
         assert native_result['metadata']['missing_times'] == [PERIOD_START + 3600]
         assert native_result['status'] == 'incomplete'
-        assert store.db.execute('SELECT COUNT(*) FROM gl_values WHERE result_id=?', (native_result['id'],)).fetchone()[0] == 2
+        assert store.db.execute('SELECT COUNT(*) FROM result_values WHERE result_id=?', (native_result['id'],)).fetchone()[0] == 2
     finally:
         store.close()
 
@@ -246,7 +246,7 @@ def test_failed_import_keeps_stored_runs_marks_missing_cases_and_keeps_native_re
     assert store.db.execute('SELECT COUNT(*) FROM analysis_runs').fetchone()[0] == 1
     assert store.overview()['scenarios'] == []
     [assessment] = raw.assessments(store.db)
-    case = store.db.execute('SELECT status, reason FROM gl_cases WHERE assessment_id=?', (assessment['id'],)).fetchone()
+    case = store.db.execute('SELECT status, reason FROM cases WHERE assessment_id=?', (assessment['id'],)).fetchone()
     assert case['status'] == 'IMPORT FAILED' and 'storage failed' in case['reason']
     store.close()
     assert len(app.study.copies) == 2 and all(not result.deleted for result in app.study.copies)
@@ -391,7 +391,7 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
     def observe_commit(db, obj, result_id, *args):
         from sqlite3 import connect
         with closing(connect(path)) as reader:
-            committed.append(reader.execute('SELECT COUNT(*) FROM gl_times WHERE result_id=?', (result_id,)).fetchone()[0])
+            committed.append(reader.execute('SELECT COUNT(*) FROM result_times WHERE result_id=?', (result_id,)).fetchone()[0])
         return read_part(db, obj, result_id, *args)
 
     monkeypatch.setattr(bridge, '_read_sweep_part', observe_commit)
@@ -416,7 +416,7 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
     assert len(raw.contingencies(store.db, n1['id'])) == len(raw.contingencies(store.db, prime['id'])) == 2
     cid = bridge.identifier(gl.object_key(off_fault))
     assert all(point['state'] == 'missing_row' for point in raw.series(store.db, prime['id'], 0, cid))
-    assert store.db.execute('SELECT COUNT(*) FROM pf_lodf').fetchone()[0] == 0
+    assert store.db.execute('SELECT COUNT(*) FROM lodf').fetchone()[0] == 0
     store.close()
     # The n-1 pairs: which contingency overloads which branch, before (the QDS of C1) and after.
     monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', str(path))
@@ -559,10 +559,10 @@ def test_unresolved_contingency_rows_are_retained_without_inventing_identity(nat
         native = next(row for row in detail['results'] if row['kind'] == 'n-1')
         assert native['status'] == 'incomplete' and native['metadata']['unresolved_rows'] == 1
         assert len(raw.contingencies(store.db, native['id'])) == 1
-        [row] = store.db.execute('SELECT * FROM gl_unresolved_rows WHERE result_id=?', (native['id'],))
+        [row] = store.db.execute('SELECT * FROM unresolved_rows WHERE result_id=?', (native['id'],))
         assert row['row_index'] == 1 and json.loads(row['cells'])[0]['value'] == 145.0
         assert json.loads(row['diagnostic'])
-        assert store.db.execute('SELECT COUNT(*) FROM gl_values WHERE result_id=?', (native['id'],)).fetchone()[0] == 1
+        assert store.db.execute('SELECT COUNT(*) FROM result_values WHERE result_id=?', (native['id'],)).fetchone()[0] == 1
         assert len(store.overview()['scenarios']) == 1
     monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', str(path))
     monkeypatch.setattr(settings, 'ANALYSIS_MODE', 'sqlite')
@@ -575,7 +575,7 @@ def test_unresolved_contingency_rows_are_retained_without_inventing_identity(nat
     restored = tmp_path / 'unresolved.sqlite3'
     import_analysis(archive, restored)
     with closing(ScenarioStore(restored)) as store:
-        assert store.db.execute('SELECT COUNT(*) FROM gl_unresolved_rows').fetchone()[0] == 1
+        assert store.db.execute('SELECT COUNT(*) FROM unresolved_rows').fetchone()[0] == 1
 
 
 def test_calculation_name_validation_accepts_older_configs_and_rejects_invalid_names():
@@ -620,7 +620,7 @@ def test_duplicate_contingency_rows_preserve_both_values_and_only_skip_the_colli
         assert result['metadata']['calculated_times'] == [PERIOD_START, later]
         assert '2 rows share a contingency identity' in result['reason']
         rows = store.db.execute(
-            'SELECT t,row_index,diagnostic,cells FROM gl_unresolved_rows WHERE result_id=? ORDER BY row_index',
+            'SELECT t,row_index,diagnostic,cells FROM unresolved_rows WHERE result_id=? ORDER BY row_index',
             (result['id'],),
         ).fetchall()
         assert [(t, index, json.loads(cells)[0]['value']) for t, index, _, cells in rows] == [
@@ -699,7 +699,7 @@ def test_n1_index_does_not_need_qds_or_read_measurement_cells(native, monkeypatc
     with closing(ScenarioStore(path)) as store:
         assert raw.sweep_index(store.db, first['assessment_id'])['scenarios'] == []
         def authorize(action, table, *args):
-            return sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and table in ('gl_values', 'analysis_values') else sqlite3.SQLITE_OK
+            return sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and table in ('result_values', 'analysis_values') else sqlite3.SQLITE_OK
         store.db.set_authorizer(authorize)
         assert raw.sweep_index(store.db, first['assessment_id'])['analysis'] == first['assessment_id']
 
@@ -757,7 +757,7 @@ def test_the_import_stores_the_mrid_beside_the_unchanged_element_key(native):
     lines[0].cimRdfId = ['_line-mrid']
     outcome = bridge.run_assessment(app, path)
     with closing(ScenarioStore(path)) as store:
-        rows = dict(store.db.execute('SELECT name, mrid FROM gl_elements WHERE assessment_id=? AND class_name=?',
+        rows = dict(store.db.execute('SELECT name, mrid FROM elements WHERE assessment_id=? AND class_name=?',
                                      (outcome['assessment_id'], 'ElmLne')))
     assert rows[lines[0].loc_name] == '_line-mrid'
     assert all(mrid is None for name, mrid in rows.items() if name != lines[0].loc_name)
@@ -788,24 +788,24 @@ def test_unconverged_steps_are_kept_on_the_axis_but_never_shown_or_evaluated(nat
     bridge.run_assessment(app, path)
     store = ScenarioStore(path)
     try:
-        runs = store.db.execute("SELECT a.id, a.status, n.note FROM analysis_runs a JOIN pf_run_notes n ON n.run_id=a.id").fetchall()
+        runs = store.db.execute("SELECT a.id, a.status, n.note FROM analysis_runs a JOIN run_notes n ON n.run_id=a.id").fetchall()
         assert len(runs) == 2 and all(status == 'not_converged' and 'did not converge' in note for _id, status, note in runs)
         for run_id, _status, _note in runs:
-            times = [t for (t,) in store.db.execute('SELECT t FROM pf_run_times WHERE run_id=? ORDER BY t', (run_id,))]
+            times = [t for (t,) in store.db.execute('SELECT t FROM run_times WHERE run_id=? ORDER BY t', (run_id,))]
             assert len(times) == 301  # the steps stay on the time axis ...
             failed = [times[4], times[6]]
             rows = values.query(store.db, run_id, 'SELECT v.t, v.value FROM analysis_series s JOIN analysis_values v '
                                 'ON v.series_id=s.id WHERE s.run_id=? ORDER BY v.t', (run_id,))
             assert all(value is None for t, value in rows if t in failed)  # ... without any value, flagged or NaN
             assert all(value is not None for t, value in rows if t not in failed)
-            figures = dict(store.db.execute('SELECT t, loading_max FROM pf_run_times WHERE run_id=?', (run_id,)))
+            figures = dict(store.db.execute('SELECT t, loading_max FROM run_times WHERE run_id=?', (run_id,)))
             assert figures[times[4]] is None and figures[times[6]] is None and figures[times[5]] == 90.0
             checked = quality.run_quality(store.db, run_id)
             assert checked['not_converged'] == 2 and checked['not_converged_times'] == failed
             assert checked['convergence_source'] == 'solver'  # PowerFactory's own flag was read
             # A failed step is one state of the step, not thousands of missing cells.
             assert checked['steps_with_missing'] == 0
-        metadata = json.loads(store.db.execute("SELECT metadata FROM gl_results WHERE kind='QDS' LIMIT 1").fetchone()[0])
+        metadata = json.loads(store.db.execute("SELECT metadata FROM assessment_results WHERE kind='QDS' LIMIT 1").fetchone()[0])
         assert metadata['nonconverged_flag'] is True and len(metadata['not_converged_times']) == 2
     finally:
         store.close()
@@ -831,11 +831,11 @@ def test_case_and_study_case_descriptions_reach_the_scenario_index_and_old_files
         assert provenance['study_case_description'] == 'Winter peak, reviewed 2026-11'
         assert store.overview()['scenarios'][0]['description'] == 'Both lines out for the transformer replacement.'
         # A file written before the description was kept has neither key in its provenance: it reads as None.
-        payload = json.loads(store.db.execute('SELECT payload FROM pf_scenario_provenance').fetchone()[0])
+        payload = json.loads(store.db.execute('SELECT payload FROM scenario_provenance').fetchone()[0])
         payload.pop('description')
         payload.pop('study_case_description')
         with store.db:
-            store.db.execute('UPDATE pf_scenario_provenance SET payload=?', (json.dumps(payload),))
+            store.db.execute('UPDATE scenario_provenance SET payload=?', (json.dumps(payload),))
         older = across.scenario_index(store, outcome['assessment_id'])
         assert older['scenarios'][0]['description'] is None
 

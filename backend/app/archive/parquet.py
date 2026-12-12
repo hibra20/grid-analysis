@@ -31,6 +31,7 @@ from app.simulation import values
 from app.simulation.imports import ImportBusy, serialized
 from app.simulation.gridlens_store import RESULT_SCHEMA_VERSION
 from app.simulation.states import STATES_VERSION
+from app.simulation.names import current, current_names, file_name
 
 FORMAT = "gridlens-analysis-archive"
 FORMAT_VERSION = 2
@@ -43,45 +44,46 @@ _BATCH_ROWS = 250_000
 
 # (file, table, rows of this analysis). The temp tables _scenarios, _runs and _results hold the ids of the analysis.
 TABLES = (
-    ("analysis", "gl_assessments", "id = :analysis"),
-    ("catalog", "pf_catalog", "1=1"),
-    ("jobs", "pf_jobs", "id IN (SELECT id FROM _scenarios)"),
-    ("cells", "pf_scenario_cells", "scenario_id IN (SELECT id FROM _scenarios)"),
-    ("lodf", "pf_lodf", "outage_key IN (SELECT id FROM _outages)"),
-    ("lodf_undefined", "pf_lodf_undefined", "outage_key IN (SELECT id FROM _outages)"),
-    ("elements", "gl_elements", "assessment_id = :analysis"),
-    ("map_links", "map_element_links", "element_id IN (SELECT element_id FROM gl_elements WHERE assessment_id=:analysis)"),
-    ("cases", "gl_cases", "assessment_id = :analysis"),
-    ("evaluations", "gl_evaluations", "assessment_id = :analysis"),
-    ("scenarios", "pf_scenarios", "id IN (SELECT id FROM _scenarios)"),
-    ("redispatch_imports", "rd_imports", "analysis_id = :analysis"),
-    ("redispatch_hours", "rd_hours", "import_id IN (SELECT id FROM rd_imports WHERE analysis_id = :analysis)"),
-    ("scenario_runs", "pf_scenario_runs", "scenario_id IN (SELECT id FROM _scenarios)"),
-    ("scenario_provenance", "pf_scenario_provenance", "scenario_id IN (SELECT id FROM _scenarios)"),
+    ("analysis", "assessments", "id = :analysis"),
+    ("catalog", "study_catalog", "1=1"),
+    ("jobs", "calculation_jobs", "id IN (SELECT id FROM _scenarios)"),
+    ("cells", "scenario_cells", "scenario_id IN (SELECT id FROM _scenarios)"),
+    ("lodf", "lodf", "outage_key IN (SELECT id FROM _outages)"),
+    ("lodf_undefined", "lodf_undefined", "outage_key IN (SELECT id FROM _outages)"),
+    ("elements", "elements", "assessment_id = :analysis"),
+    ("element_terminals", "element_terminals", "assessment_id = :analysis"),
+    ("map_links", "map_element_links", "element_id IN (SELECT element_id FROM elements WHERE assessment_id=:analysis)"),
+    ("cases", "cases", "assessment_id = :analysis"),
+    ("evaluations", "evaluations", "assessment_id = :analysis"),
+    ("scenarios", "scenarios", "id IN (SELECT id FROM _scenarios)"),
+    ("redispatch_imports", "redispatch_imports", "analysis_id = :analysis"),
+    ("redispatch_hours", "redispatch_hours", "import_id IN (SELECT id FROM redispatch_imports WHERE analysis_id = :analysis)"),
+    ("scenario_runs", "scenario_runs", "scenario_id IN (SELECT id FROM _scenarios)"),
+    ("scenario_provenance", "scenario_provenance", "scenario_id IN (SELECT id FROM _scenarios)"),
     ("runs", "analysis_runs", "id IN (SELECT id FROM _runs)"),
-    ("redispatch_reference_hours", "rd_reference_hours", "import_id IN (SELECT id FROM rd_imports WHERE analysis_id = :analysis)"),
-    ("run_notes", "pf_run_notes", "run_id IN (SELECT id FROM _runs)"),
-    ("run_times", "pf_run_times", "run_id IN (SELECT id FROM _runs)"),
-    ("area_times", "pf_area_times", "run_id IN (SELECT id FROM _runs)"),
-    ("area_flows", "pf_area_flows", "run_id IN (SELECT id FROM _runs)"),
-    ("branch_ends", "gl_branch_ends", "assessment_id = :analysis"),
+    ("redispatch_reference_hours", "redispatch_reference_hours", "import_id IN (SELECT id FROM redispatch_imports WHERE analysis_id = :analysis)"),
+    ("run_notes", "run_notes", "run_id IN (SELECT id FROM _runs)"),
+    ("run_times", "run_times", "run_id IN (SELECT id FROM _runs)"),
+    ("area_times", "area_times", "run_id IN (SELECT id FROM _runs)"),
+    ("area_flows", "area_flows", "run_id IN (SELECT id FROM _runs)"),
+    ("branch_ends", "branch_ends", "assessment_id = :analysis"),
     ("run_metrics", "analysis_metrics", "run_id IN (SELECT id FROM _runs)"),
     ("run_elements", "analysis_elements", "run_id IN (SELECT id FROM _runs)"),
-    ("element_limits", "pf_element_limits", "run_id IN (SELECT id FROM _runs)"),
+    ("element_limits", "element_limits", "run_id IN (SELECT id FROM _runs)"),
     ("series", "analysis_series", "run_id IN (SELECT id FROM _runs)"),
-    ("results", "gl_results", "assessment_id = :analysis"),
-    ("unresolved_rows", "gl_unresolved_rows", "result_id IN (SELECT id FROM _results)"),
-    ("n1_columns_native", "gl_columns", "result_id IN (SELECT id FROM _results)"),
-    ("n1_contingencies", "gl_contingencies", "result_id IN (SELECT id FROM _results)"),
-    ("n1_times", "gl_times", "result_id IN (SELECT id FROM _results)"),
-    ("n1_time_columns", "gl_time_columns", "result_id IN (SELECT id FROM _results)"),
-    ("n1_pairs", "gl_pairs", "result_id IN (SELECT id FROM _results)"),
-    ("n1_values", "gl_values", "result_id IN (SELECT id FROM _results)"),
-    ("n1_hourly", "gl_n1_hourly", "result_id IN (SELECT id FROM _results)"),
-    ("n1_columns", "gl_n1_columns", "result_id IN (SELECT id FROM _results)"),
-    ("n1_overload_pairs", "gl_n1_pairs", "result_id IN (SELECT id FROM _results)"),
-    ("assets", "gl_assets", "id IN (SELECT asset_id FROM gl_element_assets WHERE assessment_id = :analysis)"),
-    ("element_assets", "gl_element_assets", "assessment_id = :analysis"),
+    ("results", "assessment_results", "assessment_id = :analysis"),
+    ("unresolved_rows", "unresolved_rows", "result_id IN (SELECT id FROM _results)"),
+    ("n1_columns_native", "result_columns", "result_id IN (SELECT id FROM _results)"),
+    ("n1_contingencies", "contingencies", "result_id IN (SELECT id FROM _results)"),
+    ("n1_times", "result_times", "result_id IN (SELECT id FROM _results)"),
+    ("n1_time_columns", "result_time_columns", "result_id IN (SELECT id FROM _results)"),
+    ("n1_pairs", "result_pairs", "result_id IN (SELECT id FROM _results)"),
+    ("n1_values", "result_values", "result_id IN (SELECT id FROM _results)"),
+    ("n1_hourly", "n1_hourly", "result_id IN (SELECT id FROM _results)"),
+    ("n1_columns", "n1_columns", "result_id IN (SELECT id FROM _results)"),
+    ("n1_overload_pairs", "n1_pairs", "result_id IN (SELECT id FROM _results)"),
+    ("assets", "assets", "id IN (SELECT asset_id FROM element_assets WHERE assessment_id = :analysis)"),
+    ("element_assets", "element_assets", "assessment_id = :analysis"),
 )
 _VALUES_SQL = (
     "SELECT v.series_id, v.t, v.value FROM analysis_values v "
@@ -152,6 +154,7 @@ def _safe(name):
 def _open(database):
     db = sqlite3.connect(Path(database).resolve().as_uri() + "?mode=ro", uri=True)
     db.execute("PRAGMA temp_store=MEMORY")
+    current_names(db)
     return db
 
 
@@ -165,7 +168,7 @@ def export_analysis(database, analysis_id, out_dir, on_file=None, context=None):
     db = _open(database)
     try:
         db.execute("BEGIN")  # one consistent snapshot, including concurrently arriving results
-        found = db.execute("SELECT status FROM gl_assessments WHERE id = ?", (analysis_id,)).fetchone()
+        found = db.execute("SELECT status FROM assessments WHERE id = ?", (analysis_id,)).fetchone()
         if found is None:
             raise ArchiveError(f"Analysis {analysis_id} is not in {database}.")
         if found[0] != "complete":
@@ -173,17 +176,17 @@ def export_analysis(database, analysis_id, out_dir, on_file=None, context=None):
         target = Path(out_dir) / _safe(analysis_id)
         if target.exists():
             raise ArchiveError(f"{target} exists. Archives are immutable; remove it by hand to write it again.")
-        db.execute("CREATE TEMP TABLE _scenarios AS SELECT id FROM pf_scenarios WHERE analysis_id = ?", (analysis_id,))
+        db.execute("CREATE TEMP TABLE _scenarios AS SELECT id FROM scenarios WHERE analysis_id = ?", (analysis_id,))
         db.execute("CREATE TEMP TABLE _outages (id TEXT PRIMARY KEY)")
         db.executemany("INSERT OR IGNORE INTO _outages VALUES (?)", [
             (",".join(sorted(json.loads(row[0]))),)
-            for row in db.execute("SELECT outages FROM pf_scenarios WHERE id IN (SELECT id FROM _scenarios)")
+            for row in db.execute("SELECT outages FROM scenarios WHERE id IN (SELECT id FROM _scenarios)")
         ])
-        db.execute("CREATE TEMP TABLE _runs AS SELECT run_id AS id FROM pf_scenario_runs "
+        db.execute("CREATE TEMP TABLE _runs AS SELECT run_id AS id FROM scenario_runs "
                    "WHERE scenario_id IN (SELECT id FROM _scenarios) UNION "
-                   "SELECT analysis_run_id FROM gl_results WHERE assessment_id=? AND analysis_run_id IS NOT NULL",
+                   "SELECT analysis_run_id FROM assessment_results WHERE assessment_id=? AND analysis_run_id IS NOT NULL",
                    (analysis_id,))
-        db.execute("CREATE TEMP TABLE _results AS SELECT id FROM gl_results WHERE assessment_id = ?", (analysis_id,))
+        db.execute("CREATE TEMP TABLE _results AS SELECT id FROM assessment_results WHERE assessment_id = ?", (analysis_id,))
         layout = db.execute("PRAGMA user_version").fetchone()[0]
         Path(out_dir).mkdir(parents=True, exist_ok=True)
         partial = Path(tempfile.mkdtemp(prefix=f".{_safe(analysis_id)}.partial-", dir=out_dir))
@@ -191,15 +194,16 @@ def export_analysis(database, analysis_id, out_dir, on_file=None, context=None):
         files = []
         try:
             for name, table, where in TABLES:
-                if table == "rd_reference_hours" and layout < 21:
+                if table == "redispatch_reference_hours" and layout < 21:
                     continue
-                if table in ('rd_imports', 'rd_hours', 'rd_reference_hours', 'map_element_links', 'gl_assets',
-                             'gl_element_assets') and not db.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+                source = file_name(db, table)  # the file may not have been written since its tables were renamed
+                if table in ('redispatch_imports', 'redispatch_hours', 'redispatch_reference_hours', 'map_element_links', 'assets',
+                             'element_assets', 'element_terminals') and not db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (source,)).fetchone():
                     continue  # read-only export of an older database
-                schema = _schema(pa, db, table)
+                schema = _schema(pa, db, source)
                 path = partial / f"{name}.parquet"
-                rows = _write(pa, pq, path, schema, db.execute(f"SELECT * FROM {table} WHERE {where}",
+                rows = _write(pa, pq, path, schema, db.execute(f"SELECT * FROM {source} WHERE {where}",
                                                                 {"analysis": analysis_id}))
                 files.append({"path": path.name, "table": table, "rows": rows})
                 if on_file:
@@ -272,6 +276,10 @@ def _manifest(path):
         raise ArchiveError("manifest.json is not readable JSON: " + str(exc)) from None
     if not isinstance(manifest, dict):
         raise ArchiveError("manifest.json must contain an object")
+    # Archives written before the tables were renamed list the earlier names.
+    for entry in manifest["files"] if isinstance(manifest.get("files"), list) else []:
+        if isinstance(entry, dict) and isinstance(entry.get("table"), str):
+            entry["table"] = current(entry["table"])
     problems = []
     if manifest.get("format") != FORMAT or manifest.get("format_version") not in (1, FORMAT_VERSION):
         problems.append(f"manifest format: expected {FORMAT}, version 1 or {FORMAT_VERSION}; received {manifest.get('format')}, {manifest.get('format_version')}")
@@ -343,8 +351,8 @@ def verify_archive(path):
                             problems.append(f"{name}: expected backend schema {expected}; received {parquet.schema_arrow}")
                 except (pa.ArrowException, OSError) as exc:
                     problems.append(f'{name}: {exc}')
-        optional_v1 = {"pf_catalog", "pf_jobs", "pf_scenario_cells", "pf_lodf", "pf_lodf_undefined"}
-        required = {table for _, table, _ in TABLES} - {"gl_evaluations", "gl_unresolved_rows", "rd_imports", "rd_hours", "rd_reference_hours", "map_element_links", "gl_n1_pairs", "gl_assets", "gl_element_assets"}
+        optional_v1 = {"study_catalog", "calculation_jobs", "scenario_cells", "lodf", "lodf_undefined"}
+        required = {table for _, table, _ in TABLES} - {"evaluations", "unresolved_rows", "redispatch_imports", "redispatch_hours", "redispatch_reference_hours", "map_element_links", "n1_pairs", "assets", "element_assets", "element_terminals"}
         source = manifest.get('source')
         layout = source.get('layout_version') if isinstance(source, dict) else None
         from app.simulation.store import LAYOUT_VERSION
@@ -358,15 +366,17 @@ def verify_archive(path):
             if not valid:
                 problems.append(f'manifest.{field}: expected {expected}; received {actual}')
         if isinstance(layout, int) and layout >= 18:
-            required |= {'rd_imports', 'rd_hours'}
+            required |= {'redispatch_imports', 'redispatch_hours'}
         if isinstance(layout, int) and layout >= 20:
             required.add("map_element_links")
         if isinstance(layout, int) and layout >= 21:
-            required.add("rd_reference_hours")
+            required.add("redispatch_reference_hours")
         if isinstance(layout, int) and layout >= 22:
-            required.add("gl_n1_pairs")
+            required.add("n1_pairs")
         if isinstance(layout, int) and layout >= 24:
-            required |= {"gl_assets", "gl_element_assets"}
+            required |= {"assets", "element_assets"}
+        if isinstance(layout, int) and layout >= 25:
+            required.add("element_terminals")
         if manifest["format_version"] == 1:
             required -= optional_v1
         if required - tables:
@@ -437,7 +447,7 @@ def import_analysis(archive, database, on_file=None):
                     if _sha256(dest) != entry['sha256']:
                         raise ArchiveError('Value file changed during restoration: ' + entry['path'])
                     dest.chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
-                    db.execute('INSERT INTO pf_run_values VALUES(?,?,?,?,?,?)',
+                    db.execute('INSERT INTO run_values VALUES(?,?,?,?,?,?)',
                                (run, 'parquet', name, entry['rows'], entry['bytes'], entry['sha256']))
                     if on_file:
                         on_file(entry['path'], entry['rows'])
@@ -450,37 +460,37 @@ def import_analysis(archive, database, on_file=None):
             if on_file:
                 on_file(entry["path"], entry["rows"])
         if manifest["format_version"] == 1:
-            db.execute("INSERT INTO pf_jobs(id,kind,payload,status,created_at) "
-                       "SELECT id,'restored','{}','completed',created_at FROM pf_scenarios")
-        owners = db.execute("SELECT id FROM gl_assessments").fetchall()
+            db.execute("INSERT INTO calculation_jobs(id,kind,payload,status,created_at) "
+                       "SELECT id,'restored','{}','completed',created_at FROM scenarios")
+        owners = db.execute("SELECT id FROM assessments").fetchall()
         if [row[0] for row in owners] != [manifest["analysis_id"]]:
             raise ArchiveError("Archive must contain exactly its declared analysis.")
-        if db.execute("SELECT 1 FROM pf_scenarios WHERE analysis_id IS NOT ? LIMIT 1",
+        if db.execute("SELECT 1 FROM scenarios WHERE analysis_id IS NOT ? LIMIT 1",
                       (manifest["analysis_id"],)).fetchone():
             raise ArchiveError("Archive contains scenarios from another analysis.")
-        if db.execute("SELECT 1 FROM rd_hours h JOIN rd_imports i ON i.id=h.import_id "
-                      "LEFT JOIN pf_scenarios s ON s.id=h.scenario_id "
-                      "LEFT JOIN gl_elements e ON e.assessment_id=i.analysis_id AND e.element_id=h.element_id "
+        if db.execute("SELECT 1 FROM redispatch_hours h JOIN redispatch_imports i ON i.id=h.import_id "
+                      "LEFT JOIN scenarios s ON s.id=h.scenario_id "
+                      "LEFT JOIN elements e ON e.assessment_id=i.analysis_id AND e.element_id=h.element_id "
                       "WHERE s.analysis_id IS NOT i.analysis_id OR e.class_name IS NULL "
                       "OR e.class_name NOT IN ('ElmSym','ElmGenstat','ElmPvsys') LIMIT 1").fetchone():
             raise ArchiveError('Archive contains foreign Redispatch scenarios or generators.')
-        if db.execute("SELECT 1 FROM rd_reference_hours h JOIN rd_imports i ON i.id=h.import_id "
-                      "LEFT JOIN gl_elements e ON e.assessment_id=i.analysis_id AND e.element_id=h.element_id "
+        if db.execute("SELECT 1 FROM redispatch_reference_hours h JOIN redispatch_imports i ON i.id=h.import_id "
+                      "LEFT JOIN elements e ON e.assessment_id=i.analysis_id AND e.element_id=h.element_id "
                       "WHERE e.class_name IS NULL OR e.class_name NOT IN ('ElmSym','ElmGenstat','ElmPvsys') "
-                      "OR NOT EXISTS(SELECT 1 FROM pf_scenario_runs sr JOIN pf_scenarios s ON sr.scenario_id=s.id "
+                      "OR NOT EXISTS(SELECT 1 FROM scenario_runs sr JOIN scenarios s ON sr.scenario_id=s.id "
                       "WHERE s.analysis_id=i.analysis_id AND sr.kind='REF' AND sr.run_id=h.run_id) LIMIT 1").fetchone():
             raise ArchiveError('Archive contains foreign Redispatch reference runs or generators.')
         from decimal import Decimal, InvalidOperation
         from app.simulation.redispatch import _decimal, product
         try:
-            for energy, price, cost in db.execute('SELECT energy_mwh,price_eur_per_mwh,cost_eur FROM rd_hours '
-                                                 'UNION ALL SELECT energy_mwh,price_eur_per_mwh,cost_eur FROM rd_reference_hours'):
+            for energy, price, cost in db.execute('SELECT energy_mwh,price_eur_per_mwh,cost_eur FROM redispatch_hours '
+                                                 'UNION ALL SELECT energy_mwh,price_eur_per_mwh,cost_eur FROM redispatch_reference_hours'):
                 e, p, c = _decimal(energy), _decimal(price), Decimal(cost)
                 if not c.is_finite() or product(e,p) != c:
                     raise ValueError()
         except (InvalidOperation, ValueError):
             raise ArchiveError('Archive contains invalid Redispatch costs.') from None
-        if db.execute("SELECT 1 FROM gl_results WHERE analysis_run_id IS NOT NULL "
+        if db.execute("SELECT 1 FROM assessment_results WHERE analysis_run_id IS NOT NULL "
                       "AND analysis_run_id NOT IN (SELECT id FROM analysis_runs) LIMIT 1").fetchone():
             raise ArchiveError("Archive has a native result with a missing analysis run.")
         runs = {row[0] for row in db.execute("SELECT id FROM analysis_runs")}

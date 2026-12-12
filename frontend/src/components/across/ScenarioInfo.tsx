@@ -10,6 +10,7 @@ import { SectionCard } from './shared';
 import { setTimeRange, useTimeRange } from '../../hooks/useTimeRange';
 import { WHOLE_PERIOD } from '../../util/timeRange';
 import { caseDescription } from '../../util/across/caseDescription';
+import { scenarioConvergence, stepUnit } from '../../util/resultQuality';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit' });
 const STAMP = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' });
@@ -23,6 +24,31 @@ const duration = (start: number | null, end: number | null) => {
 const STATUS: Record<string, string> = {
   completed: 'calculated', incomplete: 'calculated, values missing', not_converged: 'not converged', failed: 'failed',
 };
+const statusText = (s: AcrossScenario) => STATUS[s.status ?? 'completed'] ?? s.status;
+const count = new Intl.NumberFormat('en-GB');
+const percent = (value: number) => `${value.toLocaleString('en-GB', { maximumFractionDigits: 1 })} %`;
+
+/** Share of the case run that the load flow solved, as a bar; the calculation status only when it says more. */
+function Convergence({ scenario }: { scenario: AcrossScenario }) {
+  const result = scenarioConvergence(scenario.quality);
+  const note = (scenario.status ?? 'completed') === 'completed' ? null : statusText(scenario);
+  if (!result) return <span className="ab-sub">{note ?? 'not recorded'}</span>;
+  const unit = stepUnit(scenario.quality?.OUTAGE?.step_seconds);
+  const color = result.percent < 100 ? 'var(--ab-severe)' : 'var(--ab-ok, #008a45)';
+  return (
+    <span title={`${count.format(result.converged)} of ${count.format(result.expected)} ${unit} converged`
+      + (result.missing ? `; ${count.format(result.missing)} without results` : '')}>
+      <span className="flex items-center gap-2">
+        <span aria-hidden style={{ flex: 1, height: 6, borderRadius: 3, overflow: 'hidden', background: 'var(--grid-border)' }}>
+          <span style={{ display: 'block', width: `${result.percent}%`, height: '100%', background: color }} />
+        </span>
+        <span className="font-semibold tabular-nums" style={result.percent < 100 ? { color } : undefined}>{percent(result.percent)}</span>
+      </span>
+      {result.reference !== null && <span className="ab-sub block">reference run {percent(result.reference)}</span>}
+      {note && <span className="ab-sub block">{note}</span>}
+    </span>
+  );
+}
 
 /**
  * Scenario information only: what each scenario switches off, when and for how long, and whether its runs were
@@ -40,15 +66,15 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
 }) {
   const [query, setQuery] = useState('');
   const range = useTimeRange();
-  const searched = useMemo(() => filterRows(scenarios, query, (s) => [codeOf(s.id), s.name, s.description, STATUS[s.status ?? 'completed'] ?? s.status,
+  const searched = useMemo(() => filterRows(scenarios, query, (s) => [codeOf(s.id), s.name, s.description, statusText(s),
     ...s.outages.flatMap((o) => [o.name, o.equipment_name])]), [scenarios, query, codeOf]);
   const columns = useMemo<ColumnDef<AcrossScenario>[]>(() => [
     { key: 'scenario', label: 'Scenario', type: 'text', value: (s) => `${codeOf(s.id)} ${s.name}` },
+    { key: 'convergence', label: 'Convergence %', type: 'number', value: (s) => scenarioConvergence(s.quality)?.percent ?? null },
     { key: 'equipment', label: 'Switched off', type: 'text', value: (s) => [...new Set(s.outages.map((o) => o.equipment_name ?? o.name))].join(', ') },
     { key: 'start', label: 'Start (UTC)', type: 'number', value: (s) => (s.outages.length ? Math.min(...s.outages.map((o) => o.start ?? Infinity)) : null) },
     { key: 'end', label: 'End (UTC)', type: 'number', value: (s) => (s.outages.length ? Math.max(...s.outages.map((o) => o.end ?? -Infinity)) : null) },
     { key: 'hours', label: 'Duration h', type: 'number', value: (s) => s.outages.reduce((n, o) => n + (o.start !== null && o.end !== null ? (o.end - o.start + 1) / 3600 : 0), 0) || null },
-    { key: 'status', label: 'Calculation', type: 'text', value: (s) => STATUS[s.status ?? 'completed'] ?? s.status },
   ], [codeOf]);
   const table = useColumnFilters(searched, columns);
   const rows = table.rows;
@@ -64,20 +90,20 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
     const seconds = known ? known[1] - known[0] : periodHours > 0 ? periodHours * 3600
       : windows.length ? Math.max(...windows.map((o) => o.end)) - start : 0;
     const days = Math.max(1, Math.round(seconds / 86400));
-    const every = Math.max(1, Math.ceil(days / 8));
+    const every = Math.max(1, Math.ceil(days / 4));
     return { start, seconds, ticks: Array.from({ length: Math.floor(days / every) + 1 }, (_, i) => i * every).filter((d) => d < days || d === 0) };
   }, [scenarios, period, periodHours]);
   const pos = (t: number) => Math.min(Math.max(((t - axis.start) / axis.seconds) * 100, 0), 100);
   const current = scenarios.find((s) => s.id === selectedId) ?? scenarios[0];
   const exportCsv = () => downloadText('scenarios.csv', toCsv(
-    ['Scenario', 'Name', 'Outage', 'Equipment', 'Start (UTC)', 'End (UTC)', 'Calculation'],
+    ['Scenario', 'Name', 'Outage', 'Equipment', 'Start (UTC)', 'End (UTC)', 'Calculation', 'Convergence %'],
     rows.flatMap((s) => (s.outages.length ? s.outages : [null]).map((o) => [codeOf(s.id), s.name, o?.name ?? null, o?.equipment_name ?? null,
-      iso(o?.start ?? null), iso(o?.end ?? null), STATUS[s.status ?? 'completed'] ?? s.status ?? null]))));
+      iso(o?.start ?? null), iso(o?.end ?? null), statusText(s) ?? null, scenarioConvergence(s.quality)?.percent ?? null]))));
   return (
     <SectionCard
       title="Scenario overview"
       summary={`${scenarios.length} scenarios · what is switched off, when and for how long`}
-      hint="Information only: the planned outages of each scenario and whether its runs were calculated. The assessment of the results is in the Assessment section."
+      hint="Information only: the planned outages of each scenario and how much of its calculation converged (share of the study period with a load-flow solution in the run with the outages). The assessment of the results is in the Assessment section."
       actions={<>
         <TableFilter value={query} onChange={setQuery} label="Filter scenarios" placeholder="Filter scenario, equipment" shown={rows.length} total={scenarios.length} />
         <FilterStatus table={table} noun="scenarios" />
@@ -87,9 +113,10 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
       {context}
       <div className="ab-scroll ab-table-wide">
         <table className="ab-table ab-scenario-table" aria-label="Scenarios and their outages">
-          <colgroup><col style={{ width: '20%' }} /><col style={{ width: '22%' }} /><col style={{ width: '30%' }} /><col style={{ width: '16%' }} /><col style={{ width: '12%' }} /></colgroup>
+          <colgroup><col style={{ width: '24%' }} /><col style={{ width: '15%' }} /><col style={{ width: '15%' }} /><col style={{ width: '26%' }} /><col style={{ width: '20%' }} /></colgroup>
           <thead><tr>
             <FilterTh table={table} column="scenario" />
+            <FilterTh table={table} column="convergence" />
             <FilterTh table={table} column="equipment" />
             <th scope="col"><span className="block mb-2"><FilterHead table={table} column="start" format={(v) => stamp(Number(v))}>Outage window (UTC)</FilterHead></span><div className="ab-axis">
               {axis.seconds > 0 && axis.ticks.map((d) => <span key={d} style={{ left: `${((d * 86400) / axis.seconds) * 100}%` }}>{DAY.format(new Date((axis.start + d * 86400) * 1000))}</span>)}
@@ -97,7 +124,6 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
             <th scope="col"><span className="inline-flex flex-wrap gap-1">
               <FilterHead table={table} column="end" format={(v) => stamp(Number(v))}>From – to</FilterHead>
               <FilterHead table={table} column="hours">· duration</FilterHead></span></th>
-            <FilterTh table={table} column="status" />
           </tr></thead>
           <tbody>
             {rows.map((s) => (
@@ -108,6 +134,7 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
                     const note = caseDescription(s.description);
                     return note && <span className="ab-sub mt-0.5 truncate" title={note.full}>{note.short}</span>;
                   })()}</button></td>
+                <td><Convergence scenario={s} /></td>
                 <td><span className="ab-ov__contents">
                   {s.outages.length === 0 && <span className="ab-sub">no outage saved</span>}
                   {[...new Set(s.outages.map((o) => o.equipment_name ?? o.name))].map((name) => <span key={name} className="ab-tag">{name}</span>)}
@@ -130,7 +157,6 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
                         {active ? 'Time range ✓' : 'Use as time range'}</button>
                     );
                   })()}</div>)}</td>
-                <td>{STATUS[s.status ?? 'completed'] ?? s.status}</td>
               </tr>
             ))}
           </tbody>

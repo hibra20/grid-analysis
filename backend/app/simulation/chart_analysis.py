@@ -120,7 +120,7 @@ def calculate(store, q):
                     for scenario in context["scenarios"]:
                         assessment, _, case = scenario["id"].rpartition("-")
                         for native in store.db.execute(
-                            "SELECT kind,status,reason FROM gl_results WHERE assessment_id=? AND case_id=? AND status!='completed'",
+                            "SELECT kind,status,reason FROM assessment_results WHERE assessment_id=? AND case_id=? AND status!='completed'",
                             (assessment, case),
                         ):
                             stamps = rows(

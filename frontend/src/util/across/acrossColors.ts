@@ -8,13 +8,15 @@ export interface AcrossColors {
 }
 
 const FALLBACK_LIGHT: AcrossColors = {
-  bands: { ok: '#008a45', high: '#8f5a14', light: '#c4642f', clear: '#913f32', severe: '#7a3329' },
+  bands: { ok: '#15803d', high: '#d97706', light: '#c2410c', clear: '#dc2626', severe: '#991b1b' },
   pos: '#c4642f',
   neg: '#287f8d',
   lodf: '#3f6f9a',
 };
+/** For drawings that stay on a white sheet in both themes (the network map). */
+export const LIGHT_ACROSS_COLORS: AcrossColors = FALLBACK_LIGHT;
 const FALLBACK_DARK: AcrossColors = {
-  bands: { ok: '#4cc38a', high: '#e3a94b', light: '#e99155', clear: '#ea6b5f', severe: '#c94f55' },
+  bands: { ok: '#34d399', high: '#fbbf24', light: '#fb923c', clear: '#f87171', severe: '#dc2626' },
   pos: '#e99155',
   neg: '#62b6cb',
   lodf: '#62b6cb',

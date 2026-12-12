@@ -41,9 +41,9 @@ def child(database, case, repeats):
     settings.ANALYSIS_DB_PATH = str(database)
     store = ScenarioStore(str(database))
     try:
-        scenario = store.db.execute('SELECT id FROM pf_scenarios ORDER BY id LIMIT 1').fetchone()[0]
-        run = store.db.execute("SELECT run_id FROM pf_scenario_runs WHERE scenario_id=? AND kind='OUTAGE'", (scenario,)).fetchone()[0]
-        stamps = [r[0] for r in store.db.execute('SELECT t FROM pf_run_times WHERE run_id=? ORDER BY t LIMIT 24', (run,))]
+        scenario = store.db.execute('SELECT id FROM scenarios ORDER BY id LIMIT 1').fetchone()[0]
+        run = store.db.execute("SELECT run_id FROM scenario_runs WHERE scenario_id=? AND kind='OUTAGE'", (scenario,)).fetchone()[0]
+        stamps = [r[0] for r in store.db.execute('SELECT t FROM run_times WHERE run_id=? ORDER BY t LIMIT 24', (run,))]
         q = ChartQuery(kind='contingency', scenarios=[] if case.endswith('_all') else [scenario])
         case = case.removesuffix('_all')
         name = maps.available()[0]['name'] if maps.available() else None
@@ -106,7 +106,7 @@ def main():
     with closing(sqlite3.connect(source.as_uri()+'?mode=ro', uri=True)) as db, closing(sqlite3.connect(target)) as dest:
         db.backup(dest)
         if args.index:
-            dest.execute('CREATE INDEX IF NOT EXISTS gl_columns_element ON gl_columns(result_id,element_id,metric,column_id)')
+            dest.execute('CREATE INDEX IF NOT EXISTS result_columns_element ON result_columns(result_id,element_id,metric,column_id)')
             dest.commit()
     shutil.copytree(args.backend / 'app', args.work / 'backend/app', ignore=shutil.ignore_patterns('__pycache__'))
     for sibling in (source.with_name(source.stem+'.values'), source.parent / 'maps'):

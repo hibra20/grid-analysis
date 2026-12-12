@@ -164,7 +164,7 @@ thread_local! {
 }
 
 const MAPPING_SQL: &str = "SELECT l.figma_id, g.element_id, g.grid, g.nominal_kv, g.class_name, p.id, q.id, i.id, u.id \
-FROM map_element_links l JOIN gl_elements g ON g.assessment_id=?1 AND g.element_id=l.element_id \
+FROM map_element_links l JOIN elements g ON g.assessment_id=?1 AND g.element_id=l.element_id \
 JOIN analysis_series p ON p.run_id=?2 AND p.metric_id='P' AND p.element_id=g.element_id \
 JOIN analysis_series q ON q.run_id=p.run_id AND q.metric_id='Q' AND q.element_id=g.element_id \
 JOIN analysis_series i ON i.run_id=p.run_id AND i.metric_id='I' AND i.element_id=g.element_id \
@@ -230,7 +230,7 @@ impl App {
         let rows: Vec<(String, String, i64)> = self.sqlite(|db| {
             let mut statement = db.prepare(
                 "SELECT g.element_id, s.metric_id, s.id FROM map_element_links l \
-                 JOIN gl_elements g ON g.assessment_id=?1 AND g.element_id=l.element_id \
+                 JOIN elements g ON g.assessment_id=?1 AND g.element_id=l.element_id \
                  JOIN analysis_series s ON s.run_id=?2 AND s.element_id=g.element_id \
                  WHERE l.map_id=?3 ORDER BY g.element_id",
             )?;
@@ -359,7 +359,7 @@ impl App {
             params.push(Value::Real(kv));
         }
         let text = format!(
-            "SELECT s.id FROM analysis_series s JOIN gl_elements g ON g.element_id=s.element_id WHERE {} ORDER BY s.id",
+            "SELECT s.id FROM analysis_series s JOIN elements g ON g.element_id=s.element_id WHERE {} ORDER BY s.id",
             clauses.join(" AND ")
         );
         let found: Vec<i64> = self.sqlite(|db| {

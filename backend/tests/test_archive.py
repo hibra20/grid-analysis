@@ -19,7 +19,7 @@ def database(tmp_path_factory):
     outcome = large_dataset.build(path, model=Gaps(12, 2, 4, 24))
     with sqlite3.connect(path) as db:
         db.execute("INSERT INTO map_element_links SELECT 'netz', '_550e8400-e29b-41d4-a716-446655440000', element_id "
-                   "FROM gl_elements WHERE assessment_id=? LIMIT 1", (outcome["assessment_id"],))
+                   "FROM elements WHERE assessment_id=? LIMIT 1", (outcome["assessment_id"],))
     return path, outcome["assessment_id"]
 
 
@@ -42,7 +42,7 @@ def test_every_value_of_the_analysis_is_archived_as_stored(database, archive):
     manifest = json.loads((archive / "manifest.json").read_text())
     assert manifest["analysis_id"] == analysis and manifest["compression"]["codec"] == "zstd"
     runs = {r[0] for r in db.execute(
-        "SELECT run_id FROM pf_scenario_runs WHERE scenario_id IN (SELECT id FROM pf_scenarios WHERE analysis_id=?)",
+        "SELECT run_id FROM scenario_runs WHERE scenario_id IN (SELECT id FROM scenarios WHERE analysis_id=?)",
         (analysis,))}
     value_files = [f for f in manifest["files"] if f["table"] == "analysis_values"]
     missing = 0
@@ -55,8 +55,8 @@ def test_every_value_of_the_analysis_is_archived_as_stored(database, archive):
         missing += sum(1 for row in stored if row[2] is None)
         assert pq.ParquetFile(archive / entry["path"]).metadata.row_group(0).column(0).compression == "ZSTD"
     assert missing > 0
-    n1 = next(f for f in manifest["files"] if f["table"] == "gl_values")
-    assert n1["rows"] == db.execute("SELECT COUNT(*) FROM gl_values").fetchone()[0] > 0
+    n1 = next(f for f in manifest["files"] if f["table"] == "result_values")
+    assert n1["rows"] == db.execute("SELECT COUNT(*) FROM result_values").fetchone()[0] > 0
     assert set(pq.read_table(archive / n1["path"]).column_names) >= {"value", "code", "state"}
 
 
@@ -91,7 +91,7 @@ def test_an_unknown_or_importing_analysis_is_refused_and_leaves_nothing(database
     importing = tmp_path / "importing.sqlite3"
     importing.write_bytes(path.read_bytes())
     with sqlite3.connect(importing) as db:
-        db.execute("UPDATE gl_assessments SET status='importing' WHERE id=?", (analysis,))
+        db.execute("UPDATE assessments SET status='importing' WHERE id=?", (analysis,))
     with pytest.raises(parquet.ArchiveError, match="still importing"):
         parquet.export_analysis(importing, analysis, tmp_path / "out")
     assert not (tmp_path / "out").exists() or not any((tmp_path / "out").iterdir())
@@ -114,7 +114,7 @@ def test_restore_keeps_all_rows_and_analytical_results(database, archive, tmp_pa
     original, restored = ScenarioStore(database[0]), ScenarioStore(target)
     try:
         assert across.scenario_index(original, database[1]) == across.scenario_index(restored, database[1])
-        scenario = original.db.execute("SELECT id FROM pf_scenarios LIMIT 1").fetchone()[0]
+        scenario = original.db.execute("SELECT id FROM scenarios LIMIT 1").fetchone()[0]
         assert across.scenario_cells(original, scenario) == across.scenario_cells(restored, scenario)
     finally:
         original.close()
@@ -161,7 +161,7 @@ def test_invalid_archives_leave_no_database(archive, tmp_path, damage):
         entry["bytes"], entry["sha256"] = file.stat().st_size, parquet._sha256(file)
     else:
         import pyarrow as pa
-        entry = next(e for e in m["files"] if e["table"] == "pf_scenario_runs")
+        entry = next(e for e in m["files"] if e["table"] == "scenario_runs")
         file = copy / entry["path"]
         table = pq.read_table(file)
         table = table.set_column(table.schema.get_field_index("run_id"), table.schema.field("run_id"),
@@ -210,7 +210,7 @@ def test_v1_archives_reopen_with_missing_caches_rebuilt(database, archive, tmp_p
     manifest_path.chmod(0o600)
     m = json.loads(manifest_path.read_text())
     m["format_version"] = 1
-    omitted = {"pf_catalog", "pf_jobs", "pf_scenario_cells", "pf_lodf", "pf_lodf_undefined"}
+    omitted = {"study_catalog", "calculation_jobs", "scenario_cells", "lodf", "lodf_undefined"}
     for entry in m["files"][:]:
         if entry["table"] in omitted:
             (copy / entry["path"]).unlink()
@@ -221,7 +221,7 @@ def test_v1_archives_reopen_with_missing_caches_rebuilt(database, archive, tmp_p
     from app.simulation import across
     a, b = ScenarioStore(database[0]), ScenarioStore(result["path"])
     try:
-        scenario = a.db.execute("SELECT id FROM pf_scenarios LIMIT 1").fetchone()[0]
+        scenario = a.db.execute("SELECT id FROM scenarios LIMIT 1").fetchone()[0]
         assert across.scenario_cells(a, scenario) == across.scenario_cells(b, scenario)
     finally:
         a.close()
@@ -232,27 +232,27 @@ def test_export_uses_a_consistent_snapshot(database, tmp_path):
     source = tmp_path / "source.sqlite3"
     copy_database(database[0], source)
     with sqlite3.connect(source) as db:  # the values are immutable files; the summaries are rows a writer can change
-        run, t, value = db.execute("SELECT run_id, t, loading_max FROM pf_run_times WHERE loading_max IS NOT NULL LIMIT 1").fetchone()
+        run, t, value = db.execute("SELECT run_id, t, loading_max FROM run_times WHERE loading_max IS NOT NULL LIMIT 1").fetchone()
     changed = False
 
     def change_source(_name, _rows):
         nonlocal changed
         if not changed:
             with sqlite3.connect(source) as db:
-                db.execute("UPDATE pf_run_times SET loading_max=999 WHERE run_id=? AND t=?", (run, t))
+                db.execute("UPDATE run_times SET loading_max=999 WHERE run_id=? AND t=?", (run, t))
             changed = True
     archive = parquet.export_analysis(source, database[1], tmp_path / "export", on_file=change_source)
     target = tmp_path / "restore.sqlite3"
     parquet.import_analysis(archive, target)
     with sqlite3.connect(target) as db:
-        assert db.execute("SELECT loading_max FROM pf_run_times WHERE run_id=? AND t=?", (run, t)).fetchone()[0] == value
+        assert db.execute("SELECT loading_max FROM run_times WHERE run_id=? AND t=?", (run, t)).fetchone()[0] == value
 
 
 def test_native_runs_are_saved_even_without_scenario_links(database, tmp_path):
     source = tmp_path / "unlinked.sqlite3"
     copy_database(database[0], source)
     with sqlite3.connect(source) as db:
-        db.execute("DELETE FROM pf_scenario_runs")
+        db.execute("DELETE FROM scenario_runs")
         expected = count(db)
     archive = parquet.export_analysis(source, database[1], tmp_path / "archive")
     target = tmp_path / "restore.sqlite3"

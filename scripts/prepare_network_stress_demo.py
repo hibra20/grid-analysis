@@ -172,7 +172,7 @@ def svg_of(model):
 
 def add_costs(store, model, timeline, sparse=False):
     analysis=timeline['analysis']
-    plant_ids=dict(store.db.execute("SELECT name,element_id FROM gl_elements WHERE assessment_id=? AND class_name='ElmSym'",(analysis,)))
+    plant_ids=dict(store.db.execute("SELECT name,element_id FROM elements WHERE assessment_id=? AND class_name='ElmSym'",(analysis,)))
     scenarios=network._scenarios(store,analysis)
     hours=timeline['times']
     if not sparse and len(hours)*len(model.sources)*len(scenarios)>50_000:
@@ -242,17 +242,17 @@ def main():
         timeline=network.timeline(store)
         analysis=timeline['analysis']
         maps_module.write_name_mapping(store.db,maps/'stress-30000.svg',analysis)  # only the CSV assigns map objects
-        counts=dict(store.db.execute('SELECT class_name,COUNT(*) FROM gl_elements WHERE assessment_id=? GROUP BY class_name',(analysis,)))
+        counts=dict(store.db.execute('SELECT class_name,COUNT(*) FROM elements WHERE assessment_id=? GROUP BY class_name',(analysis,)))
         assert sum(counts.values())==30_000, counts
         delivery=add_costs(store,model,timeline,sparse=args.year)
-        config=json.loads(store.db.execute('SELECT configuration FROM gl_assessments WHERE id=?',(analysis,)).fetchone()[0])
+        config=json.loads(store.db.execute('SELECT configuration FROM assessments WHERE id=?',(analysis,)).fetchone()[0])
         config['analysis_name']='DEMO · Performance · 30.000 Betriebsmittel'+(' · 1 year' if args.year else '')
         with store.db:
-            store.db.execute('UPDATE gl_assessments SET configuration=? WHERE id=?',(json.dumps(config),analysis))
+            store.db.execute('UPDATE assessments SET configuration=? WHERE id=?',(json.dumps(config),analysis))
         selected,peak=max(((s['id'],cell) for s in timeline['scenarios'] for cell in s['cells'] if cell),key=lambda p:p[1]['value'])
         report={'database':str(path),'map':'stress-30000','analysis':analysis,'equipment':sum(counts.values()),'classes':counts,
                 'regions':model.regions,'scenarios':len(timeline['scenarios']),'hours':len(timeline['times']),
-                'qds_values':store.db.execute('SELECT SUM(rows) FROM pf_run_values').fetchone()[0],
+                'qds_values':store.db.execute('SELECT SUM(rows) FROM run_values').fetchone()[0],
                 'redispatch_rows':delivery['rows'],'svg_bytes':len(svg.encode()),'database_bytes':path.stat().st_size,
                 'value_bytes':sum(p.stat().st_size for p in values.folder(path).glob('*') if p.is_file()),
                 'build_s':round(time.perf_counter()-start,2),'t':peak['t'],'scenario':selected,

@@ -9,7 +9,7 @@ def scoped_elements(db, analysis, grid=None, kv=None, scope=FULL_SCOPE):
     """Element ids of the analysis inside the chosen grid/voltage level/evaluation scope; None when nothing is filtered."""
     if grid is None and kv is None and scope == FULL_SCOPE:
         return None
-    return {r['element_id'] for r in db.execute('SELECT element_id,grid,nominal_kv FROM gl_elements WHERE assessment_id=?', (analysis,))
+    return {r['element_id'] for r in db.execute('SELECT element_id,grid,nominal_kv FROM elements WHERE assessment_id=?', (analysis,))
             if (grid is None or r['grid'] == grid) and (kv is None or r['nominal_kv'] == kv) and in_scope(r['grid'], r['nominal_kv'], scope)}
 
 
@@ -38,7 +38,7 @@ def timeline(store, analysis=None, element=None, metric='loading', points=180, s
             if delivery:
                 clause = ' AND element_id=?' if element else ''
                 params = (delivery['id'], row['id'], element) if element else (delivery['id'], row['id'])
-                sql = 'SELECT start_t,cost_eur,element_id FROM rd_hours WHERE import_id=? AND scenario_id=?' + clause + cost_range
+                sql = 'SELECT start_t,cost_eur,element_id FROM redispatch_hours WHERE import_id=? AND scenario_id=?' + clause + cost_range
                 with localcontext() as context:
                     context.prec = 64
                     for hour, cost, plant in store.db.execute(sql, (*params, *bounds)):
@@ -58,7 +58,7 @@ def timeline(store, analysis=None, element=None, metric='loading', points=180, s
         courses.append((row, runs, course))
     # Costs may cover hours without a calculated QDS sample. Keep those navigable, with missing network values.
     if delivery:
-        clock.update(r[0] for r in store.db.execute('SELECT DISTINCT start_t FROM rd_hours WHERE import_id=?' + cost_range,
+        clock.update(r[0] for r in store.db.execute('SELECT DISTINCT start_t FROM redispatch_hours WHERE import_id=?' + cost_range,
                                                      (delivery['id'], *bounds)))
     clock = sorted(clock)
     if bucket_seconds:
@@ -96,10 +96,10 @@ def at_time(store, analysis, t, element=None, grid=None, kv=None, scope=FULL_SCO
     delivery = redispatch.latest(store.db, analysis)
     costs = redispatch.for_hour(store.db, delivery, t)
     plants = [dict(r) for r in store.db.execute(
-        "SELECT element_id,name,class_name,grid,nominal_kv FROM gl_elements WHERE assessment_id=? "
+        "SELECT element_id,name,class_name,grid,nominal_kv FROM elements WHERE assessment_id=? "
         "AND class_name IN ('ElmSym','ElmGenstat','ElmPvsys') ORDER BY name", (analysis,))
         if (grid is None or r['grid'] == grid) and (kv is None or r['nominal_kv'] == kv) and in_scope(r['grid'], r['nominal_kv'], scope)]
-    selected = store.db.execute('SELECT * FROM gl_elements WHERE assessment_id=? AND element_id=?', (analysis, element)).fetchone() if element else None
+    selected = store.db.execute('SELECT * FROM elements WHERE assessment_id=? AND element_id=?', (analysis, element)).fetchone() if element else None
     plant_ids = [plant["element_id"] for plant in plants]
     # The generation of every scenario at this hour, read from all run files in parallel (one file per run).
     powers = values.element_values_at_runs(store.db, [runs.get('OUTAGE') for _row, runs in scenarios], 'active_power', t,
@@ -154,7 +154,7 @@ def equipment_at_time(store, analysis, t, element):
     runs are read once. Missing samples stay null; Redispatch belongs only to the selected generator/hour.
     """
     analysis = across.resolve_analysis(store.db, analysis)
-    selected = store.db.execute('SELECT * FROM gl_elements WHERE assessment_id=? AND element_id=?', (analysis, element)).fetchone()
+    selected = store.db.execute('SELECT * FROM elements WHERE assessment_id=? AND element_id=?', (analysis, element)).fetchone()
     if not selected:
         return None
     delivery = redispatch.latest(store.db, analysis)
@@ -167,7 +167,7 @@ def equipment_at_time(store, analysis, t, element):
                 'SELECT se.id AS series_id,m.id,m.name,m.unit,COALESCE(l.lower,m.lower) AS lower,'
                 'COALESCE(l.upper,m.upper) AS upper FROM analysis_series se '
                 'JOIN analysis_metrics m ON m.run_id=se.run_id AND m.id=se.metric_id '
-                'LEFT JOIN pf_element_limits l ON l.run_id=se.run_id AND l.element_id=se.element_id AND l.metric_id=se.metric_id '
+                'LEFT JOIN element_limits l ON l.run_id=se.run_id AND l.element_id=se.element_id AND l.metric_id=se.metric_id '
                 'WHERE se.run_id=? AND se.element_id=?', (run, element)).fetchall() if run else []
             series = {r['series_id']: r['id'] for r in rows}
             samples[run] = {series[sid]: v for sid, v in values.samples_at(store.db, run, t, series).items()}

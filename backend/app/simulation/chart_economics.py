@@ -14,7 +14,7 @@ def scoped_plants(store, context):
     return {
         r["element_id"]: dict(r)
         for r in store.db.execute(
-            "SELECT element_id,name,grid FROM gl_elements WHERE assessment_id=? AND class_name IN ("
+            "SELECT element_id,name,grid FROM elements WHERE assessment_id=? AND class_name IN ("
             + ",".join("?" for _ in redispatch.PLANT_CLASSES)
             + ")",
             (context["analysis"], *redispatch.PLANT_CLASSES),
@@ -58,12 +58,12 @@ def plant_series(store, q, context):
         for side, sql, params in (
             (
                 "",
-                f"SELECT element_id,start_t,end_t,{column} AS v FROM rd_hours WHERE import_id=? AND scenario_id=?",
+                f"SELECT element_id,start_t,end_t,{column} AS v FROM redispatch_hours WHERE import_id=? AND scenario_id=?",
                 (delivery["id"], scenario["id"]),
             ),
             (
                 " · REF",
-                f"SELECT element_id,start_t,end_t,{column} AS v FROM rd_reference_hours WHERE import_id=? AND run_id=?",
+                f"SELECT element_id,start_t,end_t,{column} AS v FROM redispatch_reference_hours WHERE import_id=? AND run_id=?",
                 (delivery["id"], refs.get(scenario["id"])),
             ),
         ):
@@ -163,7 +163,7 @@ def economic_data(store, q, context):
             unpaired = 0
             for r in store.db.execute(
                 """SELECT h.element_id,h.start_t,h.end_t,h.cost_eur,h.energy_mwh,r.cost_eur AS ref_cost
-                FROM rd_hours h LEFT JOIN rd_reference_hours r ON r.import_id=h.import_id AND r.run_id=?
+                FROM redispatch_hours h LEFT JOIN redispatch_reference_hours r ON r.import_id=h.import_id AND r.run_id=?
                 AND r.element_id=h.element_id AND r.start_t=h.start_t AND r.end_t=h.end_t
                 WHERE h.import_id=? AND h.scenario_id=?"""
                 + bounds,
@@ -214,8 +214,8 @@ def economic_data(store, q, context):
             # Reference-only rows are missing planning costs, not implicit savings.
             reference_only = 0
             for r in store.db.execute(
-                """SELECT h.element_id,h.start_t FROM rd_reference_hours h
-                LEFT JOIN rd_hours p ON p.import_id=h.import_id AND p.scenario_id=? AND p.element_id=h.element_id
+                """SELECT h.element_id,h.start_t FROM redispatch_reference_hours h
+                LEFT JOIN redispatch_hours p ON p.import_id=h.import_id AND p.scenario_id=? AND p.element_id=h.element_id
                 AND p.start_t=h.start_t AND p.end_t=h.end_t WHERE h.import_id=? AND h.run_id=? AND p.element_id IS NULL"""
                 + bounds,
                 (scenario, delivery["id"], refs.get(scenario), *bound_values),

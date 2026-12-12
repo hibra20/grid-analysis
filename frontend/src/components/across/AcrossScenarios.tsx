@@ -11,7 +11,7 @@ import { SUMMARY_IDS, analyse, compareScenarioCriticality, kpis, lineStats, summ
 import type { OutageOverview } from '../../hooks/useOutageManagement';
 import { CalculationContext } from '../OutageManagement';
 import DatabaseProblemNotice from '../DatabaseProblemNotice';
-import { databaseProblemTitle } from '../../util/databaseProblem';
+import { DATABASE_PROBLEM_TITLE } from '../../util/databaseProblem';
 import { assessScenario, compareVerdict, equipmentKind, filterByEquipment, type EquipmentKind } from '../../util/outageAssessment';
 import ErrorBoundary from '../ErrorBoundary';
 import EquipmentFilter, { type EquipmentFilterValue } from './EquipmentFilter';
@@ -187,7 +187,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
     return <>{workspacesOf(page).map(meta => <DashboardSection key={meta.id} workspace={meta.id} lazy={meta.id !== 'scenarios' && meta.id !== 'assessment'}>
       {meta.id === 'assessment' && matrix}
       {meta.id === 'quality' ? <ResultQuality scenarios={[]} codeOf={id => id} />
-        : calculation?.problem && !data ? (meta.id === 'assessment' ? <DatabaseProblemNotice problem={calculation.problem} /> : <p role="alert" className="text-sm text-red-400">{databaseProblemTitle(calculation.problem)}</p>)
+        : calculation?.problem && !data ? (meta.id === 'assessment' ? <DatabaseProblemNotice problem={calculation.problem} /> : <p role="alert" className="text-sm text-red-400">{DATABASE_PROBLEM_TITLE}</p>)
         : loading && !error ? <CoffeeLoader label={message} /> : <p role={error ? 'alert' : 'status'}>{message}</p>}
       {meta.id === 'assessment' && progress}
       {meta.id === 'scenarios' && calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}
@@ -310,8 +310,8 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
           <ErrorBoundary label="Technical verdict and cost">
             <TechnicalEconomicTable scenarios={scenarioList} assessments={assessments} lines={data!.lines} codeOf={codeOf} revision={refreshKey} />
           </ErrorBoundary>
-          <p className="ab-sub">Kosten beruhen ausschließlich auf explizit importierten Energiemengen und Preisen. Ohne Lieferung bleiben Mengen und Kosten unbekannt.</p>
-          <a className="ab-chip" href={`/network?${new URLSearchParams({ analysis: readParam('analysis') ?? '', layer: 'cost', ...(selectedId ? { scenario: selectedId } : {}) })}`}>Stündliche Mengen, Kraftwerkstabelle und Redispatch-Import öffnen</a>
+          <p className="ab-sub">Kosten beruhen ausschließlich auf den in der Datenbank gespeicherten Energiemengen und Preisen. Ohne Lieferung bleiben Mengen und Kosten unbekannt.</p>
+          <a className="ab-chip" href={`/network?${new URLSearchParams({ analysis: readParam('analysis') ?? '', layer: 'cost', ...(selectedId ? { scenario: selectedId } : {}) })}`}>Stündliche Mengen und Kraftwerkstabelle öffnen</a>
         </DashboardSection>}
         {shows('compare') && <DashboardSection workspace="compare" lazy>
             {reference && <><p className="ab-sub">Gewählte Referenz: {scenarioList.find(s => s.id === reference)?.name ?? reference}. Der technische Freischaltungsentscheid behält seine native REF-Basis.</p>{(comparisons ?? scenarioList.map(s => s.id)).filter(id => id !== reference).map(id => <SectionCard key={`${reference}|${id}`} title={`Referenzvergleich · ${scenarioList.find(s => s.id === id)?.name ?? id}`} defaultOpen={false}><ElementComparison a={reference} b={id} /></SectionCard>)}</>}

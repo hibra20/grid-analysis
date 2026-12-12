@@ -30,28 +30,112 @@ export function voltageLevelOf(kv: number | null | undefined): VoltageLevel | nu
 const UNPAINTED = new Set(['none', 'white', '#fff', '#ffffff', 'transparent']);
 const BASE_WIDTH = 'data-base-stroke-width';
 
+interface Point { x: number; y: number }
+interface Box { left: number; right: number; top: number; bottom: number }
+interface Busbar { box: Box; kv: number }
+
+const TRANSFORMERS = new Set(['ElmTr2', 'ElmTr3']);
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const gap = (p: Point, box: Box) => Math.hypot(Math.max(box.left - p.x, 0, p.x - box.right), Math.max(box.top - p.y, 0, p.y - box.bottom));
+
+/** The drawn box of a shape; null when it is not rendered. */
+function boxOf(shape: SVGElement): Box | null {
+  const box = shape.getBoundingClientRect?.();
+  return box && (box.width || box.height) ? box : null;
+}
+
+/** The two ends of a lead; null for a closed outline such as a winding. */
+function endsOf(shape: SVGElement): [Point, Point] | null {
+  const path = shape as SVGGeometryElement;
+  if (typeof path.getTotalLength !== 'function') return null;
+  const length = path.getTotalLength();
+  const start = path.getPointAtLength(0), end = path.getPointAtLength(length);
+  if (distance(start, end) <= length / 2) return null;
+  const matrix = path.getScreenCTM();
+  return matrix ? [start.matrixTransform(matrix), end.matrixTransform(matrix)] : [start, end];
+}
+
+/**
+ * For every shape of a transformer the voltage of the busbar its side is drawn to: a lead takes the busbar it ends at,
+ * a winding the side of the nearest lead. Null where the drawing does not show it.
+ */
+function sideVoltages(shapes: readonly SVGElement[], busbars: readonly Busbar[]): (number | null)[] {
+  const centres = shapes.map(shape => {
+    const box = boxOf(shape);
+    return box ? { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 } : null;
+  });
+  const ends = shapes.map(endsOf);
+  const body = centres.filter((centre, i): centre is Point => centre !== null && ends[i] === null);
+  const points = body.length ? body : centres.filter((centre): centre is Point => centre !== null);
+  if (!points.length || !busbars.length) return shapes.map(() => null);
+  const symbol = { x: points.reduce((sum, p) => sum + p.x, 0) / points.length, y: points.reduce((sum, p) => sum + p.y, 0) / points.length };
+  const nearest = (p: Point) => busbars.reduce((best, bus) => gap(p, bus.box) < gap(p, best.box) ? bus : best);
+  const leads = new Map<number, { inner: Point; kv: number }>();
+  ends.forEach((pair, i) => {
+    if (!pair) return;
+    const [inner, outer] = distance(pair[0], symbol) <= distance(pair[1], symbol) ? pair : [pair[1], pair[0]];
+    const bus = nearest(outer);
+    // A lead that stops far from every busbar says nothing about its side.
+    if (gap(outer, bus.box) <= distance(inner, outer)) leads.set(i, { inner, kv: bus.kv });
+  });
+  const sides = [...leads.values()];
+  return centres.map((centre, i) => {
+    const lead = leads.get(i);
+    if (lead) return lead.kv;
+    if (!centre) return null;
+    if (sides.length < 2) return nearest(centre).kv;
+    return sides.reduce((best, side) => distance(side.inner, centre) < distance(best.inner, centre) ? side : best).kv;
+  });
+}
+
+/** The side voltages of every transformer, read from the drawing before anything is restyled. */
+function transformerSides(paints: readonly { all: readonly SVGElement[] }[], elements: readonly (readonly unknown[])[]): Map<number, (number | null)[]> {
+  const transformers = paints.flatMap((_, i) => TRANSFORMERS.has(String(elements[i]?.[4])) ? [i] : []);
+  const sides = new Map<number, (number | null)[]>();
+  if (!transformers.length) return sides;
+  const busbars = paints.flatMap((paint, i) => {
+    const kv = elements[i]?.[3] as number | null | undefined;
+    if (elements[i]?.[4] !== 'ElmTerm' || !voltageLevelOf(kv)) return [];
+    return paint.all.flatMap(shape => { const box = boxOf(shape); return box ? [{ box, kv: kv as number }] : []; });
+  });
+  for (const i of transformers) sides.set(i, sideVoltages(paints[i].all, busbars));
+  return sides;
+}
+
+function paintShape(shape: SVGElement, level: VoltageLevel, isLight: boolean): void {
+  const colour = levelColour(level, isLight);
+  const stroke = shape.getAttribute('stroke');
+  if (stroke && stroke !== 'none') {
+    shape.style.stroke = colour;
+    const base = shape.getAttribute(BASE_WIDTH) ?? shape.getAttribute('stroke-width');
+    if (base !== null) {
+      shape.setAttribute(BASE_WIDTH, base);
+      const width = parseFloat(base);
+      if (Number.isFinite(width)) shape.style.strokeWidth = String(+(width * level.widthFactor).toFixed(2));
+    }
+  }
+  const fill = shape.getAttribute('fill');
+  if (fill && !UNPAINTED.has(fill.trim().toLowerCase())) shape.style.fill = colour;
+}
+
 /**
  * Recolours the drawing per element (colours of the light or dark sheet): strokes (lines, transformers, symbols) and filled shapes (busbars) take the
- * colour of the voltage level. Elements without a stored voltage keep the drawing's own colours. Idempotent.
+ * colour of the voltage level. Each side of a transformer takes the level of the busbar it is drawn to. Elements
+ * without a stored voltage keep the drawing's own colours. Idempotent.
  */
 export function paintVoltageLevels(paints: readonly { all: readonly SVGElement[] }[], elements: readonly (readonly unknown[])[], isLight = true): void {
+  const transformers = transformerSides(paints, elements);
   paints.forEach((paint, index) => {
-    const level = voltageLevelOf(elements[index]?.[3] as number | null | undefined);
-    if (!level) return;
-    const colour = levelColour(level, isLight);
-    for (const shape of paint.all) {
-      const stroke = shape.getAttribute('stroke');
-      if (stroke && stroke !== 'none') {
-        shape.style.stroke = colour;
-        const base = shape.getAttribute(BASE_WIDTH) ?? shape.getAttribute('stroke-width');
-        if (base !== null) {
-          shape.setAttribute(BASE_WIDTH, base);
-          const width = parseFloat(base);
-          if (Number.isFinite(width)) shape.style.strokeWidth = String(+(width * level.widthFactor).toFixed(2));
-        }
-      }
-      const fill = shape.getAttribute('fill');
-      if (fill && !UNPAINTED.has(fill.trim().toLowerCase())) shape.style.fill = colour;
+    const own = voltageLevelOf(elements[index]?.[3] as number | null | undefined);
+    const sides = transformers.get(index)?.map(voltageLevelOf);
+    if (sides?.some(level => level !== null)) {
+      paint.all.forEach((shape, i) => { const level = sides[i] ?? own; if (level) paintShape(shape, level, isLight); });
+      return;
     }
+    // Sides unknown: a drawing that already colours the windings differently is kept as it is, because the stored
+    // voltage of a transformer describes one side only.
+    if (sides && new Set(paint.all.map(shape => shape.getAttribute('stroke')?.trim().toLowerCase())
+      .filter(stroke => stroke && !UNPAINTED.has(stroke))).size > 1) return;
+    if (own) for (const shape of paint.all) paintShape(shape, own, isLight);
   });
 }

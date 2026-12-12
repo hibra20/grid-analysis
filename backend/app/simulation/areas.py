@@ -65,11 +65,11 @@ class AreaTimes:
         for area in areas:
             columns = [self.sums.get((area, kind)) for kind in ("load", "generator", "external")]
             missing = self.missing.get(area) or list(repeat(0, self.rows))
-            db.executemany("INSERT INTO pf_area_times VALUES(?,?,?,?,?,?,?)", (
+            db.executemany("INSERT INTO area_times VALUES(?,?,?,?,?,?,?)", (
                 (run_id, area, t, *(None if c is None else c[i] for c in columns), int(missing[i]))
                 for i, t in enumerate(timestamps)))
         for (low, high), values in self.flows.items():
-            db.executemany("INSERT INTO pf_area_flows VALUES(?,?,?,?,?)",
+            db.executemany("INSERT INTO area_flows VALUES(?,?,?,?,?)",
                            ((run_id, low, high, t, v) for t, v in zip(timestamps, values)))
 
 
@@ -82,8 +82,8 @@ def capability(db, run_id):
     loads = sum(n for c, n in counts.items() if c in LOAD_CLASSES)
     sources = sum(n for c, n in counts.items() if c in GENERATOR_CLASSES | EXTERNAL_CLASSES)
     branches = sum(n for c, n in counts.items() if c in ("ElmLne", "ElmTr2", "ElmTr3"))
-    summarised = db.execute("SELECT 1 FROM pf_area_times WHERE run_id = ? LIMIT 1", (run_id,)).fetchone() is not None
-    pairs = db.execute("SELECT COUNT(DISTINCT from_area || '|' || to_area) FROM pf_area_flows WHERE run_id = ?",
+    summarised = db.execute("SELECT 1 FROM area_times WHERE run_id = ? LIMIT 1", (run_id,)).fetchone() is not None
+    pairs = db.execute("SELECT COUNT(DISTINCT from_area || '|' || to_area) FROM area_flows WHERE run_id = ?",
                        (run_id,)).fetchone()[0]
     missing = []
     if not loads:
@@ -112,12 +112,12 @@ def _read(db, run_id, start, end):
     bounds = (start if start is not None else -2 ** 62, end if end is not None else 2 ** 62)
     times = defaultdict(dict)
     for area, t, load, generation, external, missing in db.execute(
-            f"SELECT area, t, load, generation, external, missing FROM pf_area_times WHERE run_id = ? {window} "
+            f"SELECT area, t, load, generation, external, missing FROM area_times WHERE run_id = ? {window} "
             "ORDER BY area, t", (run_id, *bounds)):
         times[area][t] = (load, generation, external, missing)
     flows = defaultdict(dict)
     for low, high, t, p in db.execute(
-            f"SELECT from_area, to_area, t, p FROM pf_area_flows WHERE run_id = ? {window}", (run_id, *bounds)):
+            f"SELECT from_area, to_area, t, p FROM area_flows WHERE run_id = ? {window}", (run_id, *bounds)):
         flows[(low, high)][t] = p
     return times, flows
 

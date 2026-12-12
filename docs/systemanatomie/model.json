@@ -1399,20 +1399,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_assessments",
+              "id": "table-assessments",
               "label": "Importierte Gesamtanalysen",
-              "source": "docs/data-contract/schema.sql:34 · gl_assessments",
+              "source": "docs/data-contract/schema.sql:34 · assessments",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_assessments-id",
+                  "id": "table-assessments-id",
                   "label": "Eindeutige Kennung",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · id: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.id"
+                    "assessments.id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1421,13 +1421,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-native_run_id",
+                  "id": "table-assessments-native_run_id",
                   "label": "Kennung des ursprünglichen nativen Laufs",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · native_run_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · native_run_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.native_run_id"
+                    "assessments.native_run_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1436,13 +1436,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-project",
+                  "id": "table-assessments-project",
                   "label": "Ursprüngliches Netzprojekt",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · project: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · project: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.project"
+                    "assessments.project"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1451,13 +1451,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-study_case",
+                  "id": "table-assessments-study_case",
                   "label": "Ursprünglicher Untersuchungsfall",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · study_case: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · study_case: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.study_case"
+                    "assessments.study_case"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1466,13 +1466,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-engine_version",
+                  "id": "table-assessments-engine_version",
                   "label": "Version des Berechnungsmoduls",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · engine_version: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · engine_version: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.engine_version"
+                    "assessments.engine_version"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1481,13 +1481,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-created_at",
+                  "id": "table-assessments-created_at",
                   "label": "Erstellungszeit",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · created_at: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · created_at: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.created_at"
+                    "assessments.created_at"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1496,13 +1496,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-settings",
+                  "id": "table-assessments-settings",
                   "label": "Verwendete Einstellungen",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · settings: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · settings: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.settings"
+                    "assessments.settings"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1511,13 +1511,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-configuration",
+                  "id": "table-assessments-configuration",
                   "label": "Konfiguration der Untersuchung",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · configuration: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · configuration: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.configuration"
+                    "assessments.configuration"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1526,13 +1526,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-mode",
+                  "id": "table-assessments-mode",
                   "label": "Verwendeter Berechnungsmodus",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · mode: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · mode: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.mode"
+                    "assessments.mode"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1541,13 +1541,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-status",
+                  "id": "table-assessments-status",
                   "label": "Bearbeitungs- oder Ergebnisstatus",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · status: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · status: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.status"
+                    "assessments.status"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1556,13 +1556,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-source_system",
+                  "id": "table-assessments-source_system",
                   "label": "Ursprüngliches Quellsystem",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · source_system: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · source_system: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.source_system"
+                    "assessments.source_system"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1571,13 +1571,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-calculation_types",
+                  "id": "table-assessments-calculation_types",
                   "label": "Berechnete Ergebnisarten",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · calculation_types: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · calculation_types: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.calculation_types"
+                    "assessments.calculation_types"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1586,13 +1586,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-project_path",
+                  "id": "table-assessments-project_path",
                   "label": "Ursprünglicher Projektpfad",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · project_path: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · project_path: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.project_path"
+                    "assessments.project_path"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1601,13 +1601,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-study_case_path",
+                  "id": "table-assessments-study_case_path",
                   "label": "Ursprünglicher Untersuchungsfallpfad",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · study_case_path: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · study_case_path: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.study_case_path"
+                    "assessments.study_case_path"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1616,13 +1616,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-created_by",
+                  "id": "table-assessments-created_by",
                   "label": "Erzeugendes Werkzeug",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · created_by: TEXT",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · created_by: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.created_by"
+                    "assessments.created_by"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1631,13 +1631,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-period_start",
+                  "id": "table-assessments-period_start",
                   "label": "Beginn des Untersuchungszeitraums",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · period_start: INTEGER",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · period_start: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.period_start"
+                    "assessments.period_start"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -1646,13 +1646,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-period_end",
+                  "id": "table-assessments-period_end",
                   "label": "Ende des Untersuchungszeitraums",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · period_end: INTEGER",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · period_end: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.period_end"
+                    "assessments.period_end"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -1661,13 +1661,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assessments-result_schema_version",
+                  "id": "table-assessments-result_schema_version",
                   "label": "Version des nativen Ergebnisvertrags",
-                  "source": "docs/data-contract/schema.sql:34 · gl_assessments · result_schema_version: INTEGER",
+                  "source": "docs/data-contract/schema.sql:34 · assessments · result_schema_version: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assessments.result_schema_version"
+                    "assessments.result_schema_version"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -1679,20 +1679,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_assets",
+              "id": "table-assets",
               "label": "Analyseübergreifende Betriebsmittelkennungen",
-              "source": "docs/data-contract/schema.sql:44 · gl_assets",
+              "source": "docs/data-contract/schema.sql:44 · assets",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_assets-id",
+                  "id": "table-assets-id",
                   "label": "Eindeutige Kennung",
-                  "source": "docs/data-contract/schema.sql:44 · gl_assets · id: TEXT",
+                  "source": "docs/data-contract/schema.sql:44 · assets · id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assets.id"
+                    "assets.id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1701,13 +1701,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assets-mrid",
+                  "id": "table-assets-mrid",
                   "label": "Externe Betriebsmittelkennung, falls bekannt",
-                  "source": "docs/data-contract/schema.sql:44 · gl_assets · mrid: TEXT",
+                  "source": "docs/data-contract/schema.sql:44 · assets · mrid: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assets.mrid"
+                    "assets.mrid"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1716,13 +1716,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assets-first_assessment_id",
+                  "id": "table-assets-first_assessment_id",
                   "label": "Erster Import dieser Betriebsmittelkennung",
-                  "source": "docs/data-contract/schema.sql:44 · gl_assets · first_assessment_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:44 · assets · first_assessment_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assets.first_assessment_id"
+                    "assets.first_assessment_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1731,13 +1731,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_assets-created_at",
+                  "id": "table-assets-created_at",
                   "label": "Erstellungszeit",
-                  "source": "docs/data-contract/schema.sql:44 · gl_assets · created_at: TEXT",
+                  "source": "docs/data-contract/schema.sql:44 · assets · created_at: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_assets.created_at"
+                    "assets.created_at"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1749,20 +1749,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_branch_ends",
+              "id": "table-branch_ends",
               "label": "Gebiete an den Anschlussseiten",
-              "source": "docs/data-contract/schema.sql:48 · gl_branch_ends",
+              "source": "docs/data-contract/schema.sql:48 · branch_ends",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_branch_ends-assessment_id",
+                  "id": "table-branch_ends-assessment_id",
                   "label": "Zugehöriger Import",
-                  "source": "docs/data-contract/schema.sql:48 · gl_branch_ends · assessment_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:48 · branch_ends · assessment_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_branch_ends.assessment_id"
+                    "branch_ends.assessment_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1771,13 +1771,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_branch_ends-element_id",
+                  "id": "table-branch_ends-element_id",
                   "label": "Beobachtetes Betriebsmittel",
-                  "source": "docs/data-contract/schema.sql:48 · gl_branch_ends · element_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:48 · branch_ends · element_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_branch_ends.element_id"
+                    "branch_ends.element_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1786,13 +1786,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_branch_ends-from_grid",
+                  "id": "table-branch_ends-from_grid",
                   "label": "Netz am ersten Anschluss",
-                  "source": "docs/data-contract/schema.sql:48 · gl_branch_ends · from_grid: TEXT",
+                  "source": "docs/data-contract/schema.sql:48 · branch_ends · from_grid: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_branch_ends.from_grid"
+                    "branch_ends.from_grid"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1801,13 +1801,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_branch_ends-to_grid",
+                  "id": "table-branch_ends-to_grid",
                   "label": "Netz am zweiten Anschluss",
-                  "source": "docs/data-contract/schema.sql:48 · gl_branch_ends · to_grid: TEXT",
+                  "source": "docs/data-contract/schema.sql:48 · branch_ends · to_grid: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_branch_ends.to_grid"
+                    "branch_ends.to_grid"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1819,20 +1819,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_cases",
+              "id": "table-cases",
               "label": "Native Fallbeschreibungen",
-              "source": "docs/data-contract/schema.sql:53 · gl_cases",
+              "source": "docs/data-contract/schema.sql:53 · cases",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_cases-assessment_id",
+                  "id": "table-cases-assessment_id",
                   "label": "Zugehöriger Import",
-                  "source": "docs/data-contract/schema.sql:53 · gl_cases · assessment_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:53 · cases · assessment_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_cases.assessment_id"
+                    "cases.assessment_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1841,13 +1841,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_cases-case_id",
+                  "id": "table-cases-case_id",
                   "label": "Zugehöriger nativer Fall",
-                  "source": "docs/data-contract/schema.sql:53 · gl_cases · case_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:53 · cases · case_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_cases.case_id"
+                    "cases.case_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1856,13 +1856,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_cases-name",
+                  "id": "table-cases-name",
                   "label": "Anzeigename",
-                  "source": "docs/data-contract/schema.sql:53 · gl_cases · name: TEXT",
+                  "source": "docs/data-contract/schema.sql:53 · cases · name: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_cases.name"
+                    "cases.name"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1871,13 +1871,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_cases-status",
+                  "id": "table-cases-status",
                   "label": "Bearbeitungs- oder Ergebnisstatus",
-                  "source": "docs/data-contract/schema.sql:53 · gl_cases · status: TEXT",
+                  "source": "docs/data-contract/schema.sql:53 · cases · status: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_cases.status"
+                    "cases.status"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1886,13 +1886,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_cases-reason",
+                  "id": "table-cases-reason",
                   "label": "Dokumentierter Grund",
-                  "source": "docs/data-contract/schema.sql:53 · gl_cases · reason: TEXT",
+                  "source": "docs/data-contract/schema.sql:53 · cases · reason: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_cases.reason"
+                    "cases.reason"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1901,13 +1901,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_cases-definition",
+                  "id": "table-cases-definition",
                   "label": "Gespeicherte Falldefinition",
-                  "source": "docs/data-contract/schema.sql:53 · gl_cases · definition: TEXT",
+                  "source": "docs/data-contract/schema.sql:53 · cases · definition: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_cases.definition"
+                    "cases.definition"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1919,20 +1919,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_columns",
+              "id": "table-result_columns",
               "label": "Beobachtete Betriebsmittel und Variablen",
-              "source": "docs/data-contract/schema.sql:59 · gl_columns",
+              "source": "docs/data-contract/schema.sql:59 · result_columns",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_columns-result_id",
+                  "id": "table-result_columns-result_id",
                   "label": "Zugehöriges Ergebnisobjekt",
-                  "source": "docs/data-contract/schema.sql:59 · gl_columns · result_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:59 · result_columns · result_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_columns.result_id"
+                    "result_columns.result_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1941,13 +1941,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_columns-column_id",
+                  "id": "table-result_columns-column_id",
                   "label": "Beobachtete Ergebnisspalte",
-                  "source": "docs/data-contract/schema.sql:59 · gl_columns · column_id: INTEGER",
+                  "source": "docs/data-contract/schema.sql:59 · result_columns · column_id: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_columns.column_id"
+                    "result_columns.column_id"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -1956,13 +1956,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_columns-element_id",
+                  "id": "table-result_columns-element_id",
                   "label": "Beobachtetes Betriebsmittel",
-                  "source": "docs/data-contract/schema.sql:59 · gl_columns · element_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:59 · result_columns · element_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_columns.element_id"
+                    "result_columns.element_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1971,13 +1971,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_columns-name",
+                  "id": "table-result_columns-name",
                   "label": "Anzeigename",
-                  "source": "docs/data-contract/schema.sql:59 · gl_columns · name: TEXT",
+                  "source": "docs/data-contract/schema.sql:59 · result_columns · name: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_columns.name"
+                    "result_columns.name"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -1986,13 +1986,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_columns-path",
+                  "id": "table-result_columns-path",
                   "label": "Ursprünglicher Objekt- oder Dateipfad",
-                  "source": "docs/data-contract/schema.sql:59 · gl_columns · path: TEXT",
+                  "source": "docs/data-contract/schema.sql:59 · result_columns · path: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_columns.path"
+                    "result_columns.path"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2001,13 +2001,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_columns-class_name",
+                  "id": "table-result_columns-class_name",
                   "label": "Native Betriebsmittelklasse",
-                  "source": "docs/data-contract/schema.sql:59 · gl_columns · class_name: TEXT",
+                  "source": "docs/data-contract/schema.sql:59 · result_columns · class_name: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_columns.class_name"
+                    "result_columns.class_name"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2016,13 +2016,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_columns-variable",
+                  "id": "table-result_columns-variable",
                   "label": "Ursprüngliche Ergebnisvariable",
-                  "source": "docs/data-contract/schema.sql:59 · gl_columns · variable: TEXT",
+                  "source": "docs/data-contract/schema.sql:59 · result_columns · variable: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_columns.variable"
+                    "result_columns.variable"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2031,13 +2031,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_columns-metric",
+                  "id": "table-result_columns-metric",
                   "label": "Normalisierte Messgröße",
-                  "source": "docs/data-contract/schema.sql:59 · gl_columns · metric: TEXT",
+                  "source": "docs/data-contract/schema.sql:59 · result_columns · metric: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_columns.metric"
+                    "result_columns.metric"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2046,13 +2046,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_columns-unit",
+                  "id": "table-result_columns-unit",
                   "label": "Einheit des Messwerts",
-                  "source": "docs/data-contract/schema.sql:59 · gl_columns · unit: TEXT",
+                  "source": "docs/data-contract/schema.sql:59 · result_columns · unit: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_columns.unit"
+                    "result_columns.unit"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2064,20 +2064,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_contingencies",
+              "id": "table-contingencies",
               "label": "Auslösende Fehler",
-              "source": "docs/data-contract/schema.sql:66 · gl_contingencies",
+              "source": "docs/data-contract/schema.sql:66 · contingencies",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_contingencies-result_id",
+                  "id": "table-contingencies-result_id",
                   "label": "Zugehöriges Ergebnisobjekt",
-                  "source": "docs/data-contract/schema.sql:66 · gl_contingencies · result_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:66 · contingencies · result_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_contingencies.result_id"
+                    "contingencies.result_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2086,13 +2086,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_contingencies-id",
+                  "id": "table-contingencies-id",
                   "label": "Eindeutige Kennung",
-                  "source": "docs/data-contract/schema.sql:66 · gl_contingencies · id: TEXT",
+                  "source": "docs/data-contract/schema.sql:66 · contingencies · id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_contingencies.id"
+                    "contingencies.id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2101,13 +2101,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_contingencies-name",
+                  "id": "table-contingencies-name",
                   "label": "Anzeigename",
-                  "source": "docs/data-contract/schema.sql:66 · gl_contingencies · name: TEXT",
+                  "source": "docs/data-contract/schema.sql:66 · contingencies · name: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_contingencies.name"
+                    "contingencies.name"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2116,13 +2116,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_contingencies-path",
+                  "id": "table-contingencies-path",
                   "label": "Ursprünglicher Objekt- oder Dateipfad",
-                  "source": "docs/data-contract/schema.sql:66 · gl_contingencies · path: TEXT",
+                  "source": "docs/data-contract/schema.sql:66 · contingencies · path: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_contingencies.path"
+                    "contingencies.path"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2131,13 +2131,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_contingencies-equipment",
+                  "id": "table-contingencies-equipment",
                   "label": "Betroffene Betriebsmittel",
-                  "source": "docs/data-contract/schema.sql:66 · gl_contingencies · equipment: TEXT",
+                  "source": "docs/data-contract/schema.sql:66 · contingencies · equipment: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_contingencies.equipment"
+                    "contingencies.equipment"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2149,20 +2149,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_element_assets",
+              "id": "table-element_assets",
               "label": "Verknüpfung importierter Betriebsmittel",
-              "source": "docs/data-contract/schema.sql:72 · gl_element_assets",
+              "source": "docs/data-contract/schema.sql:72 · element_assets",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_element_assets-assessment_id",
+                  "id": "table-element_assets-assessment_id",
                   "label": "Zugehöriger Import",
-                  "source": "docs/data-contract/schema.sql:72 · gl_element_assets · assessment_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:72 · element_assets · assessment_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_element_assets.assessment_id"
+                    "element_assets.assessment_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2171,13 +2171,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_element_assets-element_id",
+                  "id": "table-element_assets-element_id",
                   "label": "Beobachtetes Betriebsmittel",
-                  "source": "docs/data-contract/schema.sql:72 · gl_element_assets · element_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:72 · element_assets · element_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_element_assets.element_id"
+                    "element_assets.element_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2186,13 +2186,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_element_assets-asset_id",
+                  "id": "table-element_assets-asset_id",
                   "label": "Dauerhafte Betriebsmittelkennung",
-                  "source": "docs/data-contract/schema.sql:72 · gl_element_assets · asset_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:72 · element_assets · asset_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_element_assets.asset_id"
+                    "element_assets.asset_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2201,13 +2201,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_element_assets-match",
+                  "id": "table-element_assets-match",
                   "label": "Zuordnungsgrund der Betriebsmittelidentität",
-                  "source": "docs/data-contract/schema.sql:72 · gl_element_assets · match: TEXT",
+                  "source": "docs/data-contract/schema.sql:72 · element_assets · match: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_element_assets.match"
+                    "element_assets.match"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2219,20 +2219,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_elements",
+              "id": "table-elements",
               "label": "Stammdaten der Analyse",
-              "source": "docs/data-contract/schema.sql:79 · gl_elements",
+              "source": "docs/data-contract/schema.sql:79 · elements",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_elements-assessment_id",
+                  "id": "table-elements-assessment_id",
                   "label": "Zugehöriger Import",
-                  "source": "docs/data-contract/schema.sql:79 · gl_elements · assessment_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:79 · elements · assessment_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_elements.assessment_id"
+                    "elements.assessment_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2241,13 +2241,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_elements-element_id",
+                  "id": "table-elements-element_id",
                   "label": "Beobachtetes Betriebsmittel",
-                  "source": "docs/data-contract/schema.sql:79 · gl_elements · element_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:79 · elements · element_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_elements.element_id"
+                    "elements.element_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2256,13 +2256,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_elements-name",
+                  "id": "table-elements-name",
                   "label": "Anzeigename",
-                  "source": "docs/data-contract/schema.sql:79 · gl_elements · name: TEXT",
+                  "source": "docs/data-contract/schema.sql:79 · elements · name: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_elements.name"
+                    "elements.name"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2271,13 +2271,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_elements-class_name",
+                  "id": "table-elements-class_name",
                   "label": "Native Betriebsmittelklasse",
-                  "source": "docs/data-contract/schema.sql:79 · gl_elements · class_name: TEXT",
+                  "source": "docs/data-contract/schema.sql:79 · elements · class_name: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_elements.class_name"
+                    "elements.class_name"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2286,13 +2286,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_elements-path",
+                  "id": "table-elements-path",
                   "label": "Ursprünglicher Objekt- oder Dateipfad",
-                  "source": "docs/data-contract/schema.sql:79 · gl_elements · path: TEXT",
+                  "source": "docs/data-contract/schema.sql:79 · elements · path: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_elements.path"
+                    "elements.path"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2301,13 +2301,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_elements-grid",
+                  "id": "table-elements-grid",
                   "label": "Zugehöriges Netz",
-                  "source": "docs/data-contract/schema.sql:79 · gl_elements · grid: TEXT",
+                  "source": "docs/data-contract/schema.sql:79 · elements · grid: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_elements.grid"
+                    "elements.grid"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2316,13 +2316,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_elements-nominal_kv",
+                  "id": "table-elements-nominal_kv",
                   "label": "Nennspannung in Kilovolt",
-                  "source": "docs/data-contract/schema.sql:79 · gl_elements · nominal_kv: REAL",
+                  "source": "docs/data-contract/schema.sql:79 · elements · nominal_kv: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_elements.nominal_kv"
+                    "elements.nominal_kv"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -2331,13 +2331,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_elements-mrid",
+                  "id": "table-elements-mrid",
                   "label": "Externe Betriebsmittelkennung, falls bekannt",
-                  "source": "docs/data-contract/schema.sql:79 · gl_elements · mrid: TEXT",
+                  "source": "docs/data-contract/schema.sql:79 · elements · mrid: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_elements.mrid"
+                    "elements.mrid"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2349,20 +2349,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_evaluations",
+              "id": "table-evaluations",
               "label": "Historische Quellbewertungen",
-              "source": "docs/data-contract/schema.sql:86 · gl_evaluations",
+              "source": "docs/data-contract/schema.sql:86 · evaluations",
               "kind": "group",
               "status": "historical",
               "children": [
                 {
-                  "id": "table-gl_evaluations-assessment_id",
+                  "id": "table-evaluations-assessment_id",
                   "label": "Zugehöriger Import",
-                  "source": "docs/data-contract/schema.sql:86 · gl_evaluations · assessment_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:86 · evaluations · assessment_id: TEXT",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "gl_evaluations.assessment_id"
+                    "evaluations.assessment_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2371,13 +2371,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_evaluations-case_id",
+                  "id": "table-evaluations-case_id",
                   "label": "Zugehöriger nativer Fall",
-                  "source": "docs/data-contract/schema.sql:86 · gl_evaluations · case_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:86 · evaluations · case_id: TEXT",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "gl_evaluations.case_id"
+                    "evaluations.case_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2386,13 +2386,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_evaluations-payload",
+                  "id": "table-evaluations-payload",
                   "label": "Gespeicherter Fall- oder Bewertungskontext",
-                  "source": "docs/data-contract/schema.sql:86 · gl_evaluations · payload: TEXT",
+                  "source": "docs/data-contract/schema.sql:86 · evaluations · payload: TEXT",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "gl_evaluations.payload"
+                    "evaluations.payload"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2404,20 +2404,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_n1_columns",
+              "id": "table-n1_columns",
               "label": "Extrema und Verletzungszeiten je Größe",
-              "source": "docs/data-contract/schema.sql:91 · gl_n1_columns",
+              "source": "docs/data-contract/schema.sql:91 · n1_columns",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_n1_columns-result_id",
+                  "id": "table-n1_columns-result_id",
                   "label": "Zugehöriges Ergebnisobjekt",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · result_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · result_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.result_id"
+                    "n1_columns.result_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2426,13 +2426,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-column_id",
+                  "id": "table-n1_columns-column_id",
                   "label": "Beobachtete Ergebnisspalte",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · column_id: INTEGER",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · column_id: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.column_id"
+                    "n1_columns.column_id"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -2441,13 +2441,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-metric",
+                  "id": "table-n1_columns-metric",
                   "label": "Normalisierte Messgröße",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · metric: TEXT",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · metric: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.metric"
+                    "n1_columns.metric"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2456,13 +2456,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-low",
+                  "id": "table-n1_columns-low",
                   "label": "Unterer Extremwert",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · low: REAL",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · low: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.low"
+                    "n1_columns.low"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -2471,13 +2471,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-low_t",
+                  "id": "table-n1_columns-low_t",
                   "label": "Zeitpunkt des unteren Extrems",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · low_t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · low_t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.low_t"
+                    "n1_columns.low_t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -2486,13 +2486,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-low_contingency",
+                  "id": "table-n1_columns-low_contingency",
                   "label": "Zusatzfehler beim unteren Extrem",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · low_contingency: TEXT",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · low_contingency: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.low_contingency"
+                    "n1_columns.low_contingency"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2501,13 +2501,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-high",
+                  "id": "table-n1_columns-high",
                   "label": "Oberer Extremwert",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · high: REAL",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · high: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.high"
+                    "n1_columns.high"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -2516,13 +2516,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-high_t",
+                  "id": "table-n1_columns-high_t",
                   "label": "Zeitpunkt des oberen Extrems",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · high_t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · high_t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.high_t"
+                    "n1_columns.high_t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -2531,13 +2531,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-high_contingency",
+                  "id": "table-n1_columns-high_contingency",
                   "label": "Zusatzfehler beim oberen Extrem",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · high_contingency: TEXT",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · high_contingency: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.high_contingency"
+                    "n1_columns.high_contingency"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2546,13 +2546,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-lower",
+                  "id": "table-n1_columns-lower",
                   "label": "Untere Grenze",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · lower: REAL",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · lower: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.lower"
+                    "n1_columns.lower"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -2561,13 +2561,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-upper",
+                  "id": "table-n1_columns-upper",
                   "label": "Obere Grenze",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · upper: REAL",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · upper: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.upper"
+                    "n1_columns.upper"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -2576,13 +2576,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-severity",
+                  "id": "table-n1_columns-severity",
                   "label": "Schweregrad eines Befunds",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · severity: REAL",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · severity: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.severity"
+                    "n1_columns.severity"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -2591,13 +2591,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-violation_times",
+                  "id": "table-n1_columns-violation_times",
                   "label": "Zeiten mit Grenzverletzung",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · violation_times: INTEGER",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · violation_times: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.violation_times"
+                    "n1_columns.violation_times"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -2606,13 +2606,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_columns-violations",
+                  "id": "table-n1_columns-violations",
                   "label": "Anzahl der Grenzverletzungen",
-                  "source": "docs/data-contract/schema.sql:91 · gl_n1_columns · violations: INTEGER",
+                  "source": "docs/data-contract/schema.sql:91 · n1_columns · violations: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_columns.violations"
+                    "n1_columns.violations"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -2624,20 +2624,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_n1_hourly",
+              "id": "table-n1_hourly",
               "label": "Schlimmste Fehlerfolge je Zeitpunkt",
-              "source": "docs/data-contract/schema.sql:98 · gl_n1_hourly",
+              "source": "docs/data-contract/schema.sql:98 · n1_hourly",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_n1_hourly-result_id",
+                  "id": "table-n1_hourly-result_id",
                   "label": "Zugehöriges Ergebnisobjekt",
-                  "source": "docs/data-contract/schema.sql:98 · gl_n1_hourly · result_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:98 · n1_hourly · result_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_hourly.result_id"
+                    "n1_hourly.result_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2646,13 +2646,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_hourly-column_id",
+                  "id": "table-n1_hourly-column_id",
                   "label": "Beobachtete Ergebnisspalte",
-                  "source": "docs/data-contract/schema.sql:98 · gl_n1_hourly · column_id: INTEGER",
+                  "source": "docs/data-contract/schema.sql:98 · n1_hourly · column_id: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_hourly.column_id"
+                    "n1_hourly.column_id"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -2661,13 +2661,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_hourly-t",
+                  "id": "table-n1_hourly-t",
                   "label": "Mess- oder Studienzeitpunkt in UTC",
-                  "source": "docs/data-contract/schema.sql:98 · gl_n1_hourly · t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:98 · n1_hourly · t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_hourly.t"
+                    "n1_hourly.t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -2676,13 +2676,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_hourly-low",
+                  "id": "table-n1_hourly-low",
                   "label": "Unterer Extremwert",
-                  "source": "docs/data-contract/schema.sql:98 · gl_n1_hourly · low: REAL",
+                  "source": "docs/data-contract/schema.sql:98 · n1_hourly · low: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_hourly.low"
+                    "n1_hourly.low"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -2691,13 +2691,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_hourly-low_contingency",
+                  "id": "table-n1_hourly-low_contingency",
                   "label": "Zusatzfehler beim unteren Extrem",
-                  "source": "docs/data-contract/schema.sql:98 · gl_n1_hourly · low_contingency: TEXT",
+                  "source": "docs/data-contract/schema.sql:98 · n1_hourly · low_contingency: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_hourly.low_contingency"
+                    "n1_hourly.low_contingency"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2706,13 +2706,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_hourly-high",
+                  "id": "table-n1_hourly-high",
                   "label": "Oberer Extremwert",
-                  "source": "docs/data-contract/schema.sql:98 · gl_n1_hourly · high: REAL",
+                  "source": "docs/data-contract/schema.sql:98 · n1_hourly · high: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_hourly.high"
+                    "n1_hourly.high"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -2721,13 +2721,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_hourly-high_contingency",
+                  "id": "table-n1_hourly-high_contingency",
                   "label": "Zusatzfehler beim oberen Extrem",
-                  "source": "docs/data-contract/schema.sql:98 · gl_n1_hourly · high_contingency: TEXT",
+                  "source": "docs/data-contract/schema.sql:98 · n1_hourly · high_contingency: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_hourly.high_contingency"
+                    "n1_hourly.high_contingency"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2736,13 +2736,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_hourly-violations",
+                  "id": "table-n1_hourly-violations",
                   "label": "Anzahl der Grenzverletzungen",
-                  "source": "docs/data-contract/schema.sql:98 · gl_n1_hourly · violations: INTEGER",
+                  "source": "docs/data-contract/schema.sql:98 · n1_hourly · violations: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_hourly.violations"
+                    "n1_hourly.violations"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -2754,20 +2754,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_n1_pairs",
+              "id": "table-n1_pairs",
               "label": "Überlastung je Fehler und Zweig",
-              "source": "docs/data-contract/schema.sql:104 · gl_n1_pairs",
+              "source": "docs/data-contract/schema.sql:104 · n1_pairs",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_n1_pairs-result_id",
+                  "id": "table-n1_pairs-result_id",
                   "label": "Zugehöriges Ergebnisobjekt",
-                  "source": "docs/data-contract/schema.sql:104 · gl_n1_pairs · result_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:104 · n1_pairs · result_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_pairs.result_id"
+                    "n1_pairs.result_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2776,13 +2776,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_pairs-contingency_id",
+                  "id": "table-n1_pairs-contingency_id",
                   "label": "Auslösender Fehler",
-                  "source": "docs/data-contract/schema.sql:104 · gl_n1_pairs · contingency_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:104 · n1_pairs · contingency_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_pairs.contingency_id"
+                    "n1_pairs.contingency_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2791,13 +2791,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_pairs-column_id",
+                  "id": "table-n1_pairs-column_id",
                   "label": "Beobachtete Ergebnisspalte",
-                  "source": "docs/data-contract/schema.sql:104 · gl_n1_pairs · column_id: INTEGER",
+                  "source": "docs/data-contract/schema.sql:104 · n1_pairs · column_id: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_pairs.column_id"
+                    "n1_pairs.column_id"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -2806,13 +2806,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_pairs-post",
+                  "id": "table-n1_pairs-post",
                   "label": "Höchste Belastung nach Zusatzfehler",
-                  "source": "docs/data-contract/schema.sql:104 · gl_n1_pairs · post: REAL",
+                  "source": "docs/data-contract/schema.sql:104 · n1_pairs · post: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_pairs.post"
+                    "n1_pairs.post"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -2821,13 +2821,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_pairs-t",
+                  "id": "table-n1_pairs-t",
                   "label": "Mess- oder Studienzeitpunkt in UTC",
-                  "source": "docs/data-contract/schema.sql:104 · gl_n1_pairs · t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:104 · n1_pairs · t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_pairs.t"
+                    "n1_pairs.t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -2836,13 +2836,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_pairs-over_n",
+                  "id": "table-n1_pairs-over_n",
                   "label": "Anzahl verletzender Studienzeiten",
-                  "source": "docs/data-contract/schema.sql:104 · gl_n1_pairs · over_n: INTEGER",
+                  "source": "docs/data-contract/schema.sql:104 · n1_pairs · over_n: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_pairs.over_n"
+                    "n1_pairs.over_n"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -2851,13 +2851,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_n1_pairs-upper",
+                  "id": "table-n1_pairs-upper",
                   "label": "Obere Grenze",
-                  "source": "docs/data-contract/schema.sql:104 · gl_n1_pairs · upper: REAL",
+                  "source": "docs/data-contract/schema.sql:104 · n1_pairs · upper: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_n1_pairs.upper"
+                    "n1_pairs.upper"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -2869,20 +2869,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_pairs",
+              "id": "table-result_pairs",
               "label": "Untersuchte Fehler-Zeit-Paare",
-              "source": "docs/data-contract/schema.sql:110 · gl_pairs",
+              "source": "docs/data-contract/schema.sql:110 · result_pairs",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_pairs-result_id",
+                  "id": "table-result_pairs-result_id",
                   "label": "Zugehöriges Ergebnisobjekt",
-                  "source": "docs/data-contract/schema.sql:110 · gl_pairs · result_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:110 · result_pairs · result_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_pairs.result_id"
+                    "result_pairs.result_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2891,13 +2891,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_pairs-t",
+                  "id": "table-result_pairs-t",
                   "label": "Mess- oder Studienzeitpunkt in UTC",
-                  "source": "docs/data-contract/schema.sql:110 · gl_pairs · t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:110 · result_pairs · t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_pairs.t"
+                    "result_pairs.t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -2906,13 +2906,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_pairs-contingency_id",
+                  "id": "table-result_pairs-contingency_id",
                   "label": "Auslösender Fehler",
-                  "source": "docs/data-contract/schema.sql:110 · gl_pairs · contingency_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:110 · result_pairs · contingency_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_pairs.contingency_id"
+                    "result_pairs.contingency_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2924,20 +2924,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_results",
+              "id": "table-assessment_results",
               "label": "Native Ergebnisobjekte",
-              "source": "docs/data-contract/schema.sql:116 · gl_results",
+              "source": "docs/data-contract/schema.sql:116 · assessment_results",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_results-id",
+                  "id": "table-assessment_results-id",
                   "label": "Eindeutige Kennung",
-                  "source": "docs/data-contract/schema.sql:116 · gl_results · id: TEXT",
+                  "source": "docs/data-contract/schema.sql:116 · assessment_results · id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_results.id"
+                    "assessment_results.id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2946,13 +2946,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_results-assessment_id",
+                  "id": "table-assessment_results-assessment_id",
                   "label": "Zugehöriger Import",
-                  "source": "docs/data-contract/schema.sql:116 · gl_results · assessment_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:116 · assessment_results · assessment_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_results.assessment_id"
+                    "assessment_results.assessment_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2961,13 +2961,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_results-case_id",
+                  "id": "table-assessment_results-case_id",
                   "label": "Zugehöriger nativer Fall",
-                  "source": "docs/data-contract/schema.sql:116 · gl_results · case_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:116 · assessment_results · case_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_results.case_id"
+                    "assessment_results.case_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2976,13 +2976,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_results-kind",
+                  "id": "table-assessment_results-kind",
                   "label": "Art des Ergebnisses oder Laufs",
-                  "source": "docs/data-contract/schema.sql:116 · gl_results · kind: TEXT",
+                  "source": "docs/data-contract/schema.sql:116 · assessment_results · kind: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_results.kind"
+                    "assessment_results.kind"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -2991,13 +2991,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_results-native_name",
+                  "id": "table-assessment_results-native_name",
                   "label": "Ursprünglicher Ergebnisname",
-                  "source": "docs/data-contract/schema.sql:116 · gl_results · native_name: TEXT",
+                  "source": "docs/data-contract/schema.sql:116 · assessment_results · native_name: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_results.native_name"
+                    "assessment_results.native_name"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3006,13 +3006,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_results-native_path",
+                  "id": "table-assessment_results-native_path",
                   "label": "Ursprünglicher Ergebnispfad",
-                  "source": "docs/data-contract/schema.sql:116 · gl_results · native_path: TEXT",
+                  "source": "docs/data-contract/schema.sql:116 · assessment_results · native_path: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_results.native_path"
+                    "assessment_results.native_path"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3021,13 +3021,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_results-status",
+                  "id": "table-assessment_results-status",
                   "label": "Bearbeitungs- oder Ergebnisstatus",
-                  "source": "docs/data-contract/schema.sql:116 · gl_results · status: TEXT",
+                  "source": "docs/data-contract/schema.sql:116 · assessment_results · status: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_results.status"
+                    "assessment_results.status"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3036,13 +3036,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_results-reason",
+                  "id": "table-assessment_results-reason",
                   "label": "Dokumentierter Grund",
-                  "source": "docs/data-contract/schema.sql:116 · gl_results · reason: TEXT",
+                  "source": "docs/data-contract/schema.sql:116 · assessment_results · reason: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_results.reason"
+                    "assessment_results.reason"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3051,13 +3051,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_results-metadata",
+                  "id": "table-assessment_results-metadata",
                   "label": "Zusätzlicher Herkunfts- und Qualitätskontext",
-                  "source": "docs/data-contract/schema.sql:116 · gl_results · metadata: TEXT",
+                  "source": "docs/data-contract/schema.sql:116 · assessment_results · metadata: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_results.metadata"
+                    "assessment_results.metadata"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3066,13 +3066,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_results-analysis_run_id",
+                  "id": "table-assessment_results-analysis_run_id",
                   "label": "Verknüpfter Zeitreihenlauf",
-                  "source": "docs/data-contract/schema.sql:116 · gl_results · analysis_run_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:116 · assessment_results · analysis_run_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_results.analysis_run_id"
+                    "assessment_results.analysis_run_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3084,20 +3084,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_time_columns",
+              "id": "table-result_time_columns",
               "label": "Vorhandene Spalten je Zeitpunkt",
-              "source": "docs/data-contract/schema.sql:122 · gl_time_columns",
+              "source": "docs/data-contract/schema.sql:122 · result_time_columns",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_time_columns-result_id",
+                  "id": "table-result_time_columns-result_id",
                   "label": "Zugehöriges Ergebnisobjekt",
-                  "source": "docs/data-contract/schema.sql:122 · gl_time_columns · result_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:122 · result_time_columns · result_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_time_columns.result_id"
+                    "result_time_columns.result_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3106,13 +3106,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_time_columns-t",
+                  "id": "table-result_time_columns-t",
                   "label": "Mess- oder Studienzeitpunkt in UTC",
-                  "source": "docs/data-contract/schema.sql:122 · gl_time_columns · t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:122 · result_time_columns · t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_time_columns.t"
+                    "result_time_columns.t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -3121,13 +3121,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_time_columns-column_id",
+                  "id": "table-result_time_columns-column_id",
                   "label": "Beobachtete Ergebnisspalte",
-                  "source": "docs/data-contract/schema.sql:122 · gl_time_columns · column_id: INTEGER",
+                  "source": "docs/data-contract/schema.sql:122 · result_time_columns · column_id: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_time_columns.column_id"
+                    "result_time_columns.column_id"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -3139,20 +3139,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_times",
+              "id": "table-result_times",
               "label": "Tatsächlich untersuchte Zeitpunkte",
-              "source": "docs/data-contract/schema.sql:128 · gl_times",
+              "source": "docs/data-contract/schema.sql:128 · result_times",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_times-result_id",
+                  "id": "table-result_times-result_id",
                   "label": "Zugehöriges Ergebnisobjekt",
-                  "source": "docs/data-contract/schema.sql:128 · gl_times · result_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:128 · result_times · result_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_times.result_id"
+                    "result_times.result_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3161,13 +3161,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_times-t",
+                  "id": "table-result_times-t",
                   "label": "Mess- oder Studienzeitpunkt in UTC",
-                  "source": "docs/data-contract/schema.sql:128 · gl_times · t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:128 · result_times · t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_times.t"
+                    "result_times.t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -3179,20 +3179,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_unresolved_rows",
+              "id": "table-unresolved_rows",
               "label": "Nicht auflösbare native Zeilen",
-              "source": "docs/data-contract/schema.sql:133 · gl_unresolved_rows",
+              "source": "docs/data-contract/schema.sql:133 · unresolved_rows",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_unresolved_rows-result_id",
+                  "id": "table-unresolved_rows-result_id",
                   "label": "Zugehöriges Ergebnisobjekt",
-                  "source": "docs/data-contract/schema.sql:133 · gl_unresolved_rows · result_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:133 · unresolved_rows · result_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_unresolved_rows.result_id"
+                    "unresolved_rows.result_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3201,13 +3201,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_unresolved_rows-t",
+                  "id": "table-unresolved_rows-t",
                   "label": "Mess- oder Studienzeitpunkt in UTC",
-                  "source": "docs/data-contract/schema.sql:133 · gl_unresolved_rows · t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:133 · unresolved_rows · t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_unresolved_rows.t"
+                    "unresolved_rows.t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -3216,13 +3216,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_unresolved_rows-row_index",
+                  "id": "table-unresolved_rows-row_index",
                   "label": "Ursprüngliche Ergebniszeile",
-                  "source": "docs/data-contract/schema.sql:133 · gl_unresolved_rows · row_index: INTEGER",
+                  "source": "docs/data-contract/schema.sql:133 · unresolved_rows · row_index: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_unresolved_rows.row_index"
+                    "unresolved_rows.row_index"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -3231,13 +3231,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_unresolved_rows-diagnostic",
+                  "id": "table-unresolved_rows-diagnostic",
                   "label": "Diagnose der ursprünglichen Zeile",
-                  "source": "docs/data-contract/schema.sql:133 · gl_unresolved_rows · diagnostic: TEXT",
+                  "source": "docs/data-contract/schema.sql:133 · unresolved_rows · diagnostic: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_unresolved_rows.diagnostic"
+                    "unresolved_rows.diagnostic"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3246,13 +3246,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_unresolved_rows-cells",
+                  "id": "table-unresolved_rows-cells",
                   "label": "Erhaltene Zellen einer unaufgelösten Zeile",
-                  "source": "docs/data-contract/schema.sql:133 · gl_unresolved_rows · cells: TEXT",
+                  "source": "docs/data-contract/schema.sql:133 · unresolved_rows · cells: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_unresolved_rows.cells"
+                    "unresolved_rows.cells"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3264,20 +3264,20 @@
               "cols": 3
             },
             {
-              "id": "table-gl_values",
+              "id": "table-result_values",
               "label": "Native Fehlerzellen mit Qualität",
-              "source": "docs/data-contract/schema.sql:138 · gl_values",
+              "source": "docs/data-contract/schema.sql:138 · result_values",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-gl_values-result_id",
+                  "id": "table-result_values-result_id",
                   "label": "Zugehöriges Ergebnisobjekt",
-                  "source": "docs/data-contract/schema.sql:138 · gl_values · result_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:138 · result_values · result_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_values.result_id"
+                    "result_values.result_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3286,13 +3286,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_values-t",
+                  "id": "table-result_values-t",
                   "label": "Mess- oder Studienzeitpunkt in UTC",
-                  "source": "docs/data-contract/schema.sql:138 · gl_values · t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:138 · result_values · t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_values.t"
+                    "result_values.t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -3301,13 +3301,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_values-contingency_id",
+                  "id": "table-result_values-contingency_id",
                   "label": "Auslösender Fehler",
-                  "source": "docs/data-contract/schema.sql:138 · gl_values · contingency_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:138 · result_values · contingency_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_values.contingency_id"
+                    "result_values.contingency_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3316,13 +3316,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_values-column_id",
+                  "id": "table-result_values-column_id",
                   "label": "Beobachtete Ergebnisspalte",
-                  "source": "docs/data-contract/schema.sql:138 · gl_values · column_id: INTEGER",
+                  "source": "docs/data-contract/schema.sql:138 · result_values · column_id: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_values.column_id"
+                    "result_values.column_id"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -3331,13 +3331,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_values-value",
+                  "id": "table-result_values-value",
                   "label": "Messwert oder unbekannt",
-                  "source": "docs/data-contract/schema.sql:138 · gl_values · value: REAL",
+                  "source": "docs/data-contract/schema.sql:138 · result_values · value: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_values.value"
+                    "result_values.value"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -3346,13 +3346,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_values-code",
+                  "id": "table-result_values-code",
                   "label": "Nativer Rückgabecode",
-                  "source": "docs/data-contract/schema.sql:138 · gl_values · code: INTEGER",
+                  "source": "docs/data-contract/schema.sql:138 · result_values · code: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_values.code"
+                    "result_values.code"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -3361,13 +3361,13 @@
                   }
                 },
                 {
-                  "id": "table-gl_values-state",
+                  "id": "table-result_values-state",
                   "label": "Qualitätszustand der Zelle",
-                  "source": "docs/data-contract/schema.sql:138 · gl_values · state: TEXT",
+                  "source": "docs/data-contract/schema.sql:138 · result_values · state: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "gl_values.state"
+                    "result_values.state"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3434,20 +3434,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_area_flows",
+              "id": "table-area_flows",
               "label": "Leistung zwischen Gebieten",
-              "source": "docs/data-contract/schema.sql:150 · pf_area_flows",
+              "source": "docs/data-contract/schema.sql:150 · area_flows",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-pf_area_flows-run_id",
+                  "id": "table-area_flows-run_id",
                   "label": "Zugehöriger Berechnungslauf",
-                  "source": "docs/data-contract/schema.sql:150 · pf_area_flows · run_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:150 · area_flows · run_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_area_flows.run_id"
+                    "area_flows.run_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3456,13 +3456,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_area_flows-from_area",
+                  "id": "table-area_flows-from_area",
                   "label": "Quellgebiet des Leistungsflusses",
-                  "source": "docs/data-contract/schema.sql:150 · pf_area_flows · from_area: TEXT",
+                  "source": "docs/data-contract/schema.sql:150 · area_flows · from_area: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_area_flows.from_area"
+                    "area_flows.from_area"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3471,13 +3471,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_area_flows-to_area",
+                  "id": "table-area_flows-to_area",
                   "label": "Zielgebiet des Leistungsflusses",
-                  "source": "docs/data-contract/schema.sql:150 · pf_area_flows · to_area: TEXT",
+                  "source": "docs/data-contract/schema.sql:150 · area_flows · to_area: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_area_flows.to_area"
+                    "area_flows.to_area"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3486,13 +3486,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_area_flows-t",
+                  "id": "table-area_flows-t",
                   "label": "Mess- oder Studienzeitpunkt in UTC",
-                  "source": "docs/data-contract/schema.sql:150 · pf_area_flows · t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:150 · area_flows · t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_area_flows.t"
+                    "area_flows.t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -3501,13 +3501,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_area_flows-p",
+                  "id": "table-area_flows-p",
                   "label": "Wirkleistung",
-                  "source": "docs/data-contract/schema.sql:150 · pf_area_flows · p: REAL",
+                  "source": "docs/data-contract/schema.sql:150 · area_flows · p: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_area_flows.p"
+                    "area_flows.p"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -3519,20 +3519,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_area_times",
+              "id": "table-area_times",
               "label": "Erzeugung und Last je Gebiet",
-              "source": "docs/data-contract/schema.sql:155 · pf_area_times",
+              "source": "docs/data-contract/schema.sql:155 · area_times",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-pf_area_times-run_id",
+                  "id": "table-area_times-run_id",
                   "label": "Zugehöriger Berechnungslauf",
-                  "source": "docs/data-contract/schema.sql:155 · pf_area_times · run_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:155 · area_times · run_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_area_times.run_id"
+                    "area_times.run_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3541,13 +3541,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_area_times-area",
+                  "id": "table-area_times-area",
                   "label": "Zugehöriges Netzgebiet",
-                  "source": "docs/data-contract/schema.sql:155 · pf_area_times · area: TEXT",
+                  "source": "docs/data-contract/schema.sql:155 · area_times · area: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_area_times.area"
+                    "area_times.area"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3556,13 +3556,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_area_times-t",
+                  "id": "table-area_times-t",
                   "label": "Mess- oder Studienzeitpunkt in UTC",
-                  "source": "docs/data-contract/schema.sql:155 · pf_area_times · t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:155 · area_times · t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_area_times.t"
+                    "area_times.t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -3571,13 +3571,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_area_times-load",
+                  "id": "table-area_times-load",
                   "label": "Verbrauchte Wirkleistung",
-                  "source": "docs/data-contract/schema.sql:155 · pf_area_times · load: REAL",
+                  "source": "docs/data-contract/schema.sql:155 · area_times · load: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_area_times.load"
+                    "area_times.load"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -3586,13 +3586,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_area_times-generation",
+                  "id": "table-area_times-generation",
                   "label": "Erzeugte Wirkleistung",
-                  "source": "docs/data-contract/schema.sql:155 · pf_area_times · generation: REAL",
+                  "source": "docs/data-contract/schema.sql:155 · area_times · generation: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_area_times.generation"
+                    "area_times.generation"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -3601,13 +3601,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_area_times-external",
+                  "id": "table-area_times-external",
                   "label": "Austausch mit externen Netzen",
-                  "source": "docs/data-contract/schema.sql:155 · pf_area_times · external: REAL",
+                  "source": "docs/data-contract/schema.sql:155 · area_times · external: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_area_times.external"
+                    "area_times.external"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -3616,13 +3616,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_area_times-missing",
+                  "id": "table-area_times-missing",
                   "label": "Fehlende Messungen",
-                  "source": "docs/data-contract/schema.sql:155 · pf_area_times · missing: INTEGER",
+                  "source": "docs/data-contract/schema.sql:155 · area_times · missing: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_area_times.missing"
+                    "area_times.missing"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -3634,20 +3634,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_catalog",
+              "id": "table-study_catalog",
               "label": "Historischer letzter Projektkatalog",
-              "source": "docs/data-contract/schema.sql:161 · pf_catalog",
+              "source": "docs/data-contract/schema.sql:161 · study_catalog",
               "kind": "group",
               "status": "historical",
               "children": [
                 {
-                  "id": "table-pf_catalog-id",
+                  "id": "table-study_catalog-id",
                   "label": "Eindeutige Kennung",
-                  "source": "docs/data-contract/schema.sql:161 · pf_catalog · id: INTEGER",
+                  "source": "docs/data-contract/schema.sql:161 · study_catalog · id: INTEGER",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "pf_catalog.id"
+                    "study_catalog.id"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -3656,13 +3656,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_catalog-payload",
+                  "id": "table-study_catalog-payload",
                   "label": "Gespeicherter Fall- oder Bewertungskontext",
-                  "source": "docs/data-contract/schema.sql:161 · pf_catalog · payload: TEXT",
+                  "source": "docs/data-contract/schema.sql:161 · study_catalog · payload: TEXT",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "pf_catalog.payload"
+                    "study_catalog.payload"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3671,13 +3671,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_catalog-updated_at",
+                  "id": "table-study_catalog-updated_at",
                   "label": "Letzte Aktualisierung",
-                  "source": "docs/data-contract/schema.sql:161 · pf_catalog · updated_at: TEXT",
+                  "source": "docs/data-contract/schema.sql:161 · study_catalog · updated_at: TEXT",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "pf_catalog.updated_at"
+                    "study_catalog.updated_at"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3689,20 +3689,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_element_limits",
+              "id": "table-element_limits",
               "label": "Laufbezogene Betriebsmittelgrenzen",
-              "source": "docs/data-contract/schema.sql:165 · pf_element_limits",
+              "source": "docs/data-contract/schema.sql:165 · element_limits",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-pf_element_limits-run_id",
+                  "id": "table-element_limits-run_id",
                   "label": "Zugehöriger Berechnungslauf",
-                  "source": "docs/data-contract/schema.sql:165 · pf_element_limits · run_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:165 · element_limits · run_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_element_limits.run_id"
+                    "element_limits.run_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3711,13 +3711,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_element_limits-element_id",
+                  "id": "table-element_limits-element_id",
                   "label": "Beobachtetes Betriebsmittel",
-                  "source": "docs/data-contract/schema.sql:165 · pf_element_limits · element_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:165 · element_limits · element_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_element_limits.element_id"
+                    "element_limits.element_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3726,13 +3726,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_element_limits-metric_id",
+                  "id": "table-element_limits-metric_id",
                   "label": "Zugehörige Messgröße",
-                  "source": "docs/data-contract/schema.sql:165 · pf_element_limits · metric_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:165 · element_limits · metric_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_element_limits.metric_id"
+                    "element_limits.metric_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3741,13 +3741,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_element_limits-lower",
+                  "id": "table-element_limits-lower",
                   "label": "Untere Grenze",
-                  "source": "docs/data-contract/schema.sql:165 · pf_element_limits · lower: REAL",
+                  "source": "docs/data-contract/schema.sql:165 · element_limits · lower: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_element_limits.lower"
+                    "element_limits.lower"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -3756,13 +3756,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_element_limits-upper",
+                  "id": "table-element_limits-upper",
                   "label": "Obere Grenze",
-                  "source": "docs/data-contract/schema.sql:165 · pf_element_limits · upper: REAL",
+                  "source": "docs/data-contract/schema.sql:165 · element_limits · upper: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_element_limits.upper"
+                    "element_limits.upper"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -3774,20 +3774,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_jobs",
+              "id": "table-calculation_jobs",
               "label": "Berechnungsaufträge",
-              "source": "docs/data-contract/schema.sql:171 · pf_jobs",
+              "source": "docs/data-contract/schema.sql:171 · calculation_jobs",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-pf_jobs-id",
+                  "id": "table-calculation_jobs-id",
                   "label": "Eindeutige Kennung",
-                  "source": "docs/data-contract/schema.sql:171 · pf_jobs · id: TEXT",
+                  "source": "docs/data-contract/schema.sql:171 · calculation_jobs · id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_jobs.id"
+                    "calculation_jobs.id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3796,13 +3796,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_jobs-kind",
+                  "id": "table-calculation_jobs-kind",
                   "label": "Art des Ergebnisses oder Laufs",
-                  "source": "docs/data-contract/schema.sql:171 · pf_jobs · kind: TEXT",
+                  "source": "docs/data-contract/schema.sql:171 · calculation_jobs · kind: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_jobs.kind"
+                    "calculation_jobs.kind"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3811,13 +3811,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_jobs-payload",
+                  "id": "table-calculation_jobs-payload",
                   "label": "Gespeicherter Fall- oder Bewertungskontext",
-                  "source": "docs/data-contract/schema.sql:171 · pf_jobs · payload: TEXT",
+                  "source": "docs/data-contract/schema.sql:171 · calculation_jobs · payload: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_jobs.payload"
+                    "calculation_jobs.payload"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3826,13 +3826,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_jobs-status",
+                  "id": "table-calculation_jobs-status",
                   "label": "Bearbeitungs- oder Ergebnisstatus",
-                  "source": "docs/data-contract/schema.sql:171 · pf_jobs · status: TEXT",
+                  "source": "docs/data-contract/schema.sql:171 · calculation_jobs · status: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_jobs.status"
+                    "calculation_jobs.status"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3841,13 +3841,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_jobs-created_at",
+                  "id": "table-calculation_jobs-created_at",
                   "label": "Erstellungszeit",
-                  "source": "docs/data-contract/schema.sql:171 · pf_jobs · created_at: TEXT",
+                  "source": "docs/data-contract/schema.sql:171 · calculation_jobs · created_at: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_jobs.created_at"
+                    "calculation_jobs.created_at"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3856,13 +3856,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_jobs-started_at",
+                  "id": "table-calculation_jobs-started_at",
                   "label": "Beginn des aktuellen Vorgangs",
-                  "source": "docs/data-contract/schema.sql:171 · pf_jobs · started_at: TEXT",
+                  "source": "docs/data-contract/schema.sql:171 · calculation_jobs · started_at: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_jobs.started_at"
+                    "calculation_jobs.started_at"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3871,13 +3871,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_jobs-finished_at",
+                  "id": "table-calculation_jobs-finished_at",
                   "label": "Ende des aktuellen Vorgangs",
-                  "source": "docs/data-contract/schema.sql:171 · pf_jobs · finished_at: TEXT",
+                  "source": "docs/data-contract/schema.sql:171 · calculation_jobs · finished_at: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_jobs.finished_at"
+                    "calculation_jobs.finished_at"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3886,13 +3886,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_jobs-message",
+                  "id": "table-calculation_jobs-message",
                   "label": "Begründender Hinweis",
-                  "source": "docs/data-contract/schema.sql:171 · pf_jobs · message: TEXT",
+                  "source": "docs/data-contract/schema.sql:171 · calculation_jobs · message: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_jobs.message"
+                    "calculation_jobs.message"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3904,20 +3904,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_lodf",
+              "id": "table-lodf",
               "label": "Optionale extern befüllte Ausfallfaktoren",
-              "source": "docs/data-contract/schema.sql:177 · pf_lodf",
+              "source": "docs/data-contract/schema.sql:177 · lodf",
               "kind": "group",
               "status": "historical",
               "children": [
                 {
-                  "id": "table-pf_lodf-outage_key",
+                  "id": "table-lodf-outage_key",
                   "label": "Kennung der geplanten Freischaltung",
-                  "source": "docs/data-contract/schema.sql:177 · pf_lodf · outage_key: TEXT",
+                  "source": "docs/data-contract/schema.sql:177 · lodf · outage_key: TEXT",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "pf_lodf.outage_key"
+                    "lodf.outage_key"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3926,13 +3926,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_lodf-element_id",
+                  "id": "table-lodf-element_id",
                   "label": "Beobachtetes Betriebsmittel",
-                  "source": "docs/data-contract/schema.sql:177 · pf_lodf · element_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:177 · lodf · element_id: TEXT",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "pf_lodf.element_id"
+                    "lodf.element_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -3941,13 +3941,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_lodf-lodf",
+                  "id": "table-lodf-lodf",
                   "label": "Gelieferter Ausfallfaktor",
-                  "source": "docs/data-contract/schema.sql:177 · pf_lodf · lodf: REAL",
+                  "source": "docs/data-contract/schema.sql:177 · lodf · lodf: REAL",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "pf_lodf.lodf"
+                    "lodf.lodf"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -3956,13 +3956,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_lodf-p_pre",
+                  "id": "table-lodf-p_pre",
                   "label": "Leistung vor dem Ausfall",
-                  "source": "docs/data-contract/schema.sql:177 · pf_lodf · p_pre: REAL",
+                  "source": "docs/data-contract/schema.sql:177 · lodf · p_pre: REAL",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "pf_lodf.p_pre"
+                    "lodf.p_pre"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -3971,13 +3971,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_lodf-p_post",
+                  "id": "table-lodf-p_post",
                   "label": "Leistung nach dem Ausfall",
-                  "source": "docs/data-contract/schema.sql:177 · pf_lodf · p_post: REAL",
+                  "source": "docs/data-contract/schema.sql:177 · lodf · p_post: REAL",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "pf_lodf.p_post"
+                    "lodf.p_post"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -3986,13 +3986,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_lodf-computed_at",
+                  "id": "table-lodf-computed_at",
                   "label": "Zeitpunkt der Bildung",
-                  "source": "docs/data-contract/schema.sql:177 · pf_lodf · computed_at: TEXT",
+                  "source": "docs/data-contract/schema.sql:177 · lodf · computed_at: TEXT",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "pf_lodf.computed_at"
+                    "lodf.computed_at"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4004,20 +4004,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_lodf_undefined",
+              "id": "table-lodf_undefined",
               "label": "Gründe fehlender Ausfallfaktoren",
-              "source": "docs/data-contract/schema.sql:183 · pf_lodf_undefined",
+              "source": "docs/data-contract/schema.sql:183 · lodf_undefined",
               "kind": "group",
               "status": "historical",
               "children": [
                 {
-                  "id": "table-pf_lodf_undefined-outage_key",
+                  "id": "table-lodf_undefined-outage_key",
                   "label": "Kennung der geplanten Freischaltung",
-                  "source": "docs/data-contract/schema.sql:183 · pf_lodf_undefined · outage_key: TEXT",
+                  "source": "docs/data-contract/schema.sql:183 · lodf_undefined · outage_key: TEXT",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "pf_lodf_undefined.outage_key"
+                    "lodf_undefined.outage_key"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4026,13 +4026,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_lodf_undefined-reason",
+                  "id": "table-lodf_undefined-reason",
                   "label": "Dokumentierter Grund",
-                  "source": "docs/data-contract/schema.sql:183 · pf_lodf_undefined · reason: TEXT",
+                  "source": "docs/data-contract/schema.sql:183 · lodf_undefined · reason: TEXT",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "pf_lodf_undefined.reason"
+                    "lodf_undefined.reason"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4041,13 +4041,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_lodf_undefined-computed_at",
+                  "id": "table-lodf_undefined-computed_at",
                   "label": "Zeitpunkt der Bildung",
-                  "source": "docs/data-contract/schema.sql:183 · pf_lodf_undefined · computed_at: TEXT",
+                  "source": "docs/data-contract/schema.sql:183 · lodf_undefined · computed_at: TEXT",
                   "kind": "data",
                   "status": "historical",
                   "aliases": [
-                    "pf_lodf_undefined.computed_at"
+                    "lodf_undefined.computed_at"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4059,20 +4059,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_progress",
+              "id": "table-calculation_progress",
               "label": "Aktueller Berechnungs- und Importfortschritt",
-              "source": "docs/data-contract/schema.sql:187 · pf_progress",
+              "source": "docs/data-contract/schema.sql:187 · calculation_progress",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-pf_progress-id",
+                  "id": "table-calculation_progress-id",
                   "label": "Eindeutige Kennung",
-                  "source": "docs/data-contract/schema.sql:187 · pf_progress · id: INTEGER",
+                  "source": "docs/data-contract/schema.sql:187 · calculation_progress · id: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_progress.id"
+                    "calculation_progress.id"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -4081,13 +4081,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_progress-state",
+                  "id": "table-calculation_progress-state",
                   "label": "Qualitätszustand der Zelle",
-                  "source": "docs/data-contract/schema.sql:187 · pf_progress · state: TEXT",
+                  "source": "docs/data-contract/schema.sql:187 · calculation_progress · state: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_progress.state"
+                    "calculation_progress.state"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4096,13 +4096,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_progress-step",
+                  "id": "table-calculation_progress-step",
                   "label": "Aktueller Arbeitsschritt",
-                  "source": "docs/data-contract/schema.sql:187 · pf_progress · step: TEXT",
+                  "source": "docs/data-contract/schema.sql:187 · calculation_progress · step: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_progress.step"
+                    "calculation_progress.step"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4111,13 +4111,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_progress-detail",
+                  "id": "table-calculation_progress-detail",
                   "label": "Beschreibung des Arbeitsschritts",
-                  "source": "docs/data-contract/schema.sql:187 · pf_progress · detail: TEXT",
+                  "source": "docs/data-contract/schema.sql:187 · calculation_progress · detail: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_progress.detail"
+                    "calculation_progress.detail"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4126,13 +4126,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_progress-current",
+                  "id": "table-calculation_progress-current",
                   "label": "Bereits bearbeitete Fälle",
-                  "source": "docs/data-contract/schema.sql:187 · pf_progress · current: INTEGER",
+                  "source": "docs/data-contract/schema.sql:187 · calculation_progress · current: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_progress.current"
+                    "calculation_progress.current"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -4141,13 +4141,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_progress-total",
+                  "id": "table-calculation_progress-total",
                   "label": "Erwartete Fälle insgesamt",
-                  "source": "docs/data-contract/schema.sql:187 · pf_progress · total: INTEGER",
+                  "source": "docs/data-contract/schema.sql:187 · calculation_progress · total: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_progress.total"
+                    "calculation_progress.total"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -4156,13 +4156,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_progress-started_at",
+                  "id": "table-calculation_progress-started_at",
                   "label": "Beginn des aktuellen Vorgangs",
-                  "source": "docs/data-contract/schema.sql:187 · pf_progress · started_at: TEXT",
+                  "source": "docs/data-contract/schema.sql:187 · calculation_progress · started_at: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_progress.started_at"
+                    "calculation_progress.started_at"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4171,13 +4171,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_progress-updated_at",
+                  "id": "table-calculation_progress-updated_at",
                   "label": "Letzte Aktualisierung",
-                  "source": "docs/data-contract/schema.sql:187 · pf_progress · updated_at: TEXT",
+                  "source": "docs/data-contract/schema.sql:187 · calculation_progress · updated_at: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_progress.updated_at"
+                    "calculation_progress.updated_at"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4189,20 +4189,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_run_notes",
+              "id": "table-run_notes",
               "label": "Gründe unvollständiger Läufe",
-              "source": "docs/data-contract/schema.sql:192 · pf_run_notes",
+              "source": "docs/data-contract/schema.sql:192 · run_notes",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-pf_run_notes-run_id",
+                  "id": "table-run_notes-run_id",
                   "label": "Zugehöriger Berechnungslauf",
-                  "source": "docs/data-contract/schema.sql:192 · pf_run_notes · run_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:192 · run_notes · run_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_notes.run_id"
+                    "run_notes.run_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4211,13 +4211,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_notes-status",
+                  "id": "table-run_notes-status",
                   "label": "Bearbeitungs- oder Ergebnisstatus",
-                  "source": "docs/data-contract/schema.sql:192 · pf_run_notes · status: TEXT",
+                  "source": "docs/data-contract/schema.sql:192 · run_notes · status: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_notes.status"
+                    "run_notes.status"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4226,13 +4226,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_notes-note",
+                  "id": "table-run_notes-note",
                   "label": "Begründung oder Hinweis",
-                  "source": "docs/data-contract/schema.sql:192 · pf_run_notes · note: TEXT",
+                  "source": "docs/data-contract/schema.sql:192 · run_notes · note: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_notes.note"
+                    "run_notes.note"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4244,20 +4244,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_run_times",
+              "id": "table-run_times",
               "label": "Extrema und Grenzverletzungen je Zeitpunkt",
-              "source": "docs/data-contract/schema.sql:196 · pf_run_times",
+              "source": "docs/data-contract/schema.sql:196 · run_times",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-pf_run_times-run_id",
+                  "id": "table-run_times-run_id",
                   "label": "Zugehöriger Berechnungslauf",
-                  "source": "docs/data-contract/schema.sql:196 · pf_run_times · run_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:196 · run_times · run_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_times.run_id"
+                    "run_times.run_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4266,13 +4266,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_times-t",
+                  "id": "table-run_times-t",
                   "label": "Mess- oder Studienzeitpunkt in UTC",
-                  "source": "docs/data-contract/schema.sql:196 · pf_run_times · t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:196 · run_times · t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_times.t"
+                    "run_times.t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -4281,13 +4281,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_times-loading_max",
+                  "id": "table-run_times-loading_max",
                   "label": "Höchste Auslastung",
-                  "source": "docs/data-contract/schema.sql:196 · pf_run_times · loading_max: REAL",
+                  "source": "docs/data-contract/schema.sql:196 · run_times · loading_max: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_times.loading_max"
+                    "run_times.loading_max"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -4296,13 +4296,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_times-loading_over",
+                  "id": "table-run_times-loading_over",
                   "label": "Anzahl überlasteter Betriebsmittel",
-                  "source": "docs/data-contract/schema.sql:196 · pf_run_times · loading_over: INTEGER",
+                  "source": "docs/data-contract/schema.sql:196 · run_times · loading_over: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_times.loading_over"
+                    "run_times.loading_over"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -4311,13 +4311,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_times-voltage_min",
+                  "id": "table-run_times-voltage_min",
                   "label": "Niedrigste Spannung",
-                  "source": "docs/data-contract/schema.sql:196 · pf_run_times · voltage_min: REAL",
+                  "source": "docs/data-contract/schema.sql:196 · run_times · voltage_min: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_times.voltage_min"
+                    "run_times.voltage_min"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -4326,13 +4326,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_times-voltage_max",
+                  "id": "table-run_times-voltage_max",
                   "label": "Höchste Spannung",
-                  "source": "docs/data-contract/schema.sql:196 · pf_run_times · voltage_max: REAL",
+                  "source": "docs/data-contract/schema.sql:196 · run_times · voltage_max: REAL",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_times.voltage_max"
+                    "run_times.voltage_max"
                   ],
                   "schema": {
                     "type": "REAL",
@@ -4341,13 +4341,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_times-voltage_outside",
+                  "id": "table-run_times-voltage_outside",
                   "label": "Spannungen außerhalb des Bandes",
-                  "source": "docs/data-contract/schema.sql:196 · pf_run_times · voltage_outside: INTEGER",
+                  "source": "docs/data-contract/schema.sql:196 · run_times · voltage_outside: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_times.voltage_outside"
+                    "run_times.voltage_outside"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -4359,20 +4359,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_run_values",
+              "id": "table-run_values",
               "label": "Verzeichnis der QDS-Wertdateien",
-              "source": "docs/data-contract/schema.sql:202 · pf_run_values",
+              "source": "docs/data-contract/schema.sql:202 · run_values",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-pf_run_values-run_id",
+                  "id": "table-run_values-run_id",
                   "label": "Zugehöriger Berechnungslauf",
-                  "source": "docs/data-contract/schema.sql:202 · pf_run_values · run_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:202 · run_values · run_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_values.run_id"
+                    "run_values.run_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4381,13 +4381,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_values-format",
+                  "id": "table-run_values-format",
                   "label": "Gespeichertes Datenformat",
-                  "source": "docs/data-contract/schema.sql:202 · pf_run_values · format: TEXT",
+                  "source": "docs/data-contract/schema.sql:202 · run_values · format: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_values.format"
+                    "run_values.format"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4396,13 +4396,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_values-path",
+                  "id": "table-run_values-path",
                   "label": "Ursprünglicher Objekt- oder Dateipfad",
-                  "source": "docs/data-contract/schema.sql:202 · pf_run_values · path: TEXT",
+                  "source": "docs/data-contract/schema.sql:202 · run_values · path: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_values.path"
+                    "run_values.path"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4411,13 +4411,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_values-rows",
+                  "id": "table-run_values-rows",
                   "label": "Anzahl gespeicherter Werte",
-                  "source": "docs/data-contract/schema.sql:202 · pf_run_values · rows: INTEGER",
+                  "source": "docs/data-contract/schema.sql:202 · run_values · rows: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_values.rows"
+                    "run_values.rows"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -4426,13 +4426,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_values-bytes",
+                  "id": "table-run_values-bytes",
                   "label": "Größe der Wertdatei",
-                  "source": "docs/data-contract/schema.sql:202 · pf_run_values · bytes: INTEGER",
+                  "source": "docs/data-contract/schema.sql:202 · run_values · bytes: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_values.bytes"
+                    "run_values.bytes"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -4441,13 +4441,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_run_values-sha256",
+                  "id": "table-run_values-sha256",
                   "label": "Prüfsumme der Wertdatei",
-                  "source": "docs/data-contract/schema.sql:202 · pf_run_values · sha256: TEXT",
+                  "source": "docs/data-contract/schema.sql:202 · run_values · sha256: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_run_values.sha256"
+                    "run_values.sha256"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4459,20 +4459,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_scenario_cells",
+              "id": "table-scenario_cells",
               "label": "Vorbereitete Szenariokennzahlen",
-              "source": "docs/data-contract/schema.sql:207 · pf_scenario_cells",
+              "source": "docs/data-contract/schema.sql:207 · scenario_cells",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-pf_scenario_cells-scenario_id",
+                  "id": "table-scenario_cells-scenario_id",
                   "label": "Zugehöriger Planungsfall",
-                  "source": "docs/data-contract/schema.sql:207 · pf_scenario_cells · scenario_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:207 · scenario_cells · scenario_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenario_cells.scenario_id"
+                    "scenario_cells.scenario_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4481,13 +4481,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_scenario_cells-limits",
+                  "id": "table-scenario_cells-limits",
                   "label": "Angewandte Grenzwerte",
-                  "source": "docs/data-contract/schema.sql:207 · pf_scenario_cells · limits: TEXT",
+                  "source": "docs/data-contract/schema.sql:207 · scenario_cells · limits: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenario_cells.limits"
+                    "scenario_cells.limits"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4496,13 +4496,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_scenario_cells-lodf_stamp",
+                  "id": "table-scenario_cells-lodf_stamp",
                   "label": "Herkunftsstand optionaler Ausfallfaktoren",
-                  "source": "docs/data-contract/schema.sql:207 · pf_scenario_cells · lodf_stamp: TEXT",
+                  "source": "docs/data-contract/schema.sql:207 · scenario_cells · lodf_stamp: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenario_cells.lodf_stamp"
+                    "scenario_cells.lodf_stamp"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4511,13 +4511,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_scenario_cells-payload",
+                  "id": "table-scenario_cells-payload",
                   "label": "Gespeicherter Fall- oder Bewertungskontext",
-                  "source": "docs/data-contract/schema.sql:207 · pf_scenario_cells · payload: TEXT",
+                  "source": "docs/data-contract/schema.sql:207 · scenario_cells · payload: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenario_cells.payload"
+                    "scenario_cells.payload"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4529,20 +4529,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_scenario_provenance",
+              "id": "table-scenario_provenance",
               "label": "Herkunft jedes Planungsfalls",
-              "source": "docs/data-contract/schema.sql:212 · pf_scenario_provenance",
+              "source": "docs/data-contract/schema.sql:212 · scenario_provenance",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-pf_scenario_provenance-scenario_id",
+                  "id": "table-scenario_provenance-scenario_id",
                   "label": "Zugehöriger Planungsfall",
-                  "source": "docs/data-contract/schema.sql:212 · pf_scenario_provenance · scenario_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:212 · scenario_provenance · scenario_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenario_provenance.scenario_id"
+                    "scenario_provenance.scenario_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4551,13 +4551,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_scenario_provenance-payload",
+                  "id": "table-scenario_provenance-payload",
                   "label": "Gespeicherter Fall- oder Bewertungskontext",
-                  "source": "docs/data-contract/schema.sql:212 · pf_scenario_provenance · payload: TEXT",
+                  "source": "docs/data-contract/schema.sql:212 · scenario_provenance · payload: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenario_provenance.payload"
+                    "scenario_provenance.payload"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4569,20 +4569,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_scenario_runs",
+              "id": "table-scenario_runs",
               "label": "Referenz und Fall gemeinsam zuordnen",
-              "source": "docs/data-contract/schema.sql:217 · pf_scenario_runs",
+              "source": "docs/data-contract/schema.sql:217 · scenario_runs",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-pf_scenario_runs-scenario_id",
+                  "id": "table-scenario_runs-scenario_id",
                   "label": "Zugehöriger Planungsfall",
-                  "source": "docs/data-contract/schema.sql:217 · pf_scenario_runs · scenario_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:217 · scenario_runs · scenario_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenario_runs.scenario_id"
+                    "scenario_runs.scenario_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4591,13 +4591,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_scenario_runs-run_id",
+                  "id": "table-scenario_runs-run_id",
                   "label": "Zugehöriger Berechnungslauf",
-                  "source": "docs/data-contract/schema.sql:217 · pf_scenario_runs · run_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:217 · scenario_runs · run_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenario_runs.run_id"
+                    "scenario_runs.run_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4606,13 +4606,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_scenario_runs-kind",
+                  "id": "table-scenario_runs-kind",
                   "label": "Art des Ergebnisses oder Laufs",
-                  "source": "docs/data-contract/schema.sql:217 · pf_scenario_runs · kind: TEXT",
+                  "source": "docs/data-contract/schema.sql:217 · scenario_runs · kind: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenario_runs.kind"
+                    "scenario_runs.kind"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4624,20 +4624,20 @@
               "cols": 3
             },
             {
-              "id": "table-pf_scenarios",
+              "id": "table-scenarios",
               "label": "Geplante Freischaltungsfälle",
-              "source": "docs/data-contract/schema.sql:223 · pf_scenarios",
+              "source": "docs/data-contract/schema.sql:223 · scenarios",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-pf_scenarios-id",
+                  "id": "table-scenarios-id",
                   "label": "Eindeutige Kennung",
-                  "source": "docs/data-contract/schema.sql:223 · pf_scenarios · id: TEXT",
+                  "source": "docs/data-contract/schema.sql:223 · scenarios · id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenarios.id"
+                    "scenarios.id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4646,13 +4646,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_scenarios-name",
+                  "id": "table-scenarios-name",
                   "label": "Anzeigename",
-                  "source": "docs/data-contract/schema.sql:223 · pf_scenarios · name: TEXT",
+                  "source": "docs/data-contract/schema.sql:223 · scenarios · name: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenarios.name"
+                    "scenarios.name"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4661,13 +4661,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_scenarios-project",
+                  "id": "table-scenarios-project",
                   "label": "Ursprüngliches Netzprojekt",
-                  "source": "docs/data-contract/schema.sql:223 · pf_scenarios · project: TEXT",
+                  "source": "docs/data-contract/schema.sql:223 · scenarios · project: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenarios.project"
+                    "scenarios.project"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4676,13 +4676,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_scenarios-study_case",
+                  "id": "table-scenarios-study_case",
                   "label": "Ursprünglicher Untersuchungsfall",
-                  "source": "docs/data-contract/schema.sql:223 · pf_scenarios · study_case: TEXT",
+                  "source": "docs/data-contract/schema.sql:223 · scenarios · study_case: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenarios.study_case"
+                    "scenarios.study_case"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4691,13 +4691,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_scenarios-outages",
+                  "id": "table-scenarios-outages",
                   "label": "Zugehörige Ausfälle",
-                  "source": "docs/data-contract/schema.sql:223 · pf_scenarios · outages: TEXT",
+                  "source": "docs/data-contract/schema.sql:223 · scenarios · outages: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenarios.outages"
+                    "scenarios.outages"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4706,13 +4706,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_scenarios-created_at",
+                  "id": "table-scenarios-created_at",
                   "label": "Erstellungszeit",
-                  "source": "docs/data-contract/schema.sql:223 · pf_scenarios · created_at: TEXT",
+                  "source": "docs/data-contract/schema.sql:223 · scenarios · created_at: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenarios.created_at"
+                    "scenarios.created_at"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4721,13 +4721,13 @@
                   }
                 },
                 {
-                  "id": "table-pf_scenarios-analysis_id",
+                  "id": "table-scenarios-analysis_id",
                   "label": "Zugehörige Analyse",
-                  "source": "docs/data-contract/schema.sql:223 · pf_scenarios · analysis_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:223 · scenarios · analysis_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "pf_scenarios.analysis_id"
+                    "scenarios.analysis_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4739,20 +4739,20 @@
               "cols": 3
             },
             {
-              "id": "table-rd_hours",
+              "id": "table-redispatch_hours",
               "label": "Gelieferte Szenario-Kraftwerksstunden",
-              "source": "docs/data-contract/schema.sql:229 · rd_hours",
+              "source": "docs/data-contract/schema.sql:229 · redispatch_hours",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-rd_hours-import_id",
+                  "id": "table-redispatch_hours-import_id",
                   "label": "Zugehörige Lieferrevision",
-                  "source": "docs/data-contract/schema.sql:229 · rd_hours · import_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:229 · redispatch_hours · import_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_hours.import_id"
+                    "redispatch_hours.import_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4761,13 +4761,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_hours-scenario_id",
+                  "id": "table-redispatch_hours-scenario_id",
                   "label": "Zugehöriger Planungsfall",
-                  "source": "docs/data-contract/schema.sql:229 · rd_hours · scenario_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:229 · redispatch_hours · scenario_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_hours.scenario_id"
+                    "redispatch_hours.scenario_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4776,13 +4776,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_hours-element_id",
+                  "id": "table-redispatch_hours-element_id",
                   "label": "Beobachtetes Betriebsmittel",
-                  "source": "docs/data-contract/schema.sql:229 · rd_hours · element_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:229 · redispatch_hours · element_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_hours.element_id"
+                    "redispatch_hours.element_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4791,13 +4791,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_hours-start_t",
+                  "id": "table-redispatch_hours-start_t",
                   "label": "Erster Zeitpunkt",
-                  "source": "docs/data-contract/schema.sql:229 · rd_hours · start_t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:229 · redispatch_hours · start_t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_hours.start_t"
+                    "redispatch_hours.start_t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -4806,13 +4806,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_hours-end_t",
+                  "id": "table-redispatch_hours-end_t",
                   "label": "Letzter Zeitpunkt",
-                  "source": "docs/data-contract/schema.sql:229 · rd_hours · end_t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:229 · redispatch_hours · end_t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_hours.end_t"
+                    "redispatch_hours.end_t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -4821,13 +4821,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_hours-energy_mwh",
+                  "id": "table-redispatch_hours-energy_mwh",
                   "label": "Gelieferte Energie in Megawattstunden",
-                  "source": "docs/data-contract/schema.sql:229 · rd_hours · energy_mwh: TEXT",
+                  "source": "docs/data-contract/schema.sql:229 · redispatch_hours · energy_mwh: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_hours.energy_mwh"
+                    "redispatch_hours.energy_mwh"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4836,13 +4836,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_hours-price_eur_per_mwh",
+                  "id": "table-redispatch_hours-price_eur_per_mwh",
                   "label": "Gelieferter Preis je Megawattstunde",
-                  "source": "docs/data-contract/schema.sql:229 · rd_hours · price_eur_per_mwh: TEXT",
+                  "source": "docs/data-contract/schema.sql:229 · redispatch_hours · price_eur_per_mwh: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_hours.price_eur_per_mwh"
+                    "redispatch_hours.price_eur_per_mwh"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4851,13 +4851,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_hours-cost_eur",
+                  "id": "table-redispatch_hours-cost_eur",
                   "label": "Aus Menge und Preis berechnete Kosten",
-                  "source": "docs/data-contract/schema.sql:229 · rd_hours · cost_eur: TEXT",
+                  "source": "docs/data-contract/schema.sql:229 · redispatch_hours · cost_eur: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_hours.cost_eur"
+                    "redispatch_hours.cost_eur"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4869,20 +4869,20 @@
               "cols": 3
             },
             {
-              "id": "table-rd_imports",
+              "id": "table-redispatch_imports",
               "label": "Revisionen gelieferter Redispatch-Daten",
-              "source": "docs/data-contract/schema.sql:236 · rd_imports",
+              "source": "docs/data-contract/schema.sql:236 · redispatch_imports",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-rd_imports-id",
+                  "id": "table-redispatch_imports-id",
                   "label": "Eindeutige Kennung",
-                  "source": "docs/data-contract/schema.sql:236 · rd_imports · id: TEXT",
+                  "source": "docs/data-contract/schema.sql:236 · redispatch_imports · id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_imports.id"
+                    "redispatch_imports.id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4891,13 +4891,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_imports-analysis_id",
+                  "id": "table-redispatch_imports-analysis_id",
                   "label": "Zugehörige Analyse",
-                  "source": "docs/data-contract/schema.sql:236 · rd_imports · analysis_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:236 · redispatch_imports · analysis_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_imports.analysis_id"
+                    "redispatch_imports.analysis_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4906,13 +4906,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_imports-source",
+                  "id": "table-redispatch_imports-source",
                   "label": "Dokumentierte Datenquelle",
-                  "source": "docs/data-contract/schema.sql:236 · rd_imports · source: TEXT",
+                  "source": "docs/data-contract/schema.sql:236 · redispatch_imports · source: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_imports.source"
+                    "redispatch_imports.source"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4921,13 +4921,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_imports-quantity_kind",
+                  "id": "table-redispatch_imports-quantity_kind",
                   "label": "Angefordert, geplant oder geliefert",
-                  "source": "docs/data-contract/schema.sql:236 · rd_imports · quantity_kind: TEXT",
+                  "source": "docs/data-contract/schema.sql:236 · redispatch_imports · quantity_kind: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_imports.quantity_kind"
+                    "redispatch_imports.quantity_kind"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4936,13 +4936,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_imports-created_at",
+                  "id": "table-redispatch_imports-created_at",
                   "label": "Erstellungszeit",
-                  "source": "docs/data-contract/schema.sql:236 · rd_imports · created_at: TEXT",
+                  "source": "docs/data-contract/schema.sql:236 · redispatch_imports · created_at: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_imports.created_at"
+                    "redispatch_imports.created_at"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -4951,13 +4951,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_imports-contract_version",
+                  "id": "table-redispatch_imports-contract_version",
                   "label": "Version des Importvertrags",
-                  "source": "docs/data-contract/schema.sql:236 · rd_imports · contract_version: INTEGER",
+                  "source": "docs/data-contract/schema.sql:236 · redispatch_imports · contract_version: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_imports.contract_version"
+                    "redispatch_imports.contract_version"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -4966,13 +4966,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_imports-rows",
+                  "id": "table-redispatch_imports-rows",
                   "label": "Anzahl gespeicherter Werte",
-                  "source": "docs/data-contract/schema.sql:236 · rd_imports · rows: INTEGER",
+                  "source": "docs/data-contract/schema.sql:236 · redispatch_imports · rows: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_imports.rows"
+                    "redispatch_imports.rows"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -4984,20 +4984,20 @@
               "cols": 3
             },
             {
-              "id": "table-rd_reference_hours",
+              "id": "table-redispatch_reference_hours",
               "label": "Gelieferte Referenz-Kraftwerksstunden",
-              "source": "docs/data-contract/schema.sql:242 · rd_reference_hours",
+              "source": "docs/data-contract/schema.sql:242 · redispatch_reference_hours",
               "kind": "group",
               "status": "current",
               "children": [
                 {
-                  "id": "table-rd_reference_hours-import_id",
+                  "id": "table-redispatch_reference_hours-import_id",
                   "label": "Zugehörige Lieferrevision",
-                  "source": "docs/data-contract/schema.sql:242 · rd_reference_hours · import_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:242 · redispatch_reference_hours · import_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_reference_hours.import_id"
+                    "redispatch_reference_hours.import_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -5006,13 +5006,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_reference_hours-run_id",
+                  "id": "table-redispatch_reference_hours-run_id",
                   "label": "Zugehöriger Berechnungslauf",
-                  "source": "docs/data-contract/schema.sql:242 · rd_reference_hours · run_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:242 · redispatch_reference_hours · run_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_reference_hours.run_id"
+                    "redispatch_reference_hours.run_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -5021,13 +5021,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_reference_hours-element_id",
+                  "id": "table-redispatch_reference_hours-element_id",
                   "label": "Beobachtetes Betriebsmittel",
-                  "source": "docs/data-contract/schema.sql:242 · rd_reference_hours · element_id: TEXT",
+                  "source": "docs/data-contract/schema.sql:242 · redispatch_reference_hours · element_id: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_reference_hours.element_id"
+                    "redispatch_reference_hours.element_id"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -5036,13 +5036,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_reference_hours-start_t",
+                  "id": "table-redispatch_reference_hours-start_t",
                   "label": "Erster Zeitpunkt",
-                  "source": "docs/data-contract/schema.sql:242 · rd_reference_hours · start_t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:242 · redispatch_reference_hours · start_t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_reference_hours.start_t"
+                    "redispatch_reference_hours.start_t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -5051,13 +5051,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_reference_hours-end_t",
+                  "id": "table-redispatch_reference_hours-end_t",
                   "label": "Letzter Zeitpunkt",
-                  "source": "docs/data-contract/schema.sql:242 · rd_reference_hours · end_t: INTEGER",
+                  "source": "docs/data-contract/schema.sql:242 · redispatch_reference_hours · end_t: INTEGER",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_reference_hours.end_t"
+                    "redispatch_reference_hours.end_t"
                   ],
                   "schema": {
                     "type": "INTEGER",
@@ -5066,13 +5066,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_reference_hours-energy_mwh",
+                  "id": "table-redispatch_reference_hours-energy_mwh",
                   "label": "Gelieferte Energie in Megawattstunden",
-                  "source": "docs/data-contract/schema.sql:242 · rd_reference_hours · energy_mwh: TEXT",
+                  "source": "docs/data-contract/schema.sql:242 · redispatch_reference_hours · energy_mwh: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_reference_hours.energy_mwh"
+                    "redispatch_reference_hours.energy_mwh"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -5081,13 +5081,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_reference_hours-price_eur_per_mwh",
+                  "id": "table-redispatch_reference_hours-price_eur_per_mwh",
                   "label": "Gelieferter Preis je Megawattstunde",
-                  "source": "docs/data-contract/schema.sql:242 · rd_reference_hours · price_eur_per_mwh: TEXT",
+                  "source": "docs/data-contract/schema.sql:242 · redispatch_reference_hours · price_eur_per_mwh: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_reference_hours.price_eur_per_mwh"
+                    "redispatch_reference_hours.price_eur_per_mwh"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -5096,13 +5096,13 @@
                   }
                 },
                 {
-                  "id": "table-rd_reference_hours-cost_eur",
+                  "id": "table-redispatch_reference_hours-cost_eur",
                   "label": "Aus Menge und Preis berechnete Kosten",
-                  "source": "docs/data-contract/schema.sql:242 · rd_reference_hours · cost_eur: TEXT",
+                  "source": "docs/data-contract/schema.sql:242 · redispatch_reference_hours · cost_eur: TEXT",
                   "kind": "data",
                   "status": "current",
                   "aliases": [
-                    "rd_reference_hours.cost_eur"
+                    "redispatch_reference_hours.cost_eur"
                   ],
                   "schema": {
                     "type": "TEXT",
@@ -7227,8 +7227,8 @@
     },
     {
       "id": "rel-96",
-      "source": "table-gl_branch_ends",
-      "target": "table-gl_assessments",
+      "source": "table-branch_ends",
+      "target": "table-assessments",
       "label": "Zugehöriger Import",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7236,8 +7236,8 @@
     },
     {
       "id": "rel-97",
-      "source": "table-gl_cases",
-      "target": "table-gl_assessments",
+      "source": "table-cases",
+      "target": "table-assessments",
       "label": "Zugehöriger Import",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7245,8 +7245,8 @@
     },
     {
       "id": "rel-98",
-      "source": "table-gl_columns",
-      "target": "table-gl_results",
+      "source": "table-result_columns",
+      "target": "table-assessment_results",
       "label": "Zugehöriges Ergebnisobjekt",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7254,8 +7254,8 @@
     },
     {
       "id": "rel-99",
-      "source": "table-gl_contingencies",
-      "target": "table-gl_results",
+      "source": "table-contingencies",
+      "target": "table-assessment_results",
       "label": "Zugehöriges Ergebnisobjekt",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7263,8 +7263,8 @@
     },
     {
       "id": "rel-100",
-      "source": "table-gl_element_assets",
-      "target": "table-gl_elements",
+      "source": "table-element_assets",
+      "target": "table-elements",
       "label": "Zugehöriger Import",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7272,8 +7272,8 @@
     },
     {
       "id": "rel-101",
-      "source": "table-gl_element_assets",
-      "target": "table-gl_elements",
+      "source": "table-element_assets",
+      "target": "table-elements",
       "label": "Beobachtetes Betriebsmittel",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7281,8 +7281,8 @@
     },
     {
       "id": "rel-102",
-      "source": "table-gl_element_assets",
-      "target": "table-gl_assets",
+      "source": "table-element_assets",
+      "target": "table-assets",
       "label": "asset id",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7290,8 +7290,8 @@
     },
     {
       "id": "rel-103",
-      "source": "table-gl_elements",
-      "target": "table-gl_assessments",
+      "source": "table-elements",
+      "target": "table-assessments",
       "label": "Zugehöriger Import",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7299,8 +7299,8 @@
     },
     {
       "id": "rel-104",
-      "source": "table-gl_evaluations",
-      "target": "table-gl_assessments",
+      "source": "table-evaluations",
+      "target": "table-assessments",
       "label": "Zugehöriger Import",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7308,8 +7308,8 @@
     },
     {
       "id": "rel-105",
-      "source": "table-gl_pairs",
-      "target": "table-gl_contingencies",
+      "source": "table-result_pairs",
+      "target": "table-contingencies",
       "label": "Zugehöriges Ergebnisobjekt",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7317,8 +7317,8 @@
     },
     {
       "id": "rel-106",
-      "source": "table-gl_pairs",
-      "target": "table-gl_contingencies",
+      "source": "table-result_pairs",
+      "target": "table-contingencies",
       "label": "Auslösender Fehler",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7326,8 +7326,8 @@
     },
     {
       "id": "rel-107",
-      "source": "table-gl_results",
-      "target": "table-gl_assessments",
+      "source": "table-assessment_results",
+      "target": "table-assessments",
       "label": "Zugehöriger Import",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7335,8 +7335,8 @@
     },
     {
       "id": "rel-108",
-      "source": "table-gl_time_columns",
-      "target": "table-gl_columns",
+      "source": "table-result_time_columns",
+      "target": "table-result_columns",
       "label": "Zugehöriges Ergebnisobjekt",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7344,8 +7344,8 @@
     },
     {
       "id": "rel-109",
-      "source": "table-gl_time_columns",
-      "target": "table-gl_columns",
+      "source": "table-result_time_columns",
+      "target": "table-result_columns",
       "label": "Beobachtete Ergebnisspalte",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7353,8 +7353,8 @@
     },
     {
       "id": "rel-110",
-      "source": "table-gl_times",
-      "target": "table-gl_results",
+      "source": "table-result_times",
+      "target": "table-assessment_results",
       "label": "Zugehöriges Ergebnisobjekt",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7362,8 +7362,8 @@
     },
     {
       "id": "rel-111",
-      "source": "table-gl_unresolved_rows",
-      "target": "table-gl_results",
+      "source": "table-unresolved_rows",
+      "target": "table-assessment_results",
       "label": "Zugehöriges Ergebnisobjekt",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7371,8 +7371,8 @@
     },
     {
       "id": "rel-112",
-      "source": "table-gl_values",
-      "target": "table-gl_columns",
+      "source": "table-result_values",
+      "target": "table-result_columns",
       "label": "Zugehöriges Ergebnisobjekt",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7380,8 +7380,8 @@
     },
     {
       "id": "rel-113",
-      "source": "table-gl_values",
-      "target": "table-gl_columns",
+      "source": "table-result_values",
+      "target": "table-result_columns",
       "label": "Beobachtete Ergebnisspalte",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7389,7 +7389,7 @@
     },
     {
       "id": "rel-114",
-      "source": "table-pf_area_flows",
+      "source": "table-area_flows",
       "target": "table-analysis_runs",
       "label": "Zugehöriger Berechnungslauf",
       "evidence": "docs/data-contract/schema.sql",
@@ -7398,7 +7398,7 @@
     },
     {
       "id": "rel-115",
-      "source": "table-pf_area_times",
+      "source": "table-area_times",
       "target": "table-analysis_runs",
       "label": "Zugehöriger Berechnungslauf",
       "evidence": "docs/data-contract/schema.sql",
@@ -7407,7 +7407,7 @@
     },
     {
       "id": "rel-116",
-      "source": "table-pf_element_limits",
+      "source": "table-element_limits",
       "target": "table-analysis_elements",
       "label": "Zugehöriger Berechnungslauf",
       "evidence": "docs/data-contract/schema.sql",
@@ -7416,7 +7416,7 @@
     },
     {
       "id": "rel-117",
-      "source": "table-pf_element_limits",
+      "source": "table-element_limits",
       "target": "table-analysis_elements",
       "label": "Beobachtetes Betriebsmittel",
       "evidence": "docs/data-contract/schema.sql",
@@ -7425,7 +7425,7 @@
     },
     {
       "id": "rel-118",
-      "source": "table-pf_run_notes",
+      "source": "table-run_notes",
       "target": "table-analysis_runs",
       "label": "Zugehöriger Berechnungslauf",
       "evidence": "docs/data-contract/schema.sql",
@@ -7434,7 +7434,7 @@
     },
     {
       "id": "rel-119",
-      "source": "table-pf_run_times",
+      "source": "table-run_times",
       "target": "table-analysis_runs",
       "label": "Zugehöriger Berechnungslauf",
       "evidence": "docs/data-contract/schema.sql",
@@ -7443,7 +7443,7 @@
     },
     {
       "id": "rel-120",
-      "source": "table-pf_run_values",
+      "source": "table-run_values",
       "target": "table-analysis_runs",
       "label": "Zugehöriger Berechnungslauf",
       "evidence": "docs/data-contract/schema.sql",
@@ -7452,8 +7452,8 @@
     },
     {
       "id": "rel-121",
-      "source": "table-pf_scenario_cells",
-      "target": "table-pf_scenarios",
+      "source": "table-scenario_cells",
+      "target": "table-scenarios",
       "label": "Zugehöriger Planungsfall",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7461,8 +7461,8 @@
     },
     {
       "id": "rel-122",
-      "source": "table-pf_scenario_provenance",
-      "target": "table-pf_scenarios",
+      "source": "table-scenario_provenance",
+      "target": "table-scenarios",
       "label": "Zugehöriger Planungsfall",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7470,7 +7470,7 @@
     },
     {
       "id": "rel-123",
-      "source": "table-pf_scenario_runs",
+      "source": "table-scenario_runs",
       "target": "table-analysis_runs",
       "label": "Zugehöriger Berechnungslauf",
       "evidence": "docs/data-contract/schema.sql",
@@ -7479,8 +7479,8 @@
     },
     {
       "id": "rel-124",
-      "source": "table-pf_scenario_runs",
-      "target": "table-pf_scenarios",
+      "source": "table-scenario_runs",
+      "target": "table-scenarios",
       "label": "Zugehöriger Planungsfall",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7488,8 +7488,8 @@
     },
     {
       "id": "rel-125",
-      "source": "table-pf_scenarios",
-      "target": "table-pf_jobs",
+      "source": "table-scenarios",
+      "target": "table-calculation_jobs",
       "label": "Eindeutige Kennung",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7497,8 +7497,8 @@
     },
     {
       "id": "rel-126",
-      "source": "table-rd_hours",
-      "target": "table-pf_scenarios",
+      "source": "table-redispatch_hours",
+      "target": "table-scenarios",
       "label": "Zugehöriger Planungsfall",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7506,8 +7506,8 @@
     },
     {
       "id": "rel-127",
-      "source": "table-rd_hours",
-      "target": "table-rd_imports",
+      "source": "table-redispatch_hours",
+      "target": "table-redispatch_imports",
       "label": "Zugehörige Lieferrevision",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7515,8 +7515,8 @@
     },
     {
       "id": "rel-128",
-      "source": "table-rd_imports",
-      "target": "table-gl_assessments",
+      "source": "table-redispatch_imports",
+      "target": "table-assessments",
       "label": "Zugehörige Analyse",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7524,7 +7524,7 @@
     },
     {
       "id": "rel-129",
-      "source": "table-rd_reference_hours",
+      "source": "table-redispatch_reference_hours",
       "target": "table-analysis_runs",
       "label": "Zugehöriger Berechnungslauf",
       "evidence": "docs/data-contract/schema.sql",
@@ -7533,8 +7533,8 @@
     },
     {
       "id": "rel-130",
-      "source": "table-rd_reference_hours",
-      "target": "table-rd_imports",
+      "source": "table-redispatch_reference_hours",
+      "target": "table-redispatch_imports",
       "label": "Zugehörige Lieferrevision",
       "evidence": "docs/data-contract/schema.sql",
       "kind": "reference",
@@ -7750,7 +7750,7 @@
     {
       "id": "rel-154",
       "source": "qds-files",
-      "target": "table-pf_run_values",
+      "target": "table-run_values",
       "label": "Nachweis der Wertdatei",
       "evidence": "docs/DATABASE.md",
       "kind": "reference",
@@ -7759,7 +7759,7 @@
     {
       "id": "rel-155",
       "source": "n1-sqlite",
-      "target": "table-gl_values",
+      "target": "table-result_values",
       "label": "native Fehlerzellen mit Qualität",
       "evidence": "docs/DATABASE.md",
       "kind": "reference",
@@ -7768,7 +7768,7 @@
     {
       "id": "rel-156",
       "source": "metadata-store",
-      "target": "table-gl_assessments",
+      "target": "table-assessments",
       "label": "Import- und Laufkontext",
       "evidence": "docs/DATABASE.md",
       "kind": "reference",
@@ -7777,7 +7777,7 @@
     {
       "id": "rel-157",
       "source": "metadata-store",
-      "target": "table-pf_scenario_runs",
+      "target": "table-scenario_runs",
       "label": "Referenz-Fall-Zuordnung",
       "evidence": "docs/DATABASE.md",
       "kind": "reference",
@@ -7786,7 +7786,7 @@
     {
       "id": "rel-158",
       "source": "summary-store",
-      "target": "table-pf_scenario_cells",
+      "target": "table-scenario_cells",
       "label": "vorbereitete Szenariokennzahlen",
       "evidence": "docs/DATABASE.md",
       "kind": "reference",
@@ -7795,7 +7795,7 @@
     {
       "id": "rel-159",
       "source": "summary-store",
-      "target": "table-gl_n1_pairs",
+      "target": "table-n1_pairs",
       "label": "verdichtete Fehler-Zweig-Paare",
       "evidence": "docs/DATABASE.md",
       "kind": "reference",
@@ -8542,7 +8542,7 @@
     {
       "id": "rel-242",
       "source": "rd-revision",
-      "target": "table-rd_imports",
+      "target": "table-redispatch_imports",
       "label": "gespeicherte Lieferrevision",
       "evidence": "backend/app/simulation/redispatch.py",
       "kind": "reference",

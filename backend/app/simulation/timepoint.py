@@ -1,7 +1,7 @@
 """The network of one scenario at one time: what happens everywhere at that hour, against the reference.
 
 `scenario_times` gives per time the extremes and the violation counts of the REF and the OUTAGE run (from
-pf_run_times, written at import) and ranks the critical times. `snapshot` gives every element of the scenario at
+run_times, written at import) and ranks the critical times. `snapshot` gives every element of the scenario at
 one time, read by key (one lookup per series), sorted with the most critical first and returned in pages.
 Values are raw; a time without a valid value is `invalid_or_missing`, never 0. Read-only.
 """
@@ -17,11 +17,12 @@ from app.simulation import across, states, values
 from app.simulation.data import component_id
 from app.simulation.grids import FULL_SCOPE, grid_name, in_scope
 from app.simulation.store import database_revision
+from app.simulation.names import current_names
 
 # Results of a stored run never change; the fallback aggregation of an earlier import takes seconds once.
 _TIMES_CACHE = TTLCache(max_entries=64, ttl_seconds=3600)
 TIME_FIELDS = ("loading_max", "loading_over", "voltage_min", "voltage_max", "voltage_outside")
-# Same aggregation as the bridge's RunTimes, for runs imported before pf_run_times existed.
+# Same aggregation as the bridge's RunTimes, for runs imported before run_times existed.
 _FALLBACK_SQL = """
     SELECT v.t,
            MAX(CASE WHEN se.metric_id = 'loading' AND e.type IN ('line', 'transformer') THEN v.value END),
@@ -32,7 +33,7 @@ _FALLBACK_SQL = """
     FROM analysis_series se
     JOIN analysis_values v ON v.series_id = se.id
     JOIN analysis_elements e ON e.run_id = se.run_id AND e.id = se.element_id
-    LEFT JOIN pf_element_limits l ON l.run_id = se.run_id AND l.element_id = se.element_id AND l.metric_id = se.metric_id
+    LEFT JOIN element_limits l ON l.run_id = se.run_id AND l.element_id = se.element_id AND l.metric_id = se.metric_id
     WHERE se.run_id = ? AND se.metric_id IN ('loading', 'voltage')
     GROUP BY v.t ORDER BY v.t
 """
@@ -53,7 +54,7 @@ _GROUPED_SQL = """
         FROM analysis_series se
         JOIN analysis_elements e ON e.run_id = se.run_id AND e.id = se.element_id
         JOIN (SELECT unnest(?) AS id, unnest(?) AS g) m ON m.id = e.id
-        LEFT JOIN pf_element_limits l ON l.run_id = se.run_id AND l.element_id = se.element_id AND l.metric_id = se.metric_id
+        LEFT JOIN element_limits l ON l.run_id = se.run_id AND l.element_id = se.element_id AND l.metric_id = se.metric_id
         WHERE se.run_id = ? AND se.metric_id IN ('loading', 'voltage'))
     SELECT v.t AS t, s.g AS g,
            MAX(CASE WHEN s.kind = 1 THEN v.value END) AS loading_max,
@@ -71,11 +72,11 @@ _GROUPED_CACHE = TTLCache(max_entries=32, ttl_seconds=float('inf'), max_bytes=64
 
 def _run_groups(store, run_id):
     """[(element id, grid, nominal kV)] of every element of the run (nominal voltage from the analysis' master data)."""
-    owner = store.db.execute('SELECT assessment_id FROM gl_results WHERE analysis_run_id=? LIMIT 1', (run_id,)).fetchone()
+    owner = store.db.execute('SELECT assessment_id FROM assessment_results WHERE analysis_run_id=? LIMIT 1', (run_id,)).fetchone()
     if owner is None:
-        owner = store.db.execute('SELECT s.analysis_id FROM pf_scenarios s JOIN pf_scenario_runs sr ON sr.scenario_id=s.id WHERE sr.run_id=? LIMIT 1', (run_id,)).fetchone()
+        owner = store.db.execute('SELECT s.analysis_id FROM scenarios s JOIN scenario_runs sr ON sr.scenario_id=s.id WHERE sr.run_id=? LIMIT 1', (run_id,)).fetchone()
     return [(r['id'], grid_name(r['path']), r['nominal_kv']) for r in store.db.execute(
-        'SELECT e.id,e.path,g.nominal_kv FROM analysis_elements e LEFT JOIN gl_elements g '
+        'SELECT e.id,e.path,g.nominal_kv FROM analysis_elements e LEFT JOIN elements g '
         'ON g.element_id=e.id AND g.assessment_id=? WHERE e.run_id=?', (owner[0] if owner else None, run_id))]
 
 
@@ -134,7 +135,7 @@ def run_times(store, run_id, grid=None, kv=None, scope=FULL_SCOPE):
             rows = values.query(store.db, run_id, sql, (run_id, values.IdList(elements)))
             return {'source': 'computed', 'rows': {r[0]: tuple(r[1:]) for r in rows}}
         rows = store.db.execute(
-            "SELECT t, " + ", ".join(TIME_FIELDS) + " FROM pf_run_times WHERE run_id=? ORDER BY t", (run_id,)).fetchall()
+            "SELECT t, " + ", ".join(TIME_FIELDS) + " FROM run_times WHERE run_id=? ORDER BY t", (run_id,)).fetchall()
         if rows:
             return {"source": "import", "rows": {r[0]: tuple(r[1:]) for r in rows}}
         rows = values.query(store.db, run_id, _FALLBACK_SQL, (run_id,))
@@ -145,18 +146,18 @@ def run_times(store, run_id, grid=None, kv=None, scope=FULL_SCOPE):
 def loading_at_hour(store, run_id, t):
     """Use the imported (run, time) key. Older runs can still compute the summary from samples."""
     row = store.db.execute(
-        "SELECT loading_max, loading_over FROM pf_run_times WHERE run_id=? AND t=?", (run_id, t)
+        "SELECT loading_max, loading_over FROM run_times WHERE run_id=? AND t=?", (run_id, t)
     ).fetchone()
     if row is not None:
         return row
-    if store.db.execute("SELECT 1 FROM pf_run_times WHERE run_id=? LIMIT 1", (run_id,)).fetchone():
+    if store.db.execute("SELECT 1 FROM run_times WHERE run_id=? LIMIT 1", (run_id,)).fetchone():
         return None
     row = run_times(store, run_id)["rows"].get(t)
     return row[:2] if row is not None else None
 
 
 def _scenario(store, scenario_id):
-    row = store.db.execute("SELECT * FROM pf_scenarios WHERE id=?", (scenario_id,)).fetchone()
+    row = store.db.execute("SELECT * FROM scenarios WHERE id=?", (scenario_id,)).fetchone()
     if row is None:
         return None, None
     runs = across._runs(store.db, scenario_id)
@@ -228,8 +229,8 @@ _ELEMENTS_SQL = """
     SELECT e.id, e.name, e.className, e.type, e.path, g.nominal_kv, l.lower, l.upper
     FROM analysis_series so
     JOIN analysis_elements e ON e.run_id = so.run_id AND e.id = so.element_id
-    LEFT JOIN gl_elements g ON g.assessment_id = :analysis AND g.element_id = e.id
-    LEFT JOIN pf_element_limits l ON l.run_id = so.run_id AND l.element_id = e.id AND l.metric_id = so.metric_id
+    LEFT JOIN elements g ON g.assessment_id = :analysis AND g.element_id = e.id
+    LEFT JOIN element_limits l ON l.run_id = so.run_id AND l.element_id = e.id AND l.metric_id = so.metric_id
     WHERE so.run_id = :run AND so.metric_id = :metric
 """
 # The value of every series of a run and metric at one time: one key lookup per series.
@@ -258,6 +259,7 @@ def _values_at(path, run_id, metric, t):
         return {}
     db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, check_same_thread=False)
     try:
+        current_names(db)
         return {row[0]: row[1] for row in values.query(db, run_id, _VALUES_SQL, (t, run_id, metric))}
     finally:
         db.close()
@@ -274,6 +276,7 @@ def _metrics_at(path, run_id, metrics, t):
     database=Path(path).resolve()
     db=sqlite3.connect(database.as_uri()+'?mode=ro',uri=True,check_same_thread=False)
     try:
+        current_names(db)
         def compute():
             found={metric:{} for metric in metrics}
             sql=('SELECT se.metric_id,se.element_id,v.value FROM analysis_series se '
@@ -360,13 +363,13 @@ _LEVELS_CACHE = TTLCache(max_entries=16, ttl_seconds=3600)
 def voltage_levels(db, analysis):
     """Nominal voltages of the elements of one analysis with their element count, highest first (cached per
     analysis and element count: it changes only while the analysis is imported)."""
-    count = db.execute("SELECT COUNT(*) FROM gl_elements WHERE assessment_id=?", (analysis,)).fetchone()[0]
+    count = db.execute("SELECT COUNT(*) FROM elements WHERE assessment_id=?", (analysis,)).fetchone()[0]
     return _LEVELS_CACHE.get_or_compute((database_revision(db), analysis, count), lambda: _voltage_levels(db, analysis))
 
 
 def _voltage_levels(db, analysis):
     return [{"kv": r[0], "elements": r[1]} for r in db.execute(
-        "SELECT nominal_kv, COUNT(*) FROM gl_elements WHERE assessment_id=? AND nominal_kv IS NOT NULL "
+        "SELECT nominal_kv, COUNT(*) FROM elements WHERE assessment_id=? AND nominal_kv IS NOT NULL "
         "GROUP BY nominal_kv ORDER BY nominal_kv DESC", (analysis,))]
 
 
@@ -375,7 +378,7 @@ def asset(store, element_id, analysis=None, limits=across.DEFAULT_LIMITS):
     db = store.db
     analysis = across.resolve_analysis(db, analysis)
     scenarios = across._scenario_rows(db, analysis)
-    master = db.execute("SELECT element_id, name, class_name, path, grid, nominal_kv, mrid FROM gl_elements "
+    master = db.execute("SELECT element_id, name, class_name, path, grid, nominal_kv, mrid FROM elements "
                         "WHERE assessment_id=? AND element_id=?", (analysis, element_id)).fetchone()
     per_scenario, found = [], dict(master) if master else None
     for row in scenarios:
@@ -401,9 +404,9 @@ def asset(store, element_id, analysis=None, limits=across.DEFAULT_LIMITS):
     n1 = [dict(r) for r in db.execute(
         "SELECT r.case_id, r.kind, k.metric, k.low, k.low_t, k.high, k.high_t, k.high_contingency, k.lower, k.upper, "
         "k.violation_times, k.violations, g.name AS contingency_name "
-        "FROM gl_results r JOIN gl_columns c ON c.result_id = r.id AND c.element_id = ? "
-        "JOIN gl_n1_columns k ON k.result_id = r.id AND k.column_id = c.column_id "
-        "LEFT JOIN gl_contingencies g ON g.result_id = r.id AND g.id = k.high_contingency "
+        "FROM assessment_results r JOIN result_columns c ON c.result_id = r.id AND c.element_id = ? "
+        "JOIN n1_columns k ON k.result_id = r.id AND k.column_id = c.column_id "
+        "LEFT JOIN contingencies g ON g.result_id = r.id AND g.id = k.high_contingency "
         "WHERE r.assessment_id = ? ORDER BY r.case_id, r.kind", (element_id, analysis))]
     return {"analysis": analysis, "element": found, "scenarios": per_scenario, "n1": n1}
 
@@ -415,14 +418,14 @@ def restore_package(store, scenario_id, t=None):
     is not recorded is listed under `limitations`, so a package is never taken for more than it is.
     """
     db = store.db
-    row = db.execute("SELECT * FROM pf_scenarios WHERE id=?", (scenario_id,)).fetchone()
+    row = db.execute("SELECT * FROM scenarios WHERE id=?", (scenario_id,)).fetchone()
     if row is None:
         return None
     catalog = across._scenario_catalog(store, scenario_id)
     outages = {o["id"]: o for o in catalog.get("outages", [])}
-    analysis = db.execute("SELECT * FROM gl_assessments WHERE id=?", (row["analysis_id"],)).fetchone() if row["analysis_id"] else None
+    analysis = db.execute("SELECT * FROM assessments WHERE id=?", (row["analysis_id"],)).fetchone() if row["analysis_id"] else None
     case_id = scenario_id[len(row["analysis_id"]) + 1:] if analysis is not None else None
-    case = db.execute("SELECT * FROM gl_cases WHERE assessment_id=? AND case_id=?",
+    case = db.execute("SELECT * FROM cases WHERE assessment_id=? AND case_id=?",
                       (row["analysis_id"], case_id)).fetchone() if analysis is not None else None
     definition = json.loads(case["definition"]) if case else {}
     describe = lambda ids: [
@@ -439,7 +442,7 @@ def restore_package(store, scenario_id, t=None):
             (o["start"], o["end"]) for o in describe(json.loads(row["outages"])) if o.get("start") is not None)):
         limitations.append("The chosen time lies outside the outage windows of the scenario.")
     native = [dict(r) for r in db.execute(
-        "SELECT kind, native_name, native_path, status FROM gl_results WHERE assessment_id=? AND case_id IN (?, 'REF') "
+        "SELECT kind, native_name, native_path, status FROM assessment_results WHERE assessment_id=? AND case_id IN (?, 'REF') "
         "ORDER BY case_id, kind", (row["analysis_id"], case_id))] if analysis is not None else []
     return {
         "schema": "outage-assessment.restore-package", "version": 1,

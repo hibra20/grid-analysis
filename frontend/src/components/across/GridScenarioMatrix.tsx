@@ -36,7 +36,7 @@ export default memo(function GridScenarioMatrix({ scenarios, lines, buses, codeO
                   if (!assessment) return <td key={scenario.id}>–</td>;
                   const found = assessment.caused + assessment.aggravated;
                   return (
-                    <td key={scenario.id}>
+                    <td key={scenario.id} data-verdict={assessment.verdict}>
                       <VerdictBadge verdict={assessment.verdict} title={assessment.reasons.join(' · ')} />
                       <div className="ab-sub">{found ? `${assessment.caused} caused · ${assessment.aggravated} aggravated` : 'nothing caused'}{assessment.preexisting ? ` · ${assessment.preexisting} pre-existing` : ''}</div>
                     </td>

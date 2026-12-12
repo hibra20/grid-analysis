@@ -5,15 +5,17 @@ import json
 from app.simulation import values
 from app.simulation.grids import grid_name
 from app.simulation.states import INVALID_OR_MISSING
+from app.simulation.names import current, file_name
+import re
 
-# Version of the result contract written by the bridge (gl_assessments.result_schema_version). 1: imports made
+# Version of the result contract written by the bridge (assessments.result_schema_version). 1: imports made
 # before analyses, master data and import status were recorded; 2: with them.
 RESULT_SCHEMA_VERSION = 4
 
 TABLES = """
 -- One analysis: one import of one PowerFactory run. status: importing, complete or failed ('unknown' for an import
 -- made before the status was recorded). calculation_types: JSON list of the result kinds (QDS, n-1, (n-1)').
-CREATE TABLE IF NOT EXISTS gl_assessments (
+CREATE TABLE IF NOT EXISTS assessments (
     id TEXT PRIMARY KEY, native_run_id TEXT NOT NULL, project TEXT NOT NULL,
     study_case TEXT NOT NULL, engine_version TEXT NOT NULL, created_at TEXT NOT NULL,
     settings TEXT NOT NULL, configuration TEXT NOT NULL, mode TEXT NOT NULL,
@@ -24,80 +26,80 @@ CREATE TABLE IF NOT EXISTS gl_assessments (
 );
 -- Master data of every monitored element of an analysis. element_id is the internal key (SHA-256 of
 -- "<project path>|<element path>"); mrid is the object's CIM RDF ID (cimRdfId), NULL when it has none.
-CREATE TABLE IF NOT EXISTS gl_elements (
-    assessment_id TEXT NOT NULL REFERENCES gl_assessments(id), element_id TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS elements (
+    assessment_id TEXT NOT NULL REFERENCES assessments(id), element_id TEXT NOT NULL,
     name TEXT NOT NULL, class_name TEXT NOT NULL, path TEXT NOT NULL, grid TEXT NOT NULL,
     nominal_kv REAL, mrid TEXT,
     PRIMARY KEY(assessment_id, element_id)
 );
 -- The grids (areas) at the two ends of a branch: first terminal (bus1/bushv) and second (bus2/buslv). A branch
 -- whose ends lie in two grids connects them; its active power is the flow between the areas (app/simulation/areas.py).
-CREATE TABLE IF NOT EXISTS gl_branch_ends (
-    assessment_id TEXT NOT NULL REFERENCES gl_assessments(id), element_id TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS branch_ends (
+    assessment_id TEXT NOT NULL REFERENCES assessments(id), element_id TEXT NOT NULL,
     from_grid TEXT, to_grid TEXT, PRIMARY KEY(assessment_id, element_id)
 );
-CREATE TABLE IF NOT EXISTS gl_cases (
-    assessment_id TEXT NOT NULL REFERENCES gl_assessments(id), case_id TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS cases (
+    assessment_id TEXT NOT NULL REFERENCES assessments(id), case_id TEXT NOT NULL,
     name TEXT NOT NULL, status TEXT NOT NULL, reason TEXT NOT NULL, definition TEXT NOT NULL,
     PRIMARY KEY(assessment_id, case_id)
 );
-CREATE TABLE IF NOT EXISTS gl_evaluations (
-    assessment_id TEXT NOT NULL REFERENCES gl_assessments(id), case_id TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS evaluations (
+    assessment_id TEXT NOT NULL REFERENCES assessments(id), case_id TEXT NOT NULL,
     payload TEXT NOT NULL, PRIMARY KEY(assessment_id, case_id)
 );
-CREATE TABLE IF NOT EXISTS gl_results (
-    id TEXT PRIMARY KEY, assessment_id TEXT NOT NULL REFERENCES gl_assessments(id),
+CREATE TABLE IF NOT EXISTS assessment_results (
+    id TEXT PRIMARY KEY, assessment_id TEXT NOT NULL REFERENCES assessments(id),
     case_id TEXT NOT NULL, kind TEXT NOT NULL, native_name TEXT NOT NULL, native_path TEXT NOT NULL,
     status TEXT NOT NULL, reason TEXT NOT NULL, metadata TEXT NOT NULL, analysis_run_id TEXT
 );
-CREATE INDEX IF NOT EXISTS gl_results_assessment ON gl_results(assessment_id, case_id, kind);
+CREATE INDEX IF NOT EXISTS assessment_results_by_case ON assessment_results(assessment_id, case_id, kind);
 -- Rows whose native identity could not be resolved. Never used as an identified contingency or inferred OK.
-CREATE TABLE IF NOT EXISTS gl_unresolved_rows (
-    result_id TEXT NOT NULL REFERENCES gl_results(id), t INTEGER NOT NULL, row_index INTEGER NOT NULL,
+CREATE TABLE IF NOT EXISTS unresolved_rows (
+    result_id TEXT NOT NULL REFERENCES assessment_results(id), t INTEGER NOT NULL, row_index INTEGER NOT NULL,
     diagnostic TEXT NOT NULL, cells TEXT NOT NULL, PRIMARY KEY(result_id,t,row_index)
 );
-CREATE TABLE IF NOT EXISTS gl_columns (
-    result_id TEXT NOT NULL REFERENCES gl_results(id), column_id INTEGER NOT NULL,
+CREATE TABLE IF NOT EXISTS result_columns (
+    result_id TEXT NOT NULL REFERENCES assessment_results(id), column_id INTEGER NOT NULL,
     element_id TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, class_name TEXT NOT NULL,
     variable TEXT NOT NULL, metric TEXT NOT NULL, unit TEXT NOT NULL,
     PRIMARY KEY(result_id, column_id)
 );
-CREATE TABLE IF NOT EXISTS gl_contingencies (
-    result_id TEXT NOT NULL REFERENCES gl_results(id), id TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS contingencies (
+    result_id TEXT NOT NULL REFERENCES assessment_results(id), id TEXT NOT NULL,
     name TEXT NOT NULL, path TEXT NOT NULL, equipment TEXT NOT NULL,
     PRIMARY KEY(result_id, id)
 );
-CREATE TABLE IF NOT EXISTS gl_times (
-    result_id TEXT NOT NULL REFERENCES gl_results(id), t INTEGER NOT NULL,
+CREATE TABLE IF NOT EXISTS result_times (
+    result_id TEXT NOT NULL REFERENCES assessment_results(id), t INTEGER NOT NULL,
     PRIMARY KEY(result_id, t)
 ) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS gl_time_columns (
+CREATE TABLE IF NOT EXISTS result_time_columns (
     result_id TEXT NOT NULL, t INTEGER NOT NULL, column_id INTEGER NOT NULL,
     PRIMARY KEY(result_id, t, column_id),
-    FOREIGN KEY(result_id, column_id) REFERENCES gl_columns(result_id, column_id)
+    FOREIGN KEY(result_id, column_id) REFERENCES result_columns(result_id, column_id)
 ) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS gl_pairs (
+CREATE TABLE IF NOT EXISTS result_pairs (
     result_id TEXT NOT NULL, t INTEGER NOT NULL, contingency_id TEXT NOT NULL,
     PRIMARY KEY(result_id, contingency_id, t),
-    FOREIGN KEY(result_id, contingency_id) REFERENCES gl_contingencies(result_id, id)
+    FOREIGN KEY(result_id, contingency_id) REFERENCES contingencies(result_id, id)
 ) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS gl_values (
+CREATE TABLE IF NOT EXISTS result_values (
     result_id TEXT NOT NULL, t INTEGER NOT NULL, contingency_id TEXT NOT NULL,
     column_id INTEGER NOT NULL, value REAL, code INTEGER, state TEXT NOT NULL,
     PRIMARY KEY(result_id, contingency_id, column_id, t),
-    FOREIGN KEY(result_id, column_id) REFERENCES gl_columns(result_id, column_id)
+    FOREIGN KEY(result_id, column_id) REFERENCES result_columns(result_id, column_id)
 ) WITHOUT ROWID;
 -- n-1 summaries written while a sweep is imported, so that the dashboard never scans the raw cells.
 -- Per monitored column and study time: the lowest and highest value over every contingency, the contingency that
--- gave it, and how many contingencies violate the limits of the run's settings (lower / upper of gl_n1_columns).
-CREATE TABLE IF NOT EXISTS gl_n1_hourly (
+-- gave it, and how many contingencies violate the limits of the run's settings (lower / upper of n1_columns).
+CREATE TABLE IF NOT EXISTS n1_hourly (
     result_id TEXT NOT NULL, column_id INTEGER NOT NULL, t INTEGER NOT NULL,
     low REAL, low_contingency TEXT, high REAL, high_contingency TEXT, violations INTEGER NOT NULL,
     PRIMARY KEY(result_id, column_id, t)
 ) WITHOUT ROWID;
 -- Per monitored column over the whole sweep: extremes, limits used, study times with a violation.
 -- severity: how far the worst value lies beyond its limit (negative: inside), for ranking.
-CREATE TABLE IF NOT EXISTS gl_n1_columns (
+CREATE TABLE IF NOT EXISTS n1_columns (
     result_id TEXT NOT NULL, column_id INTEGER NOT NULL, metric TEXT NOT NULL,
     low REAL, low_t INTEGER, low_contingency TEXT, high REAL, high_t INTEGER, high_contingency TEXT,
     lower REAL, upper REAL, severity REAL, violation_times INTEGER NOT NULL, violations INTEGER NOT NULL,
@@ -108,17 +110,29 @@ CREATE TABLE IF NOT EXISTS gl_n1_columns (
 # Durable identity of equipment across analyses (app/simulation/assets.py), layout 24.
 ASSET_TABLES = """
     -- One piece of equipment, independent of any analysis. mrid: its CIM RDF ID when one is known.
-    CREATE TABLE IF NOT EXISTS gl_assets (
+    CREATE TABLE IF NOT EXISTS assets (
         id TEXT PRIMARY KEY, mrid TEXT UNIQUE, first_assessment_id TEXT NOT NULL, created_at TEXT NOT NULL
     );
     -- Which asset an element of an analysis is, and on what evidence the two were matched.
-    CREATE TABLE IF NOT EXISTS gl_element_assets (
-        assessment_id TEXT NOT NULL, element_id TEXT NOT NULL, asset_id TEXT NOT NULL REFERENCES gl_assets(id),
+    CREATE TABLE IF NOT EXISTS element_assets (
+        assessment_id TEXT NOT NULL, element_id TEXT NOT NULL, asset_id TEXT NOT NULL REFERENCES assets(id),
         match TEXT NOT NULL CHECK(match IN ('mrid','element','new','ambiguous')),
         PRIMARY KEY(assessment_id, element_id), UNIQUE(assessment_id, asset_id),
-        FOREIGN KEY(assessment_id, element_id) REFERENCES gl_elements(assessment_id, element_id)
+        FOREIGN KEY(assessment_id, element_id) REFERENCES elements(assessment_id, element_id)
     );
-    CREATE INDEX IF NOT EXISTS gl_element_assets_asset ON gl_element_assets(asset_id);
+    CREATE INDEX IF NOT EXISTS element_assets_asset ON element_assets(asset_id);
+"""
+
+# Optional native terminal facts, layout 25. A connected bus need not itself be monitored, so bus_id deliberately
+# has no foreign key to elements. Missing native connections have no row; unknown bus voltage stays NULL.
+ELEMENT_TERMINALS_TABLE = """
+    CREATE TABLE IF NOT EXISTS element_terminals (
+        assessment_id TEXT NOT NULL REFERENCES assessments(id), element_id TEXT NOT NULL,
+        terminal TEXT NOT NULL, bus_id TEXT NOT NULL, bus_name TEXT NOT NULL, bus_path TEXT NOT NULL,
+        nominal_kv REAL,
+        PRIMARY KEY(assessment_id, element_id, terminal)
+    );
+    CREATE INDEX IF NOT EXISTS element_terminals_bus ON element_terminals(assessment_id, bus_id);
 """
 
 
@@ -127,28 +141,28 @@ ASSET_TABLES = """
 # n-1 pairs chart never aggregates the raw cells per request (385,000 cells per sweep in the 30,000-element test,
 # far more in a real run). Only pairs above the limit at least once are stored.
 N1_PAIRS_TABLE = """
-CREATE TABLE IF NOT EXISTS gl_n1_pairs (
+CREATE TABLE IF NOT EXISTS n1_pairs (
     result_id TEXT NOT NULL, contingency_id TEXT NOT NULL, column_id INTEGER NOT NULL,
     post REAL NOT NULL, t INTEGER NOT NULL, over_n INTEGER NOT NULL, upper REAL,
     PRIMARY KEY(result_id, contingency_id, column_id)
 ) WITHOUT ROWID;
 -- The chart shows the strongest pairs first: read the top N in index order instead of sorting every pair.
-CREATE INDEX IF NOT EXISTS gl_n1_pairs_rank ON gl_n1_pairs(result_id, post DESC, over_n DESC);
+CREATE INDEX IF NOT EXISTS n1_pairs_rank ON n1_pairs(result_id, post DESC, over_n DESC);
 """
 
 # Indexes added after tables already existed in the field: {name: statement}. A new database gets them with its tables
 # and an import creates them; an existing database gets them only on request (scripts/add_indexes.py), never by being
 # opened. The layout number stays, so older program versions still open the file.
-#   gl_columns_element: the n-1 comparison looks up each element's column in the reference sweep; without it every column
+#   result_columns_element: the n-1 comparison looks up each element's column in the reference sweep; without it every column
 #   of that sweep is read for every cell (30,000 elements: not finished within 60 s, with the index 0.55 s in SQLite).
-INDEXES = {'gl_columns_element': 'CREATE INDEX IF NOT EXISTS gl_columns_element '
-                                 'ON gl_columns(result_id, element_id, metric, column_id)'}
+INDEXES = {'result_columns_element': 'CREATE INDEX IF NOT EXISTS result_columns_element '
+                                 'ON result_columns(result_id, element_id, metric, column_id)'}
 TABLES += ''.join(statement + ';\n' for statement in INDEXES.values())
 
 
 def missing_indexes(db):
     """Names of INDEXES this database does not have (its tables assumed present)."""
-    present = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+    present = {current(row[0]) for row in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
     return [name for name in INDEXES if name not in present]
 
 
@@ -156,16 +170,17 @@ def create_indexes(db):
     """Create what is missing, inside the caller's transaction; returns the created names."""
     created = missing_indexes(db)
     for name in created:
-        db.execute(INDEXES[name])
+        # A file not written since its tables were renamed still has the earlier table names.
+        db.execute(re.sub(r'(\bON\s+)(\w+)', lambda found: found[1] + file_name(db, found[2]), INDEXES[name]))
     return created
 
 
-# The aggregate behind gl_n1_pairs; also the fallback for databases written before it existed, and for a time window.
+# The aggregate behind n1_pairs; also the fallback for databases written before it existed, and for a time window.
 # SQLite returns t of the row that holds the maximum (bare column next to MAX).
 _PAIRS_SQL = (
     'SELECT v.contingency_id, v.column_id, MAX(v.value) post, v.t, '
     'SUM(CASE WHEN v.value > COALESCE(k.upper, 100) THEN 1 ELSE 0 END) over_n, k.upper '
-    'FROM gl_values v JOIN gl_n1_columns k ON k.result_id=v.result_id AND k.column_id=v.column_id '
+    'FROM result_values v JOIN n1_columns k ON k.result_id=v.result_id AND k.column_id=v.column_id '
     "WHERE v.result_id=? AND k.metric='loading' AND v.contingency_id<>'' AND v.value IS NOT NULL{window} "
     'GROUP BY v.contingency_id, v.column_id HAVING over_n > 0')
 
@@ -173,7 +188,7 @@ _PAIRS_SQL = (
 def build_n1_pairs(db, result_id):
     """Store the overload pairs of one imported sweep, inside the caller's transaction. The caller marks the result
     with metadata `n1_pairs: 1`; without that mark (older databases) the pairs are aggregated from the raw cells."""
-    db.execute('INSERT OR REPLACE INTO gl_n1_pairs SELECT ?, pairs.* FROM (' + _PAIRS_SQL.format(window='') + ') pairs',
+    db.execute('INSERT OR REPLACE INTO n1_pairs SELECT ?, pairs.* FROM (' + _PAIRS_SQL.format(window='') + ') pairs',
                (result_id, result_id))
 
 
@@ -194,46 +209,46 @@ def named_assessment(result):
 
 def assessments(db):
     return [named_assessment(decode_row(row, ('settings', 'configuration'))) for row in db.execute(
-        'SELECT * FROM gl_assessments ORDER BY created_at DESC, id DESC')]
+        'SELECT * FROM assessments ORDER BY created_at DESC, id DESC')]
 
 
 def assessment(db, identifier, summary=False):
-    result = decode_row(db.execute('SELECT * FROM gl_assessments WHERE id=?', (identifier,)).fetchone(),
+    result = decode_row(db.execute('SELECT * FROM assessments WHERE id=?', (identifier,)).fetchone(),
                         ('settings', 'configuration'))
     if result is not None:
         result['cases'] = [decode_row(row, ('definition',)) for row in db.execute(
-            'SELECT * FROM gl_cases WHERE assessment_id=? ORDER BY rowid', (identifier,))]
+            'SELECT * FROM cases WHERE assessment_id=? ORDER BY rowid', (identifier,))]
         payload = "json_remove(payload,'$.n1.statistics','$.n1.reference_statistics')" if summary else 'payload'
         result['evaluations'] = {row[0]: json.loads(row[1]) for row in db.execute(
-            'SELECT case_id,' + payload + ' FROM gl_evaluations WHERE assessment_id=?', (identifier,))}
+            'SELECT case_id,' + payload + ' FROM evaluations WHERE assessment_id=?', (identifier,))}
         if summary:
             for evaluation in result['evaluations'].values():
                 episodes = evaluation.get('episodes') or []
                 evaluation['episodes_total'] = len(episodes)
                 evaluation['episodes'] = episodes[:100]
         result['results'] = [decode_row(row, ('metadata',)) for row in db.execute(
-            'SELECT * FROM gl_results WHERE assessment_id=? ORDER BY rowid', (identifier,))]
+            'SELECT * FROM assessment_results WHERE assessment_id=? ORDER BY rowid', (identifier,))]
     return named_assessment(result)
 
 
 def result(db, identifier):
-    return decode_row(db.execute('SELECT * FROM gl_results WHERE id=?', (identifier,)).fetchone(), ('metadata',))
+    return decode_row(db.execute('SELECT * FROM assessment_results WHERE id=?', (identifier,)).fetchone(), ('metadata',))
 
 
 def columns(db, identifier):
     return [dict(row) for row in db.execute(
-        'SELECT * FROM gl_columns WHERE result_id=? ORDER BY column_id', (identifier,))]
+        'SELECT * FROM result_columns WHERE result_id=? ORDER BY column_id', (identifier,))]
 
 
 def contingencies(db, identifier, offset=0, limit=100):
     return [decode_row(row, ('equipment',)) for row in db.execute(
-        'SELECT * FROM gl_contingencies WHERE result_id=? ORDER BY name,id LIMIT ? OFFSET ?',
+        'SELECT * FROM contingencies WHERE result_id=? ORDER BY name,id LIMIT ? OFFSET ?',
         (identifier, limit, offset))]
 
 
 def times(db, identifier, offset=0, limit=1000):
     return [row[0] for row in db.execute(
-        'SELECT t FROM gl_times WHERE result_id=? ORDER BY t LIMIT ? OFFSET ?', (identifier, limit, offset))]
+        'SELECT t FROM result_times WHERE result_id=? ORDER BY t LIMIT ? OFFSET ?', (identifier, limit, offset))]
 
 
 def series(db, identifier, column, contingency, start=None, end=None, limit=1000, offset=0):
@@ -271,10 +286,10 @@ def _n1_series_rows(db, identifier, column, contingency, start, end, limit, offs
         params.append(end)
     return db.execute(
         'SELECT tm.t, p.t AS pair_time, c.t AS column_time, v.value, v.code, v.state '
-        'FROM gl_times tm '
-        'LEFT JOIN gl_pairs p ON p.result_id=tm.result_id AND p.t=tm.t AND p.contingency_id=? '
-        'LEFT JOIN gl_time_columns c ON c.result_id=tm.result_id AND c.t=tm.t AND c.column_id=? '
-        'LEFT JOIN gl_values v ON v.result_id=tm.result_id AND v.t=tm.t '
+        'FROM result_times tm '
+        'LEFT JOIN result_pairs p ON p.result_id=tm.result_id AND p.t=tm.t AND p.contingency_id=? '
+        'LEFT JOIN result_time_columns c ON c.result_id=tm.result_id AND c.t=tm.t AND c.column_id=? '
+        'LEFT JOIN result_values v ON v.result_id=tm.result_id AND v.t=tm.t '
         'AND v.contingency_id=? AND v.column_id=? '
         'WHERE tm.result_id=?' + condition + ' ORDER BY tm.t LIMIT ? OFFSET ?',
         (contingency, column, contingency, column, *params, limit, offset))
@@ -320,10 +335,10 @@ def qds_series(db, native, column, start, end, limit, offset):
         condition += ' AND tm.t<?'
         params.append(end)
     rows = db.execute(
-        'SELECT tm.t,s.id series,q.state,q.code FROM gl_times tm '
-        'JOIN gl_columns c ON c.result_id=tm.result_id AND c.column_id=? '
+        'SELECT tm.t,s.id series,q.state,q.code FROM result_times tm '
+        'JOIN result_columns c ON c.result_id=tm.result_id AND c.column_id=? '
         'LEFT JOIN analysis_series s ON s.run_id=? AND s.element_id=c.element_id AND s.metric_id=c.metric '
-        "LEFT JOIN gl_values q ON q.result_id=tm.result_id AND q.t=tm.t AND q.column_id=c.column_id AND q.contingency_id='' "
+        "LEFT JOIN result_values q ON q.result_id=tm.result_id AND q.t=tm.t AND q.column_id=c.column_id AND q.contingency_id='' "
         'WHERE tm.result_id=?' + condition + ' ORDER BY tm.t LIMIT ? OFFSET ?',
         (column, native['analysis_run_id'], *params, limit, offset)).fetchall()
     # The values of the page, from wherever the run keeps them (SQLite or its Parquet file).
@@ -341,13 +356,13 @@ def sweep_index(db, analysis=None):
     from app.simulation import across
     chosen = across.resolve_analysis(db, analysis)
     if chosen is None:
-        latest = db.execute('SELECT id FROM gl_assessments ORDER BY created_at DESC,rowid DESC LIMIT 1').fetchone()
+        latest = db.execute('SELECT id FROM assessments ORDER BY created_at DESC,rowid DESC LIMIT 1').fetchone()
         chosen = latest[0] if latest else None
-    state = db.execute('SELECT status FROM gl_assessments WHERE id=?', (chosen,)).fetchone()
+    state = db.execute('SELECT status FROM assessments WHERE id=?', (chosen,)).fetchone()
     cases = {}
     for row in db.execute(
         "SELECT r.id,r.case_id,r.kind,r.status,r.reason,COALESCE(c.name,r.case_id) AS name "
-        "FROM gl_results r LEFT JOIN gl_cases c ON c.assessment_id=r.assessment_id AND c.case_id=r.case_id "
+        "FROM assessment_results r LEFT JOIN cases c ON c.assessment_id=r.assessment_id AND c.case_id=r.case_id "
         "WHERE r.assessment_id=? AND r.kind IN (?,?) ORDER BY r.rowid", (chosen, 'n-1', "(n-1)'")):
         item = cases.setdefault(row['case_id'], {'id': chosen + '-' + row['case_id'], 'case_id': row['case_id'],
                                                 'name': row['name'], 'sweeps': []})
@@ -370,12 +385,12 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
     """
     assessment, _sep, case = scenario_id.rpartition('-')
     native = db.execute("SELECT id, json_extract(metadata, '$.step_seconds'), json_extract(metadata, '$.n1_pairs') "
-                        "FROM gl_results WHERE assessment_id=? AND case_id=? AND kind=?",
+                        "FROM assessment_results WHERE assessment_id=? AND case_id=? AND kind=?",
                         (assessment, case, kind)).fetchone()
     if native is None:
         return None
     identifier, step_seconds, pairs_ready = native
-    stamps = [r[0] for r in db.execute('SELECT t FROM gl_times WHERE result_id=? ORDER BY t', (identifier,))]
+    stamps = [r[0] for r in db.execute('SELECT t FROM result_times WHERE result_id=? ORDER BY t', (identifier,))]
     if not isinstance(step_seconds, (int, float)) or step_seconds <= 0:
         step_seconds = min((b - a for a, b in zip(stamps, stamps[1:])), default=3600)
     step = step_seconds / 3600
@@ -388,24 +403,24 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
         params.append(end)
     stored = not window and pairs_ready
     column_sql = ("SELECT c.column_id, c.element_id, c.name, c.path, e.nominal_kv, "
-                  "CASE WHEN c.class_name IN ('ElmTr2', 'ElmTr3') THEN 'transformer' ELSE 'line' END FROM gl_columns c "
-                  'LEFT JOIN gl_elements e ON e.assessment_id=? AND e.element_id=c.element_id WHERE c.result_id=?')
+                  "CASE WHEN c.class_name IN ('ElmTr2', 'ElmTr3') THEN 'transformer' ELSE 'line' END FROM result_columns c "
+                  'LEFT JOIN elements e ON e.assessment_id=? AND e.element_id=c.element_id WHERE c.result_id=?')
     chosen_ids = set(element_ids or ())
     filtered = grid is not None or kv is not None or equipment != 'all' or chosen_ids
     if stored and not filtered:
         # The usual chart: every branch, the strongest N first. Counts and the top N come straight from the stored
         # pairs and their rank index; branch details only for the rows shown.
         total, contingency_count, element_count = db.execute(
-            'SELECT COUNT(*), COUNT(DISTINCT contingency_id), COUNT(DISTINCT column_id) FROM gl_n1_pairs WHERE result_id=?',
+            'SELECT COUNT(*), COUNT(DISTINCT contingency_id), COUNT(DISTINCT column_id) FROM n1_pairs WHERE result_id=?',
             (identifier,)).fetchone()
         shown = db.execute(
-            'SELECT contingency_id, column_id, post, t, over_n, upper FROM gl_n1_pairs WHERE result_id=? '
+            'SELECT contingency_id, column_id, post, t, over_n, upper FROM n1_pairs WHERE result_id=? '
             'ORDER BY post DESC, over_n DESC, contingency_id, column_id LIMIT ?', (identifier, limit)).fetchall()
         wanted = sorted({r[1] for r in shown})
         columns = {r[0]: r[1:] for r in db.execute(
             column_sql + ' AND ' + values.sqlite_in('c.column_id'), (assessment, identifier, json.dumps(wanted)))} if wanted else {}
     else:
-        found = (db.execute('SELECT contingency_id, column_id, post, t, over_n, upper FROM gl_n1_pairs WHERE result_id=?',
+        found = (db.execute('SELECT contingency_id, column_id, post, t, over_n, upper FROM n1_pairs WHERE result_id=?',
                             (identifier,)).fetchall() if stored
                  else db.execute(_PAIRS_SQL.format(window=window), params).fetchall())
         columns = {r[0]: r[1:] for r in db.execute(column_sql, (assessment, identifier))}
@@ -417,9 +432,9 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
         found.sort(key=lambda r: (-r[2], -r[4]))
         shown = found[:limit]
         total, contingency_count, element_count = len(found), len({r[0] for r in found}), len({r[1] for r in found})
-    names = dict(db.execute('SELECT id, name FROM gl_contingencies WHERE result_id=?', (identifier,)).fetchall())
+    names = dict(db.execute('SELECT id, name FROM contingencies WHERE result_id=?', (identifier,)).fetchall())
     prime = kind == "(n-1)'"
-    pre = db.execute("SELECT analysis_run_id FROM gl_results WHERE assessment_id=? AND case_id=? AND kind='QDS' "
+    pre = db.execute("SELECT analysis_run_id FROM assessment_results WHERE assessment_id=? AND case_id=? AND kind='QDS' "
                      'AND analysis_run_id IS NOT NULL', (assessment, case if prime else 'REF')).fetchone()
     before = {}
     if pre is not None and shown:
