@@ -1,4 +1,4 @@
-name: GridLens release
+name: Multi-Source Intelligence Dashboard release
 
 on:
   push:
@@ -146,7 +146,7 @@ jobs:
             --repo "$GH_REPO" \
             --target "$GITHUB_SHA" \
             --prerelease \
-            --title "GridLens dev ${short_sha}" \
+            --title "Multi-Source Intelligence Dashboard dev ${short_sha}" \
             --notes "Automatically generated development release from main. Commit: ${GITHUB_SHA}"
 
   publish:
