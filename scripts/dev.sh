@@ -8,6 +8,8 @@ if [[ ! -x "$project_dir/backend/.venv/bin/python" || ! -d "$project_dir/fronten
   exit 1
 fi
 cd "$project_dir/backend"
+# One-line warning when the configured results database is an older/newer schema; read-only, never stops the start.
+.venv/bin/python -m app.database_problems || true
 .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port "$api_port" &
 api_pid=$!
 trap 'kill "$api_pid" 2>/dev/null || true' EXIT INT TERM

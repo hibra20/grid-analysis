@@ -4,13 +4,17 @@ import { downloadText, fileSafe } from '../util/csv';
 import type { ValidationReport } from '../util/loadError';
 import { SectionCard } from './across/shared';
 import CoffeeLoader from './ui/CoffeeLoader';
+import DatabaseProblemNotice from './DatabaseProblemNotice';
+import { databaseProblemFromReport } from '../util/databaseProblem';
 
 const text = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? 'nicht angegeben';
 
 export default function ValidationDetails({ report, title = 'Datenqualität · Validierung' }: { report: ValidationReport; title?: string }) {
   const invalid = report.status === 'invalid';
+  const problem = databaseProblemFromReport(report);  // another schema version: say so first, the findings follow
   return <SectionCard title={title} collapsible={false} summary={`${report.errors} Fehler · ${report.warnings} Warnungen`}
     actions={<button type="button" className="ab-chip" onClick={() => downloadText(`validierung-${fileSafe(report.file)}.json`, JSON.stringify(report, null, 2), 'application/json;charset=utf-8')}>Bericht exportieren (JSON)</button>}>
+    {problem && <DatabaseProblemNotice problem={problem} />}
     <p className="ab-sub break-words">Datei: {report.source} · Analyse: {report.analysis ?? 'nicht angegeben'}</p>
     <p className="ab-progress" role={invalid ? 'alert' : 'status'} data-tone={invalid ? 'failed' : undefined}>
       {invalid ? 'Diese Analyse kann wegen kritischer Datenfehler nicht geladen werden.' : report.warnings

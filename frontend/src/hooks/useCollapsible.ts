@@ -11,7 +11,8 @@ export function useCollapsible(defaultOpen: boolean, key: string) {
   const scope = useContext(CollapseScopeContext);
   const storageKey = scope ? `${scope}/${key}` : key;
   const [selection, setSelection] = useState(() => {
-    const saved = loadPageView(window.location.pathname).sections[storageKey];
+    const savedSections = loadPageView(window.location.pathname).sections;
+    const saved = savedSections[storageKey] ?? savedSections[key];
     return saved === undefined ? { revision: -1, open: defaultOpen } : { revision: 0, open: saved };
   });
   const open = selection.revision === bulk.revision ? selection.open : (bulk.open ?? defaultOpen);

@@ -3,6 +3,9 @@ import { SectionCard } from './across/shared';
 import { progressView } from '../util/progress';
 import { isSynthetic, provenancePeriod, resultContexts, runProblems } from '../util/resultProvenance';
 import type { OutageOverview } from '../hooks/useOutageManagement';
+import DatabaseProblemNotice from './DatabaseProblemNotice';
+import { databaseProblemTitle } from '../util/databaseProblem';
+import { caseDescription } from '../util/across/caseDescription';
 /** What the PowerFactory script is doing now, and runs with problems. */
 export function RunProgressNotes({ overview }: OutageOverview) {
   const running = overview?.jobs?.find((job) => job.status === 'running' || job.status === 'queued');
@@ -32,7 +35,7 @@ export function RunProgressNotes({ overview }: OutageOverview) {
 }
 
 /** Where the results come from: model, study case, PowerFactory version, data source and period. */
-export function CalculationContext({ overview, error, scenarioIds, compact = false }: OutageOverview & { scenarioIds: string[]; compact?: boolean }) {
+export function CalculationContext({ overview, error, problem = null, scenarioIds, compact = false }: OutageOverview & { scenarioIds: string[]; compact?: boolean }) {
   const scenarios = useMemo(() => {
     const ids = new Set(scenarioIds);
     return overview?.scenarios.filter(scenario => ids.has(scenario.id)) ?? [];
@@ -42,15 +45,17 @@ export function CalculationContext({ overview, error, scenarioIds, compact = fal
   const first = contexts[0]?.provenance;
   const summary = contexts.length
     ? [scenarios.length ? `${scenarios.length} ${scenarios.length === 1 ? 'scenario' : 'scenarios'}` : 'Current model', first?.project, first?.study_case].filter(Boolean).join(' · ')
-    : error || (overview ? 'No calculation context for this selection' : 'Loading calculation context …');
+    : problem ? databaseProblemTitle(problem) : error || (overview ? 'No calculation context for this selection' : 'Loading calculation context …');
   const body = (<>
-    {contexts.length === 0 && !error && <p className="ab-sub">{summary}</p>}
+    {contexts.length === 0 && !error && !problem && <p className="ab-sub">{summary}</p>}
     {catalog && <p className="ab-sub">Synchronised calculation context · no saved results</p>}
     {contexts.map(({ provenance: p, count, lastResult }, index) => {
       const synthetic = isSynthetic(p);
+      const studyNote = caseDescription(p.study_case_description);
       const fields = [
         { label: 'Model / project', value: p.project || 'Not recorded', path: p.project_path },
         { label: 'Study / study case', value: p.study_case || 'Not recorded', path: p.study_case_path },
+        ...(studyNote ? [{ label: 'Study case description', value: studyNote.short, path: studyNote.full }] : []),
         { label: 'PowerFactory-Version', value: synthetic ? 'Not used · synthetic data' : p.powerfactory_version || 'Not recorded' },
         { label: 'Data source', value: synthetic ? 'Dummy QDS · synthetic test data' : p.data_source || 'Not recorded' },
         { label: 'Simulation period', value: provenancePeriod(p.period) },
@@ -73,12 +78,13 @@ export function CalculationContext({ overview, error, scenarioIds, compact = fal
       </div>;
     })}
     {overview?.database_path && <p className="mt-3 break-all text-[11px] text-[var(--grid-muted)]" title="Active results database">Database: {overview.database_path}</p>}
-    {error && <p role="alert" className="mt-2 text-sm text-red-400">{error}</p>}
+    {problem ? <div className="mt-3"><DatabaseProblemNotice problem={problem} compact /></div>
+      : error && <p role="alert" className="mt-2 text-sm text-red-400">{error}</p>}
   </>);
-  if (!compact) return <SectionCard title="Calculation context" defaultOpen={false} summary={summary}>{body}</SectionCard>;
+  if (!compact) return <SectionCard title="Calculation context" defaultOpen={problem !== null} summary={summary}>{body}</SectionCard>;
   // Small strip: model, study case, PowerFactory version and period in one line; the full context folds out.
   const line = first ? [first.project, first.study_case, first.powerfactory_version && `PowerFactory ${first.powerfactory_version}`, first.period && provenancePeriod(first.period) !== 'Not recorded' ? provenancePeriod(first.period) : null].filter(Boolean).join(' · ') : summary;
-  return <details className="ab-context">
+  return <details className="ab-context" open={problem !== null || undefined}>
     <summary title="Calculation context: where the results come from"><span className="ab-context__label">Calculation context</span><span className="ab-context__line">{line}</span></summary>
     {body}
   </details>;

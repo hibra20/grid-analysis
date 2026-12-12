@@ -9,6 +9,7 @@ import type { ColumnDef } from '../../util/columnFilter';
 import { SectionCard } from './shared';
 import { setTimeRange, useTimeRange } from '../../hooks/useTimeRange';
 import { WHOLE_PERIOD } from '../../util/timeRange';
+import { caseDescription } from '../../util/across/caseDescription';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit' });
 const STAMP = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' });
@@ -39,7 +40,7 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
 }) {
   const [query, setQuery] = useState('');
   const range = useTimeRange();
-  const searched = useMemo(() => filterRows(scenarios, query, (s) => [codeOf(s.id), s.name, STATUS[s.status ?? 'completed'] ?? s.status,
+  const searched = useMemo(() => filterRows(scenarios, query, (s) => [codeOf(s.id), s.name, s.description, STATUS[s.status ?? 'completed'] ?? s.status,
     ...s.outages.flatMap((o) => [o.name, o.equipment_name])]), [scenarios, query, codeOf]);
   const columns = useMemo<ColumnDef<AcrossScenario>[]>(() => [
     { key: 'scenario', label: 'Scenario', type: 'text', value: (s) => `${codeOf(s.id)} ${s.name}` },
@@ -102,7 +103,11 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
             {rows.map((s) => (
               <tr key={s.id} aria-selected={s.id === current?.id}>
                 <td><button type="button" className="ab-scenario-select" aria-pressed={s.id === current?.id} onClick={() => onSelect(s.id)}>
-                  <span className="ab-ov__title"><span className="ab-code">{codeOf(s.id)}</span><span>{s.name}</span></span></button></td>
+                  <span className="ab-ov__title"><span className="ab-code">{codeOf(s.id)}</span><span>{s.name}</span></span>
+                  {(() => {
+                    const note = caseDescription(s.description);
+                    return note && <span className="ab-sub mt-0.5 truncate" title={note.full}>{note.short}</span>;
+                  })()}</button></td>
                 <td><span className="ab-ov__contents">
                   {s.outages.length === 0 && <span className="ab-sub">no outage saved</span>}
                   {[...new Set(s.outages.map((o) => o.equipment_name ?? o.name))].map((name) => <span key={name} className="ab-tag">{name}</span>)}
@@ -132,17 +137,26 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
         </table>
         {rows.length === 0 && <div className="ab-empty">No scenario matches the filter.</div>}
       </div>
-      {current && current.outages.length > 0 && (
+      {current && (current.outages.length > 0 || caseDescription(current.description)) && (
         <div className="mt-3">
           <h4 className="across-card__title">{codeOf(current.id)} · {current.name} · planned outages</h4>
-          <div className="ab-scroll">
+          {(() => {
+            const note = caseDescription(current.description);
+            if (!note) return null;
+            // A long or multi-line text folds out; a short one is shown as it is.
+            return note.truncated
+              ? <details className="mb-2 text-xs"><summary className="cursor-pointer text-[var(--grid-muted)]" title={note.full}>Case description · {note.short}</summary>
+                <p className="mt-1 whitespace-pre-line break-words">{note.full}</p></details>
+              : <p className="mb-2 text-xs text-[var(--grid-muted)]"><span className="font-semibold">Case description</span> · {note.full}</p>;
+          })()}
+          {current.outages.length > 0 && <div className="ab-scroll">
             <table className="ab-table" aria-label="Outages of the chosen scenario">
               <thead><tr><th scope="col">Outage</th><th scope="col">Equipment</th><th scope="col">Start (UTC)</th><th scope="col">End (UTC)</th><th scope="col">Duration</th></tr></thead>
               <tbody>{current.outages.map((o) => (
                 <tr key={o.id}><td>{o.name}</td><td>{o.equipment_name ?? '–'}</td><td>{stamp(o.start)}</td><td>{stamp(o.end)}</td><td>{duration(o.start, o.end)}</td></tr>
               ))}</tbody>
             </table>
-          </div>
+          </div>}
         </div>
       )}
     </SectionCard>

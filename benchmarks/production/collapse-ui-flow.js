@@ -114,6 +114,16 @@ async (page) => {
   await page.getByRole('button',{name:'Netzkarte ausklappen',exact:true}).click();
   await page.locator('.ab-map__frame').waitFor();
   check('map renders after reopen', await page.locator('.ab-map__frame').isVisible());
+  await page.getByRole('button',{name:'Betriebsmittel auswählen',exact:true}).click();
+  await page.getByRole('listbox').getByRole('option').first().click();
+  await page.getByRole('button',{name:'Zeitreihe öffnen',exact:true}).click();
+  await page.locator('.nw-plot-window canvas').first().waitFor();
+  await page.getByRole('button',{name:'Alles einklappen',exact:true}).click();
+  await page.getByRole('button',{name:'Netzkarte ausklappen',exact:true}).click();
+  check('global collapse minimizes every map plot', await page.locator('.nw-plot-window:visible').count()===0);
+  await page.getByRole('button',{name:'Alles ausklappen',exact:true}).click();
+  await page.locator('.nw-plot-window canvas').first().waitFor();
+  check('global expand restores map plots', await page.locator('.nw-plot-window:visible').count()>0);
   await page.getByRole('button',{name:'Karten-Vollmodus',exact:true}).click();
   check('map remains visible in full mode', await page.locator('.ab-map__frame').isVisible());
   check('full-mode map uses viewport height', await page.locator('.ab-map__frame').evaluate(el=>el.clientHeight > innerHeight*.7));

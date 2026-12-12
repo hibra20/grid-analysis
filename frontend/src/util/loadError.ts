@@ -1,3 +1,5 @@
+import { databaseProblem, databaseProblemText, type DatabaseProblem } from './databaseProblem.ts';
+
 export interface ValidationIssue {
   severity: 'error' | 'warning';
   code: string;
@@ -41,7 +43,10 @@ export function isValidationReport(value: unknown): value is ValidationReport {
 }
 
 /** Keep data failures distinct from connectivity, API contracts and server outages. */
-export function loadError(error: unknown): { kind: 'data' | 'network' | 'api' | 'server' | 'cancelled'; message: string; report?: ValidationReport } {
+export function loadError(error: unknown): { kind: 'data' | 'network' | 'api' | 'server' | 'cancelled' | 'database'; message: string; report?: ValidationReport; problem?: DatabaseProblem } {
+  // An outdated or invalid results file is named with its path, the versions and the fix, not as a generic failure.
+  const problem = databaseProblem(error);
+  if (problem) return { kind: 'database', message: databaseProblemText(problem), problem };
   const failure = object(error);
   const response = object(failure?.response);
   const body = object(response?.data);

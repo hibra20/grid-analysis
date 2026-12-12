@@ -36,7 +36,13 @@ export default function AnalysisPicker({ refreshKey, label = 'Calculation', plac
         if (!Array.isArray(response.data?.analyses)) throw new Error('API-Fehler: Die Analyseliste hat eine unerwartete Struktur.');
         if (active) setAnalyses(response.data.analyses);
       })
-      .catch(failure => { if (active) { setAnalyses([]); setError(loadError(failure).message); } })
+      .catch(failure => {
+        if (!active) return;
+        const explained = loadError(failure);
+        setAnalyses([]);
+        // Under the dropdown only the cause; the steps to fix it are in the large notice of the page.
+        setError(explained.problem?.message ?? explained.message);
+      })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [refreshKey]);

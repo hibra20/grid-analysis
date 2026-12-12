@@ -1,4 +1,4 @@
-"""GridLens GUI/calculation handoff and raw widget data, without PowerFactory."""
+"""Multi-Source Intelligence Dashboard GUI/calculation handoff and raw widget data, without PowerFactory."""
 
 import copy
 import importlib.util
@@ -722,7 +722,7 @@ def test_default_variables_and_parallel_computation_are_set_for_the_run_and_rest
     assert seen and all(parallel == 1 for parallel, _ in seen)
     assert all(set(gl.DEFAULT_VARIABLES) <= selected for _, selected in seen)
     assert app.qds.iEnableParal == 0
-    # Only the variable sets GridLens added are removed; the user's own selection stays.
+    # Only the variable sets the Multi-Source Intelligence Dashboard added are removed; the user's own selection stays.
     assert {(m.classnm, tuple(m.vars)) for m in app.original_result.monitors} == {
         ('ElmLne', ('c:loading',)), ('ElmTerm', ('m:u',))}
 
@@ -809,3 +809,43 @@ def test_unconverged_steps_are_kept_on_the_axis_but_never_shown_or_evaluated(nat
         assert metadata['nonconverged_flag'] is True and len(metadata['not_converged_times']) == 2
     finally:
         store.close()
+
+
+def test_case_and_study_case_descriptions_reach_the_scenario_index_and_old_files_read_as_none(native, monkeypatch):
+    app, path = native
+    app.study.desc = ['Winter peak, reviewed 2026-11']
+    original = gl.run_case_manager
+
+    def gui(*args, **kwargs):
+        config = original(*args, **kwargs)
+        config['cases'][0]['description'] = '  Both lines out for the transformer replacement.  '
+        return config
+
+    monkeypatch.setattr(gl, 'run_case_manager', gui)
+    outcome = bridge.run_assessment(app, path)
+    from app.simulation import across
+    with closing(ScenarioStore(path)) as store:
+        index = across.scenario_index(store)
+        assert index['scenarios'][0]['description'] == 'Both lines out for the transformer replacement.'
+        provenance = store.overview()['scenarios'][0]['provenance']
+        assert provenance['study_case_description'] == 'Winter peak, reviewed 2026-11'
+        assert store.overview()['scenarios'][0]['description'] == 'Both lines out for the transformer replacement.'
+        # A file written before the description was kept has neither key in its provenance: it reads as None.
+        payload = json.loads(store.db.execute('SELECT payload FROM pf_scenario_provenance').fetchone()[0])
+        payload.pop('description')
+        payload.pop('study_case_description')
+        with store.db:
+            store.db.execute('UPDATE pf_scenario_provenance SET payload=?', (json.dumps(payload),))
+        older = across.scenario_index(store, outcome['assessment_id'])
+        assert older['scenarios'][0]['description'] is None
+
+
+def test_scenarios_without_a_description_have_none(native):
+    app, path = native
+    bridge.run_assessment(app, path)
+    from app.simulation import across
+    with closing(ScenarioStore(path)) as store:
+        index = across.scenario_index(store)
+        assert index['scenarios'][0]['description'] is None
+        assert 'study_case_description' not in store.overview()['scenarios'][0]['provenance']
+        assert store.overview()['scenarios'][0]['description'] is None

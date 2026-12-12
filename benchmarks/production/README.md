@@ -78,7 +78,7 @@ Interpretation, Grenzen und nächste Vergleichsschritte: [Messbericht](../../doc
 `liquid-ui-flow.js` prüft in einer isolierten Browser-Sitzung die Matrixauswahl,
 den Inspector mit nativen Werten, Chart-Handoff, Wiederherstellung der Auswahl,
 Netzkartenfokus, UTC-Wiedergabe und Themewechsel. Der Browser muss bereits einen
-lokalen GridLens-Testserver geöffnet haben. Die verwendete Beispieldatenbank bleibt
+lokalen Multi-Source-Intelligence-Dashboard-Testserver geöffnet haben. Die verwendete Beispieldatenbank bleibt
 unverändert; Diagrammlayouts werden in der Testsitzung gespeichert.
 
 ```sh

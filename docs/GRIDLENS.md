@@ -1,4 +1,4 @@
-# GridLens calculation and interactive dashboard
+# Multi-Source Intelligence Dashboard calculation and interactive dashboard
 
 Eine geführte Systemübersicht bietet die [interaktive Systemanatomie](PowerFactory_im_Alltag_2027_Verstaendliche_Auswertungen.html).
 [Aufbau, Quellen und Pflege](SYSTEMANATOMIE.md) beschreiben die fachlichen Abläufe und ihre Verbindungen.
@@ -13,7 +13,7 @@ is optional. PowerFactory needs Python 3.12 or newer.
 
 1. The starter starts the local dashboard server at once (or reuses the one
    that serves this database) and lets it come up in the background.
-2. The GridLens 8.2 Qt case manager opens: cases, outage
+2. The 8.2 Qt case manager opens: cases, outage
    assignments, fixed background outages, settings, network filters and
    calculation choices, exactly as in main_qt.py.
 3. Start the calculation: REF and every independent QDS case, then the
@@ -107,7 +107,7 @@ It does not restrict results to report plot points or a report top-N list.
 The additional `gl_*` tables retain assessment/case definitions, settings,
 native names and full paths, actual timestamps, native columns, contingencies
 and sparse cell states. Raw native results remain separate from source classification in `gl_evaluations`. Existing dashboard widgets still apply their existing analyses
-when requested; they are not a reproduction of the GridLens PDF verdicts.
+when requested; they are not a reproduction of the PDF verdicts of the original PowerFactory report.
 New n-1 widgets can use the raw API below without adopting those analyses.
 
 The schema extension is additive (layout 17, analysis schema 2, native result contract 4). Existing

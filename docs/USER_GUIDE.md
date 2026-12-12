@@ -1,6 +1,6 @@
-# GridLens installieren und starten
+# Multi-Source Intelligence Dashboard installieren und starten
 
-GridLens ist eine lokale Anwendung für die Auswertung von PowerFactory-Studien. Das Dashboard ist ausschließlich auf dem eigenen Rechner erreichbar, standardmäßig unter `http://127.0.0.1:8765`.
+Das Multi-Source Intelligence Dashboard ist eine lokale Anwendung für die Auswertung von PowerFactory-Studien. Das Dashboard ist ausschließlich auf dem eigenen Rechner erreichbar, standardmäßig unter `http://127.0.0.1:8765`.
 
 ## Erstinstallation auf dem PowerFactory-PC
 

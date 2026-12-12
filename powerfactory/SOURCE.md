@@ -1,4 +1,4 @@
-# Active GridLens runtime (GridLens 8.2.0)
+# Active runtime of the Multi-Source Intelligence Dashboard (version 8.2.0)
 
 `gridlens_runtime.py` is `GridLensAssessment/outage-assessment/main_qt.py` (publisher 8.2.0,
 PyQt6/PyQt5 case manager), source SHA-256 `29a41b791908145d3353e78f30310461df7b1b0216e68f51d9337598339425ea`.

@@ -126,7 +126,7 @@ def database_results(path):
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         report['layout'] = db.execute('PRAGMA user_version').fetchone()[0]
         if 'gl_results' not in tables:
-            report['error'] = 'Diese Datei enthält keine native GridLens-Ergebnistabelle gl_results.'
+            report['error'] = 'Diese Datei enthält keine native Ergebnistabelle des Multi-Source Intelligence Dashboard gl_results.'
             return report
         for row in db.execute('SELECT * FROM gl_assessments ORDER BY created_at DESC,rowid DESC LIMIT 20'):
             config = json.loads(row['configuration'])

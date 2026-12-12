@@ -1,4 +1,4 @@
-# GridLens paketieren und veröffentlichen
+# Multi-Source Intelligence Dashboard paketieren und veröffentlichen
 
 PowerFactory-Integration und Dashboard bilden ein Produktpaket. Die Dateiauswahl ist eine Positivliste in `scripts/release_policy.py`; Dateien werden nicht aus einem vollständigen Repository-Archiv übernommen.
 

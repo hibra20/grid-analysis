@@ -168,7 +168,7 @@ Je Größe wurde einmal gemessen. Faktor vier vervielfacht die nativen Werte zu 
 die Verteilung entspricht nicht dem älteren verrauschten Speicherbenchmark. Auch Metadaten liegen
 im Experiment in Parquet. Die Größen sind deshalb nicht unmittelbar mit dem geplanten SQLite-
 Metadatenlayout vergleichbar. Datei-Kopie, Wiederherstellung und Prüfsummen wurden getestet; dies
-ist kein importierbares GridLens-Archiv und kein Nachweis produktiver Archiv-/Parallelzugriffe für
+ist kein importierbares Multi-Source-Intelligence-Dashboard-Archiv und kein Nachweis produktiver Archiv-/Parallelzugriffe für
 eine künftige n-1-Parquet-Ablage. APFS-/Dateicacheeffekte begrenzen Kopierzeit-Aussagen.
 
 ## Abhängigkeiten und verbleibende Arbeit

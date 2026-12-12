@@ -1,8 +1,8 @@
-# Master-Prompt: GridLens → PowerFactory-Analyseplattform
+# Master-Prompt: Multi-Source Intelligence Dashboard → PowerFactory-Analyseplattform
 
 ## 0. Auftrag und Arbeitsweise
 
-Erweitere die **bestehende** GridLens-Anwendung in diesem Repository schrittweise zu einer
+Erweitere die **bestehende** Multi-Source-Intelligence-Dashboard-Anwendung in diesem Repository schrittweise zu einer
 performanten Analyseplattform für Berechnungsergebnisse aus DIgSILENT PowerFactory (und später externen,
 CGMES-basierten Tools). **Kein Neubau:** Backend, Datenbank-Layout, Import-Bridge, Frontend und Tests in diesem
 Repository sind die Basis. Ersetze eine vorhandene Komponente nur, wenn ein Benchmark oder eine Anforderung
@@ -26,7 +26,7 @@ Lies vor jeder Planung diese Dateien: `README.md`, `docs/GRIDLENS.md`, `docs/DAT
 
 - Einstieg: `powerfactory/start_assessment.py` (ComPython in PowerFactory 2026, nur Standardbibliothek).
 - Ablauf: Vorabprüfung (Ordner schreibbar, ≥ 2 GB frei, DB-Schema) → Dashboard-Server startet im Hintergrund →
-  **Case Manager** des integrierten GridLens-PowerFactory-Moduls → REF- und Fall-QDS, n-1 und (n-1)' nativ in
+  **Case Manager** des integrierten Multi-Source-Intelligence-Dashboard-PowerFactory-Moduls → REF- und Fall-QDS, n-1 und (n-1)' nativ in
   PowerFactory → Wiederherstellung aller geänderten Einstellungen (verifiziert) → Import.
 - `powerfactory/gridlens_runtime.py` ist eine Kopie von main.py mit **einem** Hook (`result_consumer`) nach der
   Wiederherstellung, statt Report-Auswertung und PDF. Pflege laut `powerfactory/SOURCE.md`.

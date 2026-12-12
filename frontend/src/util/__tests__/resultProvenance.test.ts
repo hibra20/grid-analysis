@@ -24,3 +24,17 @@ test('synthetic legacy runs remain clearly distinct from actual PowerFactory res
   assert.equal(provenancePeriod([null, null]), 'Not recorded');
   assert.match(provenancePeriod([1769817600, 1769821200]), /UTC$/);
 });
+
+test('case descriptions do not split calculation contexts and older provenance has none', () => {
+  const provenance = { project: 'Model', study_case: 'Study', study_case_description: 'Winter peak' };
+  const scenarios = [
+    { id: 'a', name: 'A', runs: [], description: 'First case', provenance: { ...provenance, description: 'First case' } },
+    { id: 'b', name: 'B', runs: [], description: null, provenance },
+    { id: 'c', name: 'C', runs: [], provenance: { project: 'Model', study_case: 'Study' } },
+  ];
+  const contexts = resultContexts(scenarios.slice(0, 2), null);
+  assert.equal(contexts.length, 1);
+  assert.equal(contexts[0].count, 2);
+  assert.equal(contexts[0].provenance.study_case_description, 'Winter peak');
+  assert.equal(resultContexts(scenarios.slice(2), null)[0].provenance.study_case_description, undefined);
+});

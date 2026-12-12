@@ -16,6 +16,7 @@ from app.simulation.gridlens_routes import router as gridlens_router
 from app.simulation.store import ScenarioStore
 from app.simulation import across, grids, network, settings, timepoint
 from app.core.errors import DashboardError
+from app import database_problems
 from app.core.validation import report, schema_errors
 from app.analysis.validation import inspect_database
 from fastapi.exceptions import RequestValidationError
@@ -72,7 +73,7 @@ async def lifespan(app):
         close_repositories()
 
 
-app = FastAPI(title="GridLens", lifespan=lifespan)
+app = FastAPI(title="Multi-Source Intelligence Dashboard", lifespan=lifespan)
 # Level 6 instead of the default 9: a third of the CPU time for 4 % more bytes; the dashboard asks for every scenario
 # on each visit, usually on this PC.
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=6)
@@ -131,8 +132,15 @@ async def request_validation_error(request: Request, exc: RequestValidationError
     })
 
 
+# A results file of another schema version (OutdatedDatabaseError) answers 409 with code database_outdated/_invalid.
+database_problems.register(app)
+
+
 @app.exception_handler(sqlite3.DatabaseError)
 async def database_failure(request: Request, exc: sqlite3.DatabaseError):
+    unreadable = database_problems.from_sqlite(exc, settings.ANALYSIS_DB_PATH)
+    if unreadable:  # SQLite says the file is no database: invalid, not a temporary outage
+        return JSONResponse(status_code=database_problems.HTTP_STATUS, content=unreadable)
     return JSONResponse(status_code=503, content={
         'detail': 'Die Datenbank ist derzeit nicht verfügbar. Zugriff, Dateiberechtigungen und laufende Schreibvorgänge prüfen.',
         'error_code': 'DATABASE_UNAVAILABLE',
@@ -150,6 +158,7 @@ def ready():
     if structural['errors']:
         # The server is available to explain invalid data; it must not prevent the launcher opening that explanation.
         return {'status': 'ready', 'analysis': 'invalid', 'validation': structural,
+                'database_problem': database_problems.inspect(settings.ANALYSIS_DB_PATH),
                 'mode': settings.ANALYSIS_MODE, 'database_path': settings.ANALYSIS_DB_PATH}
     get_repository()._all("SELECT 1")
     return {"status": "ready", "analysis": "ready", "mode": settings.ANALYSIS_MODE, "database_path": settings.ANALYSIS_DB_PATH}

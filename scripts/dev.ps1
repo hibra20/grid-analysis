@@ -57,6 +57,11 @@ try {
         } finally { Pop-Location }
     }
 
+    # One-line warning when the configured results database is an older/newer schema; read-only, never stops the start.
+    Push-Location $backendDir
+    try { & $python -m app.database_problems } catch { } finally { Pop-Location }
+    $global:LASTEXITCODE = 0
+
     Write-Host "Starting API at http://127.0.0.1:$apiPort"
     $apiProcess = Start-Process -FilePath $python -ArgumentList @(
         '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', "$apiPort"

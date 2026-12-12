@@ -1,6 +1,6 @@
 """Bounded n-1 storage trial: compact keys, native cells, presence tables and file-bundle recovery.
 
-This is a storage experiment, not an importable GridLens archive or a database migration.
+This is a storage experiment, not an importable Multi-Source Intelligence Dashboard archive or a database migration.
 The source is read-only. Each scale runs in a fresh process; all raw facts are compared after decoding.
 """
 

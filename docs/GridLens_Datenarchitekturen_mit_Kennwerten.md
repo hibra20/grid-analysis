@@ -1,14 +1,14 @@
-# GridLens – Datenarchitekturen im Vergleich
+# Multi-Source Intelligence Dashboard – Datenarchitekturen im Vergleich
 
 **Stand:** 28. November 2026  
-**Bezugsstand:** [GridLens, Commit `8c4a955`](https://github.com/hibra20/grid-analysis/tree/8c4a95580b84709aa0ca26ea9837aa8390a32e17)  
+**Bezugsstand:** [Multi-Source Intelligence Dashboard, Commit `8c4a955`](https://github.com/hibra20/grid-analysis/tree/8c4a95580b84709aa0ca26ea9837aa8390a32e17)  
 **Zweck:** Technische Diskussionsgrundlage für das bestehende lokale Netzanalysewerkzeug und mögliche zukünftige Architekturen. Keine Migrationsentscheidung.
 
 ## Ausgangslage
 
-GridLens verwaltet PowerFactory-Simulationsergebnisse (QDS, n-1 und (n-1)′), geplante Freischaltungen, Stammdaten, Grenzwerte, Bewertungen, Redispatch-Lieferungen und Figma-Netzkarten. Die aktuelle Datenhaltung trennt SQLite-Metadaten von Parquet-QDS-Rohdaten; DuckDB führt analytische Abfragen aus. Die native n-1-Rohdatenhaltung befindet sich in SQLite. SVG und aktive Mapping-CSV liegen separat vor; die ältere SQLite-Mappingtabelle dient der aktuellen Kartenimplementierung nicht als verbindliche Zuordnungsquelle.
+Das Multi-Source Intelligence Dashboard verwaltet PowerFactory-Simulationsergebnisse (QDS, n-1 und (n-1)′), geplante Freischaltungen, Stammdaten, Grenzwerte, Bewertungen, Redispatch-Lieferungen und Figma-Netzkarten. Die aktuelle Datenhaltung trennt SQLite-Metadaten von Parquet-QDS-Rohdaten; DuckDB führt analytische Abfragen aus. Die native n-1-Rohdatenhaltung befindet sich in SQLite. SVG und aktive Mapping-CSV liegen separat vor; die ältere SQLite-Mappingtabelle dient der aktuellen Kartenimplementierung nicht als verbindliche Zuordnungsquelle.
 
-Die Architekturentscheidung ist unabhängig von der Wahl Python/Rust und vom API-Format. Die nachfolgenden Varianten sind technisch denkbar; ihre Leistungsfähigkeit ist für den vollständigen GridLens-Datensatz nicht durchgehend gemessen.
+Die Architekturentscheidung ist unabhängig von der Wahl Python/Rust und vom API-Format. Die nachfolgenden Varianten sind technisch denkbar; ihre Leistungsfähigkeit ist für den vollständigen Multi-Source-Intelligence-Dashboard-Datensatz nicht durchgehend gemessen.
 
 # A – Lokale Datenarchitekturen
 
@@ -38,7 +38,7 @@ flowchart TD
 
 ## 2. SQLite + Parquet + DuckDB
 
-**Aktuelle GridLens-Architektur.** SQLite verwaltet relationale Daten; Parquet speichert QDS-Rohdaten, DuckDB übernimmt analytische Abfragen. Ältere QDS-Importe können weiterhin in SQLite liegen.
+**Aktuelle Multi-Source-Intelligence-Dashboard-Architektur.** SQLite verwaltet relationale Daten; Parquet speichert QDS-Rohdaten, DuckDB übernimmt analytische Abfragen. Ältere QDS-Importe können weiterhin in SQLite liegen.
 
 ```mermaid
 flowchart TD
@@ -196,7 +196,7 @@ Die Achsen lassen sich je nach Anwendung unterschiedlich blocken. Reale Daten k�
 
 ```mermaid
 flowchart TD
-    P1["PowerFactory · Arbeitsplatz 1"] --> API["GridLens Backend"]
+    P1["PowerFactory · Arbeitsplatz 1"] --> API["Multi-Source Intelligence Dashboard Backend"]
     P2["PowerFactory · Arbeitsplatz 2"] --> API
     API <--> DB[("PostgreSQL / TimescaleDB")]
     API --> D1["Dashboard · Nutzer 1"]
@@ -242,7 +242,7 @@ flowchart TD
 
 # C – Gesamtvergleich
 
-Qualitative Einschätzung, **kein gemessener Benchmark**. Skala 1 (geringe Eignung) bis 5 (hohe Eignung). Bewertungen beziehen sich auf das aktuelle lokale GridLens-Anwendungsszenario. Sie sind keine Produktbewertungen und hängen von Implementierung, Abfragen und Hardware ab.
+Qualitative Einschätzung, **kein gemessener Benchmark**. Skala 1 (geringe Eignung) bis 5 (hohe Eignung). Bewertungen beziehen sich auf das aktuelle lokale Multi-Source-Intelligence-Dashboard-Anwendungsszenario. Sie sind keine Produktbewertungen und hängen von Implementierung, Abfragen und Hardware ab.
 
 | Architektur | Einzeldatei | Große Datenmengen | Analytisches SQL | Kartenpotenzial | Integration | Mehrbenutzer |
 |---|---:|---:|---:|---:|---:|---:|
@@ -287,7 +287,7 @@ DuckDB ist ein relationales SQL-Datenbankmanagementsystem, das auf analytische A
 | Parquet-Abfragen | Nicht nativ | Direkt |
 | Mehrprozess-Schreibzugriff | Ein Schreiber, koordinierte Sperren | Koordinierung bei direktem nativen Dateizugriff |
 
-## Drei mögliche Rollen von DuckDB in GridLens
+## Drei mögliche Rollen von DuckDB im Multi-Source Intelligence Dashboard
 
 ```mermaid
 flowchart TD
@@ -319,7 +319,7 @@ Die Abfrage verarbeitet die Werte im Datenbankmodul. Das Backend muss nicht jede
 
 DuckDB ist weder ein Dateiformat wie Parquet noch eine Programmiersprache wie Python oder Rust. Es ist eine Datenbank und zugleich eine analytische Abfrage-Engine. Beide Backend-Sprachen können DuckDB nutzen.
 
-# E – Priorisierte Varianten für GridLens
+# E – Priorisierte Varianten für das Multi-Source Intelligence Dashboard
 
 | Variante | Untersuchungsgegenstand |
 |---|---|
@@ -381,7 +381,7 @@ Für die Alternativen ohne eigene Messung zeigt die Tabelle eine **bedingte Grö
 | 7. PostgreSQL / TimescaleDB | Zeilenspeicher beispielhaft 32–64 B; komprimierter Speicher bei 4–8 B | 56,06–112,13 GB bzw. 7,01–14,02 GB | 392,45–784,90 GB bzw. 49,06–98,11 GB | R |
 | 8. PostgreSQL + ClickHouse | wenn analytische Spalten 4–8 B effektiv erreichen | 7,01–14,02 GB | 49,06–98,11 GB | R |
 
-**Wichtig:** Die 4–8 B sind ein bewusst einheitlicher Sensitivitätskorridor um den tatsächlich beobachteten Parquet-Wert von 5,66 B, keine Prognose, dass DuckDB, ClickHouse, TimescaleDB oder Zarr diese Kompression tatsächlich erreichen. 32–64 B ist ein frei gewähltes Rechenbeispiel für Zeilen-Overhead, keine PostgreSQL-Größenmessung. Indizes, Stammdaten, SVG, Qualitätszustände, n-1-Daten, temporäre Dateien, WAL, Replikation und Backups sind in dieser Tabelle nicht enthalten. Die 7 Läufe unterstellen jeweils ein vollständiges Jahr und vergleichbare Kompression; GridLens kann Referenzläufe teilen und verkürzte Zeitfenster nutzen.
+**Wichtig:** Die 4–8 B sind ein bewusst einheitlicher Sensitivitätskorridor um den tatsächlich beobachteten Parquet-Wert von 5,66 B, keine Prognose, dass DuckDB, ClickHouse, TimescaleDB oder Zarr diese Kompression tatsächlich erreichen. 32–64 B ist ein frei gewähltes Rechenbeispiel für Zeilen-Overhead, keine PostgreSQL-Größenmessung. Indizes, Stammdaten, SVG, Qualitätszustände, n-1-Daten, temporäre Dateien, WAL, Replikation und Backups sind in dieser Tabelle nicht enthalten. Die 7 Läufe unterstellen jeweils ein vollständiges Jahr und vergleichbare Kompression; Multi-Source Intelligence Dashboard kann Referenzläufe teilen und verkürzte Zeitfenster nutzen.
 
 ### Speicher-Sensitivität: Was bedeutet ein Byte pro Wert?
 
@@ -546,10 +546,10 @@ Für alle Varianten: gleicher fachlicher Datensatz, gleichwertige Indizes bzw. S
 
 # Quellen und Grenzen
 
-- [GridLens – DATABASE.md](https://github.com/hibra20/grid-analysis/blob/8c4a95580b84709aa0ca26ea9837aa8390a32e17/docs/DATABASE.md)
-- [GridLens – STORAGE.md](https://github.com/hibra20/grid-analysis/blob/8c4a95580b84709aa0ca26ea9837aa8390a32e17/docs/STORAGE.md)
-- [GridLens – values.py](https://github.com/hibra20/grid-analysis/blob/8c4a95580b84709aa0ca26ea9837aa8390a32e17/backend/app/simulation/values.py)
-- [GridLens – maps.py](https://github.com/hibra20/grid-analysis/blob/8c4a95580b84709aa0ca26ea9837aa8390a32e17/backend/app/simulation/maps.py)
+- [Multi-Source Intelligence Dashboard – DATABASE.md](https://github.com/hibra20/grid-analysis/blob/8c4a95580b84709aa0ca26ea9837aa8390a32e17/docs/DATABASE.md)
+- [Multi-Source Intelligence Dashboard – STORAGE.md](https://github.com/hibra20/grid-analysis/blob/8c4a95580b84709aa0ca26ea9837aa8390a32e17/docs/STORAGE.md)
+- [Multi-Source Intelligence Dashboard – values.py](https://github.com/hibra20/grid-analysis/blob/8c4a95580b84709aa0ca26ea9837aa8390a32e17/backend/app/simulation/values.py)
+- [Multi-Source Intelligence Dashboard – maps.py](https://github.com/hibra20/grid-analysis/blob/8c4a95580b84709aa0ca26ea9837aa8390a32e17/backend/app/simulation/maps.py)
 - [DuckDB – Why DuckDB](https://duckdb.org/why_duckdb)
 - [DuckDB – FAQ](https://duckdb.org/faq)
 - [DuckDB – Concurrency](https://duckdb.org/docs/current/connect/concurrency)

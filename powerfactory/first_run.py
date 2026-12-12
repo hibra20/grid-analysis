@@ -77,7 +77,7 @@ def ensure_installation(app, root, python=None):
         return False
     message = ('Erster Start: ' + '; '.join(issues) + '. Die Einrichtung startet automatisch. '
                'Downloads benötigen Internetzugang; dieser Vorgang kann einige Minuten dauern.')
-    app.PrintPlain('[GridLens] ' + message)
+    app.PrintPlain('[Multi-Source Intelligence Dashboard] ' + message)
     if not WINDOWS:
         raise RuntimeError(message + ' Die automatische PowerFactory-Einrichtung ist für Windows vorgesehen. '
                            'Auf diesem System scripts/setup.ps1 bzw. scripts/start-dashboard.command ausführen.')
@@ -108,5 +108,5 @@ def ensure_installation(app, root, python=None):
     if remaining:
         raise RuntimeError('Einrichtung beendet, aber noch nicht startbereit: ' + '; '.join(remaining)
                            + '. Details: .tools\\setup.log')
-    app.PrintPlain('[GridLens] Einrichtung abgeschlossen. Der Case Manager wird geöffnet.')
+    app.PrintPlain('[Multi-Source Intelligence Dashboard] Einrichtung abgeschlossen. Der Case Manager wird geöffnet.')
     return True

@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import api from '../api/client';
 import type { PfProgress } from '../util/progress';
 import { analysisParams, useAnalysis } from './useAnalysis';
+import { databaseProblem, type DatabaseProblem } from '../util/databaseProblem';
 import type { ResultProvenance, ResultScenario } from '../util/resultProvenance';
 
 export interface Job { id: string; status: string; name?: string | null; message?: string }
 export interface Overview { catalog: ResultProvenance | null; scenarios: ResultScenario[]; database_path: string; jobs?: Job[]; progress?: PfProgress | null; }
-export type OutageOverview = { overview: Overview | null; error: string };
+/** `problem` is set when the results database is of another schema version or not a results file (HTTP 409): the
+ *  notice names its path, versions and the fix; `error` then holds the same as a single line. */
+export type OutageOverview = { overview: Overview | null; error: string; problem: DatabaseProblem | null };
 
 /**
  * The calculation context of the results (model, study case, PowerFactory version, period) and the script's
@@ -16,7 +19,7 @@ export type OutageOverview = { overview: Overview | null; error: string };
 export function useOutageManagement(onResultsChanged: () => void): OutageOverview {
   const { analysis } = useAnalysis();
   const [snapshot, setSnapshot] = useState<{ analysis: string | null; overview: Overview } | null>(null);
-  const [failure, setFailure] = useState<{ analysis: string | null; message: string } | null>(null);
+  const [failure, setFailure] = useState<{ analysis: string | null; message: string; problem: DatabaseProblem | null } | null>(null);
   const callback = useRef(onResultsChanged);
   // null until the first answer: that one is the starting point, not a change worth refreshing everything for.
   const scenarioIds = useRef<string | null>(null);
@@ -42,7 +45,10 @@ export function useOutageManagement(onResultsChanged: () => void): OutageOvervie
         const changed = scenarioIds.current !== null && ids !== scenarioIds.current;
         scenarioIds.current = ids;
         if (changed) callback.current();
-      } catch { if (active) setFailure({ analysis, message: 'The results database could not be loaded.' }); }
+      } catch (failed) {
+        const problem = databaseProblem(failed);
+        if (active) setFailure({ analysis, problem, message: problem ? problem.message : 'The results database could not be loaded.' });
+      }
     }
     void refresh();
     const timer = window.setInterval(() => { void refresh(); }, 3000);
@@ -50,6 +56,7 @@ export function useOutageManagement(onResultsChanged: () => void): OutageOvervie
   }, [analysis]);
   const overview = snapshot?.analysis === analysis ? snapshot.overview : null;
   const error = failure?.analysis === analysis ? failure.message : '';
-  return useMemo(() => ({ overview, error }), [overview, error]);
+  const problem = failure?.analysis === analysis ? failure.problem : null;
+  return useMemo(() => ({ overview, error, problem }), [overview, error, problem]);
 }
 

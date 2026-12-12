@@ -1,0 +1,32 @@
+/* Data quality traffic light in the dashboard head. State = icon + text + colour (tokens work in both themes). */
+.data-quality { position: relative; display: inline-flex; flex: none; }
+.data-quality__chip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 280px; min-height: 30px; padding: 4px 11px;
+  border: 1px solid var(--grid-border); border-radius: 999px; background: var(--grid-control); color: var(--grid-text);
+  font-size: 11.5px; line-height: 1.3; white-space: nowrap; cursor: pointer;
+}
+.data-quality__chip:hover { background: var(--grid-control-hover, var(--grid-control)); }
+.data-quality__chip:focus-visible, .data-quality__actions :is(a, button):focus-visible { outline: 2px solid var(--grid-primary, currentColor); outline-offset: 2px; }
+.data-quality__chip > svg { flex: none; }
+.data-quality__chip > span { overflow: hidden; text-overflow: ellipsis; }
+.data-quality__state { color: var(--grid-muted); }
+.data-quality__chip[data-level=ok] { border-color: var(--grid-success); } .data-quality__chip[data-level=ok] > svg { color: var(--grid-success); }
+.data-quality__chip[data-level=warning] { border-color: var(--grid-warning); } .data-quality__chip[data-level=warning] > svg { color: var(--grid-warning); }
+.data-quality__chip[data-level=critical] { border-color: var(--grid-danger); } .data-quality__chip[data-level=critical] > svg { color: var(--grid-danger); }
+.data-quality__spin { animation: validation-spin 1.2s linear infinite; }
+.data-quality__popover {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 1000; width: min(340px, calc(100vw - 24px)); padding: 12px 14px;
+  border: 1px solid var(--grid-border); border-radius: 12px; background: var(--grid-surface); color: var(--grid-text);
+  box-shadow: var(--lp-shadow, 0 12px 32px -12px rgba(0, 0, 0, 0.5)); font-size: 12px; line-height: 1.45; white-space: normal;
+}
+.data-quality__title { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; font-weight: 650; font-size: 13px; }
+.data-quality__title[data-level=ok] > svg { color: var(--grid-success); }
+.data-quality__title[data-level=warning] > svg { color: var(--grid-warning); }
+.data-quality__title[data-level=critical] > svg { color: var(--grid-danger); }
+.data-quality__popover ul { margin: 0 0 8px; padding: 0; list-style: none; }
+.data-quality__popover li + li { margin-top: 3px; }
+.data-quality__problems { padding-top: 8px; border-top: 1px solid var(--grid-border-soft, var(--grid-border)); color: var(--grid-muted); font-size: 11px; }
+.data-quality__actions { display: flex; flex-wrap: wrap; gap: 14px; padding-top: 4px; }
+.data-quality__actions :is(a, button) { padding: 0; border: 0; background: none; color: var(--grid-primary, inherit); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+@media (max-width: 640px) { .data-quality__state { display: none; } }
+@media (prefers-reduced-motion: reduce) { .data-quality__spin { animation: none; } }

@@ -11,7 +11,6 @@ import { loadError, type ValidationReport } from '../util/loadError';
 import { useDataValidation } from '../hooks/useDataValidation';
 import DatabaseContents, { type DatabaseInventory } from './DatabaseContents';
 import FileBrowser from './FileBrowser';
-import DataValidationStatus from './DataValidationStatus';
 import { rememberDatabaseLoad } from '../util/validationPresentation';
 import { databaseName, libraryPaths, rememberLibraryPaths } from '../util/databaseLibrary';
 import DatabaseLoadProgress, { type LoadPhase } from './DatabaseLoadProgress';
@@ -202,8 +201,7 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
     <span className="database-picker-trigger"><button type="button" className="ab-chip inline-flex items-center gap-2" onClick={open} aria-label="Show database contents" aria-haspopup="dialog" title="Calculations, cases and results in this database">
       <Database size={18} strokeWidth={1.9} aria-hidden />
       {report?.file ? databaseName(report.file) : 'Datenbank'}
-    </button>
-    <DataValidationStatus/></span>
+    </button></span>
     <dialog ref={dialog} aria-labelledby="database-dialog-title"
       onCancel={event => { if (busy) event.preventDefault(); }}
       onClose={() => { contentsRequest.current?.abort(); setOpen(false); }}

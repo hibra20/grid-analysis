@@ -1,7 +1,7 @@
 import { useCollapsible } from '../hooks/useCollapsible';
 import { useSectionExpansion } from '../hooks/useSectionExpansion';
 import { isWorkspaceId, workspaceHref } from '../util/workspaces';
-import { Activity, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Activity, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, Undo2, Redo2, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X, ChartLine, TriangleAlert, ChevronDown } from 'lucide-react';
 import { loadError } from '../util/loadError';
 import { ValidationGate } from '../components/ValidationDetails';
@@ -45,10 +45,8 @@ import { useChartTheme } from '../hooks/useChartTheme';
 import { mapPlotColor } from '../util/map/mapPlotWindows';
 
 const MapTimeSeriesWindows = lazy(() => import('../components/network/MapTimeSeriesWindows'));
-const utcDate = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' });
 const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const decimals = [0, 1, 2, 3].map(maximumFractionDigits => new Intl.NumberFormat('de-DE', { maximumFractionDigits }));
-const date = (t: number) => utcDate.format(t * 1000);
 const money = (n: number | null | undefined) => n == null ? '—' : euro.format(n);
 const number = (n: number | null | undefined, digits=1) => n == null ? '—' : decimals[digits].format(n);
 const code = (i: number) => `S${String(i+1).padStart(2,'0')}`;
@@ -80,6 +78,17 @@ export default function NetworkPage() {
   }), [range.from, range.to, resolution]);
   const { canDisplay } = useDataValidation();
   const [filtersOpen, setFiltersOpen] = useCollapsible(true, 'network:filters');
+  const contextBar = useRef<HTMLDivElement>(null);
+  const [mapControlsTop, setMapControlsTop] = useState(112);
+  useLayoutEffect(() => {
+    const node = contextBar.current;
+    if (!node) return;
+    const update = () => setMapControlsTop(Math.ceil(node.getBoundingClientRect().height + 20));
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    update();
+    return () => observer.disconnect();
+  }, []);
   const [mapOpen, setMapOpen] = useCollapsible(true, 'network:map');
   const [inspectorOpen, setInspectorOpen] = useCollapsible(true, 'network:inspector');
   const { setAll } = useSectionExpansion();
@@ -259,11 +268,38 @@ export default function NetworkPage() {
   const railQuery = new URLSearchParams(backQuery); railQuery.delete('view');
   const currentUnit = current?.scenarios.find(s=>s.metric)?.metric==='voltage' ? 'p.u.' : current?.scenarios.find(s=>s.metric)?.metric==='active_power' ? 'MW' : '%';
   const generatorSelected = ['ElmSym','ElmGenstat','ElmPvsys'].includes(current?.element?.class_name ?? '');
+  const closeMapFilters = (target: HTMLElement) => {
+    const details = target.closest('details');
+    if (!details) return;
+    details.open = false;
+    details.querySelector('summary')?.focus({ preventScroll: true });
+  };
+  const toggleMapPanel = () => {
+    setMapOpen(!mapOpen);
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[aria-controls="network-map-body"]')?.focus({ preventScroll: true }));
+  };
+  const mapToggle = <button type="button" className="nw-panel-toggle" aria-label={mapOpen ? 'Netzkarte einklappen' : 'Netzkarte ausklappen'} aria-expanded={mapOpen} aria-controls="network-map-body" onClick={toggleMapPanel}><ChevronDown size={20} aria-hidden />Netzkarte</button>;
+  const mapTools = <div className="nw-panel-tools">{results&&confidence!=='confirmed'&&<span className="nw-quality-badge" role="status" title="Neutrale Farben sind kein Zulässigkeitsurteil. Details unter Informationen zur Netzkarte."><TriangleAlert size={14}/>{confidence==='not-converged'?'Nicht konvergiert':'Unbestätigt'}</span>}
+              <button type="button" className="nw-icon" aria-label="Zeitreihe öffnen" title="Zeitreihe des gewählten Betriebsmittels öffnen" disabled={!element} onClick={() => { if (element) openElementPlot(element); }}><ChartLine size={16}/></button>
+            </div>;
+  const mapControls = <>
+    {mapToggle}
+    {!filtersOpen && scenario && <span className="nw-map-scenario" title={scenario.name}>{codeOf(scenario.id)}</span>}
+    <details className="lp-map-filter-details nw-map-filter-popover" onKeyDown={event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMapFilters(event.currentTarget); }
+    }}>
+      <summary>Kartenfilter · {filterShown.toLocaleString('de')} / {mapElements.length.toLocaleString('de')} Betriebsmittel</summary>
+      <div className="nw-map-filter-content">
+        <button type="button" className="nw-icon nw-map-filter-close" aria-label="Kartenfilter schließen" onClick={event => closeMapFilters(event.currentTarget)}><X size={14} /></button>
+        <MapFilterBar elements={mapElements} groups={mapGroups} filter={mapFilter} onChange={changeMapFilter} shown={filterShown}/>
+      </div>
+    </details>
+  </>;
   return <GridFilterContext.Provider value={NO_GLOBAL_FILTER}><FilterLanguage.Provider value={FILTER_TEXTS.de}><div className="grid-theme-scope nw-shell">
     <WorkspaceRail page="network" value="network" search={`?${railQuery}`} />
-    <div className={`grid-theme-scope across-scope nw-page${mapFocus && mapOpen?' nw-page--map-only':''}`}>
+    <div className={`grid-theme-scope across-scope nw-page${mapFocus && mapOpen?' nw-page--map-only':''}`} style={{ '--map-controls-top': `${mapControlsTop}px` } as CSSProperties}>
     <header className="nw-header">
-      <div className="nw-brand"><a href={backHref} className="nw-back" aria-label="Zurück zum Dashboard"><ArrowLeft size={18}/></a><MapIcon size={23}/><div><h1>Netzkarte</h1><p>Szenarien, Netzbelastung und Redispatch</p></div></div>
+      <div className="nw-brand"><a href={backHref} className="nw-back" aria-label="Zurück zum Dashboard"><ArrowLeft size={18}/></a><MapIcon size={23}/><div><h1>Netzkarte</h1></div></div>
       <div className="nw-actions">
         <button className="nw-icon" aria-label="Rückgängig (Strg/Cmd+Z)" title="Rückgängig (Strg/Cmd+Z): Kartenfilter, Szenario, Auswahl, Kartenmodus" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16}/></button>
         <button className="nw-icon" aria-label="Wiederholen (Strg/Cmd+Umschalt+Z)" title="Wiederholen (Strg/Cmd+Umschalt+Z)" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16}/></button>
@@ -280,7 +316,7 @@ export default function NetworkPage() {
       </div>
     </header>
     {mapFocus && <button type="button" className="nw-button nw-map-focus-exit" aria-label="Vollmodus verlassen" onClick={leaveMapFocus}><Minimize2 size={15}/> Vollbild verlassen</button>}
-    <div className="nw-context">
+    <div ref={contextBar} className="nw-context">
       <button type="button" className="context-heading__toggle" aria-expanded={filtersOpen} aria-controls="network-filters-body" onClick={() => setFiltersOpen(!filtersOpen)}><ChevronDown size={16} aria-hidden />Filter &amp; Szenario</button>
       <div id="network-filters-body" className="nw-context-body" hidden={!filtersOpen}><Activity mode={filtersOpen ? 'visible' : 'hidden'}>
 <AnalysisPicker refreshKey={revision} label="Berechnung" placeholder="- Neueste Berechnung -"/>
@@ -295,14 +331,10 @@ export default function NetworkPage() {
       {current?.delivery?.source.startsWith('DEMO_')&&<p className="nw-demo-notice" title="Synthetische Redispatch-Planung. Keine realen Betriebs- oder Abrechnungsdaten.">Demo-Daten</p>}
     <div className={`nw-stage${showInspector?'':' nw-stage--no-inspector'}`}>
         <section className={`nw-map-panel${mapOpen ? '' : ' nw-map-panel--collapsed'}`} aria-label="Große interaktive Netzkarte">
-          <div className="nw-panel-heading"><button type="button" className="nw-panel-toggle" aria-label={mapOpen ? 'Netzkarte einklappen' : 'Netzkarte ausklappen'} aria-expanded={mapOpen} aria-controls="network-map-body" onClick={() => setMapOpen(!mapOpen)}><ChevronDown size={20} aria-hidden />Netzkarte</button>{results?<div><span className="nw-eyebrow">{codeOf(scenario?.id)} · {scenario?.name}</span><h2>{t===null?'Keine QDS-Zeitpunkte':`${date(t)} UTC`}</h2></div>
-            :<div><span className="nw-eyebrow">Figma-Netzkarte</span><h2>Ohne Ergebnisse</h2></div>}
-            <div className="nw-panel-tools">{results&&confidence!=='confirmed'&&<span className="nw-quality-badge" role="status" title="Neutrale Farben sind kein Zulässigkeitsurteil. Details unter Informationen zur Netzkarte."><TriangleAlert size={14}/>{confidence==='not-converged'?'Nicht konvergiert':'Unbestätigt'}</span>}
-              <button type="button" className="nw-icon" aria-label="Zeitreihe öffnen" title="Zeitreihe des gewählten Betriebsmittels öffnen" disabled={!element} onClick={() => { if (element) openElementPlot(element); }}><ChartLine size={16}/></button>
-            </div></div>
+          {!mapOpen && <div className="nw-panel-heading">{mapToggle}{mapTools}</div>}
           <div id="network-map-body" hidden={!mapOpen}><Activity mode={mapOpen ? 'visible' : 'hidden'}>
-          <details className="lp-map-filter-details"><summary>Kartenfilter · {filterShown.toLocaleString('de')} / {mapElements.length.toLocaleString('de')} Betriebsmittel</summary><MapFilterBar elements={mapElements} groups={mapGroups} filter={mapFilter} onChange={changeMapFilter} shown={filterShown}/></details>
-          <Suspense fallback={empty}><NetworkMap canImportMapping={allowed} scenarioId={mapResults} t={mapResults === null ? null : t} noResultsReason={noResultsReason} onPickAsset={pickElement} onOpenAssetPlot={openElementPlot}
+
+          <Suspense fallback={empty}><NetworkMap toolbarStart={mapControls} toolbarEnd={mapTools} canImportMapping={allowed} scenarioId={mapResults} t={mapResults === null ? null : t} noResultsReason={noResultsReason} onPickAsset={pickElement} onOpenAssetPlot={openElementPlot}
             contextInfo={<><p>Karte: {mapName ?? 'wird geladen …'} · Grids: {drawnGrids.join(', ') || 'noch nicht zugeordnet'}.</p><p>Auswertungsfilter: {scopeSummary}.</p></>}
             selectedElementId={element} onElementsLoaded={onMapLoaded} onValuesPending={setMapBusy} mode={mapMode} resultLayer={resultLayer} confidence={confidence} costs={costLabels} costScale={costScale} dataRevision={`${revision}|${data?.delivery?.id??''}`}
             filterMask={filterMask} filterMode={mapFilter.mode} plotHighlights={plotHighlights}
@@ -319,7 +351,7 @@ export default function NetworkPage() {
             value={element} onChange={pickElement} emptyHint="Keine passenden Betriebsmittel" allowReset={false} />
           <p className="nw-muted">{current?.element ? `${current.element.grid} · ${number(current.element.nominal_kv)} kV` : 'Ein Klick zeigt die zeitgleichen Werte in allen Szenarien.'}</p>
           <div className="nw-inspector-stats"><div><span>{selectedName?'Szenariowert':'Max. Auslastung · Gesamtnetz'}</span><strong>{number(selectedName?selectedHour?.value:selectedHour?.loading_max,3)} <small>{selectedName?currentUnit:'%'}</small></strong></div><div><span>{selectedName?'Referenz REF':'Grenzverletzungen · Gesamtnetz'}</span><strong>{number(selectedName?selectedHour?.ref:selectedHour?.loading_over,3)} <small>{selectedName?currentUnit:''}</small></strong></div></div>
-          <div className="nw-table-title"><h3>Alle Szenarien</h3><span>{t===null?'':`${date(t)} UTC`}</span></div>
+          <div className="nw-table-title"><h3>Alle Szenarien</h3></div>
           {hourError?<p className="nw-error" role="alert">{hourError}</p>:!current?empty:<div className="nw-scenario-list">{current.scenarios.map(s=>{
             const cost = generatorSelected ? current.plants.find(p=>p.scenario_id===s.id&&p.element_id===element)?.cost_eur : s.redispatch?.cost_eur;
             const value = selectedName?s.value:s.loading_max;

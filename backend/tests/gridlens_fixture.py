@@ -1,4 +1,4 @@
-"""Synthetic native PowerFactory objects for the GridLens bridge tests."""
+"""Synthetic native PowerFactory objects for the Multi-Source Intelligence Dashboard bridge tests."""
 
 import gridlens_runtime as gl
 
@@ -34,7 +34,7 @@ class IntMon(PFObject):
 
 
 class VariableSelection:
-    """The IntMon objects of a result object; GridLens adds the missing default variables before the QDS."""
+    """The IntMon objects of a result object; the Multi-Source Intelligence Dashboard adds the missing default variables before the QDS."""
 
     def selection(self, pairs):
         self.monitors = [IntMon(self, kind, kind, [variable]) for kind, variable in pairs]

@@ -91,6 +91,8 @@ export interface AcrossOutage {
 export interface AcrossScenario {
   id: string;
   name: string;
+  /** Free text of the case from the case manager; null or absent: none (older databases and servers have no field). */
+  description?: string | null;
   outages: AcrossOutage[];
   outaged_element_ids: string[];
   has_lodf: boolean;

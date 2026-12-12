@@ -1,4 +1,4 @@
-/** Raw native GridLens data for widgets. No engineering verdicts are inferred here. */
+/** Raw native Multi-Source Intelligence Dashboard data for widgets. No engineering verdicts are inferred here. */
 import api from './client';
 
 export interface SweepIndex {

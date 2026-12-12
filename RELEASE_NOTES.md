@@ -1,9 +1,9 @@
-# GridLens 1.0.0
+# Multi-Source Intelligence Dashboard 1.0.0
 
 ## Enthalten
 
-- GridLens PowerFactory integration (runtime 8.2.0)
-- GridLens dashboard 1.0.0
+- PowerFactory integration (runtime 8.2.0)
+- Dashboard 1.0.0
 - Windows-Installation und Startskripte
 - Konfigurationstemplates
 - Anwender- und Integrationsdokumentation

@@ -87,6 +87,14 @@ function ReactECharts(
   // Activity suspends chart effects while a card is folded. Keep its small interaction state,
   // without retaining another copy of the plotted raw series.
   const interactions = useRef<EChartsCoreOption>({});
+  const viewConfig = JSON.stringify({
+    zoom: option.dataZoom && (Array.isArray(option.dataZoom) ? option.dataZoom : [option.dataZoom]).map(z => {
+      const config = z as { start?: number; end?: number; startValue?: unknown; endValue?: unknown };
+      return [config.start, config.end, config.startValue, config.endValue];
+    }),
+    legend: option.legend && (Array.isArray(option.legend) ? option.legend : [option.legend]).map(l => (l as { selected?: unknown }).selected),
+  });
+  const previousViewConfig = useRef(viewConfig);
 
   useImperativeHandle(
     ref,
@@ -120,6 +128,11 @@ function ReactECharts(
       instanceRef.current = inst;
       inst.setOption(initial.option, { notMerge: initial.notMerge, lazyUpdate: initial.lazyUpdate });
       restoreInteractions(inst, initial.option, interactions.current);
+      // A newer interaction supersedes the last suspended view. Snapshot the new view only
+      // on suspension, since getOption clones the full data as well as these small settings.
+      const changed = () => { interactions.current = {}; };
+      inst.on('datazoom', changed);
+      inst.on('legendselectchanged', changed);
       const current = inst;
       ro = new ResizeObserver(([entry]) => {
         const { width, height } = entry.contentRect;
@@ -142,12 +155,13 @@ function ReactECharts(
 
   // Apply option updates to the existing instance (until it exists, the init above takes the latest option).
   useEffect(() => {
+    if (previousViewConfig.current !== viewConfig) interactions.current = {};
+    previousViewConfig.current = viewConfig;
     const chart = instanceRef.current;
     if (!chart || chart.isDisposed()) return;
-    const saved = rememberInteractions(chart);
     chart.setOption(option, { notMerge, lazyUpdate });
-    restoreInteractions(chart, option, saved);
-  }, [option, notMerge, lazyUpdate]);
+    restoreInteractions(chart, option, interactions.current);
+  }, [option, notMerge, lazyUpdate, viewConfig]);
 
   // Bind/unbind event handlers.
   useEffect(() => {

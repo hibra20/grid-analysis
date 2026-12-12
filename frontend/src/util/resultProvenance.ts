@@ -3,6 +3,8 @@ export interface ResultProvenance {
   project_path?: string;
   study_case?: string;
   study_case_path?: string;
+  /** Description of the study case in PowerFactory; absent when it has none or the database predates the field. */
+  study_case_description?: string;
   data_source?: string;
   powerfactory_version?: string | null;
   dummy_qds_version?: number;
@@ -20,6 +22,8 @@ export interface ResultScenario {
   project?: string;
   study_case?: string;
   created_at?: string;
+  /** Free text of the case (the same text as the scenario index); absent or null: none. */
+  description?: string | null;
   provenance?: ResultProvenance | null;
   runs: { run_id: string; kind: string; source?: string; status?: string; note?: string }[];
 }

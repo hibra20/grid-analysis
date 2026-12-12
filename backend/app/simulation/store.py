@@ -46,6 +46,12 @@ def catalog_signature(catalog):
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
+def case_description(provenance):
+    """The free text of a case (provenance key `description`); None when there is none (older files have no key)."""
+    text = provenance.get("description") if isinstance(provenance, dict) else None
+    return (text.strip() or None) if isinstance(text, str) else None
+
+
 def outage_key(outage_ids):
     """Stable identity of an outage combination, independent of scenario name or run."""
     return ",".join(sorted(outage_ids))
@@ -560,6 +566,8 @@ class ScenarioStore:
             scenario = dict(row)
             provenance = scenario.pop("provenance_json")
             scenario["provenance"] = json.loads(provenance) if provenance else None
+            # Free text of the case, None for none (also for files written before it was kept).
+            scenario["description"] = case_description(scenario["provenance"])
             scenario["outage_ids"] = json.loads(scenario.pop("outages"))
             scenario["runs"] = [
                 dict(r)

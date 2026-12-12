@@ -1,7 +1,7 @@
-# GridLens – interaktive Systemanatomie
+# Multi-Source Intelligence Dashboard – interaktive Systemanatomie
 
 Die [lokale Systemzeichnung](PowerFactory_im_Alltag_2027_Verstaendliche_Auswertungen.html) öffnet
-GridLens vom Hauptablauf bis zu seinen fachlichen Teilaufgaben und Datenbeziehungen. Scrollen
+das Multi-Source Intelligence Dashboard vom Hauptablauf bis zu seinen fachlichen Teilaufgaben und Datenbeziehungen. Scrollen
 vergrößert die Baugruppen und fährt in ihre Unterblöcke hinein. Die Zeichnung bleibt zusammenhängend;
 eine Miniatur und der aktuelle Pfad erhalten die Orientierung. Es gibt keine erklärende Textspalte.
 

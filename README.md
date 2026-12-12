@@ -1,12 +1,12 @@
-# GridLens
+# Multi-Source Intelligence Dashboard
 
-The PowerFactory script launches GridLens through its embedded PowerFactory runtime (publisher 8.2): its case manager
+The PowerFactory script launches the Multi-Source Intelligence Dashboard through its embedded PowerFactory runtime (publisher 8.2): its case manager
 selects cases and settings, its native QDS/n-1/(n-1)' pipeline calculates and keeps `ElmRes` results. Instead
 of a PDF report the raw results are imported into a local database and the dashboard opens as soon as the first
 case is stored. Workflow, result contract and widget API: [docs/GRIDLENS.md](docs/GRIDLENS.md).
 
 Dashboard for exploring planned outages calculated in PowerFactory. The PowerFactory script
-opens GridLens, calculates the chosen scenarios and stores complete native results in a SQLite file; the dashboard
+opens the Multi-Source Intelligence Dashboard, calculates the chosen scenarios and stores complete native results in a SQLite file; the dashboard
 reads that file and shows, per scenario, whether the outage is permissible, conditionally
 permissible or not permissible, with the reasons.
 
@@ -37,7 +37,7 @@ Setup failures display the reason and point to `.tools\setup.log`; run the scrip
 An incompatible existing backend environment is preserved as `backend/.venv.backup-<id>` before replacement.
 `scripts/setup.cmd` / `scripts/setup.ps1` remain available for manual setup, offline installation and advanced options.
 
-Build a GridLens release package for other PCs with `.\scripts\setup.ps1 -Package`
+Build a Multi-Source Intelligence Dashboard release package for other PCs with `.\scripts\setup.ps1 -Package`
 (`release\gridlens-v<version>.zip`). The ZIP, `*.sha256` and `*.manifest.json` are created together.
 More options: `Get-Help .\scripts\setup.ps1 -Detailed`.
 
@@ -65,7 +65,7 @@ The automatic setup matches PowerFactory's Python major/minor version. For manua
 `.\scripts\setup.ps1 -PythonVersion 3.12 -Python C:\path\to\python.exe` (replace 3.12 with PowerFactory's version).
 Untick **n-0** to run n-1 without QDS: the **n-1 time step** in Settings samples the outage windows.
 The imported PowerFactory findings and contingency extrema are available through the
-[GridLens API](docs/GRIDLENS.md). The dashboard assessment uses adjustable criteria.
+[API of the Multi-Source Intelligence Dashboard](docs/GRIDLENS.md). The dashboard assessment uses adjustable criteria.
 
 ## Try it on this computer
 
@@ -148,7 +148,7 @@ result variables come from the active `ComStatsim`; the script restores every Po
 `outage-assessment.config.example.json`) sets `database`, `host` and `port`. The environment
 variables `OA_DATABASE`, `OA_HOST` and `OA_PORT` take precedence. The PowerFactory script and the
 autostart use the same file, so both work on the same database. The configuration and database filenames retain
-their established legacy names for compatibility; the product is named GridLens throughout the interface and releases.
+their established legacy names for compatibility; the product is named Multi-Source Intelligence Dashboard throughout the interface and releases.
 
 ## Project structure
 

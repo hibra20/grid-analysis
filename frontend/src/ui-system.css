@@ -328,3 +328,76 @@
 .nw-context-body[hidden] { display: none; }
 .custom-chart-frame:has(.chart-frame-content > div > .across-card--collapsed) { resize: none; }
 .custom-chart-frame:has(.chart-frame-content > div > .across-card--collapsed) > .chart-frame-grip { display: none; }
+
+/* The map gets one compact control row. Current time belongs to the bottom time dock. */
+.nw-shell .nw-context { margin-top: 6px; padding: 6px 12px; gap: 8px; }
+.nw-shell .nw-context .context-heading__toggle { margin: 0; min-height: 28px; }
+.nw-shell .nw-map-panel { padding: 10px 16px 12px; }
+.nw-shell .ab-map__controls { position: relative; align-items: center; gap: 6px; margin: 0 0 8px; }
+.nw-shell .ab-map__controls .nw-panel-toggle { min-height: 30px; margin-right: 4px; font-size: 13px; font-weight: 600; }
+.nw-shell .ab-map__controls .nw-panel-tools { margin-left: auto; }
+.nw-shell .ab-map__controls .nw-map-filter-popover { position: relative; margin: 0 6px 0 0; font-size: 11px; }
+.nw-shell .nw-map-filter-popover > summary { padding: 7px 0; white-space: nowrap; }
+.nw-map-filter-content {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 60;
+  width: min(680px, calc(100vw - 150px)); max-height: min(450px, 60dvh); overflow: auto;
+  padding: 12px; border: 1px solid var(--grid-border); border-radius: 12px;
+  background: var(--grid-surface); box-shadow: var(--grid-card-shadow);
+}
+.nw-shell .nw-map-panel .ab-map__frame { height: auto; flex: 1; min-height: 300px; }
+.nw-shell .nw-page--map-only .nw-map-panel .ab-map__frame { height: auto; min-height: 0; }
+@media (max-width: 760px) {
+  .nw-shell .nw-context { padding: 6px 10px; }
+  .nw-shell .nw-map-panel { padding: 8px 10px; }
+  .nw-shell .ab-map__controls { gap: 4px 6px; }
+  .nw-map-filter-content { position: fixed; top: 20%; left: 92px; width: calc(100vw - 104px); max-height: 65dvh; }
+  .nw-shell .nw-map-panel .ab-map__frame { height: 58dvh; min-height: 300px; }
+  .nw-shell .nw-page--map-only .nw-map-panel .ab-map__frame { height: auto; min-height: 0; }
+}
+
+.nw-shell .nw-header { padding: 10px 16px; gap: 12px; }
+.nw-shell .nw-context .grid-form-label { margin-bottom: 3px; font-size: 10px; line-height: 1.2; }
+.nw-shell .nw-context .grid-form-trigger { height: 32px; min-height: 32px; padding: 4px 10px; font-size: 11px; }
+.nw-shell .nw-context .nw-select { gap: 3px; font-size: 10px; line-height: 1.2; }
+.nw-shell .nw-context .nw-select select { height: 32px; min-height: 32px; padding: 4px 8px; font-size: 11px; }
+
+.nw-map-filter-close { float: right; margin: 0 0 6px 8px; }
+.nw-map-scenario { color: var(--grid-muted); font: 11px ui-monospace, monospace; }
+
+/* Let the drawing use the space left by the compact chrome, without a second page scroll. */
+.nw-shell .nw-main { display: flex; flex-direction: column; }
+.nw-shell .nw-stage { flex: 1; min-height: 0; }
+.nw-shell .nw-map-panel { display: flex; flex-direction: column; min-height: 0; }
+.nw-shell #network-map-body:not([hidden]), .nw-shell #network-map-body > .ab-map {
+  display: flex; flex-direction: column; flex: 1; min-height: 0;
+}
+.nw-shell .nw-inspector { overflow: auto; min-height: 0; }
+@media (max-width: 760px) {
+  .nw-shell .nw-map-panel .ab-map__frame { height: 58dvh; flex: none; min-height: 300px; }
+  .nw-shell .nw-page--map-only .nw-map-panel .ab-map__frame { height: auto; flex: 1; min-height: 0; }
+}
+
+.ab-map__view-controls { display: contents; }
+.ab-map__view-menu { display: none; }
+@media (max-width: 760px) {
+  .nw-shell .nw-header { flex-direction: column; align-items: stretch; padding: 8px 10px; gap: 6px; }
+  .nw-shell .nw-brand { gap: 8px; }
+  .nw-shell .nw-actions { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 2px; }
+  .nw-shell .nw-actions > * { flex: none; }
+  .nw-shell .nw-actions .section-expansion-controls { flex-wrap: nowrap; order: -1; }
+  .nw-shell .nw-actions .nw-button { white-space: nowrap; }
+  .nw-shell .ab-map__view-controls { display: none; }
+  .nw-shell .ab-map__view-menu { display: block; }
+  .nw-shell .nw-map-filter-popover > summary { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+  .nw-shell .nw-map-panel .ab-map__frame { height: 360px; min-height: 300px; }
+  .nw-shell .nw-page--map-only .nw-map-panel .ab-map__frame { height: auto; min-height: 0; }
+  .nw-shell .lp-time-dock { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; padding: 8px 10px; }
+  .nw-shell .lp-time-dock__controls { grid-area: 1 / 1; }
+  .nw-shell .lp-time-dock__stamp { grid-area: 1 / 2 / 2 / 4; min-width: 0; }
+  .nw-shell .lp-time-dock__stamp strong { font-size: 11px; white-space: nowrap; }
+  .nw-shell .lp-time-dock__track { grid-area: 2 / 1 / 3 / 4; width: 100%; padding-top: 2px; }
+  .nw-shell .lp-time-dock > select { grid-area: 3 / 1; width: 48px; justify-self: start; }
+  .nw-shell .lp-time-dock > [aria-label="Zur nächsten Grenzwertverletzung"] { grid-area: 3 / 1; justify-self: end; }
+  .nw-shell .lp-time-dock__date { grid-area: 3 / 2 / 4 / 4; min-width: 0; font-size: 0; gap: 0; }
+  .nw-shell .lp-time-dock__date input { width: 100%; min-width: 0; height: 32px; padding: 4px; font-size: 10px; }
+}

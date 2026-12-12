@@ -41,7 +41,7 @@ from datetime import datetime, timezone
 from app.core.cache import TTLCache
 from app.simulation import quality, values
 from app.simulation.grids import FULL_SCOPE, grid_name, in_scope
-from app.simulation.store import database_revision, outage_key
+from app.simulation.store import case_description, database_revision, outage_key
 
 LOADING = "loading"
 VOLTAGE = "voltage"
@@ -270,10 +270,14 @@ def _runs(db, scenario_id):
     }
 
 
+def _scenario_provenance(store, scenario_id):
+    row = store.db.execute("SELECT payload FROM pf_scenario_provenance WHERE scenario_id=?", (scenario_id,)).fetchone()
+    return json.loads(row[0]) if row else {}
+
+
 def _scenario_catalog(store, scenario_id):
     """The catalog the scenario was calculated with: its own provenance, else the file-wide catalog."""
-    row = store.db.execute("SELECT payload FROM pf_scenario_provenance WHERE scenario_id=?", (scenario_id,)).fetchone()
-    catalog = json.loads(row[0]) if row else {}
+    catalog = _scenario_provenance(store, scenario_id)
     return catalog if "outages" in catalog else (store.catalog() or {})
 
 
@@ -329,6 +333,8 @@ def scenario_index(store, analysis=None):
             {
                 "id": row["id"],
                 "name": row["name"],
+                # Free text of the case from the case manager (None: none given, or a file written before it was kept).
+                "description": case_description(_scenario_provenance(store, row["id"])),
                 # Which evaluations this scenario has: the QDS pair (REF and OUTAGE) and the native n-1 sweeps.
                 "qds": qds,
                 "evaluations": (["qds"] if qds else []) + native.get(row["id"], []),

@@ -1,7 +1,7 @@
 {
   "version": 3,
-  "title": "GridLens – interaktive Systemanatomie",
-  "brand": "GridLens",
+  "title": "Multi-Source Intelligence Dashboard – interaktive Systemanatomie",
+  "brand": "Multi-Source Intelligence Dashboard",
   "overviewRoots": 6,
   "documentation": "SYSTEMANATOMIE.md",
   "roots": [

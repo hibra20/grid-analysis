@@ -9526,7 +9526,7 @@ class CaseManagerDialog:
 
     def report_error(self, kind, value, _trace):
         try:
-            self.qt.QtWidgets.QMessageBox.critical(self.window, 'GridLens Case Manager',
+            self.qt.QtWidgets.QMessageBox.critical(self.window, 'Multi-Source Intelligence Dashboard Case Manager',
                                                    '{}: {}'.format(kind.__name__, value))
         except Exception:
             pass
@@ -9628,7 +9628,7 @@ class CaseManagerDialog:
         self.window = window = qt.Window()
         window.setObjectName('OutageAssessmentCaseManager')
         window.on_reject = self.safe(self.on_escape)
-        window.setWindowTitle('GridLens - Case Manager')
+        window.setWindowTitle('Multi-Source Intelligence Dashboard - Case Manager')
         window.setAttribute(qt.enum('WidgetAttribute.WA_QuitOnClose'), False)
         window.setWindowFlags(window.windowFlags() | qt.enum('WindowType.WindowMaximizeButtonHint')
                               | qt.enum('WindowType.WindowMinimizeButtonHint'))

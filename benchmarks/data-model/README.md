@@ -25,7 +25,7 @@ backend/.venv/bin/python benchmarks/data-model/n1_stream.py <quelle.sqlite3> \
 
 `n1_stream.py` liest die Quelle schreibgeschützt, schreibt 50.000-Zeilen-Batches und prüft sämtliche
 nativen Fakten nach dem Dekodieren. Es misst Schreiben, Peak-RSS und eine Dateibündel-Kopie mit
-Prüfsummenprüfung. Das Experiment ist keine Datenbankmigration und erzeugt kein GridLens-Archiv.
+Prüfsummenprüfung. Das Experiment ist keine Datenbankmigration und erzeugt kein Multi-Source-Intelligence-Dashboard-Archiv.
 Faktor vier vervielfacht Werte zeitversetzt; Metadaten werden ebenfalls als Parquet geschrieben.
 Die Ergebnisse sind daher nicht unmittelbar mit dem älteren Speichervergleich oder dem geplanten
 SQLite-Metadatenlayout gleichzusetzen. Je Größe liegt ein Lauf vor; produktive parallele Leser,

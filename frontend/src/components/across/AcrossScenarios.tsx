@@ -10,6 +10,8 @@ import { gridLabel } from '../../util/grids';
 import { SUMMARY_IDS, analyse, compareScenarioCriticality, kpis, lineStats, summarySections, type SummarySection, byStatus, type StatusFilter } from '../../util/across/acrossScenarios';
 import type { OutageOverview } from '../../hooks/useOutageManagement';
 import { CalculationContext } from '../OutageManagement';
+import DatabaseProblemNotice from '../DatabaseProblemNotice';
+import { databaseProblemTitle } from '../../util/databaseProblem';
 import { assessScenario, compareVerdict, equipmentKind, filterByEquipment, type EquipmentKind } from '../../util/outageAssessment';
 import ErrorBoundary from '../ErrorBoundary';
 import EquipmentFilter, { type EquipmentFilterValue } from './EquipmentFilter';
@@ -185,6 +187,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
     return <>{workspacesOf(page).map(meta => <DashboardSection key={meta.id} workspace={meta.id} lazy={meta.id !== 'scenarios' && meta.id !== 'assessment'}>
       {meta.id === 'assessment' && matrix}
       {meta.id === 'quality' ? <ResultQuality scenarios={[]} codeOf={id => id} />
+        : calculation?.problem && !data ? (meta.id === 'assessment' ? <DatabaseProblemNotice problem={calculation.problem} /> : <p role="alert" className="text-sm text-red-400">{databaseProblemTitle(calculation.problem)}</p>)
         : loading && !error ? <CoffeeLoader label={message} /> : <p role={error ? 'alert' : 'status'}>{message}</p>}
       {meta.id === 'assessment' && progress}
       {meta.id === 'scenarios' && calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}

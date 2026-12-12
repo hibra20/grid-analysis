@@ -1,4 +1,4 @@
-"""Read-only raw-result API for GridLens widgets."""
+"""Read-only raw-result API for Multi-Source Intelligence Dashboard widgets."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
@@ -9,13 +9,13 @@ from app.simulation import gridlens_store as raw
 from app.simulation import columnar
 from app.simulation.routes import store
 
-router = APIRouter(prefix='/api/simulation/gridlens', tags=['GridLens native results'])
+router = APIRouter(prefix='/api/simulation/gridlens', tags=['Multi-Source Intelligence Dashboard native results'])
 
 
 def required_result(db, identifier):
     result = raw.result(db, identifier)
     if result is None:
-        raise HTTPException(404, 'GridLens result not found.')
+        raise HTTPException(404, 'Multi-Source Intelligence Dashboard result not found.')
     return result
 
 
@@ -33,7 +33,7 @@ def assessments(db=Depends(store)):
 def assessment(identifier: str, summary: bool = False, db=Depends(store)):
     result = raw.assessment(db.db, identifier, summary=summary)
     if result is None:
-        raise HTTPException(404, 'GridLens assessment not found.')
+        raise HTTPException(404, 'Multi-Source Intelligence Dashboard assessment not found.')
     return result
 
 
@@ -41,7 +41,7 @@ def assessment(identifier: str, summary: bool = False, db=Depends(store)):
 def elements(identifier: str, offset: int = Query(0, ge=0), limit: int = Query(1000, ge=1, le=5000), db=Depends(store)):
     """Master data of the monitored elements of one analysis, in pages (internal key, name, class, grid, kV, mRID)."""
     if raw.assessment(db.db, identifier) is None:
-        raise HTTPException(404, 'GridLens assessment not found.')
+        raise HTTPException(404, 'Multi-Source Intelligence Dashboard assessment not found.')
     rows = db.db.execute('SELECT element_id, name, class_name, path, grid, nominal_kv, mrid FROM gl_elements '
                          'WHERE assessment_id=? ORDER BY name, element_id LIMIT ? OFFSET ?', (identifier, limit, offset))
     total = db.db.execute('SELECT COUNT(*) FROM gl_elements WHERE assessment_id=?', (identifier,)).fetchone()[0]

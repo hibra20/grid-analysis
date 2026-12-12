@@ -1,4 +1,4 @@
-"""PowerFactory entry point: GridLens GUI, native calculations, then dashboard.
+"""PowerFactory entry point: Multi-Source Intelligence Dashboard GUI, native calculations, then dashboard.
 
 Configure this file as an external ComPython script in the active study case.
 On Windows a complete fresh clone is prepared automatically on first execution.
@@ -187,17 +187,17 @@ def main():
             dashboard.show()
 
     try:
-        progress(store, logger, 'running', 'GridLens case manager and calculation', restart=True)
+        progress(store, logger, 'running', 'Multi-Source Intelligence Dashboard case manager and calculation', restart=True)
         outcome = run_assessment(app, database, saved)
-        progress(store, logger, 'finished', 'GridLens native results ready',
+        progress(store, logger, 'finished', 'Multi-Source Intelligence Dashboard native results ready',
                  '{} case(s); assessment {}'.format(outcome['cases'], outcome['assessment_id']))
     except engine.OutageAssessmentCancelled:
-        progress(store, logger, 'stopped', 'Cancelled in the GridLens case manager')
+        progress(store, logger, 'stopped', 'Cancelled in the Multi-Source Intelligence Dashboard case manager')
         logger.write('CANCELLED', 'Nothing calculated; dashboard was not opened.')
         dashboard.discard()
         return None
     except BaseException as exc:
-        progress(store, logger, 'failed', 'GridLens stopped', str(exc)[:1000])
+        progress(store, logger, 'failed', 'Multi-Source Intelligence Dashboard stopped', str(exc)[:1000])
         engine.log_failure(logger, exc)
         dashboard.discard()
         raise

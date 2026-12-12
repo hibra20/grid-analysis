@@ -1,6 +1,6 @@
 # Lizenz- und Abhängigkeitshinweise
 
-Für den GridLens-Projektcode ist in diesem Repository derzeit keine ausdrückliche Projektlizenz hinterlegt. Diese Datei vergibt keine neue Lizenz. Vor einer öffentlichen Auslieferung sind die Nutzungs- und Weitergabebedingungen des Projektcodes festzulegen.
+Für den Projektcode des Multi-Source Intelligence Dashboard ist in diesem Repository derzeit keine ausdrückliche Projektlizenz hinterlegt. Diese Datei vergibt keine neue Lizenz. Vor einer öffentlichen Auslieferung sind die Nutzungs- und Weitergabebedingungen des Projektcodes festzulegen.
 
 Das gebaute Frontend enthält Software Dritter. Das Release-ZIP enthält dafür `THIRD_PARTY_NOTICES.txt` mit Paketversionen, Lizenzmetadaten und den im installierten Paket vorhandenen Lizenz- und Hinweistexten. Fehlende separate Lizenztexte werden dort ausdrücklich benannt.
 

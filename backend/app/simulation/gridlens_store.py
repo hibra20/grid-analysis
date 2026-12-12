@@ -1,4 +1,4 @@
-"""Native GridLens data and original source findings, separate from dashboard criteria."""
+"""Native Multi-Source Intelligence Dashboard data and original source findings, separate from dashboard criteria."""
 
 import json
 

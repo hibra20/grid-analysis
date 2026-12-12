@@ -1,4 +1,4 @@
-"""GridLens calculation -> native results -> local dashboard storage.
+"""Multi-Source Intelligence Dashboard calculation -> native results -> local dashboard storage.
 
 Runs inside PowerFactory; the source Qt manager and Parquet writer need PyQt and pyarrow. All calculation,
 case-manager and restoration logic belongs to gridlens_runtime (the Outage
@@ -279,7 +279,7 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
             require_valid(checked)
         count = int(obj.GetNumberOfColumns())
         db.execute('INSERT INTO analysis_runs VALUES(?,?,?,?,?,?)', (
-            analysis_id, run.get('name') or case_id, catalog['project'], catalog['study_case'], 'PowerFactory / GridLens', 'completed'))
+            analysis_id, run.get('name') or case_id, catalog['project'], catalog['study_case'], 'PowerFactory / Multi-Source Intelligence Dashboard', 'completed'))
         db.executemany('INSERT INTO gl_times VALUES(?,?)', zip(repeat(result_id), timestamps))
         chosen = {}
         noconv_column = None
@@ -675,11 +675,16 @@ def _save_scenario(db, assessment_id, plan, loaded, reused, catalog):
     payload = {'name': plan['name'], 'outage_ids': [identifier(r['key']) for r in plan['members']]}
     stamp = datetime.now(timezone.utc).isoformat()
     db.execute('INSERT INTO pf_jobs(id,kind,payload,status,created_at,finished_at,message) VALUES(?,?,?,?,?,?,?)',
-               (scenario_id, 'gridlens', text_json(payload), 'completed', stamp, stamp, 'Native GridLens results imported.'))
+               (scenario_id, 'gridlens', text_json(payload), 'completed', stamp, stamp, 'Native Multi-Source Intelligence Dashboard results imported.'))
     db.execute('INSERT INTO pf_scenarios(id,name,project,study_case,outages,created_at,analysis_id) VALUES(?,?,?,?,?,?,?)',
                (scenario_id, plan['name'], catalog['project'], catalog['study_case'], text_json(payload['outage_ids']), stamp,
                 assessment_id))
-    db.execute('INSERT INTO pf_scenario_provenance VALUES(?,?)', (scenario_id, catalog['provenance']))
+    provenance = catalog['provenance']
+    description = str(plan.get('description') or '').strip()
+    if description:
+        # The text of the case in the case manager, kept in the scenario's own provenance JSON (no schema change).
+        provenance = text_json({**json.loads(provenance), 'description': description})
+    db.execute('INSERT INTO pf_scenario_provenance VALUES(?,?)', (scenario_id, provenance))
     for key, kind in ((engine.REFERENCE_CASE_ID, 'REF'), (case_id, 'OUTAGE')):
         if key in loaded:
             db.execute('INSERT INTO pf_scenario_runs VALUES(?,?,?)', (scenario_id, loaded[key][1], kind))
@@ -748,9 +753,13 @@ def _import_results(bundle, database, on_saved=None):
         'project': engine.object_name(project), 'project_path': engine.object_key(project),
         'study_case': engine.object_name(bundle['study_case']), 'study_case_path': engine.object_key(bundle['study_case']),
         'period': list(engine.qds_period(bundle['qds'])) if bundle.get('n0', True) and bundle['qds'] is not None else list(_run_period(bundle)), 'outages': [],
-        'data_source': 'PowerFactory / GridLens', 'engine_version': engine.PUBLISHER_VERSION,
+        'data_source': 'PowerFactory / Multi-Source Intelligence Dashboard', 'engine_version': engine.PUBLISHER_VERSION,
         'settings_snapshot': request['settings_snapshot'], 'native_run_id': request['run_id'],
     }
+    # The description of the study case (IntCase.desc), only when it has one: absent keys read as "no description".
+    study_description = engine.object_description(bundle['study_case']).strip()
+    if study_description:
+        catalog['study_case_description'] = study_description
     run_period = _run_period(bundle)
     catalog['run_period'] = list(run_period)
     for record in request['records']:

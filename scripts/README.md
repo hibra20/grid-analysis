@@ -5,5 +5,5 @@ gh release create v1.0.8 \
   release/ieee39-example.zip \
   release/ieee39-example.sha256 \
   --repo hibra20/grid-analysis \
-  --title "GridLens v1.0.8" \
+  --title "Multi-Source Intelligence Dashboard v1.0.8" \
   --notes-file RELEASE_NOTES.md

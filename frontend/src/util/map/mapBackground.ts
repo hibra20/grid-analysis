@@ -1,3 +1,5 @@
+import { DARK_PAPER, mapIsDark } from './mapTheme';
+
 const HEAT_EXTRA_WIDTH = 12;
 
 /** Theme accent for the selection outline, read from the live CSS variable. */
@@ -24,8 +26,10 @@ export function outlineMapPlots(svg: SVGSVGElement, entries: { heat: SVGGElement
   layer.setAttribute('aria-hidden', 'true');
   layer.style.pointerEvents = 'none';
   const labels: { x: number; y: number }[] = [];
+  // The separating halo is the sheet colour: white on the light sheet, the dark surface on the dark sheet.
+  const halo = mapIsDark() ? DARK_PAPER : '#ffffff';
   for (const { heat, color, label } of entries) {
-    for (const [stroke, extra] of [['#ffffff', 8], [color, 4]] as const) {
+    for (const [stroke, extra] of [[halo, 8], [color, 4]] as const) {
       for (const source of Array.from(heat.children)) {
         const clone = source.cloneNode(false) as SVGElement;
         clone.style.stroke = stroke;
@@ -43,7 +47,7 @@ export function outlineMapPlots(svg: SVGSVGElement, entries: { heat: SVGGElement
     text.setAttribute('x', String(position.x));
     text.setAttribute('y', String(position.y));
     text.setAttribute('text-anchor', 'middle');
-    text.style.cssText = `font:700 12px system-ui;fill:${color};stroke:white;stroke-width:4px;paint-order:stroke;`;
+    text.style.cssText = `font:700 12px system-ui;fill:${color};stroke:${halo};stroke-width:4px;paint-order:stroke;`;
     layer.append(text);
   }
   entries[0].heat.parentNode?.appendChild(layer);
@@ -138,7 +142,7 @@ export function prepareHeatBackground(svg: SVGSVGElement, paints: { all: SVGElem
   return {ensure};
 }
 
-/** White separation plus a dark/blue contour makes hover/selection visible without recolouring the SVG. */
+/** Sheet-coloured separation plus a contrasting contour (dark on white, light on the dark sheet) makes hover/selection visible without recolouring the SVG. */
 export function outlineEquipment(svg:SVGSVGElement, heat:SVGGElement|null, kind:OutlineKind):void {
   const current = outlines.get(svg) ?? {};
   current[kind]?.remove();
@@ -149,7 +153,9 @@ export function outlineEquipment(svg:SVGSVGElement, heat:SVGGElement|null, kind:
   outline.setAttribute('aria-hidden','true');
   outline.style.pointerEvents='none';
   outline.style.opacity=kind==='hover'?'0.65':'0.85';
-  for(const [colour,extra] of [['#ffffff',6],[kind==='hover'?'#0e0e0e':mapAccent('--grid-info','#3f6f9a'),3]] as const){
+  const dark=mapIsDark();
+  const contour=kind==='hover'?(dark?'#f3f1e9':'#0e0e0e'):mapAccent('--grid-info',dark?'#62b6cb':'#3f6f9a');
+  for(const [colour,extra] of [[dark?DARK_PAPER:'#ffffff',6],[contour,3]] as const){
     for(const source of Array.from(heat.children)){
       const clone=source.cloneNode(false) as SVGElement;
       clone.style.strokeOpacity='1';

@@ -209,7 +209,7 @@ Eine Zeile ist eine Analyse. Der Kopf jedes Imports: Projekt, Berechnungsfall, V
 | `native_run_id` | text |  | Kennung des PowerFactory-Laufs. |
 | `project` | text |  | PowerFactory-Projekt. |
 | `study_case` | text |  | Study Case. |
-| `engine_version` | text |  | Version des GridLens-Skripts. |
+| `engine_version` | text |  | Version des Skripts. |
 | `created_at` | text |  | Importzeit (ISO-Text, UTC). |
 | `settings` | text |  | Verwendete Berechnungseinstellungen als JSON (u. a. Grenzwerte des Laufs). |
 | `configuration` | text |  | Fallkonfiguration als JSON, mit dem Namen der Berechnung (analysis_name). |
@@ -258,7 +258,7 @@ Eine Zeile ist ein Lauf. Name, Projekt, Berechnungsfall, Quelle und Status. An i
 | `name` | text |  | Name (Reference bzw. Fallname). |
 | `project` | text |  | Projekt. |
 | `study_case` | text |  | Study Case. |
-| `source` | text |  | Herkunft, z. B. „PowerFactory / GridLens“. |
+| `source` | text |  | Herkunft, z. B. „PowerFactory / Multi-Source Intelligence Dashboard“. |
 | `status` | text |  | completed, partial, incomplete, not_converged oder failed. |
 
 ### `pf_run_times`

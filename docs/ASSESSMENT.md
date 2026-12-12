@@ -1,4 +1,4 @@
-# GridLens assessment and evaluation across all scenarios
+# Multi-Source Intelligence Dashboard assessment and evaluation across all scenarios
 
 ## Views added in phase 3
 

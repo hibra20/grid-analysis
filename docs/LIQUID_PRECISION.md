@@ -1,6 +1,6 @@
 # Liquid Precision and Scenario Intelligence
 
-GridLens keeps its local React/TypeScript, ECharts and SVG frontend and the existing
+The Multi-Source Intelligence Dashboard keeps its local React/TypeScript, ECharts and SVG frontend and the existing
 FastAPI, SQLite, Parquet and DuckDB data path. Liquid Precision adds shared optical
 controls and a scenario investigation matrix in the main dashboard overview.
 The former `/intelligence` route now opens that overview while preserving the calculation and filters. It does not run
@@ -8,7 +8,7 @@ calculations, change imported results or migrate a database when opened.
 
 ## Dashboard integration
 
-The product header is **Multi-Source Intelligence Dashboard**; GridLens remains the project identity.
+The product is named **Multi-Source Intelligence Dashboard** in the header and throughout the interface; `gridlens` remains only in technical identifiers (modules, API routes, environment variables, release file names).
 The matrix is the first evidence view in the main assessment overview, with the shared calculation,
 network, time and calculation-status filters. It is also available for n-1-only analyses, which have
 no QDS assessment rows. There is no separate Intelligence navigation entry. Map and Chart Studio
@@ -34,7 +34,7 @@ with a separate round toggle, broad corner radii, a bright double rim, blurred
 background colour and a moving selection lens. Opening appears to take about
 0.3–0.5 seconds. These are visual estimates from frames, not instrumented timings.
 
-GridLens scales that geometry for desktop engineering use: a 68px rail, a 264px
+The Multi-Source Intelligence Dashboard scales that geometry for desktop engineering use: a 68px rail, a 264px
 expanded overlay and 104px reserved space. A 480ms CSS spring curve moves the shell
 and selection lens. Expansion does not repeatedly resize the technical canvas.
 The existing local network backgrounds supply the colours behind the glass.
@@ -215,3 +215,35 @@ Additional engineering dimensions that are not present in the selected database
 remain unavailable. N-1 security and exact topology provenance require the existing
 native sweep and model metadata; the UI does not invent equipment-level costs,
 convergence, terminal identities or analysis-to-analysis equivalence.
+
+## Collapsible areas and plots
+
+Workspace headings, evidence cards, the scenario matrix, filters, individual result plots,
+redispatch plots and map panels have disclosure controls. **Alles einklappen** / **Alles ausklappen**
+apply to the whole current page, including nested plots. On the map these actions also minimize /
+restore its open plot windows. A sidebar jump opens its target workspace.
+
+`SectionExpansionProvider` owns bulk actions; `useCollapsible` combines them with individual choices
+in the existing per-tab `pageView` storage. A new bulk revision overrides prior individual choices.
+Stable workspace/card scopes keep repeated chart titles independent. The collapsed header remains
+reachable by keyboard and exposes `aria-expanded` and `aria-controls`. React Activity boundaries
+preserve component state while suspending hidden effects. Plot zoom and legend choices survive
+suspension; changed configured view limits and newer chart interactions take precedence.
+
+`benchmarks/production/collapse-ui-flow.js` checks nested toggles, repeated bulk actions, reload,
+retained filters, zoom/legend state, deferred plots, custom-chart panels, map fullscreen and plot
+windows, keyboard focus, mobile controls and reduced motion against an isolated example database.
+Expanding the n-1 review does not replace its separate explicit result-loading action.
+
+## Compact network-map controls
+
+The map uses a single composed toolbar (`NetworkMap.toolbarStart` / `toolbarEnd`) for its
+fold switch, equipment filters, map/view settings, zoom, information and plot access. Current
+simulation time is shown and controlled in the bottom time dock; the map/inspector headers
+do not repeat it. Filters open above the drawing and close with Escape or their close button.
+On narrow screens view settings and zoom use the sliders menu, the header actions scroll
+horizontally, and the time dock uses a compact grid. The drawing fills the remaining desktop
+height; full-mode toolbar placement follows the measured context height rather than a fixed offset.
+
+`benchmarks/production/map-compact-ui-flow.js` verifies control density, absence of the duplicate
+timestamp, overlay filters, mobile zoom, plot access, responsive sizing and full-mode alignment.

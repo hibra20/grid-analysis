@@ -1,3 +1,4 @@
+import { SlidersHorizontal } from 'lucide-react';
 import { sanitizeSvg } from '../../util/sanitizeSvg';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import api from '../../api/client';
@@ -17,7 +18,8 @@ import { figmaGroupName } from '../../util/map/mapFilter';
 import CoffeeLoader from '../ui/CoffeeLoader';
 import InfoBubble from '../InfoBubble';
 import { MapWorkMarkers, OVERLOAD_ICON, WORK_ICON } from '../../util/map/mapWorkMarkers';
-import { paintVoltageLevels, VOLTAGE_LEGEND } from '../../util/map/voltageLevels';
+import { levelColour, paintVoltageLevels, VOLTAGE_LEGEND } from '../../util/map/voltageLevels';
+import { applyMapTheme, collectThemable, markPaperBackground } from '../../util/map/mapTheme';
 import '../network/mapWorkMarkers.css';
 
 interface MapInfo { name: string; bytes: number }
@@ -158,7 +160,7 @@ function criticalValue(values:MapValues,i:number):boolean {
  * asset view. Built for large maps: the drawing is inserted once, a new time only changes colours, and zooming and
  * panning update the SVG camera and visible equipment without rebuilding the React scene.
  */
-export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot, selectedElementId, onElementsLoaded, onValuesPending, mode='results', resultLayer='combined', confidence='unconfirmed', costs, costScale, dataRevision='', canImportMapping=false, filterMask=null, filterMode='hide', noResultsReason, frameOverlay, plotHighlights, contextInfo }: {
+export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot, selectedElementId, onElementsLoaded, onValuesPending, mode='results', resultLayer='combined', confidence='unconfirmed', costs, costScale, dataRevision='', canImportMapping=false, filterMask=null, filterMode='hide', noResultsReason, frameOverlay, plotHighlights, contextInfo, toolbarStart, toolbarEnd }: {
   /** The scenario and time whose results colour the map; null draws the map as a plain drawing (no QDS results). */
   scenarioId: string | null;
   t: number | null;
@@ -167,6 +169,9 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
   onPickAsset?: (elementId: string) => void;
   onOpenAssetPlot?: (elementId: string) => void;
   contextInfo?: ReactNode;
+  /** Compose the map's own controls into one row with its page-level disclosure and filters. */
+  toolbarStart?: ReactNode;
+  toolbarEnd?: ReactNode;
   selectedElementId?: string | null;
   frameOverlay?: ReactNode;
   plotHighlights?: { elementId: string; color: string; label: string }[];
@@ -305,7 +310,9 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     const svg = sanitizeSvg(shownMap.svg);
     if (!svg) return 'invalid' as const;
     const paints = prepare(svg, shownMap.match.layers, shownMap.match.elements.length, shownMap.match.uuid_layers > 0);
-    return { svg, paints, groups: groupPaths(svg, paints) };
+    // Before any result layer exists: the white sheet is marked and the colours the dark theme must lift are listed.
+    markPaperBackground(svg);
+    return { svg, paints, groups: groupPaths(svg, paints), themable: collectThemable(svg) };
   }, [shownMap]);
   useEffect(()=>{ if(shownMap&&drawing&&drawing!=='invalid') onElementsLoaded?.(shownMap.match.elements,shownMap.match.map,drawing.groups); },[shownMap,drawing,onElementsLoaded]);
   // A mask of another map (other length) is ignored until the page has recomputed it for this one.
@@ -410,10 +417,17 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
 
   // Voltage levels: lines and busbars are drawn in the colour of their nominal voltage (the drawing's own colours are
   // used only for elements without a stored voltage). Result colours stay in the background layer behind them.
+  // The sheet follows the theme: the dark theme lifts the drawing's own dark greys and uses the dark voltage palette,
+  // and the halos and outlines are redrawn in the sheet colour.
   useEffect(() => {
     if (!drawing || drawing === 'invalid' || !shownMap) return;
-    paintVoltageLevels(drawing.paints, shownMap.match.elements);
-  }, [drawing, shownMap]);
+    applyMapTheme(drawing.themable, theme.isLight);
+    paintVoltageLevels(drawing.paints, shownMap.match.elements, theme.isLight);
+    const scene = viewport.current;
+    const selected = selectedIndex.current;
+    outlineEquipment(drawing.svg, selected == null ? null : drawing.paints[selected]?.heat, 'selected');
+    if (scene) redrawPlotHighlights.current();
+  }, [drawing, shownMap, theme.isLight]);
 
   // Only the background changes colour. The SVG's line/fill colours retain their original meaning.
   useEffect(() => {
@@ -691,14 +705,12 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
 
   if (list && list.maps.length === 0) {
     return (
-      <div className="ab-map"><p className="across-card__hint">Noch keine Netzkarte.</p><div className="ab-chips"><InfoBubble label="Netzkarte laden">{mapFiles}</InfoBubble></div></div>
+      <div className="ab-map"><p className="across-card__hint">Noch keine Netzkarte.</p><div className="ab-chips ab-map__controls">{toolbarStart}<InfoBubble label="Netzkarte laden">{mapFiles}</InfoBubble>{toolbarEnd}</div></div>
     );
   }
   const m = shownMap?.match;
   const l = LOADING_LIMITS;
-  return (
-    <div className="ab-map" aria-label="Network map">
-      <div className="ab-chips">
+  const viewControls = <>
         {list && list.maps.length > 0 && (
           <label className="ab-map__select">Karte <select className="ab-control" aria-label="Netzkarte auswählen" value={name ?? ''} onChange={(e) => {setChosen(e.target.value);writeParam('map',e.target.value);}}>
             {list.maps.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
@@ -710,6 +722,13 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
         <button type="button" className="ab-chip" onClick={fit}>Gesamtnetz</button>
         {(m?.counts.matched??0)>2000&&<button type="button" className="ab-chip" onClick={detail}>Detailansicht</button>}
         {m&&<span className="ab-sub" title="Sichtbare / zugeordnete Betriebsmittel">{visibleCount.toLocaleString('de-DE')} / {m.counts.matched.toLocaleString('de-DE')}</span>}
+  </>;
+  return (
+    <div className="ab-map" aria-label="Network map">
+      <div className="ab-chips ab-map__controls">
+        {toolbarStart}
+        <div className="ab-map__view-controls">{viewControls}</div>
+        <div className="ab-map__view-menu"><InfoBubble label="Kartenansicht und Zoom" icon={<SlidersHorizontal size={16} />}><div className="ab-chips">{viewControls}</div></InfoBubble></div>
         <InfoBubble label="Informationen zur Netzkarte" warning={!hasResults || !!m?.unmatched_layers.length || !!m?.duplicate_layers?.length}>{() => <>
           <h3>Bedienung</h3><p>Klick: Betriebsmittel auswählen. {onOpenAssetPlot?'Doppelklick: Zeitreihe öffnen.':'Doppelklick: vergrößern.'} Mausrad: Zoom. Ziehen: Karte verschieben.</p>
           {contextInfo}
@@ -732,6 +751,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
           {m && <MapStatus match={m} hasResults={hasResults} noResultsReason={noResultsReason}/>}
           {m && <details><summary>Zuordnungsdetails</summary><p>Nicht zugeordnete Ebenen: {m.unmatched_layers.join(', ') || 'keine'}</p><p>{m.counts.elements_without_layer.toLocaleString('de-DE')} Betriebsmittel ohne Kartenebene.</p></details>}
         </>}</InfoBubble>
+        {toolbarEnd}
       </div>
       {profiling&&<details className="ab-map__performance" open>
         <summary>Performance · {(m?.counts.matched??0).toLocaleString('de-DE')} Betriebsmittel · {(timings.shapes??0).toLocaleString('de-DE')} Originalformen · {((timings.svgBytes??0)/1e6).toLocaleString('de-DE',{maximumFractionDigits:2})} MB SVG</summary>
@@ -746,7 +766,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
         onPointerLeave={() => showTip(null)} onDoubleClick={onDoubleClick}>
         <div ref={host} className="ab-map__canvas" />
         <div className="ab-map__legend" aria-label="Legende der Karte">
-          {VOLTAGE_LEGEND.map(level => <span key={level.id} title={level.hint}><i style={{ background: level.color, height: `${2 * level.widthFactor + 1}px` }} />{level.label}</span>)}
+          {VOLTAGE_LEGEND.map(level => <span key={level.id} title={level.hint}><i style={{ background: levelColour(level, theme.isLight), height: `${2 * level.widthFactor + 1}px` }} />{level.label}</span>)}
           {hasResults && mode === 'results' && <span className="ab-map__legend-mark ab-map__legend-mark--overload"><svg viewBox="0 0 24 24" aria-hidden>{OVERLOAD_ICON.map(d => <path key={d} d={d} />)}</svg>Überlastung</span>}
           <span className="ab-map__legend-mark ab-map__legend-mark--work"><svg viewBox="0 0 24 24" aria-hidden><rect x="2" y="6" width="20" height="8" rx="1" />{WORK_ICON.map(d => <path key={d} d={d} />)}</svg>Wartung</span>
         </div>

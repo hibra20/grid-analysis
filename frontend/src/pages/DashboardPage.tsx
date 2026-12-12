@@ -61,6 +61,7 @@ import AcrossScenarios from '../components/across/AcrossScenarios';
 import DashboardSection from '../components/DashboardSection';
 import { useWorkspaceScroll } from '../hooks/useWorkspaceScroll';
 import DatabasePicker from '../components/DatabasePicker';
+import DataQualityIndicator from '../components/DataQualityIndicator';
 import NetworkMapOrb from '../components/ui/NetworkMapOrb';
 import WorkspaceRail from '../components/WorkspaceRail';
 import { PAGES, isWorkspaceId, workspaceDefinition, workspacesOf, type DashboardPageId, type WorkspaceId } from '../util/workspaces';
@@ -828,6 +829,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
       <header className="dashboard-topbar">
         <div className="dashboard-topbar__brand">
           <DatabasePicker refreshKey={refreshNonce} />
+          <DataQualityIndicator overview={outageOverview} page={page} search={pageQuery} onNavigate={setWorkspace} />
           <h1 className="dashboard-title">{APP_NAME}</h1>
         </div>
         <div className="dashboard-topbar__context" aria-live="polite">

@@ -1,5 +1,5 @@
 /**
- * Criteria of the GridLens assessment. The defaults are here; the Limits dialog can change them for this browser
+ * Criteria of the Multi-Source Intelligence Dashboard assessment. The defaults are here; the Limits dialog can change them for this browser
  * (config/overrides.ts).
  *
  * A scenario is judged on all evaluated equipment: branches by thermal loading
