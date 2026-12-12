@@ -38,5 +38,8 @@ export function useMapPlots(analysis: string | null) {
   const close = useCallback((id: string) => setState(old => old.analysis !== analysis ? old : ({
     analysis, plots: old.plots.filter(plot => plot.elementId !== id),
   })), [analysis]);
-  return { plots, open, activate, minimize, close };
+  const setAllMinimized = useCallback((minimized: boolean) => setState(old => old.analysis !== analysis ? old : ({
+    analysis, plots: old.plots.map(plot => ({ ...plot, minimized })),
+  })), [analysis]);
+  return { plots, open, activate, minimize, close, setAllMinimized };
 }

@@ -79,6 +79,7 @@ export default function NetworkPage() {
     ...(resolution ? { bucket_seconds: resolution * 60 } : {}),
   }), [range.from, range.to, resolution]);
   const { canDisplay } = useDataValidation();
+  const [filtersOpen, setFiltersOpen] = useCollapsible(true, 'network:filters');
   const [mapOpen, setMapOpen] = useCollapsible(true, 'network:map');
   const [inspectorOpen, setInspectorOpen] = useCollapsible(true, 'network:inspector');
   const { setAll } = useSectionExpansion();
@@ -266,7 +267,7 @@ export default function NetworkPage() {
       <div className="nw-actions">
         <button className="nw-icon" aria-label="Rückgängig (Strg/Cmd+Z)" title="Rückgängig (Strg/Cmd+Z): Kartenfilter, Szenario, Auswahl, Kartenmodus" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16}/></button>
         <button className="nw-icon" aria-label="Wiederholen (Strg/Cmd+Umschalt+Z)" title="Wiederholen (Strg/Cmd+Umschalt+Z)" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16}/></button>
-        <div className="section-expansion-controls"><button type="button" className="nw-button" onClick={() => setAll(false)}>Alles einklappen</button><button type="button" className="nw-button" onClick={() => setAll(true)}>Alles ausklappen</button></div>
+        <div className="section-expansion-controls"><button type="button" className="nw-button" onClick={() => { setAll(false); mapPlots.setAllMinimized(true); }}>Alles einklappen</button><button type="button" className="nw-button" onClick={() => { setAll(true); mapPlots.setAllMinimized(false); }}>Alles ausklappen</button></div>
         {!mapFocus&&<button className="nw-button" aria-pressed={inspectorVisible} onClick={()=>setInspectorVisible(v=>!v)}>{inspectorVisible?'Details ausblenden':'Details anzeigen'}</button>}<LimitsDialog/>{allowed&&<RedispatchImportDialog data={current} onImported={()=>setRevision(n=>n+1)}/>}
         <button className="nw-button" onClick={()=>setTheme(theme==='dark'?'light':'dark')}>{theme==='dark'?'Hell':'Dunkel'}</button>
         <a className="nw-button" href={workspaceHref('assessment',window.location.search)}>Dashboard</a>
@@ -279,12 +280,15 @@ export default function NetworkPage() {
       </div>
     </header>
     {mapFocus && <button type="button" className="nw-button nw-map-focus-exit" aria-label="Vollmodus verlassen" onClick={leaveMapFocus}><Minimize2 size={15}/> Vollbild verlassen</button>}
-    <div className="nw-context"><AnalysisPicker refreshKey={revision} label="Berechnung" placeholder="- Neueste Berechnung -"/>
+    <div className="nw-context">
+      <button type="button" className="context-heading__toggle" aria-expanded={filtersOpen} aria-controls="network-filters-body" onClick={() => setFiltersOpen(!filtersOpen)}><ChevronDown size={16} aria-hidden />Filter &amp; Szenario</button>
+      <div id="network-filters-body" className="nw-context-body" hidden={!filtersOpen}><Activity mode={filtersOpen ? 'visible' : 'hidden'}>
+<AnalysisPicker refreshKey={revision} label="Berechnung" placeholder="- Neueste Berechnung -"/>
       <label className="nw-select">Szenario<select value={scenario?.id??''} onChange={e=>pickScenario(e.target.value)} disabled={!scenarios.length}>{scenarios.map(s=><option key={s.id} value={s.id}>{codeOf(s.id)} · {s.name}</option>)}</select></label>
       <div className="nw-segment" role="group" aria-label="Kartenfärbung"><button aria-pressed={mapMode==='results'&&resultLayer==='combined'} onClick={()=>{setMapMode('results');setResultLayer('combined');writeParam('layer','loading');writeParam('map_metric',null);}}>Auslastung</button><button aria-pressed={mapMode==='results'&&resultLayer==='voltage'} onClick={()=>{setMapMode('results');setResultLayer('voltage');writeParam('layer','loading');writeParam('map_metric','voltage');}}>Spannung</button><button aria-pressed={mapMode==='redispatch'} onClick={()=>{setMapMode('redispatch');writeParam('layer','cost');}}>Kosten</button></div>
       {/* The scope bar edits the dashboard-wide filter; the rest of the page keeps NO_GLOBAL_FILTER because the
           page passes grid/kv/scope to its requests itself and masks the drawing with filterMask. */}
-      <details className="lp-map-scope"><summary className="nw-button">Auswertungsfilter</summary><LiquidGlassSurface><GridFilterContext.Provider value={headerScope}><EvaluationScopeBar refreshKey={revision} scenarioSelect={false} /></GridFilterContext.Provider></LiquidGlassSurface></details>
+      <details className="lp-map-scope"><summary className="nw-button">Auswertungsfilter</summary><LiquidGlassSurface><GridFilterContext.Provider value={headerScope}><EvaluationScopeBar refreshKey={revision} scenarioSelect={false} /></GridFilterContext.Provider></LiquidGlassSurface></details>      </Activity></div>
     </div>
     <main className="nw-main">
       {/* The map needs only its SVG: no database, mapping or QDS results. Results colour it when they exist. */}

@@ -316,3 +316,15 @@
   .dashboard-topbar__actions > .section-expansion-controls { display: flex; }
   .nw-panel-heading { flex-wrap: wrap; }
 }
+
+.context-heading__toggle {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 28px;
+  padding: 2px 0; margin-bottom: 4px; background: transparent; border: 0;
+  color: var(--grid-muted); font: inherit; font-size: 11px; cursor: pointer;
+}
+.context-heading__toggle[aria-expanded="false"] > :first-child { transform: rotate(-90deg); }
+.context-heading__toggle:focus-visible { outline: 2px solid var(--grid-primary); outline-offset: 3px; }
+.nw-context-body:not([hidden]) { display: contents; }
+.nw-context-body[hidden] { display: none; }
+.custom-chart-frame:has(.chart-frame-content > div > .across-card--collapsed) { resize: none; }
+.custom-chart-frame:has(.chart-frame-content > div > .across-card--collapsed) > .chart-frame-grip { display: none; }

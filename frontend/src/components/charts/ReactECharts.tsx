@@ -66,6 +66,9 @@ function ReactECharts(
   const option = useMemo(() => withExport(timeAxis?{useUTC:true,...given}:given, exportName), [given, exportName,timeAxis]);
   const containerRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<ECharts | null>(null);
+  // Activity suspends chart effects while a card is folded. Keep its small interaction state,
+  // without retaining another copy of the plotted raw series.
+  const interactions = useRef<EChartsCoreOption>({});
 
   useImperativeHandle(
     ref,
@@ -98,6 +101,11 @@ function ReactECharts(
       inst = echarts.init(container, theme ?? null, initial.opts);
       instanceRef.current = inst;
       inst.setOption(initial.option, { notMerge: initial.notMerge, lazyUpdate: initial.lazyUpdate });
+      const restored = {
+        ...(initial.option.dataZoom && interactions.current.dataZoom ? { dataZoom: interactions.current.dataZoom } : {}),
+        ...(initial.option.legend && interactions.current.legend ? { legend: interactions.current.legend } : {}),
+      };
+      if (Object.keys(restored).length) inst.setOption(restored);
       const current = inst;
       ro = new ResizeObserver(([entry]) => {
         const { width, height } = entry.contentRect;
@@ -110,7 +118,16 @@ function ReactECharts(
     return () => {
       window.clearTimeout(timer);
       ro?.disconnect();
-      inst?.dispose();
+      if (inst && !inst.isDisposed()) {
+        const current = inst.getOption();
+        const zoom = (current.dataZoom ?? []) as { start?: number; end?: number }[];
+        const legends = (current.legend ?? []) as { selected?: Record<string, boolean> }[];
+        interactions.current = {
+          dataZoom: zoom.map(({ start, end }) => ({ start, end })),
+          legend: legends.map(({ selected }) => ({ selected })),
+        };
+        inst.dispose();
+      }
       instanceRef.current = null;
     };
   }, [echarts, theme]);

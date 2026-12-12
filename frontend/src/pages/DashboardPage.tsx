@@ -1,7 +1,7 @@
 // @refresh reset  ← force full remount on hot reload so stale React state
 // (e.g. resolutions carrying a non-array HMR-preserved value) never leaks into
 // child components.
-import { useEffect, useState, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
+import { Activity, useId, useEffect, useState, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import {
   getFacilities,
   searchComponents,
@@ -31,6 +31,7 @@ import LimitsDialog from '../components/LimitsDialog';
 import Bookmarks from '../components/Bookmarks';
 import CompareDialog from '../components/CompareDialog';
 import DatabaseGraphDialog from '../components/DatabaseGraphDialog';
+import { useCollapsible } from '../hooks/useCollapsible';
 import { useSectionExpansion } from '../hooks/useSectionExpansion';
 import { useAnalysis } from '../hooks/useAnalysis';
 import { GridFilterContext, useGridFilter } from '../hooks/useGridFilter';
@@ -130,6 +131,8 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
   // The charts page comes back as it was left (e.g. from the network map).
   const [leftAs] = useState(() => (page === 'charts' ? loadPageView(window.location.pathname) : null));
   const { setAll: setAllSectionsOpen } = useSectionExpansion();
+  const [contextOpen, setContextOpen] = useCollapsible(true, 'dashboard:filters');
+  const contextBodyId = useId();
   // Links to a workspace open its owning page.
   useEffect(() => {
     const view = readParam('view');
@@ -855,6 +858,8 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
         <WorkspaceRail page={page} value={workspace} onChange={setWorkspace} mapHref={mapHref} />
         <main className="workspace-main">
           <section className="analysis-context-bar" aria-label={page === 'evaluation' ? 'What the evaluation covers' : 'Calculation'}>
+            <button type="button" className="context-heading__toggle" aria-expanded={contextOpen} aria-controls={contextBodyId} onClick={() => setContextOpen(!contextOpen)}><span aria-hidden>⌄</span>Filter &amp; Berechnung</button>
+            <div id={contextBodyId} hidden={!contextOpen}><Activity mode={contextOpen ? 'visible' : 'hidden'}>
             <div className="flex flex-wrap items-start gap-3">
               <AnalysisPicker refreshKey={refreshNonce} />
               <EvaluationScopeBar refreshKey={refreshNonce} networkFilters={page !== 'charts'} />
@@ -873,7 +878,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
                     ↻
                   </button>
                 </div>
-            </div>
+            </div>            </Activity></div>
           </section>
 
           <div ref={tabScrollRef} className="flex-1 overflow-y-auto">

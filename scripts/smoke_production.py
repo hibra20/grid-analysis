@@ -21,7 +21,7 @@ def main():
             with urlopen(base + "/") as response:
                 html = response.read().decode()
                 assert (
-                    "GridLens" in html
+                    "Multi-Source Intelligence Dashboard" in html
                     and "assets/" in html
                     and response.headers.get("Cache-Control")
                 )

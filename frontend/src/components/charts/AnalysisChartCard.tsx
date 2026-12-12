@@ -123,8 +123,7 @@ export default function AnalysisChartCard({ instance, availableSeries, onRemove,
       :error?<p role="alert" className="ab-empty">{error}</p>
       :!data?<CoffeeLoader minHeight={280} label="Diagramm wird berechnet …" />:<>
         {!data.panels.length&&<p className="ab-empty">Keine gültigen Daten für diesen Umfang.</p>}
-        <div className={data.panels.length>1?'chart-result-grid':undefined}>{data.panels.map((p,i)=><section className="chart-result-panel" key={p.title+'|'+i}>
-          <div className="chart-panel-title"><h4>{p.title}</h4><span>{p.unit}</span></div>
+        <div className={data.panels.length>1?'chart-result-grid':undefined}>{data.panels.map((p,i)=><SectionCard className="chart-result-panel" key={p.title+'|'+i} persistKey={`result:${i}:${p.title}`} title={p.title} actions={<span>{p.unit}</span>}>
           {p.method&&<p className="ab-sub">{p.method}: {p.correlation==null?'nicht definiert':p.correlation.toLocaleString('de-DE',{maximumFractionDigits:4})} · {p.pairs??0} gültige Zeitpaare · {(p.hours??0).toLocaleString('de-DE',{maximumFractionDigits:2})} gemeinsame Studienintervallstunden</p>}
           {p.complete===false&&<p className="ab-progress" role="status">Unvollständige Paarabdeckung: Die Darstellung umfasst ausschließlich vergleichbare Lieferwerte; fehlende Gegenwerte sind keine Nullwerte.</p>}
           {p.note&&<p className="ab-sub">{p.note}</p>}
@@ -137,7 +136,7 @@ export default function AnalysisChartCard({ instance, availableSeries, onRemove,
           {p.total_equipment&&p.total_equipment>p.rows.length&&p.kind!=='matrix'?<p className="ab-sub">{p.rows.length} Darstellungszeilen aus {p.total_equipment} Betriebsmitteln. Für weitere Elemente Auswahl oder Filter einschränken.</p>:null}
           {p.total_cells&&p.total_cells>p.rows.length?<p className="ab-sub">{p.rows.length} von {p.total_cells} Kontingenz-Betriebsmittel-Zellen angezeigt. Die Achsen werden nach vollständiger Auswertung auf den eingestellten Umfang begrenzt.</p>:null}
           {p.total_groups&&p.total_groups>p.rows.length?<p className="ab-sub">{p.rows.length} von {p.total_groups} Gruppen angezeigt. Kennzahlen wurden vor der Darstellungsbegrenzung vollständig berechnet.</p>:null}
-        </section>)}</div>
+        </SectionCard>)}</div>
         <details className="chart-data-quality"><summary>Vollständige Ergebnisdaten · Abdeckung und Bezugsgrößen</summary>
           <p>Statistik aus allen gültigen Werten im gewählten Umfang. Eine grafische Reduktion ändert die Kennzahlen nicht.</p>
           <table className="ab-table"><thead><tr><th>Messgröße</th><th>Gültige Betriebsmittelstunden</th><th>Fehlende Betriebsmittelstunden</th><th>Betriebsmittel</th></tr></thead>
