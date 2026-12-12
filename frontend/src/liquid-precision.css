@@ -210,10 +210,20 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 38px;
+  min-height: 38px;
   flex: none;
-  white-space: nowrap;
   overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 20px;
+  cursor: pointer;
+}
+.lp-rail__brand:focus-visible {
+  outline: 2px solid var(--grid-primary);
+  outline-offset: 2px;
+}
+.lp-rail__brand:hover .lp-brand-mark {
+  border-color: var(--grid-primary);
 }
 .lp-brand-mark {
   display: grid;
@@ -229,9 +239,11 @@
 }
 .lp-rail__brand strong {
   display: block;
-  font-size: 17px;
-  letter-spacing: -0.04em;
+  font-size: 13px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
   font-weight: 650;
+  white-space: normal;
 }
 .lp-rail__brand small {
   display: block;
@@ -874,22 +886,11 @@
 .lp-time-dock,
 .lp-studio-tools {
   --grid-text: var(--grid-material-ink);
-  --grid-text-soft: #e2ddd5;
-  --grid-muted: #b9b0a3;
-  --grid-muted-2: #a39a8d;
-  --grid-control: #5a544a;
-  --grid-control-hover: #6a6357;
-  --grid-border: #6e665a;
-  --grid-border-soft: #5f584d;
-  --grid-primary: #e5d1b4;
-  --grid-primary-fill: #c4b5a2;
-  --grid-primary-fill-hover: #d3c6b4;
-  --grid-primary-ink: #252523;
   background: var(--grid-material);
   color: var(--grid-material-ink);
   border-color: color-mix(in srgb, var(--grid-material) 75%, #fff);
 }
-/* Dark mode: the material is deep teal with cream ink, so the tokens above flip to light-on-dark. */
+/* Dark: the material is deep teal, so the tokens flip to light-on-dark. Light keeps the normal OUOV tokens. */
 [data-grid-theme="dark"] .lp-time-dock,
 [data-grid-theme="dark"] .lp-studio-tools {
   --grid-text-soft: #cbd8d8;
@@ -903,6 +904,9 @@
   --grid-primary-fill: #e5d1b4;
   --grid-primary-fill-hover: #f0e1c8;
   --grid-primary-ink: #0b1214;
+  --grid-edge: rgba(229, 209, 180, 0.22);
+  --grid-shadow-button: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 5px 12px -4px rgba(0, 0, 0, 0.5);
+  --grid-shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 10px 22px -6px rgba(0, 0, 0, 0.55);
 }
 .custom-chart-frame {
   border-radius: var(--grid-radius-card);

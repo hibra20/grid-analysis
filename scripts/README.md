@@ -1,1 +1,1 @@
-gh release create v1.0.6 release/gridlens-v1.0.6.zip release/gridlens-v1.0.6.sha256 release/gridlens-v1.0.6.manifest.json release/ieee39-example.zip release/ieee39-example.sha256 --repo hibra20/grid-analysis --title "GridLens v1.0.6" --notes-file RELEASE_NOTES.md
+gh release create v1.0.7release/gridlens-v1.0.7.zip release/gridlens-v1.0.7.sha256 release/gridlens-v1.0.7.manifest.json release/ieee39-example.zip release/ieee39-example.sha256 --repo hibra20/grid-analysis --title "GridLens v1.0.7" --notes-file RELEASE_NOTES.md

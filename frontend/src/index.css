@@ -344,10 +344,7 @@
   --grid-color-scheme: light;
   /* Light: the Matte Liquid palette of OUOV (pearl, stone, sand, deep stone, charcoal). */
   --grid-bg: #f0eeeb;
-  --grid-bg-image:
-    radial-gradient(1000px 640px at 8% -4%, rgba(214, 196, 168, 0.55), transparent 70%),
-    radial-gradient(900px 600px at 100% 30%, rgba(255, 255, 255, 0.85), transparent 70%),
-    radial-gradient(900px 700px at 40% 110%, rgba(196, 181, 162, 0.38), transparent 70%);
+  --grid-bg-image: none;
   --grid-header: #f0eeeb;
   --grid-surface: #e5e2de;
   --grid-surface-soft: #ece9e5;
@@ -356,7 +353,7 @@
   --grid-control: #f0eeeb;
   --grid-control-hover: #faf9f7;
   --grid-border: #d4cfc8;
-  --grid-border-soft: #faf9f7;
+  --grid-border-soft: #dcd8d2;
   --grid-edge: #faf9f7;
   --grid-text: #252523;
   --grid-text-soft: #625c53;
@@ -367,8 +364,8 @@
   --grid-primary-fill: #49443c;
   --grid-primary-fill-hover: #252523;
   --grid-primary-soft: #d9cfc0;
-  --grid-material: #49443c;
-  --grid-material-ink: #faf9f7;
+  --grid-material: #f0eeeb;
+  --grid-material-ink: #252523;
   --grid-material-label: #756b5e;
   --grid-info: #3f6f9a;
   --grid-info-soft: #dde6ee;
@@ -1513,7 +1510,7 @@ body {
   --ab-severe: #a93b3b;
   --ab-pos: #c4642f;
   --ab-neg: #287f8d;
-  --ab-lodf: #0072f0;
+  --ab-lodf: #3f6f9a;
   --ab-pass: #2f8062;
 }
 .across-scope .ab-fill--ok { background: color-mix(in srgb, var(--ab-ok) 12%, var(--grid-surface)); }

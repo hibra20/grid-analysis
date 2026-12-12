@@ -182,7 +182,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
   if (error && !data || !analysis || !full || full.scenarios.length === 0) {
     const message = error && !data ? error : loading ? 'Loading evaluation …' : loaded && status !== 'all'
       ? 'No scenario matches the status filter.' : 'No QDS assessment results for this selection.';
-    return <>{workspacesOf(page).map(meta => <DashboardSection key={meta.id} workspace={meta.id} lazy={meta.id !== 'assessment'}>
+    return <>{workspacesOf(page).map(meta => <DashboardSection key={meta.id} workspace={meta.id} lazy={meta.id !== 'scenarios' && meta.id !== 'assessment'}>
       {meta.id === 'assessment' && matrix}
       {meta.id === 'quality' ? <ResultQuality scenarios={[]} codeOf={id => id} />
         : loading && !error ? <CoffeeLoader label={message} /> : <p role={error ? 'alert' : 'status'}>{message}</p>}
@@ -196,6 +196,10 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
   return (
     <HelpContext.Provider value={help}>
       <div className="across-scope grid gap-3" aria-label="Across-scenarios evaluation">
+        {shows('scenarios') && <DashboardSection workspace="scenarios">
+          {calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}
+          <ScenarioInfo scenarios={scenarioList} codeOf={codeOf} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} period={data!.period} />
+        </DashboardSection>}
         {shows('assessment') && <DashboardSection workspace="assessment">
         {progress}
 
@@ -219,7 +223,6 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
             <button type="button" className="ab-chip" aria-pressed={help} onClick={toggleHelp} title="Show or hide the explanations of all sections">Explanations</button>
           </div>
         </div>
-        {calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}
         {data!.listing && (
           <p className="ab-progress" role="note">
             Large analysis: {data!.listing.listed_lines.toLocaleString('en-GB')} of {data!.listing.lines.toLocaleString('en-GB')} branches
@@ -339,9 +342,6 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
                 <LineSummaryTable lines={analysis.lines} scenarios={analysis.scenarios} hasLodf={data!.has_lodf} periodHours={periodHours} />
               </Suspense>
             </OnDemandPanel>
-        </DashboardSection>}
-        {shows('scenarios') && <DashboardSection workspace="scenarios" lazy>
-          <ScenarioInfo scenarios={scenarioList} codeOf={codeOf} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} period={data!.period} />
         </DashboardSection>}
         {shows('quality') && <DashboardSection workspace="quality" lazy><ResultQuality scenarios={scenarioList} codeOf={codeOf} /></DashboardSection>}
       </div>

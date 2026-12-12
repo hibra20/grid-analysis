@@ -181,11 +181,13 @@
   --glass-blur: blur(22px) saturate(140%);
 }
 [data-grid-theme="light"] {
-  --glass-fill: linear-gradient(150deg, rgba(255, 255, 255, 0.66), rgba(250, 249, 247, 0.34));
-  --glass-fill-soft: linear-gradient(150deg, rgba(255, 255, 255, 0.5), rgba(250, 249, 247, 0.22));
-  --glass-edge: rgba(255, 255, 255, 0.92);
-  --glass-shadow: 10px 14px 34px rgb(73 68 60 / 11%), -6px -6px 20px rgba(255, 255, 255, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  --glass-material: linear-gradient(150deg, rgba(92, 86, 76, 0.92), rgba(58, 54, 47, 0.94));
+  /* OUOV is matte: solid stone panels, soft-white cards, raised neumorphic shadows, no blur. */
+  --glass-blur: none;
+  --glass-fill: #e5e2de;
+  --glass-fill-soft: #faf9f7;
+  --glass-edge: #faf9f7;
+  --glass-shadow: 8px 8px 22px rgb(73 68 60 / 6%), -6px -6px 18px #faf9f7;
+  --glass-material: #f0eeeb;
 }
 [data-grid-theme="dark"] {
   --glass-fill: linear-gradient(150deg, rgba(36, 72, 75, 0.52), rgba(10, 22, 25, 0.6));
@@ -223,13 +225,16 @@
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
-/* Tiles inside cards sit on the glass instead of being a second panel. */
-.ab-kpi {
-  background: rgba(255, 255, 255, 0.34) !important;
-  border-color: var(--glass-edge) !important;
+/* Tiles inside cards: pearl tiles in light (OUOV), darker glass tiles in dark. */
+[data-grid-theme="light"] .ab-kpi {
+  background: #f0eeeb !important;
+  border-color: #faf9f7 !important;
+  border-radius: 15px;
+  box-shadow: 3px 4px 11px rgb(73 68 60 / 6%) !important;
 }
 [data-grid-theme="dark"] .ab-kpi {
   background: rgba(8, 20, 23, 0.4) !important;
+  border-color: var(--glass-edge) !important;
 }
 
 /* Foldable section heading (Szenarien im Vergleich). */
@@ -252,3 +257,41 @@
 .lp-intelligence[data-folded="true"] .lp-fold svg { transform: rotate(-90deg); }
 .lp-intelligence[data-folded="true"] > :not(.lp-analysis-heading) { display: none !important; }
 .lp-intelligence[data-folded="true"] .lp-analysis-heading { margin-bottom: 0; }
+
+/* -- OUOV control language (light) ---------------------------------------------------------------------------
+   Segmented groups: an inset stone track with a raised soft-white active pill. Active navigation and selected rows
+   use the same two accents as OUOV: deep stone (filled) and the sand tint. */
+[data-grid-theme="light"] :is(.nw-segment, .page-nav) {
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid #faf9f7;
+  border-radius: 999px;
+  background: #e5e2de;
+  box-shadow: inset 3px 3px 8px rgb(73 68 60 / 6%), inset -3px -3px 8px #faf9f7, 4px 5px 14px rgb(73 68 60 / 6%);
+}
+[data-grid-theme="light"] .nw-segment > button,
+[data-grid-theme="light"] .page-nav > a {
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #625c53;
+  font-weight: 600;
+}
+[data-grid-theme="light"] .nw-segment > button[aria-pressed="true"],
+[data-grid-theme="light"] .page-nav > a[aria-current="page"] {
+  border-color: #faf9f7 !important;
+  background: #faf9f7 !important;
+  box-shadow: 2px 3px 9px rgb(73 68 60 / 12%) !important;
+  color: #252523;
+}
+[data-grid-theme="light"] .nav-rail [aria-current="page"],
+[data-grid-theme="light"] .nav-rail [aria-current="true"] {
+  background: #49443c !important;
+  border-color: transparent !important;
+  color: #faf9f7 !important;
+}
+[data-grid-theme="light"] :is(.nw-scenario-row, .across-table tr, .ab-table tr)[aria-pressed="true"],
+[data-grid-theme="light"] .nw-scenario-row[aria-pressed="true"] {
+  background: rgb(196 181 162 / 28%) !important;
+}
