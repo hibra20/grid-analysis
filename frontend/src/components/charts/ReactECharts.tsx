@@ -56,6 +56,24 @@ function withExport(option: EChartsCoreOption, exportName: string | false | unde
   };
 }
 
+/** Only interaction settings survive suspension; series data remains owned by the supplied option. */
+function rememberInteractions(chart: ECharts): EChartsCoreOption {
+  const current = chart.getOption();
+  const zoom = (current.dataZoom ?? []) as { start?: number; end?: number }[];
+  const legends = (current.legend ?? []) as { selected?: Record<string, boolean> }[];
+  return {
+    dataZoom: zoom.map(({ start, end }) => ({ start, end })),
+    legend: legends.map(({ selected }) => ({ selected })),
+  };
+}
+function restoreInteractions(chart: ECharts, option: EChartsCoreOption, saved: EChartsCoreOption) {
+  const restored = {
+    ...(option.dataZoom && saved.dataZoom ? { dataZoom: saved.dataZoom } : {}),
+    ...(option.legend && saved.legend ? { legend: saved.legend } : {}),
+  };
+  if (Object.keys(restored).length) chart.setOption(restored);
+}
+
 function ReactECharts(
   { echarts, option: given, notMerge = false, lazyUpdate = false, theme, opts, style, className, onEvents, exportName, wheelZoomModifier }: Props,
   ref: Ref<ReactEChartsHandle>,
@@ -101,11 +119,7 @@ function ReactECharts(
       inst = echarts.init(container, theme ?? null, initial.opts);
       instanceRef.current = inst;
       inst.setOption(initial.option, { notMerge: initial.notMerge, lazyUpdate: initial.lazyUpdate });
-      const restored = {
-        ...(initial.option.dataZoom && interactions.current.dataZoom ? { dataZoom: interactions.current.dataZoom } : {}),
-        ...(initial.option.legend && interactions.current.legend ? { legend: interactions.current.legend } : {}),
-      };
-      if (Object.keys(restored).length) inst.setOption(restored);
+      restoreInteractions(inst, initial.option, interactions.current);
       const current = inst;
       ro = new ResizeObserver(([entry]) => {
         const { width, height } = entry.contentRect;
@@ -119,13 +133,7 @@ function ReactECharts(
       window.clearTimeout(timer);
       ro?.disconnect();
       if (inst && !inst.isDisposed()) {
-        const current = inst.getOption();
-        const zoom = (current.dataZoom ?? []) as { start?: number; end?: number }[];
-        const legends = (current.legend ?? []) as { selected?: Record<string, boolean> }[];
-        interactions.current = {
-          dataZoom: zoom.map(({ start, end }) => ({ start, end })),
-          legend: legends.map(({ selected }) => ({ selected })),
-        };
+        interactions.current = rememberInteractions(inst);
         inst.dispose();
       }
       instanceRef.current = null;
@@ -134,7 +142,11 @@ function ReactECharts(
 
   // Apply option updates to the existing instance (until it exists, the init above takes the latest option).
   useEffect(() => {
-    instanceRef.current?.setOption(option, { notMerge, lazyUpdate });
+    const chart = instanceRef.current;
+    if (!chart || chart.isDisposed()) return;
+    const saved = rememberInteractions(chart);
+    chart.setOption(option, { notMerge, lazyUpdate });
+    restoreInteractions(chart, option, saved);
   }, [option, notMerge, lazyUpdate]);
 
   // Bind/unbind event handlers.

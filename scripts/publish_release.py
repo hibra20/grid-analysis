@@ -133,7 +133,7 @@ def publish(part, repo, message, draft, keep_all=False):
             raise SystemExit("Die Versionsprüfung nach dem Erhöhen ist fehlgeschlagen.")
         run("git", "add", "--", *VERSION_FILES)
         run("git", "commit", "-m", f"Release {target}", "--", *VERSION_FILES)
-        run("git", "tag", "-a", tag, "-m", f"GridLens {target}")
+        run("git", "tag", "-a", tag, "-m", f"Multi-Source Intelligence Dashboard {target}")
         quality = run_quality(ROOT)
         if git(ROOT, "status", "--porcelain"):
             raise SystemExit("Die Prüfungen haben getrackte Dateien verändert. Abbruch vor dem Bauen.")
@@ -149,7 +149,7 @@ def publish(part, repo, message, draft, keep_all=False):
         command = [
             "gh", "release", "create", tag, *map(str, assets),
             "--repo", repo, "--target", "main",
-            "--title", f"GridLens {tag}", "--notes-file", str(notes),
+            "--title", f"Multi-Source Intelligence Dashboard {tag}", "--notes-file", str(notes),
         ]
         if draft:
             command.append("--draft")
@@ -160,7 +160,7 @@ def publish(part, repo, message, draft, keep_all=False):
         print(f"\nAbgebrochen: {error}", file=sys.stderr)
         if pushed:
             print(f"Commit und Tag {tag} sind gepusht. Nur das Release fehlt noch, Dateien liegen in release/:", file=sys.stderr)
-            print(f"  gh release create {tag} release/gridlens-v{target}.* release/ieee39-example.* --repo {repo} --target main --title 'GridLens {tag}'", file=sys.stderr)
+            print(f"  gh release create {tag} release/gridlens-v{target}.* release/ieee39-example.* --repo {repo} --target main --title 'Multi-Source Intelligence Dashboard {tag}'", file=sys.stderr)
         else:
             print("Nichts wurde gepusht. Lokal zurücksetzen, falls nötig (löscht lokale Commits und Tag!):", file=sys.stderr)
             print(f"  git tag -d {tag}; git reset --hard {start}", file=sys.stderr)

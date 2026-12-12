@@ -1,4 +1,4 @@
-"""Build allowlisted GridLens archives, inspect them independently, and publish verified commits."""
+"""Build allowlisted Multi-Source Intelligence Dashboard archives, inspect them independently, and publish verified commits."""
 
 import argparse
 from datetime import datetime, timezone
@@ -23,7 +23,7 @@ from release_policy import (
 
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCT_NAME = "gridlens"
-PRODUCT_TITLE = "GridLens"
+PRODUCT_TITLE = "Multi-Source Intelligence Dashboard"
 ARCHIVE_ROOT = "GridLens"
 
 
@@ -193,7 +193,7 @@ def third_party_notices(root):
     if not lock.exists():
         return "No frontend dependency inventory supplied.\n"
     output = [
-        "GridLens frontend dependency notices",
+        "Multi-Source Intelligence Dashboard frontend dependency notices",
         "Generated from frontend/package-lock.json.",
         "",
     ]

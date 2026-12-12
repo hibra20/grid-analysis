@@ -35,7 +35,7 @@ def main(argv=None):
         url = dashboard["url"] + ("/?openDatabase=1" if args.db is None else "")
         if not args.no_browser:
             open_browser_nonblocking(url)
-        print("GridLens", flush=True)
+        print("Multi-Source Intelligence Dashboard", flush=True)
         print("Dashboard: " + url, flush=True)
         if args.db is None:
             print("Choose the results database in the dashboard dialog (Datenbank).", flush=True)

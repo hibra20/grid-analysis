@@ -68,7 +68,7 @@ def release(root, part='patch', publish=False):
         raise ValueError('Die Versionsprüfung ist fehlgeschlagen.')
     subprocess.run(['git', 'add', '--', *VERSION_FILES], cwd=root, check=True)
     subprocess.run(['git', 'commit', '-m', f'Release {target}', '--', *VERSION_FILES], cwd=root, check=True)
-    subprocess.run(['git', 'tag', '-a', tag, '-m', f'GridLens {target}'], cwd=root, check=True)
+    subprocess.run(['git', 'tag', '-a', tag, '-m', f'Multi-Source Intelligence Dashboard {target}'], cwd=root, check=True)
     try:
         subprocess.run([
             'git', 'push', '--atomic', 'origin',

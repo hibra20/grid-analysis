@@ -1,4 +1,4 @@
-"""Verify built GridLens against an isolated dummy QDS SQLite database."""
+"""Verify the built Multi-Source Intelligence Dashboard against an isolated dummy QDS SQLite database."""
 
 import json
 import sys

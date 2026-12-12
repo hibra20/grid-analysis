@@ -28,7 +28,7 @@
 .PARAMETER ProgressFile   JSON progress for the first-start window
 .PARAMETER Wheelhouse  Folder with pre-downloaded packages for PCs without internet access
 .PARAMETER Autostart   Also start the dashboard at every logon of this user (no elevation)
-.PARAMETER Package     Also build the GridLens release ZIP for other PCs (release\gridlens-v<version>.zip)
+.PARAMETER Package     Also build the Multi-Source Intelligence Dashboard release ZIP for other PCs (release\gridlens-v<version>.zip)
 .PARAMETER RebuildFrontend  Build the frontend even if frontend\dist exists
 .PARAMETER Force       Overwrite an existing configuration file
 

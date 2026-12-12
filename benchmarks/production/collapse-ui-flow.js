@@ -75,6 +75,28 @@ async (page) => {
   await page.getByRole('button',{name:'In Chart Studio vergleichen',exact:true}).click();
   await page.locator('.custom-chart-frame canvas').first().waitFor();
   const chartToggle=page.locator('.custom-chart-frame .across-card__toggle').first();
+  const chart=page.locator('.custom-chart-frame .gridlens-echart').first();
+  const interaction = async (el, change) => {
+    const url=performance.getEntriesByType('resource').find(e=>e.name.includes('/echarts_core.js'))?.name;
+    if(!url)throw new Error('ECharts core module not loaded');
+    const api=await import(url), instance=api.getInstanceByDom(el);
+    if(!instance||instance.isDisposed())throw new Error('No live chart instance');
+    if(change){
+      instance.dispatchAction({type:'dataZoom',start:25,end:70});
+      const name=instance.getOption().series?.[0]?.name;
+      if(name)instance.dispatchAction({type:'legendUnSelect',name});
+    }
+    const option=instance.getOption();
+    return {zoom:option.dataZoom?.map(z=>[z.start,z.end]),legend:option.legend?.map(l=>l.selected)};
+  };
+  const before=await chart.evaluate(interaction,true);
+  await chartToggle.click();
+  await chartToggle.click();
+  await page.locator('.custom-chart-frame canvas').first().waitFor();
+  const after=await chart.evaluate(interaction,false);
+  check('chart zoom and legend survive collapse', JSON.stringify(before)===JSON.stringify(after));
+  check('individual custom result panel collapsible', await page.locator('.custom-chart-frame .chart-result-panel .across-card__toggle').count()>0);
+
   await chartToggle.click();
   check('added chart folds individually', await chartToggle.getAttribute('aria-expanded')==='false');
   await page.getByRole('button',{name:'Alles einklappen',exact:true}).click();
