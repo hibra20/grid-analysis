@@ -6,5 +6,5 @@ export interface SectionExpansion {
   open?: boolean;
 }
 
-export const SectionExpansionContext = createContext<SectionExpansion>({ revision: 0 });
+export const SectionExpansionContext = createContext<SectionExpansion & { setAll: (open: boolean) => void }>({ revision: 0, setAll: () => {} });
 export const useSectionExpansion = () => useContext(SectionExpansionContext);

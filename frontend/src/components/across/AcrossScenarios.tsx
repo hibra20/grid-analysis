@@ -197,8 +197,8 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
     <HelpContext.Provider value={help}>
       <div className="across-scope grid gap-3" aria-label="Across-scenarios evaluation">
         {shows('scenarios') && <DashboardSection workspace="scenarios">
-          {calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}
-          <ScenarioInfo scenarios={scenarioList} codeOf={codeOf} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} period={data!.period} />
+          <ScenarioInfo scenarios={scenarioList} codeOf={codeOf} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} period={data!.period}
+            context={calculation && <CalculationContext {...calculation} scenarioIds={contextIds} compact />} />
         </DashboardSection>}
         {shows('assessment') && <DashboardSection workspace="assessment">
         {progress}

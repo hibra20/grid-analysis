@@ -30,22 +30,29 @@ function svgElement<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Re
   return node;
 }
 
+/** `work` = planned switching (construction barrier), `overload` = loading above the limit (warning triangle). */
+export type MarkerKind = 'work' | 'overload';
+export const OVERLOAD_ICON = ['m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3', 'M12 9v4', 'M12 17h.01'];
+export const WORK_ICON = ['M17 14v7', 'M7 14v7', 'M17 3v3', 'M7 3v3', 'M10 14 2.3 6.3', 'm14 6 7.7 7.7', 'm8 6 8 8'];
+
 /** One shared symbol and reused viewport clusters; no geometry cloning, animation or network requests. */
 export class MapWorkMarkers {
-  private layer = svgElement('g', { 'data-map-work-markers': 'true', 'aria-hidden': 'true', 'pointer-events': 'none' });
+  private layer: SVGGElement;
   private defs = svgElement('defs', { 'data-map-work-symbol': 'true' });
   private nodes = new Map<string, { group: SVGGElement; text: SVGTextElement }>();
   private symbolId = `map-work-${++symbolSequence}`;
   private svg: SVGSVGElement;
   private boxes: MapBox[];
-  constructor(svg: SVGSVGElement, boxes: MapBox[]) {
-    this.svg=svg; this.boxes=boxes;
+  private kind: MarkerKind;
+  constructor(svg: SVGSVGElement, boxes: MapBox[], kind: MarkerKind = 'work') {
+    this.svg=svg; this.boxes=boxes; this.kind=kind;
+    this.layer = svgElement('g', { [`data-map-${kind}-markers`]: 'true', 'aria-hidden': 'true', 'pointer-events': 'none' });
     // A chat bubble (32 x 30) whose tail ends at the bottom centre of a 32 x 38 symbol; the tail tip is the anchor.
     const symbol = svgElement('symbol', { id: this.symbolId, viewBox: `0 0 ${BUBBLE_WIDTH} ${BUBBLE_HEIGHT}`, fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
     symbol.append(svgElement('path', { d: 'M8 1h16a7 7 0 0 1 7 7v14a7 7 0 0 1-7 7h-4.5L16 37l-3.5-8H8a7 7 0 0 1-7-7V8a7 7 0 0 1 7-7z', class: 'map-work-marker__background' }));
     const icon = svgElement('g', { transform: 'translate(6 5) scale(.83)' });
-    icon.append(svgElement('rect', { x: '2', y: '6', width: '20', height: '8', rx: '1' }));
-    for (const d of ['M17 14v7', 'M7 14v7', 'M17 3v3', 'M7 3v3', 'M10 14 2.3 6.3', 'm14 6 7.7 7.7', 'm8 6 8 8']) icon.append(svgElement('path', { d }));
+    if (kind === 'work') icon.append(svgElement('rect', { x: '2', y: '6', width: '20', height: '8', rx: '1' }));
+    for (const d of kind === 'work' ? WORK_ICON : OVERLOAD_ICON) icon.append(svgElement('path', { d }));
     symbol.append(icon);
     this.defs.append(symbol); svg.append(this.defs, this.layer);
   }
@@ -57,7 +64,7 @@ export class MapWorkMarkers {
     for (const cluster of clusters) {
       let node = this.nodes.get(cluster.key);
       if (!node) {
-        const group = svgElement('g', { class: 'map-work-marker' });
+        const group = svgElement('g', { class: `map-work-marker map-work-marker--${this.kind}` });
         const use = svgElement('use', { href: `#${this.symbolId}`, width: String(BUBBLE_WIDTH), height: String(BUBBLE_HEIGHT), overflow: 'visible' });
         const text = svgElement('text', { x: String(BUBBLE_WIDTH), y: '2', class: 'map-work-marker__count', 'text-anchor': 'middle' });
         group.append(use, text); this.layer.append(group);

@@ -33,6 +33,8 @@ import {
   LiquidGlassSurface,
   LiquidGlassToolbar,
 } from "../../components/liquid/LiquidGlass";
+import { useCollapsible } from "../../hooks/useCollapsible";
+import { useId } from "react";
 import { useAcrossData } from "../../hooks/useAcrossData";
 import { useAnalysis } from "../../hooks/useAnalysis";
 import { useDataValidation } from "../../hooks/useDataValidation";
@@ -170,14 +172,10 @@ function IntelligenceWorkspace({ revision, status }: { revision: number; status:
     scenarioIds: view.scenarios ?? selection.comparisons,
   });
   const [focus, setFocus] = useState(false);
-  // The overview table is long: the engineer can fold it away. The choice is remembered; full screen always shows it.
-  const [folded, setFolded] = useState(() => window.localStorage.getItem("scenario-matrix-folded") === "1");
-  const toggleFolded = useCallback(() => {
-    setFolded((old) => {
-      window.localStorage.setItem("scenario-matrix-folded", old ? "0" : "1");
-      return !old;
-    });
-  }, []);
+  const [expanded, setExpanded] = useCollapsible(true, 'scenario-matrix');
+  const folded = !expanded;
+  const foldBodyId = useId();
+  const toggleFolded = () => setExpanded(!expanded);
   useEffect(() => {
     if (!focus) return;
     const close = (e: globalThis.KeyboardEvent) => {
@@ -618,6 +616,7 @@ function IntelligenceWorkspace({ revision, status }: { revision: number; status:
                 type="button"
                 className="lp-fold"
                 aria-expanded={!(folded && !focus)}
+                aria-controls={foldBodyId}
                 onClick={toggleFolded}
                 title={folded ? "Ausklappen" : "Einklappen"}
               >
@@ -643,6 +642,7 @@ function IntelligenceWorkspace({ revision, status }: { revision: number; status:
             </span>
           </div>
         </div>
+        <div id={foldBodyId} className="lp-matrix-body" hidden={folded && !focus}>
         <LiquidGlassToolbar
           className="lp-matrix-tools"
           aria-label="Matrixsteuerung"
@@ -1147,6 +1147,7 @@ function IntelligenceWorkspace({ revision, status }: { revision: number; status:
             ))}
           </details>
         )}
+        </div>
       </section>
       {navigator && (
         <CriticalityNavigator

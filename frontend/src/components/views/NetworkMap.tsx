@@ -16,7 +16,8 @@ import { SvgMapViewport } from '../../util/map/svgMapViewport';
 import { figmaGroupName } from '../../util/map/mapFilter';
 import CoffeeLoader from '../ui/CoffeeLoader';
 import InfoBubble from '../InfoBubble';
-import { MapWorkMarkers } from '../../util/map/mapWorkMarkers';
+import { MapWorkMarkers, OVERLOAD_ICON, WORK_ICON } from '../../util/map/mapWorkMarkers';
+import { paintVoltageLevels, VOLTAGE_LEGEND } from '../../util/map/voltageLevels';
 import '../network/mapWorkMarkers.css';
 
 interface MapInfo { name: string; bytes: number }
@@ -188,6 +189,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
   const redrawPlotHighlights = useRef<() => void>(() => undefined);
   const redrawWorkMarkers = useRef<() => void>(() => undefined);
   const workMarkers = useRef<MapWorkMarkers | null>(null);
+  const overloadMarkers = useRef<MapWorkMarkers | null>(null);
   const pickedOnMap = useRef<string | null>(null);
   const { grid, kv } = useGridFilter();
   const theme = useChartTheme();
@@ -377,6 +379,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
       backgrounds.current=prepareHeatBackground(drawing.svg, drawing.paints);
       viewport.current=new SvgMapViewport(drawing.svg,drawing.paints);
       workMarkers.current=new MapWorkMarkers(drawing.svg,viewport.current.boxes);
+      overloadMarkers.current=new MapWorkMarkers(drawing.svg,viewport.current.boxes,'overload');
     }
     view.current = { x: 0, y: 0, k: 1 };
     const area=frame.current;
@@ -399,10 +402,18 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
       scene?.dispose();if(viewport.current===scene)viewport.current=null;
       backgrounds.current=null;
       workMarkers.current?.dispose(); workMarkers.current=null;
+      overloadMarkers.current?.dispose(); overloadMarkers.current=null;
       if(drawing&&drawing!=='invalid')clearMapBackground(drawing.svg,drawing.paints);
     };
     // Initial scene/selection only; hour/asset changes must not rebuild or reset the viewport.
   }, [drawing,recordTiming]);
+
+  // Voltage levels: lines and busbars are drawn in the colour of their nominal voltage (the drawing's own colours are
+  // used only for elements without a stored voltage). Result colours stay in the background layer behind them.
+  useEffect(() => {
+    if (!drawing || drawing === 'invalid' || !shownMap) return;
+    paintVoltageLevels(drawing.paints, shownMap.match.elements);
+  }, [drawing, shownMap]);
 
   // Only the background changes colour. The SVG's line/fill colours retain their original meaning.
   useEffect(() => {
@@ -494,13 +505,23 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     const planned = new Set<number>();
     if (values?.planned) { for (let i=0;i<values.planned.length;i++) if (values.planned[i]) planned.add(i); }
     else for (const index of values?.off ?? []) planned.add(index);
+    // Branches loaded above their limit (not those switched off for planned work, not unconfirmed results).
+    const overloaded = new Set<number>();
+    if (values && mode === 'results' && confidence === 'confirmed' && resultLayer !== 'voltage') {
+      for (let i = 0; i < values.m.length; i++) {
+        const value = sampleAt(values, i);
+        if (values.m[i] === 0 && value != null && value > LOADING_LIMITS.overload && !planned.has(i)) overloaded.add(i);
+      }
+    }
     const redraw = () => {
       const scene=viewport.current, area=frame.current;
-      if (scene && area) workMarkers.current?.update(planned,scene.visible,area.clientWidth,area.clientHeight,mask);
+      if (!scene || !area) return;
+      workMarkers.current?.update(planned,scene.visible,area.clientWidth,area.clientHeight,mask);
+      overloadMarkers.current?.update(overloaded,scene.visible,area.clientWidth,area.clientHeight,mask);
     };
     redrawWorkMarkers.current=redraw; redraw();
     return () => { redrawWorkMarkers.current=()=>undefined; };
-  }, [drawing, values, mask]);
+  }, [drawing, values, mask, mode, confidence, resultLayer]);
 
   useLayoutEffect(() => {
     if (!drawing || drawing === 'invalid') return;
@@ -693,7 +714,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
           <h3>Bedienung</h3><p>Klick: Betriebsmittel auswählen. {onOpenAssetPlot?'Doppelklick: Zeitreihe öffnen.':'Doppelklick: vergrößern.'} Mausrad: Zoom. Ziehen: Karte verschieben.</p>
           {contextInfo}
           <h3>Farben und Symbole</h3>
-          <p>Linienfarben zeigen die Spannungsebene. Die Heatmap liegt hinter der Originalzeichnung. Das Baustellensymbol kennzeichnet eine geplante Freischaltung; eine Zahl fasst benachbarte Symbole zusammen.</p>
+          <p>Linien und Sammelschienen sind nach Nennspannung eingefärbt (rot 380 kV, grün 220 kV, blau 110 kV, orange 30–60 kV, violett bis 20 kV); höhere Ebenen sind zusätzlich dicker gezeichnet. Die Heatmap liegt dahinter. Das Warndreieck kennzeichnet eine Überlastung, das Baustellensymbol eine geplante Freischaltung; eine Zahl fasst benachbarte Symbole zusammen.</p>
           {!hasResults ? <p>{noResultsReason ?? 'Originalzeichnung ohne Ergebnisfarben.'}</p> : mode==='results'?<>{resultLayer!=='voltage'&&<><p>Hintergrund Auslastung:</p>
         {[[colors.bands.ok, `< ${l.warning} %`], [colors.bands.high, `${l.warning}–${l.overload} %`], [colors.bands.light, `${l.overload}–${l.clear} %`],
           [colors.bands.clear, `${l.clear}–${l.severe} %`], [colors.bands.severe, `≥ ${l.severe} %`]].map(([color, text]) => (
@@ -724,6 +745,11 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
         onPointerDown={onDown} onPointerMove={onMove} onPointerOver={event=>{if(!pointers.current.size)showTip(event);}} onPointerUp={onUp} onPointerCancel={onUp}
         onPointerLeave={() => showTip(null)} onDoubleClick={onDoubleClick}>
         <div ref={host} className="ab-map__canvas" />
+        <div className="ab-map__legend" aria-label="Legende der Karte">
+          {VOLTAGE_LEGEND.map(level => <span key={level.id} title={level.hint}><i style={{ background: level.color, height: `${2 * level.widthFactor + 1}px` }} />{level.label}</span>)}
+          {hasResults && mode === 'results' && <span className="ab-map__legend-mark ab-map__legend-mark--overload"><svg viewBox="0 0 24 24" aria-hidden>{OVERLOAD_ICON.map(d => <path key={d} d={d} />)}</svg>Überlastung</span>}
+          <span className="ab-map__legend-mark ab-map__legend-mark--work"><svg viewBox="0 0 24 24" aria-hidden><rect x="2" y="6" width="20" height="8" rx="1" />{WORK_ICON.map(d => <path key={d} d={d} />)}</svg>Wartung</span>
+        </div>
         {valuesStale&&pendingHint&&<div className="ab-map__pending" role="status">Stundenwerte werden aktualisiert …</div>}
         <div ref={tip} className="ab-map__hover" hidden={hoveredIndex===null||!hasResults} role="region" aria-label="Stundenvergleich beim Hover" tabIndex={0}
           onPointerEnter={keepTip} onPointerLeave={hideTip} onFocus={keepTip} onBlur={hideTip}

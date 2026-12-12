@@ -32,7 +32,7 @@ export function RunProgressNotes({ overview }: OutageOverview) {
 }
 
 /** Where the results come from: model, study case, PowerFactory version, data source and period. */
-export function CalculationContext({ overview, error, scenarioIds }: OutageOverview & { scenarioIds: string[] }) {
+export function CalculationContext({ overview, error, scenarioIds, compact = false }: OutageOverview & { scenarioIds: string[]; compact?: boolean }) {
   const scenarios = useMemo(() => {
     const ids = new Set(scenarioIds);
     return overview?.scenarios.filter(scenario => ids.has(scenario.id)) ?? [];
@@ -43,8 +43,7 @@ export function CalculationContext({ overview, error, scenarioIds }: OutageOverv
   const summary = contexts.length
     ? [scenarios.length ? `${scenarios.length} ${scenarios.length === 1 ? 'scenario' : 'scenarios'}` : 'Current model', first?.project, first?.study_case].filter(Boolean).join(' · ')
     : error || (overview ? 'No calculation context for this selection' : 'Loading calculation context …');
-  return (
-  <SectionCard title="Calculation context" defaultOpen={false} summary={summary}>
+  const body = (<>
     {contexts.length === 0 && !error && <p className="ab-sub">{summary}</p>}
     {catalog && <p className="ab-sub">Synchronised calculation context · no saved results</p>}
     {contexts.map(({ provenance: p, count, lastResult }, index) => {
@@ -75,6 +74,12 @@ export function CalculationContext({ overview, error, scenarioIds }: OutageOverv
     })}
     {overview?.database_path && <p className="mt-3 break-all text-[11px] text-[var(--grid-muted)]" title="Active results database">Database: {overview.database_path}</p>}
     {error && <p role="alert" className="mt-2 text-sm text-red-400">{error}</p>}
-  </SectionCard>
-  );
+  </>);
+  if (!compact) return <SectionCard title="Calculation context" defaultOpen={false} summary={summary}>{body}</SectionCard>;
+  // Small strip: model, study case, PowerFactory version and period in one line; the full context folds out.
+  const line = first ? [first.project, first.study_case, first.powerfactory_version && `PowerFactory ${first.powerfactory_version}`, first.period && provenancePeriod(first.period) !== 'Not recorded' ? provenancePeriod(first.period) : null].filter(Boolean).join(' · ') : summary;
+  return <details className="ab-context">
+    <summary title="Calculation context: where the results come from"><span className="ab-context__label">Calculation context</span><span className="ab-context__line">{line}</span></summary>
+    {body}
+  </details>;
 }

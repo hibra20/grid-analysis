@@ -2248,3 +2248,15 @@ body {
   .dashboard-title { order: -1; flex-basis: 100%; max-width: none; }
   .dashboard-topbar__actions { flex-wrap: nowrap; justify-content: flex-start; }
 }
+
+/* Calculation context as a small strip inside the scenario overview card; the full context folds out. */
+.ab-context { margin: 0 0 12px; padding: 6px 10px; border: 1px solid var(--grid-border-soft); border-radius: 10px; background: var(--grid-surface-soft); font-size: 11px; color: var(--grid-text-soft); }
+.ab-context > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; min-width: 0; }
+.ab-context > summary::-webkit-details-marker { display: none; }
+.ab-context > summary::before { content: '▸'; color: var(--grid-muted); font-size: 10px; flex: none; }
+.ab-context[open] > summary::before { content: '▾'; }
+.ab-context__label { flex: none; font-weight: 650; color: var(--grid-muted); text-transform: uppercase; letter-spacing: .06em; font-size: 10px; }
+.ab-context__line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--grid-text); font-weight: 550; }
+.ab-context[open] .ab-context__line { white-space: normal; }
+.ab-context:focus-within { outline: none; }
+.ab-context > summary:focus-visible { outline: 2px solid var(--grid-primary); outline-offset: 2px; border-radius: 6px; }

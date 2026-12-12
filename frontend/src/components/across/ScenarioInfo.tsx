@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type CSSProperties } from 'react';
+import { memo, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { AcrossScenario } from '../../util/across/acrossScenarios';
 import { downloadText, toCsv } from '../../util/csv';
 import { filterRows } from '../../util/textFilter';
@@ -27,13 +27,15 @@ const STATUS: Record<string, string> = {
  * Scenario information only: what each scenario switches off, when and for how long, and whether its runs were
  * calculated. Verdicts, loadings and criticality belong to the assessment, not here.
  */
-export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSelect, periodHours, period }: {
+export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSelect, periodHours, period, context }: {
   scenarios: AcrossScenario[];
   codeOf: (id: string) => string;
   selectedId: string | null;
   onSelect: (id: string) => void;
   periodHours: number;
   period: [number, number] | null | undefined;
+  /** Small calculation-context strip shown above the table (model, study case, source), so both live in one card. */
+  context?: ReactNode;
 }) {
   const [query, setQuery] = useState('');
   const range = useTimeRange();
@@ -81,6 +83,7 @@ export default memo(function ScenarioInfo({ scenarios, codeOf, selectedId, onSel
         <button type="button" className="ab-chip" onClick={exportCsv}>CSV</button>
       </>}
     >
+      {context}
       <div className="ab-scroll ab-table-wide">
         <table className="ab-table ab-scenario-table" aria-label="Scenarios and their outages">
           <colgroup><col style={{ width: '20%' }} /><col style={{ width: '22%' }} /><col style={{ width: '30%' }} /><col style={{ width: '16%' }} /><col style={{ width: '12%' }} /></colgroup>

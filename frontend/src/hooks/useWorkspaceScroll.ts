@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { openSection } from '../util/across/acrossScenarios';
 import { isWorkspaceId, type WorkspaceId } from '../util/workspaces';
 
 /**
@@ -10,6 +11,7 @@ export function useWorkspaceScroll(rootRef: RefObject<HTMLDivElement | null>, in
   // Held until the user scrolls, clicks or types: the content grows back while charts load.
   const restoreTop = useRef<number | null>(restore > 0 ? restore : null);
   const navigate = useCallback((id: WorkspaceId) => {
+    openSection(`workspace-${id}`);
     const root = rootRef.current;
     const target = root?.querySelector<HTMLElement>(`[data-workspace="${id}"]`);
     restoreTop.current = null;

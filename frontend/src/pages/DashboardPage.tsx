@@ -31,7 +31,7 @@ import LimitsDialog from '../components/LimitsDialog';
 import Bookmarks from '../components/Bookmarks';
 import CompareDialog from '../components/CompareDialog';
 import DatabaseGraphDialog from '../components/DatabaseGraphDialog';
-import { SectionExpansionContext, type SectionExpansion } from '../hooks/useSectionExpansion';
+import { useSectionExpansion } from '../hooks/useSectionExpansion';
 import { useAnalysis } from '../hooks/useAnalysis';
 import { GridFilterContext, useGridFilter } from '../hooks/useGridFilter';
 import { inGrid, atVoltage } from '../util/grids';
@@ -65,7 +65,7 @@ import WorkspaceRail from '../components/WorkspaceRail';
 import { PAGES, isWorkspaceId, workspaceDefinition, workspacesOf, type DashboardPageId, type WorkspaceId } from '../util/workspaces';
 import EvaluationScopeBar from '../components/EvaluationScopeBar';
 import { readParam, writeParam } from '../util/shareLink';
-import { loadPageView, saveBulkSections, saveScroll } from '../util/pageView';
+import { loadPageView, saveScroll } from '../util/pageView';
 import { useScenarioSelection } from '../hooks/useScenarioSelection';
 import { useTimeRange } from '../hooks/useTimeRange';
 import CoffeeLoader from '../components/ui/CoffeeLoader';
@@ -129,11 +129,7 @@ function RemovePanelButton({ onRemove, label }: { onRemove: () => void; label: s
 export default function DashboardPage({ page = 'evaluation' }: { page?: DashboardPageId }) {
   // The charts page comes back as it was left (e.g. from the network map).
   const [leftAs] = useState(() => (page === 'charts' ? loadPageView(window.location.pathname) : null));
-  const [sectionExpansion, setSectionExpansion] = useState<SectionExpansion>({ revision: 0, open: leftAs?.bulk });
-  const setAllSectionsOpen = (open: boolean) => {
-    if (page === 'charts') saveBulkSections(window.location.pathname, open);
-    setSectionExpansion(previous => ({ revision: previous.revision + 1, open }));
-  };
+  const { setAll: setAllSectionsOpen } = useSectionExpansion();
   // Links to a workspace open its owning page.
   useEffect(() => {
     const view = readParam('view');
@@ -825,7 +821,6 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
 
   return (
     <GridFilterContext.Provider value={pageFilter}>
-    <SectionExpansionContext.Provider value={sectionExpansion}>
     <div className="grid-theme-scope dashboard-shell h-screen flex flex-col bg-[var(--grid-bg)] text-[var(--grid-text)] overflow-hidden">
       <header className="dashboard-topbar">
         <div className="dashboard-topbar__brand">
@@ -841,9 +836,9 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
             {PAGES.map((p) => <a key={p.id} href={`${p.path}${pageQuery}`} aria-current={p.id === page ? 'page' : undefined} title={p.description}>{p.label}</a>)}
             <a className="page-nav__map" href={mapHref} title="Network map with its own map filter">Netzkarte ↗</a>
           </nav>
-          <div role="group" aria-label="Expand or collapse dashboard sections" className="flex items-center gap-1">
-            <button type="button" className="ab-chip" onClick={() => setAllSectionsOpen(false)} title="Collapse all cards">Collapse</button>
-            <button type="button" className="ab-chip" onClick={() => setAllSectionsOpen(true)} title="Expand all cards">Expand</button>
+          <div role="group" aria-label="Alle Bereiche ein- oder ausklappen" className="section-expansion-controls flex items-center gap-1">
+            <button type="button" className="ab-chip" onClick={() => setAllSectionsOpen(false)} title="Alle Bereiche und Plots einklappen">Alles einklappen</button>
+            <button type="button" className="ab-chip" onClick={() => setAllSectionsOpen(true)} title="Alle Bereiche und Plots ausklappen">Alles ausklappen</button>
           </div>
           <Bookmarks />
           <CompareDialog refreshKey={refreshNonce} />
@@ -1041,7 +1036,6 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
       onGenerate={addDynamicChart}
       signalPicker={signalPicker}
     />
-    </SectionExpansionContext.Provider>
     </GridFilterContext.Provider>
   );
 }

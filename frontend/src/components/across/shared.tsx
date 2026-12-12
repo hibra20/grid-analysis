@@ -1,10 +1,9 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
-import { useSectionExpansion } from '../../hooks/useSectionExpansion';
+import { Activity, useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCollapsible } from '../../hooks/useCollapsible';
 import { OPEN_SECTION_EVENT } from '../../util/across/acrossScenarios';
 import { LOADING_BANDS } from '../../config/loadingBands';
 import { useHelp } from './help';
 import type { AcrossScenario } from '../../util/across/acrossScenarios';
-import { loadPageView, saveSection } from '../../util/pageView';
 
 export function SectionCard({ title, hint, actions, children, collapsible = true, defaultOpen = true, summary, id, persistKey, className = '' }: {
   title: string;
@@ -21,27 +20,19 @@ export function SectionCard({ title, hint, actions, children, collapsible = true
   persistKey?: string;
   className?: string;
 }) {
-  const bulk = useSectionExpansion();
-  const [selection, setSelection] = useState(() => {
-    const saved = persistKey ? loadPageView(window.location.pathname).sections[persistKey] : undefined;
-    // A remembered choice counts for the page as loaded (bulk revision 0).
-    return saved === undefined ? { revision: -1, open: defaultOpen } : { revision: 0, open: saved };
-  });
-  // Also applies to cards mounted later (lazy sections and nested charts).
-  const open = selection.revision === bulk.revision ? selection.open : (bulk.open ?? defaultOpen);
+  const [open, setOpen] = useCollapsible(defaultOpen, persistKey ?? `card:${id ?? title}`);
   const bodyId = useId();
   const help = useHelp();
   const [hintOpen, setHintOpen] = useState(false);
   const showHint = help || hintOpen;
-  useEffect(() => { if (persistKey) saveSection(window.location.pathname, persistKey, open); }, [persistKey, open]);
   useEffect(() => {
     if (!id) return;
     const open = (event: Event) => {
-      if ((event as CustomEvent<string>).detail === id) setSelection({ revision: bulk.revision, open: true });
+      if ((event as CustomEvent<string>).detail === id) setOpen(true);
     };
     window.addEventListener(OPEN_SECTION_EVENT, open);
     return () => window.removeEventListener(OPEN_SECTION_EVENT, open);
-  }, [id, bulk.revision]);
+  }, [id, setOpen]);
   const expanded = !collapsible || open;
   const heading = (
     <div className="min-w-0">
@@ -54,7 +45,7 @@ export function SectionCard({ title, hint, actions, children, collapsible = true
     <section id={id} className={`across-card ${className}${collapsible && !expanded ? ' across-card--collapsed' : ''}`}>
       <header className="across-card__head">
         {collapsible ? (
-          <button type="button" className="across-card__toggle" aria-label={`${title} ${expanded ? 'collapse' : 'expand'}`} aria-expanded={expanded} aria-controls={bodyId} onClick={() => setSelection({ revision: bulk.revision, open: !open })}>
+          <button type="button" className="across-card__toggle" aria-label={`${title} ${expanded ? 'einklappen' : 'ausklappen'}`} aria-expanded={expanded} aria-controls={bodyId} onClick={() => setOpen(!open)}>
             <svg className="across-card__chevron" width="14" height="14" viewBox="0 0 16 16" aria-hidden><path d="M5 6l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
             {heading}
           </button>
@@ -68,7 +59,7 @@ export function SectionCard({ title, hint, actions, children, collapsible = true
           </div>
         )}
       </header>
-      <div id={bodyId} hidden={!expanded}>{expanded && children}</div>
+      <div id={bodyId} hidden={!expanded}><Activity mode={expanded ? 'visible' : 'hidden'}>{children}</Activity></div>
     </section>
   );
 }
