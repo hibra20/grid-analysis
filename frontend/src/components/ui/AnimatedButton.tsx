@@ -1,7 +1,7 @@
 /**
- * AnimatedButton – a button wrapper that adds (CSS transitions in index.css, .animated-button):
+ * AnimatedButton – a button wrapper that adds (look and motion in ui-system.css):
  *  • springy press (scale-down on tap/click)
- *  • smooth hover glow / lift
+ *  • smooth hover lift
  *  • ripple burst on pointer-down
  *  • disabled state handled gracefully (no motion when disabled)
  *
@@ -9,18 +9,18 @@
  *   <AnimatedButton variant="primary" onClick={…}>Add</AnimatedButton>
  *   <AnimatedButton variant="ghost" size="sm" icon={<PdfIcon />}>PDF</AnimatedButton>
  */
-import { useRef, useState, type ButtonHTMLAttributes, type CSSProperties } from 'react';
+import { useRef, useState, type ButtonHTMLAttributes } from 'react';
 
 // -- types --------------------------------------------------------------------
 
 export type ButtonVariant =
-  | 'primary'   // blue filled
+  | 'primary'   // filled with the theme's primary colour
   | 'secondary' // ghost bordered
   | 'ghost'     // barely-there
   | 'danger'    // red
   | 'success'   // green
-  | 'csv'       // teal/cyan accent
-  | 'pdf';      // amber/warm accent
+  | 'csv'       // same as primary
+  | 'pdf';      // neutral raised
 
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 
@@ -41,31 +41,13 @@ interface AnimatedButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElemen
 
 // -- variant tokens ------------------------------------------------------------
 
-const VARIANT_BASE: Record<ButtonVariant, string> = {
-  primary:   'bg-[var(--grid-primary)] hover:bg-[var(--grid-primary-hover)] text-white border border-transparent',
-  secondary: 'bg-transparent border border-[var(--grid-border)] text-[var(--grid-text)] hover:bg-[var(--grid-control-hover)]',
-  ghost:     'bg-transparent border border-transparent text-[var(--grid-muted)] hover:text-[var(--grid-text)] hover:bg-[var(--grid-control-hover)]',
-  danger:    'bg-[var(--grid-danger)] hover:opacity-90 text-white border border-transparent',
-  success:   'bg-[var(--grid-success)] hover:opacity-90 text-white border border-transparent',
-  csv:       'bg-blue-700 hover:bg-blue-600 text-white border border-transparent',
-  pdf:       'bg-[var(--grid-surface-strong)] hover:bg-[var(--grid-control-hover)] text-[var(--grid-text)] border border-[var(--grid-border)]',
-};
-
-const VARIANT_GLOW: Record<ButtonVariant, string> = {
-  primary:   '0 0 18px rgba(47,128,255,0.45)',
-  secondary: '0 0 12px rgba(47,128,255,0.18)',
-  ghost:     'none',
-  danger:    '0 0 18px rgba(242,95,92,0.40)',
-  success:   '0 0 18px rgba(34,197,94,0.38)',
-  csv:       '0 0 16px rgba(29,78,216,0.42)',
-  pdf:       '0 0 14px rgba(47,128,255,0.20)',
-};
-
+// Colours, shadows and the pill shape of every variant come from ui-system.css
+// (.dashboard-glass-button--<variant>); only spacing and type size are set here.
 const SIZE_CLASS: Record<ButtonSize, string> = {
-  xs: 'px-2 py-0.5 text-[11px] rounded gap-1',
-  sm: 'px-2.5 py-1 text-xs rounded gap-1.5',
-  md: 'px-3.5 py-1.5 text-sm rounded-md gap-2',
-  lg: 'px-5 py-2.5 text-base rounded-lg gap-2.5',
+  xs: 'px-2.5 py-0.5 text-[11px] gap-1',
+  sm: 'px-3 py-1 text-xs gap-1.5',
+  md: 'px-4 py-1.5 text-sm gap-2',
+  lg: 'px-5 py-2.5 text-base gap-2.5',
 };
 
 // -- ripple --------------------------------------------------------------------
@@ -110,15 +92,13 @@ export default function AnimatedButton({
       disabled={isInert}
       onPointerDown={handlePointerDown}
       onClick={isInert ? undefined : onClick}
-      // hover lift + glow and press scale come from .animated-button in index.css
-      style={{ '--btn-glow': VARIANT_GLOW[variant] } as CSSProperties}
+      // lift, press scale and colours come from ui-system.css
       className={[
         'animated-button relative inline-flex items-center justify-center font-semibold',
         'overflow-hidden select-none cursor-pointer',
         'disabled:cursor-not-allowed disabled:opacity-40',
         'dashboard-glass-button',
         `dashboard-glass-button--${variant}`,
-        VARIANT_BASE[variant],
         SIZE_CLASS[size],
         className,
       ].join(' ')}
@@ -136,7 +116,8 @@ export default function AnimatedButton({
             width: 8,
             height: 8,
             borderRadius: '50%',
-            background: 'rgba(255,255,255,0.30)',
+            background: 'currentColor',
+            opacity: 0.22,
             transform: 'translate(-50%,-50%) scale(1)',
             animation: 'btn-ripple 0.55s ease-out forwards',
             pointerEvents: 'none',

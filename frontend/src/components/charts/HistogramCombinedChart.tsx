@@ -32,7 +32,7 @@ import {
   type YAxisScaleProps,
   yAxisNameStyle,
 } from './format';
-import { useChartTheme } from '../../hooks/useChartTheme';
+import { useChartTheme, readChartSurface } from '../../hooks/useChartTheme';
 import { isFiniteValue } from '../../util/values';
 
 echarts.use([BarChart, GridComponent, TooltipComponent, LegendComponent, DataZoomComponent, CanvasRenderer]);
@@ -128,7 +128,7 @@ export default function HistogramCombinedChart({
           height: DATA_ZOOM_SLIDER_HEIGHT,
           bottom: DATA_ZOOM_BOTTOM,
           borderColor: theme.axis,
-          backgroundColor: theme.isLight ? '#ffffff' : '#111827',
+          backgroundColor: readChartSurface(theme.isLight),
           textStyle: { color: theme.mutedText },
           handleStyle: { color: theme.mutedText, borderColor: theme.mutedText },
         },
@@ -139,7 +139,7 @@ export default function HistogramCombinedChart({
           right: DATA_ZOOM_RIGHT,
           filterMode: 'none' as const,
           borderColor: theme.axis,
-          backgroundColor: theme.isLight ? '#ffffff' : '#111827',
+          backgroundColor: readChartSurface(theme.isLight),
           textStyle: { color: theme.mutedText },
           handleStyle: { color: theme.mutedText, borderColor: theme.mutedText },
         },

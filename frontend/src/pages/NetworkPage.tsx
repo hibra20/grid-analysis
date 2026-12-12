@@ -249,7 +249,7 @@ export default function NetworkPage() {
   // The dashboard passes the section it was showing (view); the back link returns there, not to a fixed section.
   const backQuery = new URLSearchParams(window.location.search);
   const backView = backQuery.get('view');
-  const backHref = workspaceHref(isWorkspaceId(backView)&&backView!=='network' ? backView : 'intelligence', `?${backQuery}`);
+  const backHref = workspaceHref(isWorkspaceId(backView)&&backView!=='network' ? backView : 'assessment', `?${backQuery}`);
   const railQuery = new URLSearchParams(backQuery); railQuery.delete('view');
   const currentUnit = current?.scenarios.find(s=>s.metric)?.metric==='voltage' ? 'p.u.' : current?.scenarios.find(s=>s.metric)?.metric==='active_power' ? 'MW' : '%';
   const generatorSelected = ['ElmSym','ElmGenstat','ElmPvsys'].includes(current?.element?.class_name ?? '');
@@ -263,7 +263,7 @@ export default function NetworkPage() {
         <button className="nw-icon" aria-label="Wiederholen (Strg/Cmd+Umschalt+Z)" title="Wiederholen (Strg/Cmd+Umschalt+Z)" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16}/></button>
         {!mapFocus&&<button className="nw-button" aria-pressed={inspectorVisible} onClick={()=>setInspectorVisible(v=>!v)}>{inspectorVisible?'Details ausblenden':'Details anzeigen'}</button>}<LimitsDialog/>{allowed&&<RedispatchImportDialog data={current} onImported={()=>setRevision(n=>n+1)}/>}
         <button className="nw-button" onClick={()=>setTheme(theme==='dark'?'light':'dark')}>{theme==='dark'?'Hell':'Dunkel'}</button>
-        <a className="nw-button" href={workspaceHref('intelligence',window.location.search)}>Scenario Intelligence</a>
+        <a className="nw-button" href={workspaceHref('assessment',window.location.search)}>Dashboard</a>
         <button className="nw-icon" aria-label="Ergebnisse neu laden" onClick={()=>setRevision(n=>n+1)}><RefreshCw size={16}/></button>
         <button className="nw-icon" aria-label={mapFocus?'Vollmodus verlassen':'Karten-Vollmodus'} aria-pressed={mapFocus} onClick={()=>{
           const next=!mapFocus;setMapFocus(next);writeParam('focus',next?'map':null);

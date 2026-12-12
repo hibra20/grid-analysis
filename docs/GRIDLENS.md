@@ -1,5 +1,8 @@
 # GridLens calculation and interactive dashboard
 
+Eine geführte Systemübersicht bietet die [interaktive Systemanatomie](PowerFactory_im_Alltag_2027_Verstaendliche_Auswertungen.html).
+[Aufbau, Quellen und Pflege](SYSTEMANATOMIE.md) beschreiben die fachlichen Abläufe und ihre Verbindungen.
+
 ## Start in PowerFactory
 
 Point an external **ComPython** in the active study case at
@@ -207,8 +210,11 @@ on Windows remains necessary for the installed API, native GUI and model.
 
 ## Continuous navigation and chart interaction
 
-The floating left rail opens Scenario Intelligence, the Network Control Room, the assessment workspace and
-Chart Studio through the central navigation definitions. It highlights the current section while scrolling inside
+The **Multi-Source Intelligence Dashboard** opens with the scenario matrix inside the assessment overview.
+The floating left rail navigates the overview, Network Control Room, analysis sections and Chart Studio through
+the central navigation definitions. Former `/intelligence` links open this overview and retain their calculation
+and filter parameters. Matrix columns share the available width; large comparisons scroll horizontally, with
+sticky equipment labels. Additional grouping, comparison and density options are under **Ansicht & Vergleich**. It highlights the current section while scrolling inside
 the assessment workspace. The scenario matrix links selected assets, native UTC extrema and scenarios to the
 map and charts; its selection is restored on return. Material, data granularity and pagination:
 [Liquid Precision](LIQUID_PRECISION.md). Deferred views keep their anchors; a jump

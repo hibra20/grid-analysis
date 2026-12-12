@@ -6,7 +6,6 @@ import {
   Coins,
   Command,
   Database,
-  Grid2X2,
   Layers3,
   LayoutDashboard,
   Map,
@@ -35,7 +34,6 @@ import {
 import LiquidSelectionIndicator from "./liquid/LiquidSelectionIndicator";
 
 const ICONS = {
-  intelligence: Grid2X2,
   map: Map,
   overview: LayoutDashboard,
   scenarios: Layers3,

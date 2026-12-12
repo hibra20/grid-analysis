@@ -18,6 +18,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  ChevronDown,
   Download,
   Filter,
   Grid2X2,
@@ -27,26 +28,20 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import WorkspaceRail from "../components/WorkspaceRail";
-import AnalysisPicker from "../components/AnalysisPicker";
-import DatabasePicker from "../components/DatabasePicker";
-import EvaluationScopeBar from "../components/EvaluationScopeBar";
-import { ValidationGate } from "../components/ValidationDetails";
 import {
   LiquidGlassButton,
   LiquidGlassSurface,
   LiquidGlassToolbar,
-} from "../components/liquid/LiquidGlass";
-import { useAcrossData } from "../hooks/useAcrossData";
-import { useAnalysis } from "../hooks/useAnalysis";
-import { useDataValidation } from "../hooks/useDataValidation";
-import { useScenarioSelection } from "../hooks/useScenarioSelection";
-import { useSimulationTime } from "../hooks/useSimulationTime";
-import { useThemeMode } from "../hooks/useThemeMode";
-import { useVirtualRows } from "../hooks/useVirtualRows";
-import { useGridFilter } from "../hooks/useGridFilter";
-import { useTimeRange } from "../hooks/useTimeRange";
-import { scopeParams } from "../util/grids";
+} from "../../components/liquid/LiquidGlass";
+import { useAcrossData } from "../../hooks/useAcrossData";
+import { useAnalysis } from "../../hooks/useAnalysis";
+import { useDataValidation } from "../../hooks/useDataValidation";
+import { useScenarioSelection } from "../../hooks/useScenarioSelection";
+import { useSimulationTime } from "../../hooks/useSimulationTime";
+import { useVirtualRows } from "../../hooks/useVirtualRows";
+import { useGridFilter } from "../../hooks/useGridFilter";
+import { useTimeRange } from "../../hooks/useTimeRange";
+import { scopeParams } from "../../util/grids";
 import {
   INTELLIGENCE_LAYERS,
   criticalEntries,
@@ -57,16 +52,16 @@ import {
   type Economics,
   type IntelligenceLayer,
   type IntelligenceRow,
-} from "../util/scenarioIntelligence";
-import { LOADING_BANDS } from "../config/loadingBands";
-import { activeCriteria } from "../config/criteria";
-import type { AcrossScenario } from "../util/across/acrossScenarios";
-import { downloadText, toCsv } from "../util/csv";
-import { chartIntentHref } from "../util/chartIntent";
-import api from "../api/client";
-import CoffeeLoader from "../components/ui/CoffeeLoader";
+} from "../../util/scenarioIntelligence";
+import { LOADING_BANDS } from "../../config/loadingBands";
+import { activeCriteria } from "../../config/criteria";
+import { byStatus, type AcrossScenario, type StatusFilter } from "../../util/across/acrossScenarios";
+import { downloadText, toCsv } from "../../util/csv";
+import { chartIntentHref } from "../../util/chartIntent";
+import api from "../../api/client";
+import CoffeeLoader from "../../components/ui/CoffeeLoader";
 const EquipmentInspector = lazy(
-  () => import("../components/intelligence/EquipmentInspector"),
+  () => import("./EquipmentInspector"),
 );
 
 interface MatrixView {
@@ -148,57 +143,17 @@ function loadView(key: string): MatrixView {
 const cellKey = (row: string, scenario: string) =>
   JSON.stringify([row, scenario]);
 
-export default function IntelligencePage() {
-  useThemeMode();
-  const [revision, setRevision] = useState(0),
-    { analysis } = useAnalysis(),
-    validation = useDataValidation();
-  return (
-    <div className="grid-theme-scope across-scope lp-shell">
-      <a className="lp-skip" href="#scenario-intelligence">
-        Zum Analyseinhalt
-      </a>
-      <WorkspaceRail page="intelligence" value="intelligence" />
-      <main className="lp-shell__main" id="scenario-intelligence">
-        <header className="lp-page-head">
-          <div>
-            <span className="lp-eyebrow">
-              <Grid2X2 size={13} />
-              GridLens / Analyse
-            </span>
-            <h1>Scenario Intelligence</h1>
-            <p>Zusammenhänge erkennen. Kritische Ergebnisse nachvollziehen.</p>
-          </div>
-          <div className="lp-page-head__actions">
-            <DatabasePicker refreshKey={revision} />
-            <AnalysisPicker refreshKey={revision} />
-            <LiquidGlassButton
-              aria-label="Ergebnisse aktualisieren"
-              onClick={() => {
-                setRevision((v) => v + 1);
-                validation.refresh();
-              }}
-            >
-              <Activity size={16} />
-            </LiquidGlassButton>
-          </div>
-        </header>
-        <LiquidGlassSurface className="lp-context">
-          <EvaluationScopeBar refreshKey={revision} />
-          <span>Gespeicherte Simulation · keine Live-Netzüberwachung</span>
-        </LiquidGlassSurface>
-        <ValidationGate refreshKey={revision}>
-          <IntelligenceWorkspace
-            key={`${analysis}|${validation.report?.analysis}|${validation.report?.source}`}
-            revision={revision}
-          />
-        </ValidationGate>
-      </main>
-    </div>
-  );
+/** Matrix inside the main assessment; scope, calculation and refresh come from the dashboard. */
+export default function ScenarioMatrix({ refreshKey, status = "all" }: { refreshKey: number; status?: StatusFilter }) {
+  const { analysis } = useAnalysis();
+  const validation = useDataValidation();
+  return <IntelligenceWorkspace
+    key={`${analysis}|${validation.report?.analysis}|${validation.report?.source}`}
+    revision={refreshKey} status={status}
+  />;
 }
 
-function IntelligenceWorkspace({ revision }: { revision: number }) {
+function IntelligenceWorkspace({ revision, status }: { revision: number; status: StatusFilter }) {
   const { analysis } = useAnalysis(),
     validation = useDataValidation(),
     selection = useScenarioSelection(),
@@ -215,6 +170,14 @@ function IntelligenceWorkspace({ revision }: { revision: number }) {
     scenarioIds: view.scenarios ?? selection.comparisons,
   });
   const [focus, setFocus] = useState(false);
+  // The overview table is long: the engineer can fold it away. The choice is remembered; full screen always shows it.
+  const [folded, setFolded] = useState(() => window.localStorage.getItem("scenario-matrix-folded") === "1");
+  const toggleFolded = useCallback(() => {
+    setFolded((old) => {
+      window.localStorage.setItem("scenario-matrix-folded", old ? "0" : "1");
+      return !old;
+    });
+  }, []);
   useEffect(() => {
     if (!focus) return;
     const close = (e: globalThis.KeyboardEvent) => {
@@ -233,13 +196,14 @@ function IntelligenceWorkspace({ revision }: { revision: number }) {
     positions = useRef({ top: initial.scrollTop, left: initial.scrollLeft }),
     latest = useRef(view),
     restored = useRef(false);
+  const [viewportWidth, setViewportWidth] = useState(0);
   const [columns, setColumns] = useState({ start: 0, end: 12 });
   const [headerWidth, setHeaderWidth] = useState(() =>
-    window.innerWidth <= 760 ? 164 : 244,
+    window.innerWidth <= 760 ? 108 : 244,
   );
   useEffect(() => {
     const media = window.matchMedia("(max-width:760px)"),
-      update = () => setHeaderWidth(media.matches ? 164 : 244);
+      update = () => setHeaderWidth(media.matches ? 108 : 244);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
@@ -249,14 +213,13 @@ function IntelligenceWorkspace({ revision }: { revision: number }) {
     y: number;
   } | null>(null);
   const meta = intelligenceLayer(view.layer),
-    width = (104 * view.zoom) / 100;
+    minimumWidth = headerWidth === 108 ? 120 : 144;
   const allScenarios = load.scenarios;
   const scenarios = useMemo(() => {
     const ids = view.scenarios ?? selection.comparisons;
-    return ids === null
-      ? allScenarios
-      : allScenarios.filter((s) => ids.includes(s.id));
-  }, [allScenarios, view.scenarios, selection.comparisons]);
+    const available = byStatus(allScenarios, status);
+    return ids === null ? available : available.filter((s) => ids.includes(s.id));
+  }, [allScenarios, status, view.scenarios, selection.comparisons]);
   const allRows = useMemo(
     () => (load.data ? intelligenceRows(load.data, view.layer) : []),
     [load.data, view.layer],
@@ -312,6 +275,8 @@ function IntelligenceWorkspace({ revision }: { revision: number }) {
     view.sort,
     ranking,
   ]);
+  // Share spare space between scenario columns; keep exact pixel widths for column virtualization.
+  const width = Math.max(minimumWidth, (viewportWidth - headerWidth) / Math.max(1, scenarios.length)) * view.zoom / 100;
   const rowSet = useMemo(() => new Set(rows.map((row) => row.id)), [rows]);
   const critical = useMemo(
     () => allCritical.filter((e) => rowSet.has(e.row.id)),
@@ -408,6 +373,7 @@ function IntelligenceWorkspace({ revision }: { revision: number }) {
     const node = scroll.current;
     if (!node) return;
     const update = () => {
+      setViewportWidth(node.clientWidth);
       positions.current = { top: node.scrollTop, left: node.scrollLeft };
       const start = Math.max(
           0,
@@ -641,12 +607,24 @@ function IntelligenceWorkspace({ revision }: { revision: number }) {
     <>
       <section
         className={`lp-intelligence${focus ? " lp-intelligence--focus" : ""}`}
-        aria-label="Interaktive Szenario-Matrix"
+        data-folded={folded && !focus ? "true" : undefined}
+        aria-labelledby="scenario-matrix-heading"
       >
         <div className="lp-analysis-heading">
           <div>
-            <span className="lp-eyebrow">Szenario × Betriebsmittel</span>
-            <h2>Das Netz im Vergleich.</h2>
+            <span className="lp-eyebrow">Betriebsmittel × Szenario</span>
+            <h3 id="scenario-matrix-heading">
+              <button
+                type="button"
+                className="lp-fold"
+                aria-expanded={!(folded && !focus)}
+                onClick={toggleFolded}
+                title={folded ? "Ausklappen" : "Einklappen"}
+              >
+                <ChevronDown size={18} aria-hidden />
+                Szenarien im Vergleich
+              </button>
+            </h3>
           </div>
           <div className="lp-analysis-meta">
             <span>
@@ -772,7 +750,9 @@ function IntelligenceWorkspace({ revision }: { revision: number }) {
             CSV
           </LiquidGlassButton>
         </LiquidGlassToolbar>
-        <div className="lp-matrix-options">
+        <details className="lp-matrix-settings">
+          <summary>Ansicht &amp; Vergleich</summary>
+          <div className="lp-matrix-options">
           <label>
             Gruppieren{" "}
             <select
@@ -856,6 +836,7 @@ function IntelligenceWorkspace({ revision }: { revision: number }) {
             <span>{view.zoom}%</span>
           </label>
         </div>
+        </details>
         <p className="lp-matrix-context">
           {meta.note}{" "}
           {selection.reference && view.layer === "delta"

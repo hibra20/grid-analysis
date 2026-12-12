@@ -42,12 +42,12 @@ export interface ChartTheme {
 
 /** Per-mode palettes. Same hues — different saturations for contrast. */
 const PALETTE_DARK = [
-  '#6fa4ef', '#93b5bc', '#b6a4c5', '#79b6a5',
-  '#cfb17d', '#c999aa', '#9aaab9', '#c5a18a',
+  '#e5d1b4', '#62b6cb', '#4cc38a', '#e3a94b',
+  '#ea6b5f', '#a58ae6', '#3fb8a8', '#8ea5a6',
 ];
 const PALETTE_LIGHT = [
-  '#2e6db6', '#486c80', '#786388', '#3f7b70',
-  '#9a722d', '#9b6077', '#5d6682', '#96664c',
+  '#49443c', '#3f6f9a', '#008a45', '#b3873c',
+  '#913f32', '#7a5f94', '#4d8a8f', '#756b5e',
 ];
 
 function cssVar(name: string, fallback: string): string {
@@ -56,6 +56,11 @@ function cssVar(name: string, fallback: string): string {
     .getPropertyValue(name)
     .trim();
   return value || fallback;
+}
+
+/** Opaque panel colour (`--grid-surface`) for chart chrome such as data-zoom tracks and marker fills. */
+export function readChartSurface(isLight: boolean): string {
+  return cssVar('--grid-surface', isLight ? '#e5e2de' : '#0f191c');
 }
 
 function resolveThemeIsLight(): boolean {
@@ -68,20 +73,20 @@ function buildTheme(): ChartTheme {
   const isLight = resolveThemeIsLight();
   return {
     palette: isLight ? PALETTE_LIGHT : PALETTE_DARK,
-    axis: cssVar('--grid-border', isLight ? '#d7dfea' : '#334155'),
-    grid: cssVar('--grid-border-soft', isLight ? '#e5ebf2' : 'rgba(51, 65, 85, 0.7)'),
-    text: cssVar('--grid-text-soft', isLight ? '#334155' : '#c7d0dd'),
-    mutedText: cssVar('--grid-muted', isLight ? '#64748b' : '#9aa7b8'),
-    tooltipBg: cssVar('--grid-surface-strong', isLight ? '#eef2f7' : '#18212d'),
-    tooltipBorder: cssVar('--grid-border', isLight ? '#d7dfea' : '#334155'),
-    primary: cssVar('--grid-primary', isLight ? '#2e6db6' : '#6fa4ef'),
-    info: cssVar('--grid-info', isLight ? '#287f8d' : '#64b7c2'),
-    success: cssVar('--grid-success', isLight ? '#2f8062' : '#66bb94'),
-    warning: cssVar('--grid-warning', isLight ? '#a96c18' : '#e0aa54'),
-    danger: cssVar('--grid-danger', isLight ? '#b94747' : '#ea7774'),
+    axis: cssVar('--grid-border', isLight ? '#d4cfc8' : '#2a4749'),
+    grid: cssVar('--grid-border-soft', isLight ? '#e2ded8' : '#1d3335'),
+    text: cssVar('--grid-text-soft', isLight ? '#625c53' : '#cbd8d8'),
+    mutedText: cssVar('--grid-muted', isLight ? '#756b5e' : '#8ea5a6'),
+    tooltipBg: cssVar('--grid-surface-strong', isLight ? '#e5e2de' : '#0f191c'),
+    tooltipBorder: cssVar('--grid-border', isLight ? '#d4cfc8' : '#2a4749'),
+    primary: cssVar('--grid-primary', isLight ? '#49443c' : '#e5d1b4'),
+    info: cssVar('--grid-info', isLight ? '#3f6f9a' : '#62b6cb'),
+    success: cssVar('--grid-success', isLight ? '#008a45' : '#4cc38a'),
+    warning: cssVar('--grid-warning', isLight ? '#8f5a14' : '#e3a94b'),
+    danger: cssVar('--grid-danger', isLight ? '#913f32' : '#ea6b5f'),
     // Translucent variant for glows / area fills. Keep alpha low so it
     // doesn't dominate against either background.
-    primarySoft: cssVar('--grid-primary-soft', isLight ? 'rgba(46, 109, 182, 0.1)' : 'rgba(111, 164, 239, 0.13)'),
+    primarySoft: cssVar('--grid-primary-soft', isLight ? '#d4cfc8' : '#1d3335'),
     isLight,
   };
 }

@@ -96,7 +96,7 @@ interface SelectedSeries {
   className?: string | null;
 }
 
-const APP_NAME = 'GridLens';
+const APP_NAME = 'Multi-Source Intelligence Dashboard';
 
 const CHART_HINTS = {
   timeseries: 'Complete simulation series of the selected measurements.',
@@ -830,7 +830,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
       <header className="dashboard-topbar">
         <div className="dashboard-topbar__brand">
           <DatabasePicker refreshKey={refreshNonce} />
-          <h1 className="truncate text-base font-bold tracking-tight text-[var(--grid-text)]">{APP_NAME}</h1>
+          <h1 className="dashboard-title">{APP_NAME}</h1>
         </div>
         <div className="dashboard-topbar__context" aria-live="polite">
           <span>{workspaceMeta.label}</span>

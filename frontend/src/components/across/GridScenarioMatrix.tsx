@@ -16,7 +16,6 @@ export default memo(function GridScenarioMatrix({ scenarios, lines, buses, codeO
       id="across-grid-matrix"
       title="Verdict per grid and scenario"
       summary={`${rows.length} grids · ${scenarios.length} scenarios`}
-      defaultOpen={false}
       hint="Each cell: the verdict of the scenario for the branches and busbars of that grid, with the overloads and voltage violations it causes or aggravates there. Convergence and missing results concern the whole run and stay in every grid. The evaluation scope (grids, voltage levels, scenarios) stays as set in the header; this view changes nothing."
     >
       <div className="ab-scroll">

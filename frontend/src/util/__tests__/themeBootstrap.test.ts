@@ -15,7 +15,7 @@ test('the persisted theme is applied before the application can paint', () => {
     vm.runInNewContext(source, { document: { documentElement: root, querySelector: () => ({ setAttribute: (_name: string, value: string) => { browserColor = value; } }) }, localStorage: { getItem: () => saved }, matchMedia: () => ({ matches: systemDark }) });
     assert.equal(root.dataset.gridTheme, expected);
     assert.equal(root.style.colorScheme, expected);
-    assert.equal(root.style.backgroundColor, expected === 'light' ? '#e8e5e0' : '#282929');
+    assert.equal(root.style.backgroundColor, expected === 'light' ? '#f0eeeb' : '#070d0f');
     assert.equal(browserColor, root.style.backgroundColor);
   }
 });

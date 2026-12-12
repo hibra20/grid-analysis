@@ -31,7 +31,7 @@ import {
   scaledValueAxis,
   type YAxisScaleProps,
 } from './format';
-import { useChartTheme } from '../../hooks/useChartTheme';
+import { useChartTheme, readChartSurface } from '../../hooks/useChartTheme';
 
 echarts.use([BarChart, LineChart, DataZoomComponent, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
 
@@ -122,7 +122,7 @@ export default function ExceedanceChart({ data, ...yScale }: Props & YAxisScaleP
             right: DATA_ZOOM_RIGHT,
             filterMode: 'none',
             borderColor: theme.axis,
-            backgroundColor: theme.isLight ? '#ffffff' : '#111827',
+            backgroundColor: readChartSurface(theme.isLight),
             textStyle: { color: theme.mutedText },
           },
         ]
@@ -136,7 +136,7 @@ export default function ExceedanceChart({ data, ...yScale }: Props & YAxisScaleP
             right: DATA_ZOOM_RIGHT,
             filterMode: 'none',
             borderColor: theme.axis,
-            backgroundColor: theme.isLight ? '#ffffff' : '#111827',
+            backgroundColor: readChartSurface(theme.isLight),
             textStyle: { color: theme.mutedText },
           },
         ],

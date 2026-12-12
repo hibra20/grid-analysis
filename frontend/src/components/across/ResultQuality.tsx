@@ -93,7 +93,7 @@ export default memo(function ResultQuality({ scenarios, codeOf }: { scenarios: A
                     {q?.not_converged == null ? (q ? 'not judgeable' : 'not recorded') : count.format(q.not_converged)}</td>
                   <td>{ratio === null ? '–' : <span className="inline-flex items-center gap-2">
                     <span aria-hidden style={{ display: 'inline-block', width: 80, height: 6, borderRadius: 3, background: 'var(--grid-border)' }}>
-                      <span style={{ display: 'block', width: `${ratio * 100}%`, height: '100%', borderRadius: 3, background: ratio < 1 ? 'var(--ab-severe)' : 'var(--ab-ok, #3d8b5a)' }} />
+                      <span style={{ display: 'block', width: `${ratio * 100}%`, height: '100%', borderRadius: 3, background: ratio < 1 ? 'var(--ab-severe)' : 'var(--ab-ok, #008a45)' }} />
                     </span>{share.format(ratio)}</span>}</td>
                   <td className="ab-num">{q ? count.format(q.steps_with_missing) : '–'}</td>
                   <td className="ab-num" title={q?.expected_from ? `expected from the ${q.expected_from}` : undefined}>{q?.expected_steps === undefined ? '–' : count.format(q.expected_steps)}</td>

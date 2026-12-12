@@ -17,7 +17,7 @@ import {
 import { CanvasRenderer } from 'echarts/renderers';
 import type { CorrelationMatrixData } from '../../api/client';
 import { DATA_ZOOM_SLIDER_WIDTH, formatChartNumber } from './format';
-import { useChartTheme } from '../../hooks/useChartTheme';
+import { useChartTheme, readChartSurface } from '../../hooks/useChartTheme';
 
 echarts.use([EHeatmapChart, GridComponent, TooltipComponent, VisualMapComponent, DataZoomComponent, CanvasRenderer]);
 
@@ -44,9 +44,9 @@ export default function CorrelationMatrixChart({ data }: Props) {
     }
   }
 
-  // Diverging palette: primary (blue, neg) → neutral mid → danger (red, pos).
+  // Diverging palette: primary (neg) → neutral mid → danger (red, pos).
   // The neutral mid mirrors the tooltipBg / surface tone of the active theme.
-  const divergingMid = theme.isLight ? '#e5ebf2' : '#1e293b';
+  const divergingMid = theme.grid;
 
   const option = {
     backgroundColor: 'transparent',
@@ -96,7 +96,7 @@ export default function CorrelationMatrixChart({ data }: Props) {
         right: 46,
         filterMode: 'none' as const,
         borderColor: theme.axis,
-        backgroundColor: theme.isLight ? '#ffffff' : '#111827',
+        backgroundColor: readChartSurface(theme.isLight),
         textStyle: { color: theme.mutedText },
       },
     ],

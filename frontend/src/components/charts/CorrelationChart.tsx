@@ -18,7 +18,7 @@ import {
   type YAxisScaleProps,
   yAxisNameStyle,
 } from './format';
-import { useChartTheme } from '../../hooks/useChartTheme';
+import { useChartTheme, readChartSurface } from '../../hooks/useChartTheme';
 
 echarts.use([ScatterChart, GridComponent, TooltipComponent, DataZoomComponent, VisualMapComponent, CanvasRenderer]);
 
@@ -125,7 +125,7 @@ export default function CorrelationChart({ data, ...yScale }: Props & YAxisScale
         height: DATA_ZOOM_SLIDER_HEIGHT,
         bottom: DATA_ZOOM_BOTTOM,
         borderColor: theme.axis,
-        backgroundColor: theme.isLight ? '#ffffff' : '#111827',
+        backgroundColor: readChartSurface(theme.isLight),
         dataBackground: { lineStyle: { color: theme.mutedText }, areaStyle: { color: theme.grid } },
         selectedDataBackground: { lineStyle: { color: theme.primary }, areaStyle: { color: theme.primarySoft } },
         textStyle: { color: theme.mutedText },
@@ -138,7 +138,7 @@ export default function CorrelationChart({ data, ...yScale }: Props & YAxisScale
         width: DATA_ZOOM_SLIDER_WIDTH,
         filterMode: 'none',
         borderColor: theme.axis,
-        backgroundColor: theme.isLight ? '#ffffff' : '#111827',
+        backgroundColor: readChartSurface(theme.isLight),
         dataBackground: { lineStyle: { color: theme.mutedText }, areaStyle: { color: theme.grid } },
         selectedDataBackground: { lineStyle: { color: theme.primary }, areaStyle: { color: theme.primarySoft } },
         textStyle: { color: theme.mutedText },

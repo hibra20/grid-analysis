@@ -1,4 +1,10 @@
 const HEAT_EXTRA_WIDTH = 12;
+
+/** Theme accent for the selection outline, read from the live CSS variable. */
+function mapAccent(name: string, fallback: string): string {
+  if (typeof document === 'undefined') return fallback;
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
 type OutlineKind = 'hover' | 'selected';
 const outlines = new WeakMap<SVGSVGElement, Partial<Record<OutlineKind, SVGGElement>>>();
 
@@ -143,7 +149,7 @@ export function outlineEquipment(svg:SVGSVGElement, heat:SVGGElement|null, kind:
   outline.setAttribute('aria-hidden','true');
   outline.style.pointerEvents='none';
   outline.style.opacity=kind==='hover'?'0.65':'0.85';
-  for(const [colour,extra] of [['#ffffff',6],[kind==='hover'?'#172e43':'#2563eb',3]] as const){
+  for(const [colour,extra] of [['#ffffff',6],[kind==='hover'?'#0e0e0e':mapAccent('--grid-info','#3f6f9a'),3]] as const){
     for(const source of Array.from(heat.children)){
       const clone=source.cloneNode(false) as SVGElement;
       clone.style.strokeOpacity='1';

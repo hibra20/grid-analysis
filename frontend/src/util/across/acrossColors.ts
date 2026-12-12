@@ -8,16 +8,16 @@ export interface AcrossColors {
 }
 
 const FALLBACK_LIGHT: AcrossColors = {
-  bands: { ok: '#2f8062', high: '#a96c18', light: '#c4642f', clear: '#bd554f', severe: '#a93b3b' },
+  bands: { ok: '#008a45', high: '#8f5a14', light: '#c4642f', clear: '#913f32', severe: '#7a3329' },
   pos: '#c4642f',
   neg: '#287f8d',
-  lodf: '#376db8',
+  lodf: '#3f6f9a',
 };
 const FALLBACK_DARK: AcrossColors = {
-  bands: { ok: '#66bb94', high: '#e0aa54', light: '#e99155', clear: '#e47b70', severe: '#c94f55' },
+  bands: { ok: '#4cc38a', high: '#e3a94b', light: '#e99155', clear: '#ea6b5f', severe: '#c94f55' },
   pos: '#e99155',
-  neg: '#64b7c2',
-  lodf: '#6f9fe8',
+  neg: '#62b6cb',
+  lodf: '#62b6cb',
 };
 
 /** Reads the per-theme band hues (--ab-*) so charts follow the light/dark definition in index.css. */

@@ -23,6 +23,7 @@ import { workspacesOf, type DashboardPageId, type WorkspaceId } from '../../util
 import DashboardSection from '../DashboardSection';
 import CoffeeLoader from '../ui/CoffeeLoader';
 
+const ScenarioMatrix = lazy(() => import('../intelligence/ScenarioMatrix'));
 const N1PairsChart = lazy(() => import('./N1PairsChart'));
 const AcrossCharts = lazy(() => import('./AcrossCharts'));
 const DistributionCharts = lazy(() => import('./DistributionCharts'));
@@ -165,6 +166,12 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
   ], [scope.cases, status, loaded]);
   const n1Selection = { preferred: selected, excludedScenarioIds: n1Excluded, refreshKey };
 
+  const matrix = <ErrorBoundary label="Szenariovergleich">
+    <Suspense fallback={<CoffeeLoader label="Szenario-Matrix wird geladen …" />}>
+      <ScenarioMatrix refreshKey={refreshKey} status={status} />
+    </Suspense>
+  </ErrorBoundary>;
+
   // The view opens only once every scenario of the calculation has arrived; a later change (time range, a case
   // calculated meanwhile) updates the open view in place.
   if (!settled && !error) {
@@ -174,8 +181,9 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
 
   if (error && !data || !analysis || !full || full.scenarios.length === 0) {
     const message = error && !data ? error : loading ? 'Loading evaluation …' : loaded && status !== 'all'
-      ? 'No scenario matches the status filter.' : 'No calculated scenarios yet.';
+      ? 'No scenario matches the status filter.' : 'No QDS assessment results for this selection.';
     return <>{workspacesOf(page).map(meta => <DashboardSection key={meta.id} workspace={meta.id} lazy={meta.id !== 'assessment'}>
+      {meta.id === 'assessment' && matrix}
       {meta.id === 'quality' ? <ResultQuality scenarios={[]} codeOf={id => id} />
         : loading && !error ? <CoffeeLoader label={message} /> : <p role={error ? 'alert' : 'status'}>{message}</p>}
       {meta.id === 'assessment' && progress}
@@ -188,12 +196,9 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
   return (
     <HelpContext.Provider value={help}>
       <div className="across-scope grid gap-3" aria-label="Across-scenarios evaluation">
-        {shows('scenarios') && <DashboardSection workspace="scenarios" lazy>
-          {calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}
-          <ScenarioInfo scenarios={scenarioList} codeOf={codeOf} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} period={data!.period} />
-        </DashboardSection>}
         {shows('assessment') && <DashboardSection workspace="assessment">
         {progress}
+
         {failures.length > 0 && <details open className="ab-progress" role="alert"><summary>Unvollständige Auswertung: {failed} Szenarien konnten nicht geladen werden.</summary><ul>{failures.map(message => <li key={message}>{message}</li>)}</ul></details>}
         <div className="ab-toolbar">
           {loading && shown < total ? (
@@ -214,6 +219,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
             <button type="button" className="ab-chip" aria-pressed={help} onClick={toggleHelp} title="Show or hide the explanations of all sections">Explanations</button>
           </div>
         </div>
+        {calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}
         {data!.listing && (
           <p className="ab-progress" role="note">
             Large analysis: {data!.listing.listed_lines.toLocaleString('en-GB')} of {data!.listing.lines.toLocaleString('en-GB')} branches
@@ -225,6 +231,12 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
           </p>
         )}
 
+
+          <ErrorBoundary label="Verdict per grid">
+            <Suspense fallback={null}>
+              <GridScenarioMatrix scenarios={scenarioList} lines={data!.lines} buses={buses} codeOf={codeOf} />
+            </Suspense>
+          </ErrorBoundary>
 
           <SectionCard
             id={SUMMARY_IDS.kpis}
@@ -250,12 +262,8 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
                 switchedOff={selectedScenario.scenario.outaged_element_ids} />
             </Suspense>
           </ErrorBoundary>}
-          <ErrorBoundary label="Verdict per grid">
-            <Suspense fallback={null}>
-              <GridScenarioMatrix scenarios={scenarioList} lines={data!.lines} buses={buses} codeOf={codeOf} />
-            </Suspense>
-          </ErrorBoundary>
 
+          {matrix}
         </DashboardSection>}
         {shows('loading') && <DashboardSection workspace="loading" lazy>
           <ErrorBoundary label="Verdict per scenario">
@@ -269,6 +277,33 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
 
 
           <p className="ab-sub">Matrizen, sortierbare Tabellen und Referenzdiagramme stehen im Szenariovergleich.</p>
+        </DashboardSection>}
+        {shows('voltage') && <DashboardSection workspace="voltage" lazy>
+            {buses.length > 0 && (
+              <OnDemandPanel
+                title="Busbar voltage matrix"
+                description={`${buses.length} busbars across ${full.scenarios.length} scenarios. Expand for cell-level evidence.`}
+              >
+                <Suspense fallback={<CoffeeLoader size="md" label="Loading voltage matrix …" />}>
+                  <VoltageMatrix buses={buses} scenarios={full.scenarios} selectedId={selectedId} onSelect={setSelected} />
+                </Suspense>
+              </OnDemandPanel>
+            )}
+          {!buses.length && <p className="ab-empty">Keine Spannungsmessungen in dieser Analyse gespeichert.</p>}
+        </DashboardSection>}
+        {shows('contingencies') && <DashboardSection workspace="contingencies" lazy>
+          <p className="ab-sub">Inselnetz- und Berechnungsbefunde stammen aus den importierten Ergebnissen. Nichtkonvergenz allein ist kein Nachweis einer Inselbildung.</p>
+          <div className="ab-scroll"><table className="ab-table"><caption>Berechnungs- und Inselnetzhinweise je Szenario</caption><thead><tr><th>Szenario</th><th>Berechnungsstatus</th><th>Importierter Hinweis</th></tr></thead><tbody>{scenarioList.map(s => <tr key={s.id}><td>{codeOf(s.id)} · {s.name}</td><td>{s.status ?? 'nicht aufgezeichnet'}</td><td>{s.lodf_note || 'Kein gesonderter Inselnetzhinweis gespeichert'}</td></tr>)}</tbody></table></div>
+          <Suspense fallback={<CoffeeLoader label="N-1-Ergebnisse werden geladen …" />}><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>
+        </DashboardSection>}
+        {shows('redispatch') && <DashboardSection workspace="redispatch" lazy>
+          <RedispatchComparison revision={refreshKey} visibleIds={costScenarioIds} />
+          <ErrorBoundary label="Redispatch profile"><RedispatchProfile revision={refreshKey} /></ErrorBoundary>
+          <ErrorBoundary label="Technical verdict and cost">
+            <TechnicalEconomicTable scenarios={scenarioList} assessments={assessments} lines={data!.lines} codeOf={codeOf} revision={refreshKey} />
+          </ErrorBoundary>
+          <p className="ab-sub">Kosten beruhen ausschließlich auf explizit importierten Energiemengen und Preisen. Ohne Lieferung bleiben Mengen und Kosten unbekannt.</p>
+          <a className="ab-chip" href={`/network?${new URLSearchParams({ analysis: readParam('analysis') ?? '', layer: 'cost', ...(selectedId ? { scenario: selectedId } : {}) })}`}>Stündliche Mengen, Kraftwerkstabelle und Redispatch-Import öffnen</a>
         </DashboardSection>}
         {shows('compare') && <DashboardSection workspace="compare" lazy>
             {reference && <><p className="ab-sub">Gewählte Referenz: {scenarioList.find(s => s.id === reference)?.name ?? reference}. Der technische Freischaltungsentscheid behält seine native REF-Basis.</p>{(comparisons ?? scenarioList.map(s => s.id)).filter(id => id !== reference).map(id => <SectionCard key={`${reference}|${id}`} title={`Referenzvergleich · ${scenarioList.find(s => s.id === id)?.name ?? id}`} defaultOpen={false}><ElementComparison a={reference} b={id} /></SectionCard>)}</>}
@@ -305,32 +340,8 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
               </Suspense>
             </OnDemandPanel>
         </DashboardSection>}
-        {shows('voltage') && <DashboardSection workspace="voltage" lazy>
-            {buses.length > 0 && (
-              <OnDemandPanel
-                title="Busbar voltage matrix"
-                description={`${buses.length} busbars across ${full.scenarios.length} scenarios. Expand for cell-level evidence.`}
-              >
-                <Suspense fallback={<CoffeeLoader size="md" label="Loading voltage matrix …" />}>
-                  <VoltageMatrix buses={buses} scenarios={full.scenarios} selectedId={selectedId} onSelect={setSelected} />
-                </Suspense>
-              </OnDemandPanel>
-            )}
-          {!buses.length && <p className="ab-empty">Keine Spannungsmessungen in dieser Analyse gespeichert.</p>}
-        </DashboardSection>}
-        {shows('contingencies') && <DashboardSection workspace="contingencies" lazy>
-          <p className="ab-sub">Inselnetz- und Berechnungsbefunde stammen aus den importierten Ergebnissen. Nichtkonvergenz allein ist kein Nachweis einer Inselbildung.</p>
-          <div className="ab-scroll"><table className="ab-table"><caption>Berechnungs- und Inselnetzhinweise je Szenario</caption><thead><tr><th>Szenario</th><th>Berechnungsstatus</th><th>Importierter Hinweis</th></tr></thead><tbody>{scenarioList.map(s => <tr key={s.id}><td>{codeOf(s.id)} · {s.name}</td><td>{s.status ?? 'nicht aufgezeichnet'}</td><td>{s.lodf_note || 'Kein gesonderter Inselnetzhinweis gespeichert'}</td></tr>)}</tbody></table></div>
-          <Suspense fallback={<CoffeeLoader label="N-1-Ergebnisse werden geladen …" />}><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>
-        </DashboardSection>}
-        {shows('redispatch') && <DashboardSection workspace="redispatch" lazy>
-          <RedispatchComparison revision={refreshKey} visibleIds={costScenarioIds} />
-          <ErrorBoundary label="Redispatch profile"><RedispatchProfile revision={refreshKey} /></ErrorBoundary>
-          <ErrorBoundary label="Technical verdict and cost">
-            <TechnicalEconomicTable scenarios={scenarioList} assessments={assessments} lines={data!.lines} codeOf={codeOf} revision={refreshKey} />
-          </ErrorBoundary>
-          <p className="ab-sub">Kosten beruhen ausschließlich auf explizit importierten Energiemengen und Preisen. Ohne Lieferung bleiben Mengen und Kosten unbekannt.</p>
-          <a className="ab-chip" href={`/network?${new URLSearchParams({ analysis: readParam('analysis') ?? '', layer: 'cost', ...(selectedId ? { scenario: selectedId } : {}) })}`}>Stündliche Mengen, Kraftwerkstabelle und Redispatch-Import öffnen</a>
+        {shows('scenarios') && <DashboardSection workspace="scenarios" lazy>
+          <ScenarioInfo scenarios={scenarioList} codeOf={codeOf} selectedId={selectedId} onSelect={setSelected} periodHours={periodHours} period={data!.period} />
         </DashboardSection>}
         {shows('quality') && <DashboardSection workspace="quality" lazy><ResultQuality scenarios={scenarioList} codeOf={codeOf} /></DashboardSection>}
       </div>

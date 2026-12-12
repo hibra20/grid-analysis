@@ -506,7 +506,7 @@ export default function EquipmentInspector({
           <>
             <a
               className="lp-button lp-button--primary"
-              href={mapLink(window.location.search, "intelligence", {
+              href={mapLink(window.location.search, "assessment", {
                 scenario: scenario.id,
                 element: row.id,
                 t: currentTime === null ? null : String(currentTime),

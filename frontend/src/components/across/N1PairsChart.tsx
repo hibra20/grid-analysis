@@ -8,7 +8,7 @@ import { LOADING_LIMITS } from '../../config/loadingBands';
 import ReactECharts from '../charts/ReactECharts';
 import { useAnalysis } from '../../hooks/useAnalysis';
 import { gridlens, type SweepIndex } from '../../api/gridlens';
-import { useChartTheme } from '../../hooks/useChartTheme';
+import { useChartTheme, readChartSurface } from '../../hooks/useChartTheme';
 import { useGridFilter } from '../../hooks/useGridFilter';
 import { branchEquipment } from '../../util/across/acrossSelection';
 import { useTimeRange } from '../../hooks/useTimeRange';
@@ -153,7 +153,7 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
         },
         {
           type: 'scatter', name: 'Before', symbolSize: 11, data: rows.map((p, i) => [p.pre, i]),
-          itemStyle: { color: theme.isLight ? '#ffffff' : '#18181b', borderColor: theme.mutedText, borderWidth: 2 },
+          itemStyle: { color: readChartSurface(theme.isLight), borderColor: theme.mutedText, borderWidth: 2 },
         },
         {
           type: 'scatter', name: 'After', symbolSize: 12,

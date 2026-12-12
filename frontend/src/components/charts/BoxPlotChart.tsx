@@ -1,4 +1,4 @@
-import { escapeHtml } from '../../util/across/acrossColors';
+import { escapeHtml, withAlpha } from '../../util/across/acrossColors';
 /**
  * BoxPlotChart - Hourly distribution as box-and-whisker plot.
  *
@@ -30,7 +30,7 @@ import {
   type YAxisScaleProps,
   yAxisNameStyle,
 } from './format';
-import { useChartTheme } from '../../hooks/useChartTheme';
+import { useChartTheme, readChartSurface } from '../../hooks/useChartTheme';
 
 echarts.use([
   EBoxplotChart,
@@ -77,7 +77,7 @@ export default function BoxPlotChart({ data, ...yScale }: Props & YAxisScaleProp
 
   // Box fill: a dim companion to the primary border. Mirrors the
   // HeatmapChart light/dark "cool floor" approach.
-  const boxFill = theme.isLight ? '#dbeafe' : '#1e3a5f';
+  const boxFill = withAlpha(theme.primary, 0.18);
   const yExtent = boxAxisExtent(data.items);
 
   const option = {
@@ -145,7 +145,7 @@ export default function BoxPlotChart({ data, ...yScale }: Props & YAxisScaleProp
         height: DATA_ZOOM_SLIDER_HEIGHT,
         bottom: DATA_ZOOM_BOTTOM,
         borderColor: theme.axis,
-        backgroundColor: theme.isLight ? '#ffffff' : '#111827',
+        backgroundColor: readChartSurface(theme.isLight),
         dataBackground: { lineStyle: { color: theme.mutedText }, areaStyle: { color: theme.grid } },
         selectedDataBackground: { lineStyle: { color: theme.primary }, areaStyle: { color: theme.primarySoft } },
         textStyle: { color: theme.mutedText },
@@ -158,7 +158,7 @@ export default function BoxPlotChart({ data, ...yScale }: Props & YAxisScaleProp
         right: DATA_ZOOM_RIGHT,
         filterMode: 'none',
         borderColor: theme.axis,
-        backgroundColor: theme.isLight ? '#ffffff' : '#111827',
+        backgroundColor: readChartSurface(theme.isLight),
         dataBackground: { lineStyle: { color: theme.mutedText }, areaStyle: { color: theme.grid } },
         selectedDataBackground: { lineStyle: { color: theme.primary }, areaStyle: { color: theme.primarySoft } },
         textStyle: { color: theme.mutedText },

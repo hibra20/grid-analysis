@@ -64,3 +64,5 @@ docs/graphify-out/*
 graphify-out/*
 graphify-out-docs/*
 Process.html
+docs/interactive_docs.html
+docs/systemanatomie/scripts/render_anatomy.py

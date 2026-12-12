@@ -2,17 +2,15 @@
 :root {
   --lp-glass: var(--grid-surface-soft);
   --lp-glass-heavy: var(--grid-surface);
-  --lp-rail-surface: #626260;
+  --lp-rail-surface: var(--grid-surface);
   --lp-edge: var(--grid-border-soft);
-  --lp-highlight: #ffffff24;
-  --lp-shadow: 0 14px 36px -24px #0008, 0 2px 6px -4px #0003;
+  --lp-highlight: #ffffff14;
+  --lp-shadow: var(--grid-shadow-surface);
   --lp-spring: cubic-bezier(0.2, 0.85, 0.22, 1.12);
   --lp-sidebar-space: 104px;
 }
 [data-grid-theme="light"] {
-  --lp-rail-surface: var(--grid-surface-soft);
   --lp-highlight: #ffffffb3;
-  --lp-shadow: 0 16px 40px -26px #42473b38, 0 3px 8px -5px #42473b20;
 }
 .liquid-glass {
   position: relative;
@@ -476,8 +474,8 @@
 .dashboard-shell,
 .nw-shell,
 .lp-shell {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  background: var(--grid-bg);
+  font-family: var(--grid-font);
+  background: var(--grid-bg-image, none), var(--grid-bg); background-attachment: fixed;
   color: var(--grid-text);
   font-variant-numeric: tabular-nums;
 }
@@ -755,8 +753,8 @@
   width: 40px;
   height: 40px;
   padding: 0;
-  background: var(--grid-material);
-  color: var(--grid-material-ink);
+  background: var(--grid-primary-fill);
+  color: var(--grid-primary-ink);
 }
 .lp-time-dock__stamp {
   min-width: 133px;
@@ -876,17 +874,35 @@
 .lp-time-dock,
 .lp-studio-tools {
   --grid-text: var(--grid-material-ink);
-  --grid-text-soft: #51483d;
-  --grid-muted: #62594d;
-  --grid-muted-2: #716757;
-  --grid-control: #e0d5c6;
-  --grid-control-hover: #e9e0d3;
-  --grid-border: #a39786;
-  --grid-border-soft: #b6a894;
-  --grid-primary: #2e6db6;
+  --grid-text-soft: #e2ddd5;
+  --grid-muted: #b9b0a3;
+  --grid-muted-2: #a39a8d;
+  --grid-control: #5a544a;
+  --grid-control-hover: #6a6357;
+  --grid-border: #6e665a;
+  --grid-border-soft: #5f584d;
+  --grid-primary: #e5d1b4;
+  --grid-primary-fill: #c4b5a2;
+  --grid-primary-fill-hover: #d3c6b4;
+  --grid-primary-ink: #252523;
   background: var(--grid-material);
   color: var(--grid-material-ink);
   border-color: color-mix(in srgb, var(--grid-material) 75%, #fff);
+}
+/* Dark mode: the material is deep teal with cream ink, so the tokens above flip to light-on-dark. */
+[data-grid-theme="dark"] .lp-time-dock,
+[data-grid-theme="dark"] .lp-studio-tools {
+  --grid-text-soft: #cbd8d8;
+  --grid-muted: #8ea5a6;
+  --grid-muted-2: #7a9193;
+  --grid-control: #17373a;
+  --grid-control-hover: #1f474b;
+  --grid-border: #2f5659;
+  --grid-border-soft: #234548;
+  --grid-primary: #e5d1b4;
+  --grid-primary-fill: #e5d1b4;
+  --grid-primary-fill-hover: #f0e1c8;
+  --grid-primary-ink: #0b1214;
 }
 .custom-chart-frame {
   border-radius: var(--grid-radius-card);
@@ -1146,13 +1162,15 @@
   margin: 0 0 18px;
 }
 .lp-intelligence {
+  min-width: 0;
+  max-width: 100%;
   padding: 22px;
   border: 1px solid var(--lp-edge);
-  border-radius: 34px;
+  border-radius: 18px;
   background: var(--grid-surface);
   box-shadow: var(--grid-card-shadow);
 }
-.lp-analysis-heading h2 {
+.lp-analysis-heading h3 {
   font-size: 23px;
   letter-spacing: -0.045em;
   font-weight: 550;
@@ -1162,7 +1180,7 @@
   display: flex;
   align-items: center;
   gap: 15px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--grid-muted);
 }
 .lp-analysis-meta b {
@@ -1214,7 +1232,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px 4px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .lp-scenario-picker label span {
   overflow: hidden;
@@ -1228,7 +1246,7 @@
   align-items: center;
   margin: 4px 1px 12px;
   color: var(--grid-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 .lp-matrix-options label {
   display: flex;
@@ -1242,7 +1260,7 @@
   background: var(--grid-control);
   padding: 5px 7px;
   border-radius: 7px;
-  font-size: 10px;
+  font-size: 12px;
   max-width: 200px;
 }
 .lp-matrix-options input {
@@ -1256,7 +1274,7 @@
 }
 .lp-matrix-context {
   max-width: 100ch;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.55;
   color: var(--grid-muted);
   margin: 12px 1px;
@@ -1266,20 +1284,22 @@
   padding: 11px 14px;
   border: 1px solid color-mix(in srgb, var(--grid-warning) 40%, transparent);
   border-radius: 12px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--grid-warning-text);
   background: var(--grid-warning-soft);
   line-height: 1.55;
 }
 .lp-matrix-progress {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--grid-muted);
   margin: 9px 0;
 }
 .lp-matrix-scroll {
+  min-width: 0;
+  max-width: 100%;
   position: relative;
   border: 1px solid var(--grid-border);
-  border-radius: 24px;
+  border-radius: 12px;
   overflow: auto;
   height: clamp(340px, calc(100dvh - 395px), 720px);
   background: var(--grid-surface);
@@ -1305,7 +1325,7 @@
 }
 .lp-matrix thead th {
   background: var(--grid-subpanel);
-  height: 82px;
+  height: 98px;
   border-bottom: 1px solid var(--grid-border);
   border-right: 1px solid var(--grid-border-soft);
 }
@@ -1322,7 +1342,7 @@
   font-size: 12px;
 }
 .lp-matrix thead th:first-child small {
-  font-size: 9px;
+  font-size: 12px;
   color: var(--grid-muted);
   display: block;
   margin-top: 5px;
@@ -1351,10 +1371,13 @@
 .lp-matrix thead button > span {
   display: block;
   max-width: 100%;
-  font-size: 9px;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .lp-matrix thead button[aria-pressed="true"] {
   box-shadow: inset 0 2px 0 var(--grid-primary);
@@ -1376,12 +1399,12 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 550;
 }
 .lp-matrix tbody th small {
   display: block;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 400;
   color: var(--grid-muted);
   margin-top: 5px;
@@ -1391,7 +1414,7 @@
 }
 .lp-matrix tbody th em {
   display: block;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--grid-primary);
   font-style: normal;
@@ -1420,8 +1443,8 @@
   border: 1px solid transparent;
   border-radius: 8px;
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  font-weight: 550;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   transition:
     box-shadow 0.15s,
@@ -1771,8 +1794,8 @@
 }
 @media (max-width: 760px) {
   .lp-intelligence {
-    padding: 14px;
-    border-radius: 26px;
+    padding: 12px;
+    border-radius: 16px;
   }
   .lp-context {
     padding: 10px;
@@ -1780,7 +1803,7 @@
   .lp-context > .scope-list {
     width: 100%;
   }
-  .lp-analysis-heading h2 {
+  .lp-analysis-heading h3 {
     font-size: 20px;
   }
   .lp-analysis-meta {
@@ -1805,9 +1828,10 @@
   .lp-matrix-options select {
     max-width: 150px;
   }
-  .lp-matrix-options {
-    font-size: 9px;
-  }
+  .lp-matrix-options { font-size: 12px; }
+  .lp-analysis-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .lp-matrix thead th:first-child { padding: 12px; }
+  .lp-matrix tbody th { padding: 10px 12px; }
   .lp-matrix-zoom {
     margin-left: 0;
   }
@@ -2095,3 +2119,19 @@
     gap: 5px;
   }
 }
+
+/* Matrix controls stay with the evidence; less frequent view options open on demand. */
+.lp-matrix-settings { margin: 0 0 12px; color: var(--grid-muted); font-size: 12px; }
+.lp-matrix-settings > summary { cursor: pointer; width: fit-content; padding: 5px 0; }
+.lp-matrix-settings[open] > summary { color: var(--grid-text); margin-bottom: 8px; }
+.lp-matrix-tools > label:has(input[type="search"]) { flex: 1 1 240px; }
+.lp-matrix-tools input[type="search"] { width: 100%; }
+.lp-matrix tbody tr:hover :is(th, td) { background: var(--grid-subpanel); }
+.lp-matrix :is(button, input, select):focus-visible,
+.lp-matrix-settings > summary:focus-visible { outline: 2px solid var(--grid-primary); outline-offset: -3px; }
+
+/* These evidence overlays also sit above the main dashboard's persistent header. */
+.lp-intelligence--focus { z-index: 1000; }
+.lp-criticality { z-index: 1050; }
+.lp-inspector { z-index: 1100; }
+.lp-cell-tooltip { z-index: 1150; }

@@ -51,7 +51,7 @@ async (page) => {
   await page.getByRole('button',{name:'Diagramm im Vollbild',exact:true}).first().click();
   await page.locator('.custom-chart-frame.is-fullscreen').waitFor();await page.keyboard.press('Escape');
   await page.screenshot({path:'output/playwright/liquid-chart-studio.png'});
-  await page.getByRole('link',{name:'Scenario Intelligence',exact:true}).click();
+  await page.locator('.page-nav').getByRole('link',{name:'Dashboard',exact:true}).click();
   await table.waitFor();
   const selectedAfter=await page.locator('.lp-matrix-cell[aria-pressed=true]').count();
   if(selectedAfter!==selectedBefore)throw new Error('Matrix selection was lost on return');

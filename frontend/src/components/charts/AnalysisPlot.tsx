@@ -6,7 +6,7 @@ import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsCoreOption } from 'echarts/core';
 import type { ChartPanel, ChartRow } from '../../api/chartAnalysis';
 import type { DynamicChartConfig } from '../../util/dynamicCharts';
-import { escapeHtml } from '../../util/across/acrossColors';
+import { escapeHtml, withAlpha } from '../../util/across/acrossColors';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import ReactECharts from './ReactECharts';
 import { plotHeight } from '../../util/chartSize';
@@ -79,7 +79,7 @@ export default function AnalysisPlot({ panel, config, onPick }: { panel: ChartPa
       base.calendar=calendars.map((key,i)=>({top:42+i*155,left:55,right:25,range:key.split('|')[1],cellSize:['auto',16],yearLabel:{show:false},
         monthLabel:{color:theme.text},dayLabel:{color:theme.mutedText,firstDay:1},itemStyle:{color:theme.tooltipBg,borderColor:theme.grid},splitLine:{lineStyle:{color:theme.grid}}}));
       base.title=calendars.map((key,i)=>({text:key.replace('|',' · '),left:55,top:20+i*155,textStyle:{color:theme.text,fontSize:11}}));
-      base.visualMap={min:panel.rows.reduce((m,r)=>Math.min(m,number(r.y)??0),0),max:maximum,calculable:true,orient:'horizontal',bottom:0,inRange:{color:[theme.palette[0],theme.warning,'#ef4444']},textStyle:{color:theme.text}};
+      base.visualMap={min:panel.rows.reduce((m,r)=>Math.min(m,number(r.y)??0),0),max:maximum,calculable:true,orient:'horizontal',bottom:0,inRange:{color:[theme.palette[0],theme.warning,theme.danger]},textStyle:{color:theme.text}};
       base.series=calendars.map((key,i)=>({type:'heatmap',coordinateSystem:'calendar',calendarIndex:i,
         data:found.filter(r=>`${text(r.label)}|${text(r.day).slice(0,4)}`===key&&r.y!==null).map(r=>({value:[r.day,r.y],meta:r}))}));
       delete base.xAxis;delete base.yAxis;delete base.grid;delete base.dataZoom;
@@ -94,9 +94,9 @@ export default function AnalysisPlot({ panel, config, onPick }: { panel: ChartPa
       base.series=[{type:'scatter',name:panel.title,symbol:(panel.kind==='hexbin'||panel.density)?'path://M0,-1L.866,-.5L.866,.5L0,1L-.866,.5L-.866,-.5Z':'circle',
         symbolSize:(panel.kind==='hexbin'||panel.density)?18:panel.kind==='episodes'?(v:number[])=>Math.min(34,6+Math.sqrt(Math.abs(v[2]??0))):9,
         data:pts.map(r=>({value:panel.kind==='episodes'?[r.hours,r.peak,r.intensity]:[r.x,r.y,config.analysisMode==='colour'?r.z??null:r.hours],meta:r,
-          itemStyle:{color:panel.kind==='frontier'?(r.admissible===false?'#ef4444':r.frontier?'#66bb94':theme.mutedText):
-            r.classification==='new'||r.change==='worsening'?'#ef4444':r.classification==='resolved'||r.change==='relief'?'#66bb94':r.classification==='persistent'?theme.warning:config.analysisMode==='colour'&&number(r.z)===null?theme.mutedText:undefined,opacity:.7}}))}];
-      if(panel.kind==='hexbin'||panel.density||config.analysisMode==='colour')base.visualMap={dimension:2,min:Math.min(...pts.map(r=>number(config.analysisMode==='colour'?r.z:r.hours)??0)),max:Math.max(1,...pts.map(r=>number(config.analysisMode==='colour'?r.z:r.hours)??0)),right:0,calculable:true,inRange:{color:[theme.palette[0],theme.warning,'#ef4444']},textStyle:{color:theme.text}};
+          itemStyle:{color:panel.kind==='frontier'?(r.admissible===false?theme.danger:r.frontier?theme.success:theme.mutedText):
+            r.classification==='new'||r.change==='worsening'?theme.danger:r.classification==='resolved'||r.change==='relief'?theme.success:r.classification==='persistent'?theme.warning:config.analysisMode==='colour'&&number(r.z)===null?theme.mutedText:undefined,opacity:.7}}))}];
+      if(panel.kind==='hexbin'||panel.density||config.analysisMode==='colour')base.visualMap={dimension:2,min:Math.min(...pts.map(r=>number(config.analysisMode==='colour'?r.z:r.hours)??0)),max:Math.max(1,...pts.map(r=>number(config.analysisMode==='colour'?r.z:r.hours)??0)),right:0,calculable:true,inRange:{color:[theme.palette[0],theme.warning,theme.danger]},textStyle:{color:theme.text}};
       if(panel.kind==='quadrant'&&pts.length){
         const min=Math.min(...pts.map(r=>Math.min(Number(r.x),Number(r.y)))),max=Math.max(...pts.map(r=>Math.max(Number(r.x),Number(r.y))));
         (base.series as unknown[]).push({type:'line',name:'REF = Planung',showSymbol:false,data:[[min,min],[max,max]],lineStyle:{color:theme.mutedText,type:'dashed'}});
@@ -121,7 +121,7 @@ export default function AnalysisPlot({ panel, config, onPick }: { panel: ChartPa
           const size=Math.abs(api.size(timeline?[0,1]:[1,0])[timeline?1:0])*.6;
           return {type:'rect',shape:timeline?{x:a[0],y:a[1]-size/2,width:Math.max(1,b[0]-a[0]),height:size}:
             {x:a[0]-size/2,y:Math.min(a[1],b[1]),width:size,height:Math.max(1,Math.abs(b[1]-a[1]))},
-            style:{fill:r.side==='missing'?theme.mutedText:Number(r.y)<0?'#66bb94':theme.palette[i%theme.palette.length],opacity:.8}};
+            style:{fill:r.side==='missing'?theme.mutedText:Number(r.y)<0?theme.success:theme.palette[i%theme.palette.length],opacity:.8}};
         }}];
     } else if(panel.kind==='fan'){
       const buckets=[...new Set(found.map(r=>text(r.bucket)))].sort();
@@ -178,9 +178,9 @@ export default function AnalysisPlot({ panel, config, onPick }: { panel: ChartPa
       if(config.showBand&&limits.length&&(base.series as Record<string,unknown>[])[0]){
         const first=limits[0];
         if(limits.every(r=>r.lower_limit===first.lower_limit&&r.upper_limit===first.upper_limit))
-          (base.series as Record<string,unknown>[])[0].markArea={silent:true,itemStyle:{color:'rgba(102,187,148,.12)'},data:[[{yAxis:first.lower_limit},{yAxis:first.upper_limit}]]};
+          (base.series as Record<string,unknown>[])[0].markArea={silent:true,itemStyle:{color:withAlpha(theme.success,.12)},data:[[{yAxis:first.lower_limit},{yAxis:first.upper_limit}]]};
       }
-      if(config.highlightViolations)(base.series as unknown[]).push({type:'scatter',name:'Grenzwertverletzung',symbolSize:5,itemStyle:{color:'#ef4444'},
+      if(config.highlightViolations)(base.series as unknown[]).push({type:'scatter',name:'Grenzwertverletzung',symbolSize:5,itemStyle:{color:theme.danger},
         data:found.filter(r=>r.y!==null&&((number(r.upper_limit)!==null&&Number(r.y)>Number(r.upper_limit))||(number(r.lower_limit)!==null&&Number(r.y)<Number(r.lower_limit))))
           .map(r=>({value:[panel.time_axis?Number(r.x)*1000:r.x,r.y],meta:r}))});
     }

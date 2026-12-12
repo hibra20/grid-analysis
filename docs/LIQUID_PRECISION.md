@@ -2,8 +2,29 @@
 
 GridLens keeps its local React/TypeScript, ECharts and SVG frontend and the existing
 FastAPI, SQLite, Parquet and DuckDB data path. Liquid Precision adds shared optical
-controls and a scenario investigation workspace at `/intelligence`. It does not run
+controls and a scenario investigation matrix in the main dashboard overview.
+The former `/intelligence` route now opens that overview while preserving the calculation and filters. It does not run
 calculations, change imported results or migrate a database when opened.
+
+## Dashboard integration
+
+The product header is **Multi-Source Intelligence Dashboard**; GridLens remains the project identity.
+The matrix is the first evidence view in the main assessment overview, with the shared calculation,
+network, time and calculation-status filters. It is also available for n-1-only analyses, which have
+no QDS assessment rows. There is no separate Intelligence navigation entry. Map and Chart Studio
+handoffs retain their selection, and map return links point to the overview.
+
+`components/intelligence/ScenarioMatrix.tsx` owns matrix view state and uses the existing
+`useAcrossData` cache. Scenario columns share available width and retain a minimum readable width
+when horizontal scrolling is needed. Equipment labels and scenario headers stay pinned. Less frequent
+controls open under **Ansicht & Vergleich**. Overlay layers sit above the persistent dashboard header.
+
+`benchmarks/production/dashboard-integration-flow.js` checks old links, matrix width, filtering,
+grouping, reference selection, CSV, keyboard focus, overlays and responsive views at 1920, 1200,
+768 and 390 pixels. Its n-1-only and mixed-status regressions deliberately simulate scenario-index
+responses against the isolated IEEE39 example backend; these cases are UI checks, not native
+PowerFactory acceptance tests. `liquid-ui-flow.js` covers the native time-series, Chart Studio and
+map handoff; the older sidebar persistence assumption in that flow is independent of this integration.
 
 ## Material and motion
 

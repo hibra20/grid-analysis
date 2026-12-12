@@ -50,7 +50,7 @@ test("chart handoff rejects oversized selections instead of silently dropping eq
 
 test("all entry points use the central route configuration and preserve simulation context", () => {
   const query = "?analysis=a&scenario=s&t=900&element=e";
-  assert.ok(workspaceHref("intelligence", query).startsWith("/intelligence?"));
+  assert.ok(workspaceHref("assessment", query).startsWith("/?"));
   assert.ok(workspaceHref("network", query).startsWith("/network?"));
   assert.ok(workspaceHref("charts", query).startsWith("/charts?"));
   assert.ok(workspaceHref("contingencies", query).startsWith("/?"));

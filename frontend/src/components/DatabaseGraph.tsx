@@ -100,7 +100,7 @@ export default function DatabaseGraph() {
           <label className="chart-check"><input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} />Leere Tabellen ausblenden</label>
           <span className="ab-sub">Knotengröße = Zeilen · durchgezogen = deklarierter Verweis, gestrichelt = gleiche Schlüsselspalte</span>
         </div>
-        <ReactECharts echarts={echarts} option={option} style={{ height: 520 }} exportName="datenbank-graph"
+        <ReactECharts echarts={echarts} option={option} className="dbg__chart" exportName="datenbank-graph"
           onEvents={{ click: (event) => { const p = event as { dataType?: string; data?: { id?: string } }; if (p.dataType === 'node' && p.data?.id) { const id = p.data.id; setSelected((current) => (current === id ? null : id)); }; } }} />
       </section>
       <aside className="dbg__side dbg__detail">

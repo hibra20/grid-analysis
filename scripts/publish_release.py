@@ -13,6 +13,7 @@ Release repository: GRIDLENS_RELEASES_REPO or --repo (default: the repository it
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -39,7 +40,7 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def plan(part, repo, message, draft):
+def plan(part, repo, message, draft, keep_all=False):
     current = read_versions(ROOT)
     target = next_version(current, part)
     dirty = bool(git(ROOT, "status", "--porcelain"))
@@ -54,6 +55,8 @@ def plan(part, repo, message, draft):
         f"git push --atomic origin main und v{target}",
         f"GitHub-Release v{target} in {repo} anlegen" + (" (Entwurf)" if draft else ""),
     ]
+    if not draft and not keep_all:
+        steps.append(f"Ältere stabile Releases in {repo} löschen (Dev-Releases und Tags bleiben)")
     print(f"Release: {current} -> {target}")
     for number, step in enumerate(steps, 1):
         print(f"  {number}. {step}")
@@ -100,8 +103,22 @@ def notes_file(target):
     return Path(name)
 
 
-def publish(part, repo, message, draft):
-    target = plan(part, repo, message, draft)
+def prune_releases(repo, keep_tag):
+    """Delete older stable releases; `keep_tag` stays. Pre-releases (dev), drafts and tags are never touched."""
+    try:
+        listing = json.loads(subprocess.run(
+            ["gh", "release", "list", "--repo", repo, "--limit", "200", "--json", "tagName,isPrerelease,isDraft"],
+            check=True, capture_output=True, text=True).stdout)
+        old = [r["tagName"] for r in listing if not r["isPrerelease"] and not r["isDraft"] and r["tagName"] != keep_tag]
+        for tag in old:
+            run("gh", "release", "delete", tag, "--repo", repo, "--yes")
+        print(f"Ältere stabile Releases gelöscht: {len(old)} (Dev-Releases und Tags bleiben).")
+    except (subprocess.CalledProcessError, json.JSONDecodeError, KeyError) as error:
+        print(f"Warnung: Ältere Releases konnten nicht aufgeräumt werden ({error}). Das neue Release ist trotzdem veröffentlicht.", file=sys.stderr)
+
+
+def publish(part, repo, message, draft, keep_all=False):
+    target = plan(part, repo, message, draft, keep_all)
     tag = f"v{target}"
     preflight(target, repo, message)
     start = git(ROOT, "rev-parse", "HEAD")
@@ -137,6 +154,8 @@ def publish(part, repo, message, draft):
         if draft:
             command.append("--draft")
         run(*command)
+        if not draft and not keep_all:
+            prune_releases(repo, tag)
     except (subprocess.CalledProcessError, SystemExit) as error:
         print(f"\nAbgebrochen: {error}", file=sys.stderr)
         if pushed:
@@ -158,13 +177,14 @@ def main():
     parser.add_argument("--publish", action="store_true", help="wirklich ausführen (sonst nur Vorschau)")
     parser.add_argument("--commit", metavar="NACHRICHT", help="uncommittete Änderungen vorher mit dieser Nachricht committen")
     parser.add_argument("--draft", action="store_true", help="Release als Entwurf anlegen")
+    parser.add_argument("--keep-all", action="store_true", help="ältere stabile Releases nicht löschen")
     parser.add_argument("--repo", default=os.environ.get("GRIDLENS_RELEASES_REPO", DEFAULT_REPO))
     args = parser.parse_args()
     if not args.publish:
-        plan(args.part, args.repo, args.commit, args.draft)
+        plan(args.part, args.repo, args.commit, args.draft, args.keep_all)
         print("Vorschau: nichts wurde geändert. Ausführen mit --publish.")
         return
-    publish(args.part, args.repo, args.commit, args.draft)
+    publish(args.part, args.repo, args.commit, args.draft, args.keep_all)
 
 
 if __name__ == "__main__":

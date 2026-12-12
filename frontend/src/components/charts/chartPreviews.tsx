@@ -21,11 +21,11 @@ function C({ children }: { children: ReactNode }) {
 }
 
 // Palette constants — use CSS vars where possible so light/dark theme adapts.
-const P  = 'var(--grid-primary)';       // primary blue
+const P  = 'var(--grid-primary)';       // primary accent
 const PF = 0.18;                         // primary area-fill opacity
-const TEAL   = '#38bdf8';
-const AMBER  = '#fbbf24';
-const RED    = '#f87171';
+const TEAL   = 'var(--grid-info)';
+const AMBER  = 'var(--grid-warning)';
+const RED    = 'var(--grid-danger)';
 const MUTED  = 'currentColor';
 
 // -- Helpers ------------------------------------------------------------------

@@ -16,7 +16,7 @@ import {
   type YAxisScaleProps,
   yAxisNameStyle,
 } from './format';
-import { useChartTheme } from '../../hooks/useChartTheme';
+import { useChartTheme, readChartSurface } from '../../hooks/useChartTheme';
 
 echarts.use([LineChart, GridComponent, TooltipComponent, LegendComponent, DataZoomComponent, CanvasRenderer]);
 
@@ -28,9 +28,6 @@ interface Props {
    */
   series?: { label: string; unit?: string; data: DurationCurvePoint[] }[];
 }
-
-// Distinct hues for overlaid duration curves.
-const MULTI_PALETTE = ['#2f80ff', '#22c55e', '#f59e0b', '#ef4444', '#a855f7', '#14b8a6', '#ec4899'];
 
 export default function DurationCurveChart({ data, series, ...yScale }: Props & YAxisScaleProps) {
   const theme = useChartTheme();
@@ -101,8 +98,8 @@ export default function DurationCurveChart({ data, series, ...yScale }: Props & 
           type: 'line',
           name: s.label,
           showSymbol: false,
-          lineStyle: { width: 2, color: MULTI_PALETTE[i % MULTI_PALETTE.length] },
-          itemStyle: { color: MULTI_PALETTE[i % MULTI_PALETTE.length] },
+          lineStyle: { width: 2, color: theme.palette[i % theme.palette.length] },
+          itemStyle: { color: theme.palette[i % theme.palette.length] },
           data: s.data.map((p) => [p.percent, p.value]),
         }))
       : [
@@ -126,7 +123,7 @@ export default function DurationCurveChart({ data, series, ...yScale }: Props & 
         right: DATA_ZOOM_RIGHT,
         filterMode: 'none' as const,
         borderColor: theme.axis,
-        backgroundColor: theme.isLight ? '#ffffff' : '#111827',
+        backgroundColor: readChartSurface(theme.isLight),
         dataBackground: { lineStyle: { color: theme.mutedText }, areaStyle: { color: theme.grid } },
         selectedDataBackground: { lineStyle: { color: theme.primary }, areaStyle: { color: theme.primarySoft } },
         textStyle: { color: theme.mutedText },

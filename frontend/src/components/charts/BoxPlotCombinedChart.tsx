@@ -29,7 +29,7 @@ import {
   type YAxisScaleProps,
   yAxisNameStyle,
 } from './format';
-import { useChartTheme } from '../../hooks/useChartTheme';
+import { useChartTheme, readChartSurface } from '../../hooks/useChartTheme';
 
 echarts.use([EBoxplotChart, GridComponent, TooltipComponent, LegendComponent, DataZoomComponent, CanvasRenderer]);
 
@@ -134,7 +134,7 @@ export default function BoxPlotCombinedChart({ seriesList, ...yScale }: Props & 
         height: DATA_ZOOM_SLIDER_HEIGHT,
         bottom: DATA_ZOOM_BOTTOM,
         borderColor: theme.axis,
-        backgroundColor: theme.isLight ? '#ffffff' : '#111827',
+        backgroundColor: readChartSurface(theme.isLight),
         textStyle: { color: theme.mutedText },
         handleStyle: { color: theme.mutedText, borderColor: theme.mutedText },
       },
@@ -145,7 +145,7 @@ export default function BoxPlotCombinedChart({ seriesList, ...yScale }: Props & 
         right: DATA_ZOOM_RIGHT,
         filterMode: 'none' as const,
         borderColor: theme.axis,
-        backgroundColor: theme.isLight ? '#ffffff' : '#111827',
+        backgroundColor: readChartSurface(theme.isLight),
         textStyle: { color: theme.mutedText },
         handleStyle: { color: theme.mutedText, borderColor: theme.mutedText },
       },

@@ -4,7 +4,7 @@ import { BarChart, ScatterChart } from 'echarts/charts';
 import { DataZoomComponent, GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import ReactECharts from '../charts/ReactECharts';
-import { useChartTheme } from '../../hooks/useChartTheme';
+import { useChartTheme, readChartSurface } from '../../hooks/useChartTheme';
 import { ANALYSIS, BAND_ORDER, LOADING_LIMITS, bandOf, type BandId } from '../../config/loadingBands';
 import { escapeHtml, readAcrossColors, withAlpha } from '../../util/across/acrossColors';
 import {
@@ -151,7 +151,7 @@ export function LoadingRangeChart({ lines, scenarios, top = TOP }: { lines: Line
         },
         {
           type: 'scatter', name: 'Base', symbol: 'circle', symbolSize: 9, z: 4,
-          itemStyle: { color: theme.isLight ? '#ffffff' : '#0b0f14', borderColor: theme.mutedText, borderWidth: 2 },
+          itemStyle: { color: readChartSurface(theme.isLight), borderColor: theme.mutedText, borderWidth: 2 },
           data: rows.map((r) => ({ value: [r.base ?? r.max ?? 0, r.line.name] })),
         },
         {
@@ -246,7 +246,7 @@ export function LodfChart({ lines, scenarios, hasLodf }: { lines: LineStats[]; s
       },
       markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: theme.mutedText, width: 1 }, data: [{ yAxis: 0 }] },
     };
-    const border = { opacity: 0.9, borderColor: theme.isLight ? '#ffffff' : '#0b0f14', borderWidth: 1 };
+    const border = { opacity: 0.9, borderColor: readChartSurface(theme.isLight), borderWidth: 1 };
     const scatter = groups
       ? groups.map((group, g) => ({
           type: 'scatter', large: true, symbolSize: symbolSize(points[group[0]]),
