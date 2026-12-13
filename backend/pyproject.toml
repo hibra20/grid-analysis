@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gridlens-backend"
-version = "1.0.16"
+version = "1.0.17"
 description = "Multi-Source Intelligence Dashboard — PowerFactory planned-outage scenarios and simulation results"
 requires-python = ">=3.12, <=3.14"
 dependencies = [
