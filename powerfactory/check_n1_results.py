@@ -107,8 +107,8 @@ def native_results(app, engine):
             finally:
                 try:
                     sub.Release()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    sample['release_error'] = '{}: {}'.format(type(exc).__name__, exc)  # part of the report
             item['sampled_subresults'].append(sample)
         report['results'].append(item)
     return report

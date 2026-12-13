@@ -79,7 +79,15 @@ value `StateGuard` is about to write, the added variable sets and the 'Planned O
 `execute_outage_assessment` takes the file as `journal` and calls `restore_interrupted_run` before it reads
 anything; a value changed by hand since then is left alone, objects of another project stay listed. Warnings
 (`_warn`) replace silent handlers where a result copy, its mark, the grid list or a case manager error was lost
-without a trace. Not yet verified on a real PowerFactory project.
+without a trace; a failing `Delete`/`Release` is reported once per step and run (`_cleanup`). After the import,
+`_log_outage_findings` writes the dashboard's outage check (`quality.outage_findings`) into the output window.
+Not yet verified on a real PowerFactory project.
+
+Layout (2026-12-13): the code of `gridlens_runtime.py` is kept in `gridlens_parts/`, one file per subject. The file
+itself holds `PUBLISHER_VERSION` and `PARTS` and runs the parts in that order in its own namespace, so imports,
+globals and behaviour are those of one module. Joined in `PARTS` order the parts are the former single file (without
+its docstring and version line), which is what to compare against `main_qt.py`. A new part is added to `PARTS` and to
+`scripts/release_policy.py`. Ruff checks undefined names on the joined parts (`backend/tests/test_runtime_parts.py`).
 
 The dashboard components originate from `DashB/Api-main/frontend`, commit
 `6134be87e2dd3629510cbbf10d054cec68dc3a53`. The original source projects are not changed.

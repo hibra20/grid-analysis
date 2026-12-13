@@ -932,6 +932,17 @@ def test_an_error_the_case_manager_cannot_show_still_reaches_the_log(pf_log):
     assert len(pf_log()) == 1 and 'broken table' in pf_log()[0]
 
 
+def test_a_tidy_up_step_that_fails_is_named_once_per_run(pf_log, monkeypatch):
+    class Stuck:
+        def Delete(self):
+            raise RuntimeError('object is locked')
+
+    for _ in range(3):
+        monkeypatch.setattr(gl, 'COLUMN_BUFFER', Stuck())
+        gl.close_column_buffer()
+    assert len(pf_log()) == 1 and 'object is locked' in pf_log()[0]
+
+
 def test_grids_that_cannot_be_read_are_named_in_the_log(pf_log):
     assert gl.project_grids(object()) == []
     assert len(pf_log()) == 2 and all('grids' in line for line in pf_log())
@@ -953,6 +964,38 @@ def test_a_failed_import_that_cannot_be_marked_says_so_and_keeps_its_own_error(n
     with pytest.raises(ValueError, match='unreadable result'):
         bridge.run_assessment(app, path)
     assert [line for line in app.messages if 'WARNING' in line and 'database is locked' in line]
+
+
+def outage_warnings(app):
+    return [line for line in app.messages if 'WARNING' in line and 'outage' in line.lower() and 'Case ' in line]
+
+
+def test_a_planned_outage_that_changes_nothing_is_named_in_the_powerfactory_log(native):
+    app, path = native  # the fixture's case result equals REF
+    bridge.run_assessment(app, path)
+    lines = outage_warnings(app)
+    assert lines and all('Both outages' in line and 'has no effect' in line for line in lines)
+
+
+def test_an_outage_that_stays_off_after_its_window_is_named_in_the_powerfactory_log(native, monkeypatch):
+    app, path = native
+    finding = {'scenario': 'x', 'name': 'Both outages', 'outage': 'Chosen', 'finding': 'persists', 'hours': 36.0}
+    monkeypatch.setattr(bridge.across, 'quality_timeline', lambda *a, **k: {'outage_findings': [finding] * 25})
+    bridge.run_assessment(app, path)
+    lines = outage_warnings(app)
+    assert "outage 'Chosen' stays in effect for 36 h after its window" in lines[0]
+    assert len(lines) == 20 and any('5 more' in line for line in app.messages)  # the log stays readable
+
+
+def test_an_outage_check_that_fails_never_fails_the_stored_import(native, monkeypatch):
+    app, path = native
+
+    def broken(*_args, **_kwargs):
+        raise OSError('values file is locked')
+    monkeypatch.setattr(bridge.across, 'quality_timeline', broken)
+    outcome = bridge.run_assessment(app, path)
+    assert outcome['qds_results'] == 2
+    assert any('WARNING' in line and 'values file is locked' in line for line in app.messages)
 
 
 def test_case_and_study_case_descriptions_reach_the_scenario_index_and_old_files_read_as_none(native, monkeypatch):

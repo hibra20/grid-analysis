@@ -35,3 +35,8 @@ testpaths = ["tests"]
 
 [tool.ruff.lint]
 select = ["E9", "F63", "F7", "F82"]
+
+[tool.ruff.lint.per-file-ignores]
+# The parts run in the one namespace of gridlens_runtime.py; ruff sees each file alone. Undefined names are checked
+# on the joined parts instead (tests/test_runtime_parts.py).
+"../powerfactory/gridlens_parts/*.py" = ["F821"]

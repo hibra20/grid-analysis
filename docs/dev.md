@@ -29,7 +29,7 @@ Lies vor jeder Planung diese Dateien: `README.md`, `docs/GRIDLENS.md`, `docs/DAT
   **Case Manager** des integrierten Multi-Source-Intelligence-Dashboard-PowerFactory-Moduls → REF- und Fall-QDS, n-1 und (n-1)' nativ in
   PowerFactory → Wiederherstellung aller geänderten Einstellungen (verifiziert) → Import.
 - `powerfactory/gridlens_runtime.py` ist eine Kopie von main.py mit **einem** Hook (`result_consumer`) nach der
-  Wiederherstellung, statt Report-Auswertung und PDF. Pflege laut `powerfactory/SOURCE.md`.
+  Wiederherstellung, statt Report-Auswertung und PDF. Der Code liegt in `powerfactory/gridlens_parts/`. Pflege laut `powerfactory/SOURCE.md`.
 - `powerfactory/gridlens_dashboard.py` (Bridge): liest die kept `ElmRes` spaltenweise (`GetColumnValues`),
   committet **pro Fall**, schreibt dabei die Dashboard-Zusammenfassung (`scenario_cells`) und die
   n-1-Verdichtung (`n1_hourly`, `n1_columns`). Der Browser öffnet sich nach dem ersten gespeicherten Fall.

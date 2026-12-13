@@ -719,6 +719,26 @@ def _check_bundle(bundle, database):
     require_valid(checked)
 
 
+OUTAGE_LINES = 20
+
+
+def _log_outage_findings(store, assessment_id, logger):
+    """Planned outages that did not act as planned, in the PowerFactory output window: the dashboard's own check
+    (quality.outage_findings), so both say the same. A problem here never fails the stored import."""
+    try:
+        findings = across.quality_timeline(store, assessment_id)['outage_findings']
+    except Exception as exc:
+        logger.write('DASHBOARD', 'The planned outages could not be checked: ' + str(exc)[:300], 6, 'WARNING')
+        return
+    for found in findings[:OUTAGE_LINES]:
+        what = ('stays in effect for {:g} h after its window'.format(found['hours']) if found['finding'] == 'persists'
+                else 'has no effect: its equipment stays in service and no figure differs from REF')
+        logger.write('DASHBOARD', "Case {}: outage '{}' {}.".format(found['name'], found['outage'], what), 6, 'WARNING')
+    if len(findings) > OUTAGE_LINES:
+        logger.write('DASHBOARD', '{} more outage findings are listed in the dashboard under data quality.'.format(
+            len(findings) - OUTAGE_LINES), 6, 'WARNING')
+
+
 def import_results(bundle, database, on_saved=None):
     _check_bundle(bundle, database)
     with imports.serialized(database):
@@ -885,6 +905,7 @@ def _import_results(bundle, database, on_saved=None):
                 '{} by {}'.format(count, match) for match, count in sorted(matched.items())) or 'no equipment'), 6)
         except Exception as exc:
             logger.write('DASHBOARD', 'Equipment identity not assigned: ' + str(exc)[:300], 6, 'WARNING')
+        _log_outage_findings(store, assessment_id, logger)
         logger.write('DASHBOARD', 'Native results imported without report evaluation: ' + assessment_id, 6)
         return {'assessment_id': assessment_id, 'native_run_id': request['run_id'], 'database': str(database),
                 'cases': len(plans), 'qds_results': len(loaded)}
