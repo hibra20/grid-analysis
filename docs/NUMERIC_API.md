@@ -2,7 +2,7 @@
 
 Die optionalen numerischen Antworten verwenden `application/vnd.gridlens.columns.v1` (GLC1).
 Die vorhandenen JSON-Routen bleiben verfügbar. Das Übertragungsformat hat eine eigene Version und
-ändert weder das persistente Layout 24 noch vorhandene Ergebnisdateien.
+ändert weder das Datenbanklayout noch vorhandene Ergebnisdateien.
 
 ## Binärformat
 

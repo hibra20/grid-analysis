@@ -1917,16 +1917,16 @@ body {
    time. Dense evidence tables are represented by calm, explicit launchers. */
 .dashboard-topbar {
   position: relative; z-index: 900; flex: none;
-  display: grid; grid-template-columns: minmax(220px, auto) minmax(180px, 1fr) auto; align-items: center; gap: 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
   min-height: 62px; padding: 9px 16px;
   color: var(--grid-text); background: var(--grid-header); border-bottom: 1px solid var(--grid-border);
   box-shadow: 0 10px 28px -26px rgba(0, 0, 0, 0.95);
 }
 .dashboard-topbar__brand, .dashboard-topbar__actions { display: flex; min-width: 0; align-items: center; gap: 9px; }
-.dashboard-topbar__actions { justify-content: flex-end; gap: 10px; }
-.dashboard-topbar__context { min-width: 0; text-align: center; }
-.dashboard-topbar__context span { display: block; color: var(--grid-text); font-size: 12.5px; font-weight: 700; }
-.dashboard-topbar__context small { display: block; margin-top: 1px; overflow: hidden; color: var(--grid-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-topbar__actions { justify-content: flex-end; gap: 8px; }
+
+/* Header tools are icons; their words are in the tooltip and the accessible name. */
+.dashboard-topbar .topbar-icon { display: inline-grid; flex-shrink: 0; box-sizing: border-box; width: 34px; height: 34px; padding: 0; place-items: center; }
 
 .dashboard-workbench { display: grid; grid-template-columns: 178px minmax(0, 1fr); min-height: 0; flex: 1; overflow: hidden; }
 .workspace-rail {
@@ -1981,8 +1981,6 @@ body {
 .workspace-main .charts-overlay { z-index: auto; padding-top: 0; }
 
 @media (max-width: 1120px) {
-  .dashboard-topbar { grid-template-columns: minmax(190px, 1fr) auto; }
-  .dashboard-topbar__context { display: none; }
   .dashboard-workbench { grid-template-columns: 58px minmax(0, 1fr); }
   .workspace-rail { padding-inline: 8px; }
   .workspace-rail__eyebrow, .workspace-rail__label, .workspace-rail__hint { display: none; }
@@ -1992,7 +1990,6 @@ body {
 
 @media (max-width: 760px) {
   .dashboard-topbar { min-height: 56px; padding-inline: 10px; }
-  .dashboard-topbar__actions > [role="group"], .dashboard-topbar__actions > :nth-child(2), .dashboard-topbar__actions > :nth-child(3) { display: none; }
   .dashboard-workbench { display: flex; flex-direction: column; }
   .workspace-rail { flex: none; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--grid-border); overflow-x: auto; }
   .workspace-rail__nav { display: flex; min-width: max-content; gap: 4px; }
@@ -2056,9 +2053,6 @@ body {
 .scope-list__all { font-weight: 600; }
 .scope-list__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scope-list__count { color: var(--grid-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.page-nav { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--grid-border); border-radius: 8px; }
-.page-nav a { padding: 4px 12px; border-radius: 6px; font-size: 12px; color: var(--grid-muted); text-decoration: none; }
-.page-nav a[aria-current=page] { background: var(--grid-surface); color: var(--grid-text); box-shadow: 0 0 0 1px var(--grid-border); }
 
 /* A tactile map shortcut shares the dashboard's neutral material palette. */
 .map-orb-stage { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 8px 4px 4px; }
@@ -2072,8 +2066,7 @@ body {
 @media (prefers-reduced-motion: reduce) { .map-orb { transition: none; } }
 /* The orb opens the map from the rail; narrow screens (rail as a bar) keep the text link in the page navigation. */
 .workspace-rail__map { margin-top: auto; padding: 8px 12px 0; }
-.page-nav__map { display: none; }
-@media (max-width: 900px) { .workspace-rail__map { display: none; } .page-nav__map { display: inline; } }
+@media (max-width: 900px) { .workspace-rail__map { display: none; } }
 .workspace-rail__map + .workspace-rail__hint { margin-top: 8px; }
 
 /* Compact icon rail; flyouts cover content without changing the analysis width. */
@@ -2130,15 +2123,10 @@ body {
 .global-filter__panel { position: absolute; z-index: 50; top: 100%; left: 14px; right: 14px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; padding: 18px; border: 1px solid var(--grid-border); border-radius: 9px; background: var(--grid-surface); box-shadow: 0 15px 40px #0004; }
 .global-filter__panel > p { flex-basis: 100%; margin: 0; }
 @media(max-width:760px) { .global-filter__panel { position: relative; top: auto; left: auto; right: auto; max-width: calc(100vw - 90px); } .global-filter__advanced { width: 100%; } }
-/* Narrow screens: the rail holds the pages (Custom Charts) and the orb opens the map, so the page links in the top
-   bar would only push into the brand; the remaining actions stay on one line and scroll if needed. */
+/* Narrow screens: the rail holds the pages (Custom Charts) and the map. */
 @media (max-width: 760px) {
-  .dashboard-topbar { grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
-  .dashboard-topbar .page-nav { display: none; }
-  .dashboard-topbar__actions { min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .dashboard-topbar__actions .ab-chip { white-space: nowrap; }
+  .dashboard-topbar { gap: 8px; }
 }
-@media (max-width: 520px) { .dashboard-topbar__brand h1 { display: none; } }
 /* The scope explanation above the filters may wrap on narrow screens; the fixed label height made it overlap. */
 .analysis-context-bar > .grid-form-label { height: auto; min-height: 1rem; }
 
@@ -2255,19 +2243,15 @@ body {
 @media (max-width:900px) { .chart-picker-columns { display:block; overflow-y:auto; } .chart-picker-settings, .chart-picker-explanation { overflow:visible; } .chart-picker-explanation { border-left:0; border-top:1px solid var(--grid-border); } }
 
 /* Product name remains readable at narrow widths without crowding the tools. */
-.dashboard-title { max-width: 290px; color: var(--grid-text); font-size: clamp(14px, 1.15vw, 18px); font-weight: 700; line-height: 1.25; letter-spacing: -.025em; }
 @media (max-width: 760px) {
-  .dashboard-title { max-width: 200px; font-size: 13px; }
-  .dashboard-topbar__brand h1.dashboard-title { display: block; }
 }
 
 .dashboard-topbar__actions { flex-wrap: wrap; }
 .dashboard-topbar__actions > * { flex-shrink: 0; }
 @media (max-width: 760px) {
-  .dashboard-topbar { grid-template-columns: minmax(0, 1fr); margin: 8px 8px 0; padding: 10px 12px; gap: 8px; border-radius: 18px; }
+  .dashboard-topbar { flex-wrap: wrap; margin: 8px 8px 0; padding: 10px 12px; gap: 8px; border-radius: 18px; }
   .dashboard-topbar__brand { flex-wrap: wrap; }
-  .dashboard-title { order: -1; flex-basis: 100%; max-width: none; }
-  .dashboard-topbar__actions { flex-wrap: nowrap; justify-content: flex-start; }
+  .dashboard-topbar__actions { justify-content: flex-start; }
 }
 
 /* Calculation context as a small strip inside the scenario overview card; the full context folds out. */

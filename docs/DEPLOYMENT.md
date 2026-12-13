@@ -59,7 +59,7 @@ windows are blocked per project folder; after the active setup finishes, another
    Without internet access use `-Wheelhouse <folder>` (build the package with
    `python scripts/package_release.py --wheelhouse`). `-Autostart` is optional: without it the
    PowerFactory script starts the dashboard itself, and
-   `backend\.venv\Scripts\python.exe scripts\serve.py` starts it by hand.
+   `scripts\start-dashboard.cmd` shows the existing results at any time, without PowerFactory.
 4. **In PowerFactory** create an external ComPython script that points to
    `C:\OutageAssessment\powerfactory\start_assessment.py`. Cases are defined in the case manager that
    opens when it runs.
@@ -106,12 +106,12 @@ Then delete the folder `ieee39-example`. What this test does not cover: a real P
   appears within a few seconds, without reloading. When the script fails or is stopped, the banner says so and the
   scenarios saved so far stay.
 - **Later:** the dashboard stays available with all saved results, also when PowerFactory is closed
-  (with autostart; otherwise run the script again or start `serve.py`).
+  (with autostart; otherwise double-click `scripts\start-dashboard.cmd`).
 
 ## Settings
 
-`outage-assessment.config.json` in the project folder (template:
-`outage-assessment.config.example.json`):
+`outage-assessment.config.json` in the project folder, written by the setup, for example
+`{"database": "D:/Results/outages.sqlite3", "host": "127.0.0.1", "port": 8765}`:
 
 | Key | Meaning | Default |
 |---|---|---|

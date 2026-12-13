@@ -32,7 +32,6 @@ import Bookmarks from '../components/Bookmarks';
 import CompareDialog from '../components/CompareDialog';
 import DatabaseGraphDialog from '../components/DatabaseGraphDialog';
 import { useCollapsible } from '../hooks/useCollapsible';
-import { useSectionExpansion } from '../hooks/useSectionExpansion';
 import { useAnalysis } from '../hooks/useAnalysis';
 import { GridFilterContext, useGridFilter } from '../hooks/useGridFilter';
 import { inGrid, atVoltage } from '../util/grids';
@@ -71,6 +70,7 @@ import { loadPageView, saveScroll } from '../util/pageView';
 import { useScenarioSelection } from '../hooks/useScenarioSelection';
 import { useTimeRange } from '../hooks/useTimeRange';
 import CoffeeLoader from '../components/ui/CoffeeLoader';
+import SectionToggle from '../components/ui/SectionToggle';
 
 // Up to this many elements the equipment list is loaded whole and searched in the browser; a larger run is searched
 // on the server, a page of SEARCH_PAGE matches at a time.
@@ -131,7 +131,6 @@ function RemovePanelButton({ onRemove, label }: { onRemove: () => void; label: s
 export default function DashboardPage({ page = 'evaluation' }: { page?: DashboardPageId }) {
   // The charts page comes back as it was left (e.g. from the network map).
   const [leftAs] = useState(() => (page === 'charts' ? loadPageView(window.location.pathname) : null));
-  const { setAll: setAllSectionsOpen } = useSectionExpansion();
   const [contextOpen, setContextOpen] = useCollapsible(true, 'dashboard:filters');
   const contextBodyId = useId();
   // Links to a workspace open its owning page.
@@ -159,7 +158,6 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
     window.addEventListener('pagehide', leave);
     return () => window.removeEventListener('pagehide', leave);
   }, [page]);
-  const workspaceMeta = workspaceDefinition(workspace);
   // Scenario choice and time range are only recorded in the address; subscribing keeps the links below current.
   useScenarioSelection();
   useTimeRange();
@@ -830,28 +828,16 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
         <div className="dashboard-topbar__brand">
           <DatabasePicker refreshKey={refreshNonce} />
           <DataQualityIndicator overview={outageOverview} page={page} search={pageQuery} onNavigate={setWorkspace} />
-          <h1 className="dashboard-title">{APP_NAME}</h1>
-        </div>
-        <div className="dashboard-topbar__context" aria-live="polite">
-          <span>{workspaceMeta.label}</span>
-          <small>{workspaceMeta.description}</small>
+          <h1 className="sr-only">{APP_NAME}</h1>
         </div>
         <div className="dashboard-topbar__actions">
-          <nav className="page-nav" aria-label="Pages">
-            {PAGES.map((p) => <a key={p.id} href={`${p.path}${pageQuery}`} aria-current={p.id === page ? 'page' : undefined} title={p.description}>{p.label}</a>)}
-            <a className="page-nav__map" href={mapHref} title="Network map with its own map filter">Netzkarte ↗</a>
-          </nav>
-          <div role="group" aria-label="Alle Bereiche ein- oder ausklappen" className="section-expansion-controls flex items-center gap-1">
-            <button type="button" className="ab-chip" onClick={() => setAllSectionsOpen(false)} title="Alle Bereiche und Plots einklappen">Alles einklappen</button>
-            <button type="button" className="ab-chip" onClick={() => setAllSectionsOpen(true)} title="Alle Bereiche und Plots ausklappen">Alles ausklappen</button>
-          </div>
+          <SectionToggle className="ab-chip topbar-icon" />
           <Bookmarks />
           <CompareDialog refreshKey={refreshNonce} />
+          <ShareLink />
           <DatabaseGraphDialog refreshKey={refreshNonce} />
           <LimitsDialog />
-          <ShareLink />
           <CinematicThemeSwitch value={themeMode} onChange={setThemeMode} />
-
         </div>
       </header>
 

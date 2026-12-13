@@ -72,14 +72,13 @@ Die gleichen Aktionen stehen über `backend/.venv/bin/python scripts/package_rel
 
 | Enthalten | Begrenzung |
 |---|---|
-| Backend | `backend/app/**/*.py`, SQL-Migrationen, `pyproject.toml`, `uv.lock`, bereinigte `.env.example`. |
+| Backend | `backend/app/**/*.py`, SQL-Migrationen, `pyproject.toml`, `uv.lock`. |
 | Frontend | Ausschließlich gebaute Browserdateien in `frontend/dist`; keine Source Maps und kein `node_modules`. |
 | PowerFactory | `start_assessment.py`, `gridlens_runtime.py`, `gridlens_dashboard.py`, `first_run.py`. |
-| Installation und Start | Die ausdrücklich gelisteten Setup-, Bootstrap-, Launcher-, Stop- und Deinstallationsskripte. |
-| Konfiguration | Ausschließlich `outage-assessment.config.example.json` und `backend/.env.example`. |
+| Installation und Start | Die ausdrücklich gelisteten Setup-, Bootstrap-, Launcher-, Start-, Stop- und Deinstallationsskripte. |
+| Konfiguration | Keine Konfigurations- oder Vorlagendateien; das Setup erzeugt `outage-assessment.config.json`. |
 | Dokumentation | Nicht enthalten: kein `docs/`, keine README, Release Notes, Markdown- oder Datenvertragsdokumentation. Release Notes können separat im GitHub Release erscheinen. |
 | Nachweise | `release-info.json`, Lizenzhinweise und Frontend-Drittanbietertexte. Das externe Manifest inventarisiert jede ZIP-Datei mit Größe und SHA-256. |
-| Anwenderstart | `INSTALL.txt` beschreibt Voraussetzungen und den ersten Start auf einem fremden Windows-PC. |
 | Optional | Explizit angefordertes Windows-/Python-Wheelhouse; keine lokale virtuelle Umgebung. |
 
 Ausgeschlossen sind Anweisungsdateien, Prompts, Skills, Agentenkonfigurationen, Gesprächsnotizen, interne TODO-/Fehlerlisten, Entwicklungsdokumentation, Tests, Test- und Beispieldaten, Benchmarks, lokale Datenbanken, Zugangsdaten, lokale Konfigurationen, Git-/Editor-Verzeichnisse, Caches und alte Release-Dateien. `powerfactory/SOURCE.md`, die Wurzeldateien `RELEASE.md` und `custom-charts.md` sowie `docs/superpowers/` gehören ausdrücklich nicht zum Paket.

@@ -261,7 +261,7 @@
 /* -- OUOV control language (light) ---------------------------------------------------------------------------
    Segmented groups: an inset stone track with a raised soft-white active pill. Active navigation and selected rows
    use the same two accents as OUOV: deep stone (filled) and the sand tint. */
-[data-grid-theme="light"] :is(.nw-segment, .page-nav) {
+[data-grid-theme="light"] .nw-segment {
   gap: 2px;
   padding: 4px;
   border: 1px solid #faf9f7;
@@ -269,8 +269,7 @@
   background: #e5e2de;
   box-shadow: inset 3px 3px 8px rgb(73 68 60 / 6%), inset -3px -3px 8px #faf9f7, 4px 5px 14px rgb(73 68 60 / 6%);
 }
-[data-grid-theme="light"] .nw-segment > button,
-[data-grid-theme="light"] .page-nav > a {
+[data-grid-theme="light"] .nw-segment > button {
   border: 1px solid transparent !important;
   border-radius: 999px !important;
   background: transparent !important;
@@ -278,8 +277,7 @@
   color: #625c53;
   font-weight: 600;
 }
-[data-grid-theme="light"] .nw-segment > button[aria-pressed="true"],
-[data-grid-theme="light"] .page-nav > a[aria-current="page"] {
+[data-grid-theme="light"] .nw-segment > button[aria-pressed="true"] {
   border-color: #faf9f7 !important;
   background: #faf9f7 !important;
   box-shadow: 2px 3px 9px rgb(73 68 60 / 12%) !important;
@@ -311,9 +309,7 @@
 .custom-chart-frame:has(.chart-frame-content > .across-card--collapsed) > .chart-frame-grip { display: none; }
 .nw-map-panel.nw-map-panel--collapsed { min-height: 0; height: auto; align-self: start; }
 .nw-map-panel--collapsed .nw-panel-heading { margin-bottom: 0; }
-.section-expansion-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 760px) {
-  .dashboard-topbar__actions > .section-expansion-controls { display: flex; }
   .nw-panel-heading { flex-wrap: wrap; }
 }
 
@@ -384,7 +380,6 @@
   .nw-shell .nw-brand { gap: 8px; }
   .nw-shell .nw-actions { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 2px; }
   .nw-shell .nw-actions > * { flex: none; }
-  .nw-shell .nw-actions .section-expansion-controls { flex-wrap: nowrap; order: -1; }
   .nw-shell .nw-actions .nw-button { white-space: nowrap; }
   .nw-shell .ab-map__view-controls { display: none; }
   .nw-shell .ab-map__view-menu { display: block; }

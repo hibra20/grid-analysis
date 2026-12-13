@@ -4,6 +4,7 @@ import { DEFAULT_LOADING_LIMITS, LOADING_LIMITS } from '../config/loadingBands';
 import { saveOverrides, type LimitOverrides } from '../config/overrides';
 import { activeCriteria } from '../config/criteria';
 import api from '../api/client';
+import { SlidersHorizontal } from 'lucide-react';
 
 type Field = keyof LimitOverrides;
 const FIELDS: { key: Field; label: string; unit: string; step: number; current: number; fallback: number }[] = [
@@ -23,7 +24,7 @@ const FIELDS: { key: Field; label: string; unit: string; step: number; current: 
  * band, legend and verdict uses the new values. The hours above the limit in the n-1 charts and the counts of the time-point view use the limits
  * set for the run in PowerFactory instead; the dialog says so.
  */
-export default function LimitsDialog() {
+export default function LimitsDialog({ className = 'ab-chip topbar-icon' }: { className?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [values, setValues] = useState<Record<Field, string>>(
     () => Object.fromEntries(FIELDS.map((f) => [f.key, String(f.current)])) as Record<Field, string>);
@@ -65,9 +66,10 @@ export default function LimitsDialog() {
 
   return (
     <>
-      <button type="button" className="ab-chip" aria-pressed={changed} onClick={() => dialog.current?.showModal()}
-        title={profile ? `Criteria version ${profile.active}: ${profile.current.name}` : 'Thresholds of the evaluation (this browser)'}>
-        Limits{profile ? ` · v${profile.active}` : changed ? ' · changed' : ''}
+      <button type="button" className={className} aria-pressed={changed} onClick={() => dialog.current?.showModal()}
+        aria-label={`Grenzwerte${profile ? ` · v${profile.active}` : changed ? ' · geändert' : ''}`}
+        title={profile ? `Grenzwerte · Kriterien-Version ${profile.active}: ${profile.current.name}` : 'Grenzwerte der Bewertung (dieser Browser)'}>
+        <SlidersHorizontal size={16} aria-hidden />
       </button>
       <dialog ref={dialog} className="ab-dialog" aria-label="Evaluation limits">
         <div className="ab-dialog__head">

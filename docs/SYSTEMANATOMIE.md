@@ -52,11 +52,12 @@ Wichtige fachliche Wege:
   existieren auch ohne REF-Paar; eine vergleichbare Kostendifferenz braucht passende gelieferte Stunden.
   Technische Zulässigkeit und Kosten bleiben getrennt.
 
-Im tieferen Datenvertrag sind die 43 Tabellen und 249 Spalten des eingecheckten SQL-Schemas mit
+Im tieferen Datenvertrag sind die 44 Tabellen und 256 Spalten des eingecheckten SQL-Schemas mit
 fachlichen Namen enthalten. Nur deklarierte Fremdschlüssel begründen daraus abgeleitete
 Zuordnungspfeile. Eine Tabellendefinition behauptet keine vorhandenen Messdaten. Historische und
-optionale Bestände sind markiert; Layout 25, produktives n-1-Parquet und weitere Architekturvarianten
-bleiben ausdrücklich Planung. Die 24 aktiven Diagrammvorlagen stammen aus dem tatsächlichen Register.
+optionale Bestände sind markiert. Die Anschlusstabelle `element_terminals` (Layout 25) ist vorhanden, wird vom
+PowerFactory-Skript aber nicht gefüllt; produktives n-1-Parquet und weitere Architekturvarianten bleiben
+ausdrücklich Planung. Die 24 aktiven Diagrammvorlagen stammen aus dem tatsächlichen Register.
 
 ## Bedienung
 

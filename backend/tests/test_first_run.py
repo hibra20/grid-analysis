@@ -148,7 +148,7 @@ def test_powershell_scripts_parse_and_progress_is_machine_readable(tmp_path):
     # Invoke only the extracted progress function; do not run installers or create the native Windows UI.
     code = '''param($Root, $ProgressFile)
 $ErrorActionPreference = 'Stop'
-foreach ($file in @('scripts/setup.ps1','scripts/first_run.ps1')) {
+foreach ($file in @('scripts/setup.ps1','scripts/first_run.ps1','scripts/start-dashboard.ps1')) {
   $errors = $null; $tokens = $null
   $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $Root $file), [ref]$tokens, [ref]$errors)
   if ($errors) { throw ($errors | Out-String) }

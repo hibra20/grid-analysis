@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAnalysis } from '../hooks/useAnalysis';
 import { useGridFilter } from '../hooks/useGridFilter';
 import { pinnedViewUrl } from '../util/shareLink';
+import { Check, Link2, TriangleAlert } from 'lucide-react';
 
 /**
  * Copies a link to the current view. The analysis is always pinned (the newest one is resolved first), so the
@@ -29,8 +30,9 @@ export default function ShareLink() {
   };
 
   return (
-    <button type="button" className="ab-chip" onClick={() => { void copy(); }} title="Copy a link to this analysis, grid and voltage level">
-      {note || 'Copy link'}
+    <button type="button" className="ab-chip topbar-icon" onClick={() => { void copy(); }} aria-label={note || 'Copy link'}
+      title={note || 'Copy a link to this analysis, grid and voltage level'}>
+      {note === 'Link copied' ? <Check size={16} aria-hidden /> : note ? <TriangleAlert size={16} aria-hidden /> : <Link2 size={16} aria-hidden />}
     </button>
   );
 }

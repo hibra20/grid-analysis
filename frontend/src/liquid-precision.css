@@ -503,16 +503,8 @@
   border-radius: 26px;
   box-shadow: var(--grid-card-shadow);
 }
-.dashboard-topbar :is(.ab-chip, .page-nav a) {
+.dashboard-topbar .ab-chip {
   white-space: nowrap;
-}
-@media (min-width: 1101px) and (max-width: 1500px) {
-  .dashboard-topbar {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .dashboard-topbar__context {
-    display: none;
-  }
 }
 .workspace-main {
   background: transparent;
@@ -985,9 +977,6 @@
   }
   .lp-time-dock__stamp {
     min-width: 114px;
-  }
-  .dashboard-topbar .page-nav {
-    display: none;
   }
 }
 @media (max-width: 760px) {

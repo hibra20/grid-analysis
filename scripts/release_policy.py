@@ -28,7 +28,6 @@ PRODUCT_TREES = {
 PRODUCT_FILES = (
     "backend/pyproject.toml",
     "backend/uv.lock",
-    "backend/.env.example",
     "powerfactory/start_assessment.py",
     "powerfactory/gridlens_runtime.py",
     "powerfactory/gridlens_dashboard.py",
@@ -42,7 +41,8 @@ PRODUCT_FILES = (
     "scripts/stop-dashboard.ps1",
     "scripts/stop-dashboard.cmd",
     "scripts/uninstall.ps1",
-    "outage-assessment.config.example.json",
+    "scripts/start-dashboard.ps1",
+    "scripts/start-dashboard.cmd",
 )
 OPTIONAL_FILES = frozenset({"LICENSE", "LICENSE.txt", "NOTICE"})
 GENERATED_FILES = frozenset({"THIRD_PARTY_NOTICES.txt", "release-info.json"})

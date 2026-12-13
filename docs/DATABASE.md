@@ -6,11 +6,13 @@ The results live in **one SQLite file and the folder of the same name with `.val
 import; the folder holds the raw QDS values, one immutable Parquet file per run (`run_values` names it, decision
 E2, see [STORAGE.md](STORAGE.md)). Both belong together: copy, back up and delete them together. Runs imported
 before layout 14, and databases restored by older releases, keep their values in `analysis_values`; the
-dashboard reads both. New archive restorations retain Parquet. PowerFactory writes native results; the local
-dashboard can additionally import explicit Redispatch deliveries through the same serialized write lock.
+dashboard reads both. New archive restorations retain Parquet. PowerFactory writes native results. Redispatch
+deliveries come from their producer through `POST /redispatch/import-csv` and use the same serialized write lock
+(see [REDISPATCH.md](REDISPATCH.md)); the dashboard has no upload button.
 The SQLite file uses WAL mode, so reading never blocks the script and the script never blocks a reader.
 
-Layout version: **24** (`PRAGMA user_version`; results schema 2 in `schema_migrations`). The tables are defined in
+Layout version: **26** (`PRAGMA user_version`; results schema 2 in `schema_migrations`). Layout 26 names the tables
+after their content ([Table names](#table-names-layout-26)); layout 25 adds `element_terminals`. The tables are defined in
 `backend/app/analysis/migrations/002_analysis.sql` (results), `backend/app/simulation/store.py` (PowerFactory bridge,
 summaries, views) and `backend/app/simulation/gridlens_store.py` (analyses, master data, native results). An older
 file is read through connection-local TEMP adapters without changing its schema, rows or layout number. Persistent extensions occur only at a controlled write boundary (import/worker), or an explicitly requested migration. Unknown SQLite files are refused and never initialized as results databases. Layout 24 adds `assets` and `element_assets` (durable equipment identity across analyses, see Identity below); they are filled for analyses imported from then on, nothing older is changed. Layout 22 adds `n1_pairs` (per sweep, contingency and overloaded branch: highest loading after the contingency, its time and the study times above the limit; written at import so the n-1 pairs chart never aggregates raw cells; results carry `metadata.n1_pairs = 1`); layout 23 its rank index. Layout 21 adds `redispatch_reference_hours` for explicit reference-run Redispatch costs. Layout 20 adds the cross-analysis table `map_element_links(map_id, figma_id, element_id)` with a composite primary key on the first two columns. [Figma mapping guide](FIGMA-ZUORDNUNG.md). Layout 19 indexes generator lookups and hourly Redispatch reads. Layout 18 adds `redispatch_imports` and `redispatch_hours`, defined in
@@ -27,7 +29,7 @@ matches neither a table nor a column name. The left column lists what the file c
 per class, measurement types with units, time range, Redispatch deliveries) and where the raw values live (the Parquet
 folder next to the file). It is read from the file itself (`GET /api/simulation/database/graph`,
 `backend/app/simulation/dbgraph.py`), so it also shows layouts and tables this document does not yet describe. The static
-picture in `docs/database-graph.html` is the hand-made overview of layout 24.
+picture in `docs/database-graph.html` is the hand-made overview of layout 26.
 
 ## Messgrößen und Spaltenbeschreibungen
 
@@ -292,6 +294,27 @@ terminal's own `nominal_kv` (NULL when unknown). The key is analysis + element +
 project/path identity as `elements`, but a referenced bus may be outside the monitored equipment selection.
 These are structural native connections, not an assertion that a switch is closed. The PowerFactory script does
 not write them; opening a file never fills or guesses them. Layout-24 archives remain valid without this optional table.
+
+### Table names (layout 26)
+
+Up to layout 25 the tables carried the prefix of the software that wrote them. Since layout 26 they do not:
+
+| Up to layout 25 | Since layout 26 |
+|---|---|
+| `gl_…` and `pf_…` | the same name without the prefix, for example `gl_elements` → `elements`, `pf_run_values` → `run_values` |
+| `rd_imports`, `rd_hours`, `rd_reference_hours` | `redispatch_imports`, `redispatch_hours`, `redispatch_reference_hours` |
+| `gl_columns`, `gl_times`, `gl_time_columns`, `gl_values` | `result_columns`, `result_times`, `result_time_columns`, `result_values` |
+| `gl_pairs`, `gl_results` | `result_pairs`, `assessment_results` |
+| `pf_jobs`, `pf_catalog`, `pf_progress` | `calculation_jobs`, `study_catalog`, `calculation_progress` |
+
+The full list is `RENAMED` in `backend/app/simulation/names.py`.
+
+- **Viewing an older file** changes nothing: the connection reads it under the current names through TEMP views.
+- **The first write** (a PowerFactory run on the file, or an import through the API) renames its tables and indexes
+  in one transaction and keeps every row. Back the file and its `.values` folder up before that.
+- **Older dashboard versions cannot read a new or renamed file.** Update dashboard and PowerFactory script together.
+- Archives written earlier still restore, and earlier `*.pf_element_limits.parquet` sidecars are still found.
+- Your own SQL queries against a renamed file need the new names.
 
 ### Time summary (layout 11)
 

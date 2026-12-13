@@ -33,6 +33,9 @@ One script sets everything up (`scripts/setup.cmd`), one script runs in PowerFac
    **The browser opens as soon as the first case is stored** (default `http://127.0.0.1:8765`).
 
 Later starts reuse the installation. Incomplete or outdated frontend builds and missing backend packages trigger automatic repair.
+
+**Look at results again without PowerFactory:** double-click `scripts\start-dashboard.cmd`. It serves the database that is
+already there, opens the browser and calculates nothing. Another file: `scripts\start-dashboard.cmd -Database D:\Results\outages.sqlite3`.
 Setup failures display the reason and point to `.tools\setup.log`; run the script again after fixing the cause.
 An incompatible existing backend environment is preserved as `backend/.venv.backup-<id>` before replacement.
 `scripts/setup.cmd` / `scripts/setup.ps1` remain available for manual setup, offline installation and advanced options.
@@ -144,8 +147,8 @@ result variables come from the active `ComStatsim`; the script restores every Po
 
 ## Settings
 
-`outage-assessment.config.json` in the project folder (template:
-`outage-assessment.config.example.json`) sets `database`, `host` and `port`. The environment
+`outage-assessment.config.json` in the project folder, written by the setup
+(`{"database": "D:/Results/outages.sqlite3", "host": "127.0.0.1", "port": 8765}`), sets `database`, `host` and `port`. The environment
 variables `OA_DATABASE`, `OA_HOST` and `OA_PORT` take precedence. The PowerFactory script and the
 autostart use the same file, so both work on the same database. The configuration and database filenames retain
 their established legacy names for compatibility; the product is named Multi-Source Intelligence Dashboard throughout the interface and releases.

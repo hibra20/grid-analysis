@@ -1,9 +1,8 @@
 import EquipmentConnections from '../components/network/EquipmentConnections';
 import { useCollapsible } from '../hooks/useCollapsible';
-import { useSectionExpansion } from '../hooks/useSectionExpansion';
 import { isWorkspaceId, workspaceHref } from '../util/workspaces';
 import { Activity, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, Undo2, Redo2, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X, ChartLine, TriangleAlert, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Undo2, Redo2, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X, ChartLine, TriangleAlert, ChevronDown, PanelRight } from 'lucide-react';
 import { loadError } from '../util/loadError';
 import { ValidationGate } from '../components/ValidationDetails';
 import { useDataValidation } from '../hooks/useDataValidation';
@@ -44,6 +43,7 @@ import CoffeeLoader from '../components/ui/CoffeeLoader';
 import { useMapPlots } from '../hooks/useMapPlots';
 import { useChartTheme } from '../hooks/useChartTheme';
 import { mapPlotColor } from '../util/map/mapPlotWindows';
+import SectionToggle from '../components/ui/SectionToggle';
 
 const MapTimeSeriesWindows = lazy(() => import('../components/network/MapTimeSeriesWindows'));
 const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
@@ -92,7 +92,6 @@ export default function NetworkPage() {
   }, []);
   const [mapOpen, setMapOpen] = useCollapsible(true, 'network:map');
   const [inspectorOpen, setInspectorOpen] = useCollapsible(true, 'network:inspector');
-  const { setAll } = useSectionExpansion();
   const [revision, setRevision] = useState(0);
   const [base, setBase] = useState<{ key: string | null; data: NetworkTimeline } | null>(null);
   const [error, setError] = useState('');
@@ -305,15 +304,15 @@ export default function NetworkPage() {
       <div className="nw-actions">
         <button className="nw-icon" aria-label="Rückgängig (Strg/Cmd+Z)" title="Rückgängig (Strg/Cmd+Z): Kartenfilter, Szenario, Auswahl, Kartenmodus" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={16}/></button>
         <button className="nw-icon" aria-label="Wiederholen (Strg/Cmd+Umschalt+Z)" title="Wiederholen (Strg/Cmd+Umschalt+Z)" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={16}/></button>
-        <div className="section-expansion-controls"><button type="button" className="nw-button" onClick={() => { setAll(false); mapPlots.setAllMinimized(true); }}>Alles einklappen</button><button type="button" className="nw-button" onClick={() => { setAll(true); mapPlots.setAllMinimized(false); }}>Alles ausklappen</button></div>
-        {!mapFocus&&<button className="nw-button" aria-pressed={inspectorVisible} onClick={()=>setInspectorVisible(v=>!v)}>{inspectorVisible?'Details ausblenden':'Details anzeigen'}</button>}<LimitsDialog/>
-        <a className="nw-button" href={workspaceHref('assessment',window.location.search)}>Dashboard</a>
-        <button className="nw-icon" aria-label="Ergebnisse neu laden" onClick={()=>setRevision(n=>n+1)}><RefreshCw size={16}/></button>
-        <button className="nw-icon" aria-label={mapFocus?'Vollmodus verlassen':'Karten-Vollmodus'} aria-pressed={mapFocus} onClick={()=>{
+        <SectionToggle className="nw-icon" onChange={open=>mapPlots.setAllMinimized(!open)} />
+        {!mapFocus&&<button className="nw-icon" aria-pressed={inspectorVisible} aria-label={inspectorVisible?'Details ausblenden':'Details anzeigen'} title={inspectorVisible?'Details ausblenden':'Details anzeigen'} onClick={()=>setInspectorVisible(v=>!v)}><PanelRight size={16} aria-hidden /></button>}
+        <button className="nw-icon" aria-label="Ergebnisse neu laden" title="Ergebnisse neu laden" onClick={()=>setRevision(n=>n+1)}><RefreshCw size={16}/></button>
+        <button className="nw-icon" aria-label={mapFocus?'Vollmodus verlassen':'Karten-Vollmodus'} title={mapFocus?'Vollmodus verlassen':'Karten-Vollmodus'} aria-pressed={mapFocus} onClick={()=>{
           const next=!mapFocus;setMapFocus(next);writeParam('focus',next?'map':null);
           if(!next&&document.fullscreenElement)void document.exitFullscreen?.().catch(()=>undefined);
           else if(next)void document.documentElement.requestFullscreen?.().catch(()=>undefined);
         }}>{mapFocus?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
+        <LimitsDialog className="nw-icon"/>
         <CinematicThemeSwitch value={theme} onChange={setTheme} />
       </div>
     </header>

@@ -8,6 +8,7 @@ async (page) => {
   const check=(name,value)=>{checks.push({name,passed:!!value});if(!value)throw new Error(name);};
   await page.setViewportSize({width:1600,height:1000});
   await page.goto(base+'/network');
+  {const collapse=page.getByRole('button',{name:'Alles einklappen',exact:true});if(await collapse.count())await collapse.click();}
   await page.getByRole('button',{name:'Alles ausklappen',exact:true}).click();
   await page.locator('.ab-map__canvas svg').waitFor();
   const match=await(await page.request.get(base+'/api/simulation/maps/ieee39/match')).json();

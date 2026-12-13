@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import threading
 import time
 from urllib.request import urlopen
@@ -230,3 +231,33 @@ def launch_dashboard(
     handle = start_dashboard(database_path, port=port, python=python, root=root, host=host, reuse=reuse,
                              production=production)
     return wait_for_dashboard(handle, open_browser)
+
+
+def main(argv=None):
+    """Show the results already in the database, without PowerFactory (scripts/start-dashboard.ps1)."""
+    import argparse
+    import appconfig  # beside this file
+
+    parser = argparse.ArgumentParser(description="Open the dashboard for existing results. Nothing is calculated.")
+    parser.add_argument("--db", help="results database (default: from the configuration)")
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        config = appconfig.load(ROOT)
+        database = Path(args.db or config["database"]).expanduser().resolve()
+        handle = start_dashboard(database, host=config["host"], port=args.port or config["port"], root=ROOT,
+                                 reuse=True, production=config["production"])
+        result = wait_for_dashboard(handle, open_browser=not args.no_browser)
+    except (OSError, RuntimeError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    for note in result["notes"]:
+        print(note)
+    print("Dashboard: " + result["url"] + (" (was already running)" if result["reused"] else ""))
+    print("Database:  " + str(database))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

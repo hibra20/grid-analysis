@@ -9,6 +9,7 @@ import FilterTh, { FilterStatus } from './table/FilterTh';
 import { useColumnFilters } from '../hooks/useColumnFilters';
 import type { ColumnDef } from '../util/columnFilter';
 import CoffeeLoader from './ui/CoffeeLoader';
+import { GitCompareArrows } from 'lucide-react';
 
 const ANALYSIS_COLUMNS: ColumnDef<AnalysisInfo>[] = [
   { key: 'created', label: 'Created', type: 'text', value: (a) => a.created_at ?? a.name },
@@ -108,9 +109,9 @@ export default function CompareDialog({ refreshKey }: { refreshKey: number }) {
 
   return (
     <>
-      <button type="button" className="ab-chip" onClick={() => { setOpen(true); dialog.current?.showModal(); }}
-        title="Browse the analyses of this file and compare two of them">
-        Compare
+      <button type="button" className="ab-chip topbar-icon" onClick={() => { setOpen(true); dialog.current?.showModal(); }}
+        aria-label="Compare" title="Compare: browse the analyses of this file and compare two of them">
+        <GitCompareArrows size={16} aria-hidden />
       </button>
       <dialog ref={dialog} className="ab-dialog ab-dialog--wide" aria-label="Analyses and comparison" onClose={() => setOpen(false)}>
         <div className="ab-dialog__head">

@@ -7,6 +7,7 @@ async (page) => {
   await page.goto(base+'/network');
   await page.evaluate(()=>sessionStorage.removeItem('gridlensPageView:/network'));
   await page.reload();
+  {const collapse=page.getByRole('button',{name:'Alles einklappen',exact:true});if(await collapse.count())await collapse.click();}
   await page.getByRole('button',{name:'Alles ausklappen',exact:true}).click();
   await page.locator('.ab-map__frame svg').first().waitFor();
   for(const [width,height] of [[1920,1080],[1280,900],[768,700],[390,844]]) {

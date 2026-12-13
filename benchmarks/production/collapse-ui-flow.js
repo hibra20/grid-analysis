@@ -142,6 +142,7 @@ async (page) => {
   await page.screenshot({path:'output/playwright/collapse-map-mobile.png'});
   await page.goto(base+'/');
   await page.locator('.workspace-heading__toggle').first().waitFor();
+  {const collapse=page.getByRole('button',{name:'Alles einklappen',exact:true});if(await collapse.count())await collapse.click();}
   const expandAll=page.getByRole('button',{name:'Alles ausklappen',exact:true});
   await expandAll.scrollIntoViewIfNeeded();
   check('mobile dashboard bulk controls visible', await expandAll.isVisible());

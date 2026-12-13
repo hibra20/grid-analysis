@@ -10,11 +10,13 @@ Das Multi-Source Intelligence Dashboard ist eine lokale Anwendung für die Auswe
 4. Projekt und Study Case aktivieren und dieses Skript ausführen. Berechnungsnamen und Fälle im Case Manager festlegen.
 5. Nach Speicherung des ersten berechneten Falls öffnet sich das Dashboard. Weitere Fälle werden während des Imports ergänzt.
 
+**Ergebnisse später wieder ansehen, ohne PowerFactory:** `scripts\start-dashboard.cmd` doppelklicken. Es wird nichts berechnet; das Dashboard öffnet die vorhandene Ergebnisdatenbank im Browser. Eine andere Datei: `scripts\start-dashboard.cmd -Database D:\Results\outages.sqlite3`. Beenden mit `scripts\stop-dashboard.cmd`.
+
 PowerFactory muss eine unterstützte Python-Version ab 3.12 verwenden. Erstinstallation und vorhandene Backend-Umgebung müssen zu dieser Python-Version passen. Ein Offline-Paket benötigt passende Installationspakete für die konkrete Windows-/Python-Plattform; ein Wheelhouse allein ersetzt keine vorhandene Python-Installation.
 
 ## Einstellungen und Daten
 
-Die mitgelieferte `outage-assessment.config.example.json` ist eine Vorlage. Das Setup erstellt eine eigene `outage-assessment.config.json` mit Datenbankdatei, lokaler Adresse und Port. Echte Ergebnisdaten, Zugangsdaten und vorhandene Benutzerkonfigurationen werden nicht im Release mitgeliefert.
+Das Setup erstellt `outage-assessment.config.json` mit Datenbankdatei, lokaler Adresse und Port. Echte Ergebnisdaten, Zugangsdaten und vorhandene Benutzerkonfigurationen werden nicht im Release mitgeliefert.
 
 Eine Ergebnisdatenbank kann zugehörige Parquet-Dateien in einem benachbarten `.values`-Verzeichnis besitzen. Für Sicherung und Transport diese Dateien gemeinsam berücksichtigen; bevorzugt die Archivfunktionen der Anwendung verwenden. Vor einem Versionswechsel eigene Daten sichern.
 

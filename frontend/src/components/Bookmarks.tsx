@@ -6,6 +6,7 @@ import { pinnedViewUrl } from '../util/shareLink';
 import FilterTh from './table/FilterTh';
 import { useColumnFilters } from '../hooks/useColumnFilters';
 import type { ColumnDef } from '../util/columnFilter';
+import { Bookmark as BookmarkIcon } from 'lucide-react';
 
 interface Bookmark { name: string; url: string; created: string }
 const BOOKMARK_COLUMNS: ColumnDef<Bookmark>[] = [
@@ -74,7 +75,9 @@ export default function Bookmarks() {
 
   return (
     <>
-      <button type="button" className="ab-chip" onClick={open} title="Named views: save, open, share">Bookmarks</button>
+      <button type="button" className="ab-chip topbar-icon" onClick={open} aria-label="Bookmarks" title="Bookmarks: named views to save, open and share">
+        <BookmarkIcon size={16} aria-hidden />
+      </button>
       <dialog ref={dialog} className="ab-dialog" aria-label="Bookmarks">
         <div className="ab-dialog__head">
           <h3 className="across-card__title">Bookmarks</h3>

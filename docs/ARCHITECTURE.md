@@ -54,7 +54,7 @@ sequenceDiagram
     participant F as Browser
     U->>S: run ComPython
     S->>S: preflight (folder writable, >= 2 GB, schema version)
-    S->>D: open / set up (LAYOUT_VERSION 9)
+    S->>D: open / set up (LAYOUT_VERSION 26)
     S->>W: spawn uvicorn (or reuse a running server)
     S->>R: execute_outage_assessment(result_consumer)
     R->>U: case manager

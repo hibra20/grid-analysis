@@ -1,5 +1,6 @@
 import { lazy, Suspense, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import CoffeeLoader from './ui/CoffeeLoader';
+import { Waypoints } from 'lucide-react';
 
 const DatabaseGraph = lazy(() => import('./DatabaseGraph'));
 
@@ -34,14 +35,15 @@ export default function DatabaseGraphDialog({ refreshKey = 0 }: { refreshKey?: n
 
   return (
     <>
-      <button type="button" className="ab-chip" title="Aufbau und Inhalt der geöffneten Datenbank als Graph"
+      <button type="button" className="ab-chip topbar-icon" aria-label="Datenbank-Graph"
+        title="Datenbank-Graph: Aufbau und Inhalt der geöffneten Datenbank"
         onClick={() => {
           // Re-open centred: forget the position of the previous session.
           const el = dialog.current;
           if (el) Object.assign(el.style, { position: '', margin: '', left: '', top: '' });
           setOpen(true);
           el?.showModal();
-        }}>DB-Graph</button>
+        }}><Waypoints size={16} aria-hidden /></button>
       <dialog ref={dialog} className="ab-dialog ab-dialog--wide ab-dialog--movable" aria-label="Datenbank-Graph" onClose={() => setOpen(false)}>
         <div className="ab-dialog__head" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
           title="Titelleiste ziehen zum Verschieben, untere rechte Ecke zum Vergrößern">
