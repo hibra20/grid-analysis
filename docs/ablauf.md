@@ -13,11 +13,11 @@ flowchart TD
     CALC --> IMPORT["Native Ergebnisse fallweise importieren"]
     KEPT --> IMPORT
     IMPORT --> FIRST["Erster Planungsfall gespeichert:<br/>Dashboard im Browser öffnen"]
-    IMPORT --> REST["Weitere Ergebnisse importieren<br/>Anschließend ursprüngliche Bewertung speichern"]
+    IMPORT --> REST["Weitere Ergebnisse importieren<br/>Analyse als vollständig markieren"]
     FIRST --> E["Dashboard anzeigen"]
     REST -.->|"Status und Ergebnisse aktualisieren"| E
 
-    B -->|"Manuell"| F["Dashboard mit vorhandener,<br/>gültiger SQLite-Ergebnisdatenbank starten"]
+    B -->|"Manuell"| F["start-dashboard.cmd (Windows) oder start-dashboard.command (Mac)<br/>mit vorhandener, gültiger Ergebnisdatenbank"]
     F --> G["Lokalen Dashboard-Server starten<br/>Datenbank und zugehörige Ergebnisdateien lesen"]
     G --> E
 
@@ -32,7 +32,7 @@ flowchart TD
     ARCHIVE --> H
 
     I --> L["Dashboard verwenden"]
-    L --> M["Assessment · Scenarios · Network<br/>Assets · Compare · Charts"]
+    L --> M["Bewertung je Szenario · Zeitverläufe · Charts<br/>Vergleich · Netzkarte"]
 
     style F fill:#dbeafe,color:#1e40af,stroke:#2563eb
     style G fill:#dbeafe,color:#1e40af,stroke:#2563eb
@@ -41,4 +41,15 @@ flowchart TD
 - Der manuelle Start führt keine PowerFactory-Berechnung aus. Native Ergebnisse werden über den PowerFactory-Fallmanager importiert.
 - Datenbankwechsel und Archivoperationen sind nur verfügbar, wenn der Server den lokalen Dateizugriff erlaubt; im Netzwerkbetrieb sind sie standardmäßig deaktiviert.
 - Bei neueren Importen gehören die SQLite-Datei und der zugehörige `.values`-Ordner zusammen. Ein vollständiges Parquet-Archiv enthält zusätzlich ein `manifest.json` und die archivierten Tabellen.
-- Die ursprüngliche PowerFactory-Bewertung bleibt von der Dashboard-Bewertung mit ihren einstellbaren Grenzwerten getrennt. Bei reinen n-1-Läufen fehlen QDS-abhängige Ansichten.
+- PowerFactory rechnet und exportiert nur. Bewertet wird im Dashboard aus den gespeicherten Rohwerten, mit einstellbaren Grenzwerten. Datenbanken früherer Versionen können zusätzlich eine gespeicherte PowerFactory-Bewertung enthalten. Bei reinen n-1-Läufen fehlen QDS-abhängige Ansichten.
+
+## Ziele (Stand 13.12.2026)
+
+Der Ablauf oben ist umgesetzt. Die folgenden Punkte sind es noch nicht.
+
+| Wann | Ziel |
+|---|---|
+| Als Nächstes | Status je Befund: Neu, Verschärft, Unverändert, Verbessert, Behoben. Ein fehlender Wert ist „nicht bewertbar“, nie „behoben“. Die Toleranz ist offen. |
+| Als Nächstes | IBN und ABN aus den Aktivierungszeiten der Ausbaustufen (Schaltbausteine) und die Netzkarte zum Stichtag. Voraussetzung ist eine feste Kennung je Betriebsmittel. |
+| 2027 | State Cube mit Data Tiles, Entscheidung Rust oder Python nach Messung, PDF-Bericht aus derselben Bewertung, Vergleich über Modellstände. |
+| Zurückgestellt | Weiterentwicklung der n-1-Betrachtung. |

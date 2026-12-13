@@ -65,6 +65,17 @@ def test_complete_access_equals_sqlite_view(tmp_path, storage, monkeypatch):
     store.close()
 
 
+def test_export_ends_quietly_when_the_reader_stops_early(tmp_path):
+    path = create_dummy_database(tmp_path / 'pipe.sqlite3')  # far more rows than a pipe buffers
+    script = Path(__file__).resolve().parents[2] / 'scripts/read_values.py'
+    with subprocess.Popen([sys.executable, str(script), str(path)],
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        assert process.stdout.readline().strip()
+        process.stdout.close()  # what `| head` does
+        errors = process.stderr.read().decode()
+    assert (process.returncode, errors) == (0, '')
+
+
 def test_independent_runs_build_concurrently_on_one_repository(tmp_path, monkeypatch):
     path = create_dummy_database(tmp_path / 'parallel.sqlite3')
     store = ScenarioStore(path)
