@@ -40,6 +40,11 @@ Setup failures display the reason and point to `.tools\setup.log`; run the scrip
 An incompatible existing backend environment is preserved as `backend/.venv.backup-<id>` before replacement.
 `scripts/setup.cmd` / `scripts/setup.ps1` remain available for manual setup, offline installation and advanced options.
 
+**Release package on a Mac:** the package contains no Python environment; it is created on that computer. Run
+`sh scripts/setup.command` once (Python 3.12, from Homebrew or downloaded by uv), then `sh scripts/start-dashboard.command`
+(add `--db /path/to/results.sqlite3` for another file). The start script runs the setup itself if it is still missing and
+replaces an environment built with another Python version. Stop with Ctrl+C.
+
 Build a Multi-Source Intelligence Dashboard release package for other PCs with `.\scripts\setup.ps1 -Package`
 (`release\gridlens-v<version>.zip`). The ZIP, `*.sha256` and `*.manifest.json` are created together.
 More options: `Get-Help .\scripts\setup.ps1 -Detailed`.

@@ -43,6 +43,8 @@ PRODUCT_FILES = (
     "scripts/uninstall.ps1",
     "scripts/start-dashboard.ps1",
     "scripts/start-dashboard.cmd",
+    "scripts/start-dashboard.command",
+    "scripts/setup.command",
 )
 OPTIONAL_FILES = frozenset({"LICENSE", "LICENSE.txt", "NOTICE"})
 GENERATED_FILES = frozenset({"THIRD_PARTY_NOTICES.txt", "release-info.json"})

@@ -133,7 +133,7 @@ def source_state(root):
         for path in (root / folder).rglob("*"):
             if (
                 path.is_file()
-                and path.suffix in {".py", ".tsx", ".ts", ".css", ".ps1", ".cmd", ".sh"}
+                and path.suffix in {".py", ".tsx", ".ts", ".css", ".ps1", ".cmd", ".sh", ".command"}
                 and "__pycache__" not in path.parts
             ):
                 selected[path.relative_to(root).as_posix()] = path
@@ -454,7 +454,9 @@ def build(
                     ARCHIVE_ROOT + "/" + relative, date_time=(1980, 1, 1, 0, 0, 0)
                 )
                 entry.compress_type = zipfile.ZIP_DEFLATED
-                entry.external_attr = 0o100644 << 16
+                # Unix permissions, so that the macOS start script can be run right after unzipping.
+                entry.create_system = 3
+                entry.external_attr = (0o100755 if relative.endswith(".command") else 0o100644) << 16
                 archive.writestr(entry, data)
                 inventory.append(
                     {

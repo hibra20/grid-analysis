@@ -317,7 +317,8 @@ def test_release_package_contains_what_the_powerfactory_pc_needs_and_no_secrets(
         "scripts/serve.py": "x", "scripts/dashboard_launcher.py": "x", "scripts/appconfig.py": "x",
         "scripts/setup.ps1": "x", "scripts/setup.cmd": "x", "scripts/first_run.ps1": "x",
         "scripts/stop-dashboard.ps1": "x", "scripts/stop-dashboard.cmd": "x", "scripts/uninstall.ps1": "x",
-        "scripts/start-dashboard.ps1": "x", "scripts/start-dashboard.cmd": "x", "backend/.env.example": "x",
+        "scripts/start-dashboard.ps1": "x", "scripts/start-dashboard.cmd": "x",
+        "scripts/start-dashboard.command": "x", "scripts/setup.command": "x", "backend/.env.example": "x",
         "docs/ASSESSMENT.md": "x", "docs/DEBUGGING.md": "x", "README.md": "x", "RELEASE_NOTES.md": "x",
         "outage-assessment.config.json": '{"database":"x"}', "outage-assessment.config.example.json": "{}",
     }.items():
@@ -336,8 +337,13 @@ def test_release_package_contains_what_the_powerfactory_pc_needs_and_no_secrets(
     for needed in ("backend/app/main.py", "frontend/dist/index.html", "powerfactory/start_assessment.py", "scripts/serve.py",
                    "scripts/setup.ps1", "scripts/setup.cmd", "scripts/first_run.ps1", "scripts/stop-dashboard.ps1",
                    "scripts/stop-dashboard.cmd", "scripts/uninstall.ps1",
-                   "scripts/start-dashboard.ps1", "scripts/start-dashboard.cmd"):
+                   "scripts/start-dashboard.ps1", "scripts/start-dashboard.cmd", "scripts/start-dashboard.command",
+                   "scripts/setup.command"):
         assert base + needed in names, needed
+    for script in ("scripts/start-dashboard.command", "scripts/setup.command"):  # run after unzipping on a Mac
+        entry = zipfile.ZipFile(archive).getinfo(base + script)
+        assert entry.create_system == 3 and (entry.external_attr >> 16) & 0o111, script
+    assert not any(".venv" in name for name in names)  # the environment is created on the target computer
     leaked = [n for n in names if n.endswith((".sqlite3", ".pyc")) or "/.venv/" in n or "node_modules" in n
               or n.endswith("assessment.config.json") or n.endswith("/.gitignore")]
     assert leaked == []
