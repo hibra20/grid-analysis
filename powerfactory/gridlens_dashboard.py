@@ -683,7 +683,8 @@ def _save_scenario(db, assessment_id, plan, loaded, reused, catalog):
     return scenario_id
 
 
-def import_results(bundle, database, on_saved=None):
+def _check_bundle(bundle, database):
+    """Every missing or mistyped part of the bundle in one report, before anything is written."""
     from app.core.validation import describe, issue, report, require_valid
     checked = report(database)
     for field, kind in (('request', dict), ('runs', list), ('n1_runs', dict)):
@@ -716,6 +717,10 @@ def import_results(bundle, database, on_saved=None):
         if not isinstance(bundle, dict) or field not in bundle:
             issue(checked, field, 'Nativer Importkontext', 'missing', 'Den Import über den vorhandenen PowerFactory-Fallmanager starten.', code='missing_field')
     require_valid(checked)
+
+
+def import_results(bundle, database, on_saved=None):
+    _check_bundle(bundle, database)
     with imports.serialized(database):
         return _import_results(bundle, database, on_saved)
 
@@ -845,6 +850,13 @@ def _import_results(bundle, database, on_saved=None):
                         stats.pop(loaded[run['id']][1], None)
                     progress['scenarios'] += 1
             saved('QDS ' + run['id'])
+        stored = [json.loads(text) for (text,) in db.execute(
+            "SELECT metadata FROM assessment_results WHERE assessment_id=? AND kind='QDS' AND status!='failed'",
+            (assessment_id,))]
+        unflagged = sum(1 for entry in stored if entry.get('nonconverged_flag') is False)
+        if unflagged:
+            logger.write('DASHBOARD', 'PowerFactory recorded no b:noconv in {} of {} QDS results: whether those time '
+                         'steps converged is unknown.'.format(unflagged, len(stored)), 6, 'WARNING')
         if not bundle.get('n0', True):
             for plan in plans.values():
                 if plan['id'] not in bundle['n1_runs']:
@@ -887,8 +899,9 @@ def _import_results(bundle, database, on_saved=None):
                                 for case_id in plans if case_id not in loaded))
                 db.execute("UPDATE assessments SET status='failed' WHERE id=?", (assessment_id,))
             imports.recover(db, database)
-        except Exception:
-            pass
+        except Exception as marking:
+            logger.write('DASHBOARD', 'The failed import could not be marked as failed in the database: '
+                         + str(marking)[:300], 6, 'WARNING')
         raise
     finally:
         engine.close_column_buffer()
@@ -899,11 +912,14 @@ def run_assessment(app, database, on_saved=None):
     ownership = ExitStack()
 
     def consume(bundle):
+        _check_bundle(bundle, database)
         ownership.enter_context(imports.serialized(database))
         return _import_results(bundle, database, on_saved)
 
     try:
-        return engine.execute_outage_assessment(app, result_consumer=consume)
+        # Next to the database: what PowerFactory has changed and not put back, should it die during the run.
+        return engine.execute_outage_assessment(app, result_consumer=consume,
+                                                journal=str(database) + '.restore.jsonl')
     finally:
         try:
             engine.reset_settings()

@@ -370,15 +370,19 @@ def scenario_index(store, analysis=None):
 
 
 def quality_timeline(store, analysis=None, cells=60):
-    """The quality strip of one analysis (default: the newest) over its REF and OUTAGE runs, see quality.timeline."""
+    """The quality strip of one analysis (default: the newest) over its REF and OUTAGE runs, see quality.timeline,
+    and the planned outages that do not act as planned in them (quality.outage_findings)."""
     db = store.db
-    runs_of = {}
+    runs_of, findings = {}, []
     for row in _scenario_rows(db, analysis):
         runs = _runs(db, row["id"])
         chosen = [runs[kind] for kind in ("REF", "OUTAGE") if kind in runs]
         if chosen:  # a scenario with only n-1 results has no load flow over time to judge
             runs_of[row["id"]] = chosen
-    return quality.timeline(db, runs_of, cells)
+        if len(chosen) == 2:
+            findings += [{"scenario": row["id"], "name": row["name"], **finding}
+                         for finding in quality.outage_findings(db, *chosen, _outage_context(store, row)[1])]
+    return {**quality.timeline(db, runs_of, cells), "outage_findings": findings}
 
 
 def _scenario_lodf_stamp(db, scenario_id):

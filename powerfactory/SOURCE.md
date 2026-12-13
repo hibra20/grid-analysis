@@ -73,6 +73,14 @@ assets are missing. Setup installs PyQt6 and matches PowerFactory's Python major
 the host can reuse the environment's PyQt/pyarrow packages. The starter
 refuses a missing Qt binding before opening the manager rather than silently calculating saved cases.
 
+Local change (2026-12-13): a run that PowerFactory does not survive can be undone. `RestoreJournal` appends every
+value `StateGuard` is about to write, the added variable sets and the 'Planned Outages' option to
+`<database>.restore.jsonl` before writing them, and drops each entry once it is restored.
+`execute_outage_assessment` takes the file as `journal` and calls `restore_interrupted_run` before it reads
+anything; a value changed by hand since then is left alone, objects of another project stay listed. Warnings
+(`_warn`) replace silent handlers where a result copy, its mark, the grid list or a case manager error was lost
+without a trace. Not yet verified on a real PowerFactory project.
+
 The dashboard components originate from `DashB/Api-main/frontend`, commit
 `6134be87e2dd3629510cbbf10d054cec68dc3a53`. The original source projects are not changed.
 

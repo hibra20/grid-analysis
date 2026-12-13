@@ -117,6 +117,68 @@ def test_reference_failure_restores_and_leaves_no_database(native):
     assert not path.exists()
 
 
+def die_in_the_case_run(app, path, monkeypatch):
+    """Run once, then leave PowerFactory and the restore journal as they were during the case run, as if PowerFactory
+    had died there: nothing of the clean-up happened."""
+    journal = path.with_name(path.name + '.restore.jsonl')
+    died = {}
+    execute = app.qds.Execute
+
+    def watched():
+        if app.qds.iopt_maint == 1:
+            died.update(journal=journal.read_bytes(), outserv=[o.outserv for o in app.outages],
+                        option=app.qds.iopt_maint, monitors=list(app.original_result.monitors))
+        return execute()
+
+    monkeypatch.setattr(app.qds, 'Execute', watched)
+    bridge.run_assessment(app, path)
+    assert not journal.exists()  # a run that restored everything leaves no journal
+    journal.write_bytes(died['journal'])
+    for outage, flag in zip(app.outages, died['outserv']):
+        outage.outserv = flag
+    app.qds.iopt_maint = died['option']
+    app.original_result.monitors = died['monitors']
+    monkeypatch.setattr(gl, 'run_case_manager', lambda *a, **k: None)  # the next run changes nothing itself
+    return journal
+
+
+def added_monitors(app):
+    return [m.loc_name for m in app.original_result.monitors if m.loc_name.startswith(gl.DEFAULT_MONITOR_PREFIX)]
+
+
+def test_what_a_dead_run_left_changed_is_put_back_at_the_next_start(native, monkeypatch):
+    app, path = native
+    journal = die_in_the_case_run(app, path, monkeypatch)
+    assert [o.outserv for o in app.outages] == [0, 0] and added_monitors(app)
+    with pytest.raises(gl.OutageAssessmentCancelled):
+        bridge.run_assessment(app, path)
+    assert [o.outserv for o in app.outages] == [0, 1]
+    assert app.qds.iopt_maint == 0
+    assert added_monitors(app) == []
+    assert not journal.exists()
+
+
+def test_a_setting_changed_by_hand_since_the_dead_run_is_left_alone(native, monkeypatch):
+    app, path = native
+    journal = die_in_the_case_run(app, path, monkeypatch)
+    app.qds.iopt_maint = 2
+    with pytest.raises(gl.OutageAssessmentCancelled):
+        bridge.run_assessment(app, path)
+    assert app.qds.iopt_maint == 2
+    assert [o.outserv for o in app.outages] == [0, 1]
+    assert not journal.exists()
+
+
+def test_a_dead_run_of_another_project_stays_in_the_journal(native, monkeypatch):
+    app, path = native
+    journal = die_in_the_case_run(app, path, monkeypatch)
+    journal.write_text(journal.read_text().replace('Project\\\\', 'Elsewhere\\\\'))
+    with pytest.raises(gl.OutageAssessmentCancelled):
+        bridge.run_assessment(app, path)
+    assert [o.outserv for o in app.outages] == [0, 0]  # not its own objects: nothing is guessed
+    assert journal.exists()
+
+
 class Sub(PFObject):
     def __init__(self, moment, faults, values):
         super().__init__('sub', 'ElmRes', cnttime=moment)
@@ -811,6 +873,86 @@ def test_unconverged_steps_are_kept_on_the_axis_but_never_shown_or_evaluated(nat
         assert metadata['nonconverged_flag'] is True and len(metadata['not_converged_times']) == 1
     finally:
         store.close()
+
+
+@pytest.mark.parametrize('result, warned', [(Result, True), (UnconvergedResult, False)])
+def test_results_without_the_convergence_flag_are_named_in_the_powerfactory_log(native, result, warned):
+    app, path = native
+    app.qds.results = app.original_result = result(qds=app.qds)
+    bridge.run_assessment(app, path)
+    warnings = [line for line in app.messages if 'WARNING' in line and 'b:noconv' in line]
+    assert len(warnings) == (1 if warned else 0)  # one line for the whole import, not one per case
+    if warned:
+        assert '2 of 2 QDS results' in warnings[0]
+
+
+class Refusing(PFObject):
+    """An object that does not take a new value for the given attributes."""
+
+    def __init__(self, *refused):
+        super().__init__('Kept', 'ElmRes')
+        self.__dict__['refused'] = refused  # set last: the base class still writes its attributes
+
+    def __setattr__(self, name, value):
+        if name in self.__dict__.get('refused', ()):
+            raise RuntimeError('read only')
+        super().__setattr__(name, value)
+
+
+class Copying:
+    def __init__(self, copy):
+        self.copy = copy
+
+    def AddCopy(self, _obj):
+        return self.copy
+
+
+@pytest.fixture
+def pf_log(monkeypatch):
+    app = App()
+    monkeypatch.setattr(gl, 'RUN_CONTEXT', {})
+    gl.reset_run_context()
+    gl.RUN_CONTEXT['logger'] = gl.RunLogger(app)
+    return lambda: [line for line in app.messages if 'WARNING' in line]
+
+
+def test_a_result_that_cannot_be_kept_or_marked_is_named_in_the_log(pf_log):
+    assert gl.keep_copy(Copying(None), PFObject('Sweep', 'ElmRes'), 'Kept', 'mark') is None
+    assert len(pf_log()) == 1 and "no copy 'Kept'" in pf_log()[0]
+    assert gl.keep_copy(Copying(Refusing('desc')), PFObject('Sweep', 'ElmRes'), 'Kept', 'mark') is not None
+    assert len(pf_log()) == 2 and 'mark' in pf_log()[1]
+    gl.mark_result_object(Refusing('desc'), 'C1', 'abc')
+    assert len(pf_log()) == 3 and 'C1' in pf_log()[2]
+
+
+def test_an_error_the_case_manager_cannot_show_still_reaches_the_log(pf_log):
+    dialog = gl.CaseManagerDialog.__new__(gl.CaseManagerDialog)  # its window cannot open: no Qt
+    dialog.qt = dialog.window = None
+    dialog.report_error(ValueError, ValueError('broken table'), None)
+    assert len(pf_log()) == 1 and 'broken table' in pf_log()[0]
+
+
+def test_grids_that_cannot_be_read_are_named_in_the_log(pf_log):
+    assert gl.project_grids(object()) == []
+    assert len(pf_log()) == 2 and all('grids' in line for line in pf_log())
+
+
+def test_a_failed_import_that_cannot_be_marked_says_so_and_keeps_its_own_error(native, monkeypatch):
+    app, path = native
+    recovered = []
+
+    def recover(*_args):
+        recovered.append(True)
+        if len(recovered) > 1:  # the first call is the normal one at the start of the import
+            raise OSError('database is locked')
+
+    def broken(*_args, **_kwargs):
+        raise ValueError('unreadable result')
+    monkeypatch.setattr(bridge.imports, 'recover', recover)
+    monkeypatch.setattr(bridge, '_read_qds', broken)
+    with pytest.raises(ValueError, match='unreadable result'):
+        bridge.run_assessment(app, path)
+    assert [line for line in app.messages if 'WARNING' in line and 'database is locked' in line]
 
 
 def test_case_and_study_case_descriptions_reach_the_scenario_index_and_old_files_read_as_none(native, monkeypatch):

@@ -1,4 +1,5 @@
 import type { ValidationReport } from './loadError.ts';
+import type { OutageFinding } from './qualityStrip.ts';
 import type { ResultScenario } from './resultProvenance.ts';
 
 /**
@@ -7,7 +8,8 @@ import type { ResultScenario } from './resultProvenance.ts';
  *
  * ok       validation completed without findings, every run of every scenario is 'completed' and PowerFactory's
  *          convergence flag is recorded for it
- * warning  validated, but validation warnings, or runs that are incomplete / not converged / failed
+ * warning  validated, but validation warnings, runs that are incomplete / not converged / failed, or a planned
+ *          outage that does not act as planned
  * critical validation rejected the data (or could not be completed because of an error), or the results database
  *          has another schema version or is not a results file
  * unknown  nothing to judge yet: validation pending or missing, results not loaded or none stored
@@ -29,6 +31,8 @@ export interface DataQualityInput {
   unconfirmed: readonly string[] | null;
   /** Why the convergence status could not be loaded. */
   convergenceError?: string;
+  /** Planned outages that do not act as planned in the results. */
+  outageFindings?: readonly OutageFinding[];
 }
 
 export interface DataQualityCounts {
@@ -50,7 +54,7 @@ export interface DataQuality {
   /** Lines for the tooltip / popover, most important first. */
   lines: string[];
   counts: DataQualityCounts;
-  /** Number of findings behind an amber light: validation warnings plus scenarios with problem runs. */
+  /** Number of findings behind an amber light: validation warnings, scenarios with problem runs and outage findings. */
   findings: number;
 }
 
@@ -88,8 +92,22 @@ function scenarioLine(counts: DataQualityCounts): string {
   return parts.join(' · ');
 }
 
+export function outageText({ name, outage, finding, hours }: OutageFinding): string {
+  const what = finding === 'persists' ? `bleibt ${hours?.toLocaleString('de-DE')} h nach dem Fensterende abgeschaltet` : 'wirkt nicht in den Ergebnissen';
+  return name === outage ? `${name}: ${what}` : `${name}: ${outage} ${what}`;
+}
+
+function outageLines(findings: readonly OutageFinding[]): string[] {
+  const idle = findings.filter((f) => f.finding === 'no_effect').length;
+  const lasting = findings.length - idle;
+  return [
+    ...(idle ? [`${plural(idle, 'Freischaltung', 'Freischaltungen')} ohne Wirkung in den Ergebnissen`] : []),
+    ...(lasting ? [`${plural(lasting, 'Freischaltung bleibt', 'Freischaltungen bleiben')} nach dem Fensterende abgeschaltet`] : []),
+  ];
+}
+
 export function dataQuality({ report, pending, error, scenarios, resultsError = '', databaseProblem = false,
-  unconfirmed, convergenceError = '' }: DataQualityInput): DataQuality {
+  unconfirmed, convergenceError = '', outageFindings = [] }: DataQualityInput): DataQuality {
   const counts = scenarioCounts(scenarios ?? [], unconfirmed ?? []);
   const problemScenarios = counts.incomplete + counts.notConverged + counts.failed + counts.unconfirmed;
   // Without the convergence status no scenario can be called converged.
@@ -122,8 +140,8 @@ export function dataQuality({ report, pending, error, scenarios, resultsError = 
       : make('unknown', 'Ergebnisse werden geladen', [structure, 'Der Konvergenz-Status ist noch nicht bekannt.']);
   }
 
-  const findings = warnings + problemScenarios;
-  const lines = [scenarioLine(counts), structure];
+  const findings = warnings + problemScenarios + outageFindings.length;
+  const lines = [scenarioLine(counts), ...outageLines(outageFindings), structure];
   if (findings > 0) return make('warning', plural(findings, 'Hinweis', 'Hinweise'), lines, findings);
   return make('ok', 'in Ordnung', lines);
 }

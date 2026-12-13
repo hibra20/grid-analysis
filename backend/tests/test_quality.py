@@ -1,11 +1,13 @@
 """Result quality: converged and unconverged time steps per run, through the real import path."""
 
 import math
+import sqlite3
+from contextlib import closing
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.simulation import across, quality, settings
+from app.simulation import across, quality, settings, values
 from app.simulation.store import ScenarioStore
 from tests import large_dataset
 from tests.large_dataset import YEAR_START, Model
@@ -139,6 +141,66 @@ def test_a_time_step_without_a_row_is_missing(strip_of):
     store.db.execute('DELETE FROM run_times WHERE t=?', (YEAR_START + 5 * 3600,))
     strip = across.quality_timeline(store, cells=72)
     assert strip['cells'][5] == 'missing' and strip['cells'][4] == strip['cells'][6] == 'ok'
+
+
+# -- does the planned outage act in the results? ------------------------------------------------------
+
+class Ineffective(Model):
+    """The case run equals REF: the planned outage was not applied."""
+
+    def loading(self, i, t, active=()):
+        return super().loading(i, t)
+
+
+class Lasting(Model):
+    """The switched-off branch stays off for five hours after the window of its outage."""
+
+    def loading(self, i, t, active=()):
+        if any(i == outage.branch and outage.endtime < t <= outage.endtime + 5 * 3600 for outage in active):
+            return 0.0
+        return super().loading(i, t, active)
+
+
+def outage_findings(store):
+    scenario = across.scenario_index(store)['scenarios'][0]
+    return scenario['id'], scenario['name'], across.quality_timeline(store)['outage_findings']
+
+
+def test_an_outage_that_takes_effect_inside_its_window_is_no_finding(strip_of):
+    assert outage_findings(strip_of(Model))[2] == []
+
+
+def test_an_outage_that_changes_nothing_against_the_reference_is_a_finding(strip_of):
+    scenario, name, findings = outage_findings(strip_of(Ineffective))
+    assert findings == [{'scenario': scenario, 'name': name, 'outage': name, 'finding': 'no_effect', 'hours': None}]
+
+
+def test_an_outage_that_stays_after_its_window_is_a_finding_with_its_hours(strip_of):
+    scenario, name, findings = outage_findings(strip_of(Lasting))
+    assert findings == [{'scenario': scenario, 'name': name, 'outage': name, 'finding': 'persists', 'hours': 5.0}]
+
+
+def test_equipment_that_another_outage_of_the_case_switches_off_does_not_stay_behind(strip_of):
+    store = strip_of(Lasting)
+    scenario = across.scenario_index(store)['scenarios'][0]
+    runs = dict((kind, run) for run, kind in store.db.execute(
+        'SELECT run_id, kind FROM scenario_runs WHERE scenario_id=?', (scenario['id'],)))
+    first = across._scenario_catalog(store, scenario['id'])['outages'][0]
+    second = {**first, 'id': 'second', 'start': first['end'] + 1, 'end': first['end'] + 5 * 3600}
+    assert quality.outage_findings(store.db, runs['REF'], runs['OUTAGE'], [first, second]) == []
+
+
+@pytest.mark.parametrize(('other', 'differs'), [(50.0, False), (51.0, True), (None, False)])
+def test_two_runs_with_their_values_in_sqlite_are_compared_too(tmp_path, other, differs):
+    with closing(sqlite3.connect(tmp_path / 'old.sqlite3')) as db:
+        db.executescript(
+            'CREATE TABLE run_values(run_id TEXT PRIMARY KEY, path TEXT, rows INTEGER, bytes INTEGER, hash TEXT);'
+            'CREATE TABLE analysis_series(id INTEGER PRIMARY KEY, run_id TEXT, metric_id TEXT, element_id TEXT);'
+            'CREATE TABLE analysis_values(series_id INTEGER, t INTEGER, value REAL);')
+        db.executemany('INSERT INTO analysis_series VALUES(?,?,?,?)', [(1, 'a', 'loading', 'L'), (2, 'b', 'loading', 'L')])
+        db.executemany('INSERT INTO analysis_values VALUES(?,?,?)', [(1, 10, 50.0), (2, 10, other)])
+        assert values.runs_differ(db, 'a', 'b', 0, 20) is differs
+        assert values.runs_differ(db, 'a', 'b', 20, 30) is False
 
 
 def test_the_dashboard_reads_the_strip_of_an_analysis(strip_of, monkeypatch):

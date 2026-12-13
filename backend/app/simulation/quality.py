@@ -14,6 +14,7 @@ there is not known), so a missing step is certain and never an artefact of the e
 
 import json
 
+from app.simulation import values
 from app.simulation.names import has_table
 
 # A spacing of at least this many grid steps leaves at least one time step without a row.
@@ -165,6 +166,71 @@ def timeline(db, runs_of, cells):
     answer.update(start=start, end=end, cells=[None if s is None else STRIP_STATES[s] for s in slices],
                   heat=[h / n if n else None for h, n in zip(heat, counted)])
     return answer
+
+
+# A branch at or below this loading (or with no value) carries no load (OFF_LOADING of the PowerFactory runtime).
+NO_LOAD = 0.5
+
+
+def _component_series(db, run_id, paths):
+    """(element id, metric) of the recorded figures of a QDS run for the equipment at `paths`, without voltages."""
+    if not paths or not _has_table(db, "result_columns"):
+        return set()
+    return {(element, metric) for element, metric in db.execute(
+        "SELECT DISTINCT element_id, metric FROM result_columns WHERE result_id IN "
+        "(SELECT id FROM assessment_results WHERE analysis_run_id=? AND kind='QDS') AND metric<>'voltage' "
+        "AND path IN (" + ",".join("?" * len(paths)) + ")", (run_id, *paths))}
+
+
+def outage_findings(db, ref_run, case_run, outages):
+    """Planned outages of one case that do not act as planned, from the stored values of the case and REF.
+
+    persists: its equipment carries no load (and does in REF) right after its window, for `hours`.
+    no_effect: its equipment is never off inside its window and no figure of the case differs from REF there.
+    Time steps without any loading value in one of the two runs (not converged, empty) say nothing and are left out.
+    Equipment that another outage of the case switches off at that time does not count as staying behind.
+    """
+    blind = {t for (t,) in db.execute(
+        "SELECT t FROM run_times WHERE run_id IN (?,?) AND loading_max IS NULL", (ref_run, case_run))}
+    times = [t for (t,) in db.execute("SELECT t FROM run_times WHERE run_id=? ORDER BY t", (case_run,))]
+    step = nominal_step(times) or 0
+    series = {}
+
+    def read(run_id, element, metric):
+        if (run_id, element, metric) not in series:
+            series[run_id, element, metric] = dict(values.series_window(db, run_id, element, metric, None, None))
+        return series[run_id, element, metric]
+
+    found = []
+    for outage in outages:
+        start, end = outage.get("start"), outage.get("end")
+        if start is None or end is None:
+            continue
+        inside = [t for t in times if start <= t < end and t not in blind]
+        if not inside:
+            continue
+        paths = set(outage.get("equipment_paths") or ())
+        pairs = [(read(case_run, *key), read(ref_run, *key)) for key in _component_series(db, case_run, sorted(paths))]
+
+        def off(t):
+            return any(abs(case.get(t) or 0) <= NO_LOAD < abs(ref.get(t) or 0) for case, ref in pairs)
+
+        if pairs and any(off(t) for t in inside):  # it was applied; is it back in service afterwards?
+            others = [(o["start"], o["end"]) for o in outages
+                      if o is not outage and o.get("start") is not None and o.get("end") is not None
+                      and paths & set(o.get("equipment_paths") or ())]
+            lasting = 0
+            for t in times:
+                if t < end or t in blind:
+                    continue
+                if any(begin <= t < finish for begin, finish in others) or not off(t):
+                    break
+                lasting += step
+            if lasting:
+                found.append({"outage": outage.get("name"), "finding": "persists", "hours": lasting / 3600})
+        elif not values.runs_differ(db, ref_run, case_run, inside[0], inside[-1] + 1):
+            found.append({"outage": outage.get("name"), "finding": "no_effect", "hours": None})
+    return found
 
 
 def n1_quality(db, scenario_id):

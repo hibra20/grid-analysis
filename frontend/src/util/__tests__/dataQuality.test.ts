@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dataQuality, scenarioCounts } from '../dataQuality.ts';
+import { dataQuality, scenarioCounts, outageText } from '../dataQuality.ts';
 import type { ValidationReport } from '../loadError.ts';
 import type { ResultScenario } from '../resultProvenance.ts';
 
@@ -110,4 +110,21 @@ test('while the convergence status is not known, nothing is called converged', (
   const failed = dataQuality(input({ unconfirmed: null, convergenceError: 'Der Konvergenz-Status konnte nicht geladen werden.' }));
   assert.equal(failed.label, 'Datenqualität · unbekannt');
   assert.equal(failed.lines[0], 'Der Konvergenz-Status konnte nicht geladen werden.');
+});
+
+const finding = (over: object = {}) => ({ scenario: 'ok0', name: 'S01', outage: 'Wartung L5', finding: 'persists' as const, hours: 5, ...over });
+
+test('a planned outage that does not act as planned turns the light amber and is named', () => {
+  const q = dataQuality(input({ outageFindings: [finding(), finding({ finding: 'no_effect', hours: null }), finding({ finding: 'no_effect', hours: null })] }));
+  assert.equal(q.level, 'warning');
+  assert.equal(q.findings, 3);
+  assert.ok(q.lines.includes('2 Freischaltungen ohne Wirkung in den Ergebnissen'));
+  assert.ok(q.lines.includes('1 Freischaltung bleibt nach dem Fensterende abgeschaltet'));
+});
+
+test('a finding says which outage and for how long', () => {
+  assert.equal(outageText(finding()), 'S01: Wartung L5 bleibt 5 h nach dem Fensterende abgeschaltet');
+  assert.equal(outageText(finding({ finding: 'no_effect', hours: null })), 'S01: Wartung L5 wirkt nicht in den Ergebnissen');
+  // A case named after its only outage is not named twice.
+  assert.equal(outageText(finding({ name: 'Wartung L5', finding: 'no_effect', hours: null })), 'Wartung L5: wirkt nicht in den Ergebnissen');
 });

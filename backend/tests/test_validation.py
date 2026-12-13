@@ -66,6 +66,20 @@ def test_native_missing_metadata_are_aggregated_before_creating_a_database(tmp_p
     assert not path.exists()
 
 
+def test_the_powerfactory_start_validates_the_bundle_like_the_direct_import(tmp_path, monkeypatch):
+    import gridlens_dashboard
+    path = tmp_path / 'not-created.sqlite3'
+    broken = {'request': {'cases': [{}], 'records': [{}]}, 'runs': [{}]}
+    monkeypatch.setattr(gridlens_dashboard.engine, 'execute_outage_assessment',
+                        lambda app, result_consumer=None, journal=None: result_consumer(broken))
+    monkeypatch.setattr(gridlens_dashboard.engine, 'reset_settings', lambda: None)
+    with pytest.raises(DataValidationError) as failure:
+        gridlens_dashboard.run_assessment(object(), path)
+    fields = {item['field'] for item in failure.value.report['issues']}
+    assert {'request.run_id', 'request.cases.0.id', 'runs.0.id', 'n1_runs', 'logger'} <= fields
+    assert not path.exists()
+
+
 def test_nonfinite_metadata_still_produce_an_exportable_report(native):
     path, analysis = native
     with sqlite3.connect(path) as db:

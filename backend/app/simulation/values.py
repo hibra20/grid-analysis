@@ -461,6 +461,31 @@ def series_window(db, run_id, element_id, metric, start, end, limit=None, lock=N
         return cursor.execute("SELECT t,value FROM read_parquet(?)" + tail, [str(file), *params]).fetchall()
 
 
+def runs_differ(db, run_id, other_run_id, start, end):
+    """Whether any figure both runs hold differs at a time step in [start, end); missing values do not count."""
+    pairs = db.execute(
+        "SELECT a.id, b.id FROM analysis_series a JOIN analysis_series b "
+        "ON b.element_id=a.element_id AND b.metric_id=a.metric_id WHERE a.run_id=? AND b.run_id=?",
+        (run_id, other_run_id)).fetchall()
+    database = database_of(db)
+    files = [file_of(db, database, run) for run in (run_id, other_run_id)]
+    if files[0] is None or files[1] is None:
+        return db.execute(
+            "SELECT 1 FROM analysis_series a JOIN analysis_series b ON b.element_id=a.element_id AND "
+            "b.metric_id=a.metric_id AND b.run_id=? JOIN analysis_values x ON x.series_id=a.id "
+            "JOIN analysis_values y ON y.series_id=b.id AND y.t=x.t "
+            "WHERE a.run_id=? AND x.t>=? AND x.t<? AND x.value<>y.value LIMIT 1",
+            (other_run_id, run_id, start, end)).fetchone() is not None
+    import pyarrow as pa
+    with _instance().cursor() as cursor:
+        cursor.register("run_pairs", pa.table({"a": [a for a, _ in pairs], "b": [b for _, b in pairs]}))
+        return cursor.execute(
+            "SELECT 1 FROM read_parquet(?) x JOIN run_pairs p ON p.a=x.series_id "
+            "JOIN read_parquet(?) y ON y.series_id=p.b AND y.t=x.t "
+            "WHERE x.t>=? AND x.t<? AND y.t>=? AND y.t<? AND x.value<>y.value LIMIT 1",
+            [str(files[0]), str(files[1]), start, end, start, end]).fetchone() is not None
+
+
 def samples_at(db, run_id, t, series_ids):
     """Read just the requested numeric series keys at one time. IDs belong to run_id."""
     if not series_ids:

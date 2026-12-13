@@ -6421,6 +6421,15 @@ class WarningGroup:
         self.kinds = {}
 
 
+def _warn(stage, message):
+    """A warning from a place that has no logger at hand: into the output window of the running assessment."""
+    logger = RUN_CONTEXT.get('logger')
+    if logger is None:
+        _remember_warning(message)
+    else:
+        logger.write(stage, message, level='WARNING')
+
+
 def _remember_warning(message):
     warnings = RUN_CONTEXT.setdefault('warnings', [])
     if len(warnings) < 200:
@@ -9529,7 +9538,7 @@ class CaseManagerDialog:
             self.qt.QtWidgets.QMessageBox.critical(self.window, 'Multi-Source Intelligence Dashboard Case Manager',
                                                    '{}: {}'.format(kind.__name__, value))
         except Exception:
-            pass
+            _warn('CASES', "The case manager could not show an error: {}: {}".format(kind.__name__, value))
 
     def tip(self, widget, text):
         widget.setToolTip(tooltip_html(text))
@@ -11593,8 +11602,9 @@ def mark_result_object(obj, case_id, fingerprint=''):
     """Write case and fingerprint into the description of a kept result object, for a later re-evaluation."""
     try:
         obj.desc = ["GridLens {}; case {}; fingerprint {}".format(PUBLISHER_VERSION, case_id, fingerprint or '-')]
-    except Exception:
-        pass
+    except Exception as exc:
+        _warn('RESULTS', "Case {}: the kept result object could not be marked with its fingerprint: {}".format(
+            case_id, _friendly_exception(exc)))
 
 
 def result_fingerprint(obj):
@@ -11936,6 +11946,166 @@ def _same_setting(current, original):
     return left == right if left is not None and right is not None else current == original
 
 
+# The journal of the running assessment; None without one (the report mode of this script).
+RESTORE_JOURNAL = None
+
+
+class RestoreJournal:
+    """What this run has changed in PowerFactory and not put back yet, on disk.
+
+    StateGuard only knows its changes in memory: they are lost when PowerFactory dies during a run, and the outages
+    would stay 'Ignored'. Every change is appended here before it is written and removed when it is put back, so the
+    next run can restore it (restore_interrupted_run). A line cut off by the crash is ignored. When the file cannot
+    be written the run goes on and `failure` says why.
+    """
+
+    def __init__(self, path):
+        self.path = str(path)
+        self.pending = {}  # (object full name, attribute): {'original': value, 'written': [values GridLens wrote]}
+        self.failure = ''
+        self._lines = 0
+        try:
+            with open(self.path, encoding='utf-8') as source:
+                for line in source:
+                    try:
+                        self._apply(json.loads(line))
+                    except (ValueError, KeyError, TypeError):
+                        continue
+                    self._lines += 1
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            self.failure = str(exc)
+
+    def note(self, obj, attribute, original, *written):
+        name = object_key(obj)
+        known = self.pending.get((name, attribute))
+        new = [value for value in written if known is None or value not in known['written']]
+        if known is None or new:
+            self._append({'object': name, 'attribute': attribute,
+                          'original': original if known is None else known['original'], 'written': new})
+
+    def restored(self, obj, attribute, value):
+        """`value` is back in PowerFactory: forget the change when it is the original one."""
+        known = self.pending.get((object_key(obj), attribute))
+        if known is not None and _same_setting(value, known['original']):
+            self.discard((object_key(obj), attribute))
+
+    def discard(self, key):
+        if key in self.pending:
+            self._append({'object': key[0], 'attribute': key[1], 'restored': True})
+
+    def _apply(self, entry):
+        key = entry['object'], entry['attribute']
+        if entry.get('restored'):
+            self.pending.pop(key, None)
+        else:
+            known = self.pending.setdefault(key, {'original': entry['original'], 'written': []})
+            known['written'].extend(entry['written'])
+
+    def _append(self, entry):
+        try:
+            line = json.dumps(entry)
+        except (TypeError, ValueError):
+            return  # only plain values can be written back later
+        self._apply(entry)
+        try:
+            if not self.pending:
+                if os.path.exists(self.path):
+                    os.remove(self.path)
+                self._lines = 0
+            elif self._lines > 1000 + 4 * len(self.pending):
+                temporary = self.path + '.tmp'
+                with open(temporary, 'w', encoding='utf-8') as target:
+                    for (name, attribute), known in self.pending.items():
+                        target.write(json.dumps(dict(known, object=name, attribute=attribute)) + '\n')
+                os.replace(temporary, self.path)
+                self._lines = len(self.pending)
+            else:
+                with open(self.path, 'a', encoding='utf-8') as target:
+                    target.write(line + '\n')  # closing hands it to the system: it survives a dead PowerFactory
+                self._lines += 1
+        except OSError as exc:
+            self.failure = str(exc)
+
+
+def _journal_objects(app, study_case):
+    """{full name: object} of everything a run changes: planned outages, commands and contingencies."""
+    found = []
+    try:
+        found.extend(_find_project_outages(app))
+    except OutageAssessmentError:
+        pass
+    for command in ('ComStatsim', 'ComSimoutage'):
+        try:
+            found.append(app.GetFromStudyCase(command))
+        except Exception:
+            continue
+        # The result object of the QDS carries the variable selection the run adds to.
+        found.append(safe_attr(found[-1], 'results'))
+    try:
+        inside = list(study_case.GetContents('*', 1) or [])
+    except Exception:
+        inside = []
+    for item in inside:
+        found.append(item)
+        if class_name(item) == 'ComSimoutage':
+            try:
+                found.extend(item.GetContents('*', 1) or [])
+            except Exception:
+                continue
+    return {object_key(item): item for item in found if item is not None}
+
+
+def restore_interrupted_run(app, study_case, journal, logger):
+    """Before a run: put back what an earlier run changed and never restored (PowerFactory died during it).
+
+    A setting is only written back while it still has a value GridLens wrote; one changed since is left alone.
+    Objects that are not in the active project stay in the journal. When a value cannot be written the run stops.
+    """
+    if not journal.pending:
+        return
+    logger.write("RESTORE", "An earlier run did not restore PowerFactory ({} change(s) in {}); putting them back "
+                 "first.".format(len(journal.pending), journal.path), 1, "WARNING")
+    objects = _journal_objects(app, study_case)
+    missing, failed = [], []
+    for key in reversed(list(journal.pending)):
+        (name, attribute), known = key, journal.pending[key]
+        obj = objects.get(name)
+        if obj is None:
+            missing.append(name)
+            continue
+        if attribute == 'monitors':
+            added = [item for item in obj.GetContents('*.IntMon') or []
+                     if object_name(item).startswith(DEFAULT_MONITOR_PREFIX)]
+            left = _delete_monitors(added)
+            if left:
+                failed.append('{}: variable selection {} could not be removed'.format(name, ', '.join(left)))
+            else:
+                journal.discard(key)
+            continue
+        found, current = _read_setting(obj, attribute)
+        if found and _same_setting(current, known['original']):
+            journal.discard(key)
+        elif found and not any(_same_setting(current, value) for value in known['written']):
+            logger.write("RESTORE", "{} [{}] was changed since that run and stays {} (before the run: {}).".format(
+                name, attribute, _format_setting_value(current), _format_setting_value(known['original'])), 1, "WARNING")
+            journal.discard(key)
+        elif _set_scalar_attribute(obj, attribute, known['original']):
+            logger.write("RESTORE", "Put {} [{}] back to {}.".format(
+                name, attribute, _format_setting_value(known['original'])), 1)
+            journal.discard(key)
+        else:
+            failed.append('{} [{}]: expected {}'.format(name, attribute, _format_setting_value(known['original'])))
+    if missing:
+        logger.write("RESTORE", "Not found in the active project and study case, still listed in {}: {}. Activate "
+                     "the project of that run, or delete the file after checking.".format(
+                         journal.path, clip_text(', '.join(sorted(set(missing))), 600)), 1, "WARNING")
+    if failed:
+        raise StateRestoreError("PowerFactory could not be put back after an interrupted run; nothing was calculated. "
+                                "Check by hand: " + '; '.join(failed))
+
+
 class StateGuard:
     """Change PowerFactory settings temporarily and always put them back.
 
@@ -11953,19 +12123,21 @@ class StateGuard:
         if not known:
             return False
         self._changes.append((obj, attribute, original, label))
+        if RESTORE_JOURNAL is not None:
+            RESTORE_JOURNAL.note(obj, attribute, original, value)
         return _set_scalar_attribute(obj, attribute, value)
 
     def restore(self):
         errors = []
         for obj, attribute, original, label in reversed(self._changes):
             known, current = _read_setting(obj, attribute)
-            if known and _same_setting(current, original):
-                continue
-            if not _set_scalar_attribute(obj, attribute, original):
+            if not (known and _same_setting(current, original)) and not _set_scalar_attribute(obj, attribute, original):
                 known, current = _read_setting(obj, attribute)
                 errors.append("{}: expected {}, read back {}".format(
                     label, _format_setting_value(original),
                     _format_setting_value(current) if known else "unreadable"))
+            elif RESTORE_JOURNAL is not None:
+                RESTORE_JOURNAL.restored(obj, attribute, original)
         self._changes = []
         return errors
 
@@ -12521,6 +12693,7 @@ def keep_copy(study_case, obj, name, mark):
     except Exception:
         copy = None
     if copy is None:
+        _warn('RESULTS', "PowerFactory made no copy '{}' of a result; the next calculation may overwrite it.".format(name))
         return None
     try:
         copy.loc_name = name
@@ -12531,11 +12704,14 @@ def keep_copy(study_case, obj, name, mark):
             copy.Delete()
         except Exception:
             pass
+        _warn('RESULTS', "PowerFactory did not name the copy '{}' of a result, so none is kept; the next calculation "
+                         "may overwrite it.".format(name))
         return None
     try:
         copy.desc = [mark]
-    except Exception:
-        pass
+    except Exception as exc:
+        _warn('RESULTS', "The copy '{}' is kept without its mark, so a later run will not recognise it: {}".format(
+            name, _friendly_exception(exc)))
     return copy
 
 
@@ -12809,15 +12985,15 @@ def project_grids(app):
         for grid in app.GetCalcRelevantObjects('*.ElmNet') or []:
             if class_name(grid) == 'ElmNet' and object_name(grid) and not is_summary_grid(grid):
                 found[object_name(grid)] = True
-    except Exception:
-        pass
+    except Exception as exc:
+        _warn('SCOPE', "The calculation-relevant grids could not be read: {}".format(_friendly_exception(exc)))
     try:
         folder = app.GetProjectFolder('netdat') or app.GetActiveProject()
         for grid in folder.GetContents('*.ElmNet', 1) or []:
             if class_name(grid) == 'ElmNet' and object_name(grid) and not is_summary_grid(grid):
                 found.setdefault(object_name(grid), False)
-    except Exception:
-        pass
+    except Exception as exc:
+        _warn('SCOPE', "The grids of the network data folder could not be read: {}".format(_friendly_exception(exc)))
     return sorted(found.items(), key=lambda item: item[0].casefold())
 
 
@@ -13520,7 +13696,17 @@ def _element_name(item, entry):
 # ---------------------------------------------------------------------------
 
 
-def execute_outage_assessment(app, result_consumer=None):
+def execute_outage_assessment(app, result_consumer=None, journal=None):
+    """_execute_outage_assessment with the restore journal at `journal` (a file path; None: none)."""
+    global RESTORE_JOURNAL
+    RESTORE_JOURNAL = RestoreJournal(journal) if journal else None
+    try:
+        return _execute_outage_assessment(app, result_consumer)
+    finally:
+        RESTORE_JOURNAL = None
+
+
+def _execute_outage_assessment(app, result_consumer=None):
     """Execute one assessment in the active PowerFactory study case.
 
     Resolve and validate the request before calculation. Keep native results,
@@ -13533,6 +13719,7 @@ def execute_outage_assessment(app, result_consumer=None):
     reset_run_context()
     set_log_level(saved_log_level(app))
     logger = RunLogger(app)
+    RUN_CONTEXT['logger'] = logger
     logger.step(1, "Startup and context")
     logger.write(
         "STARTUP", "GridLens publisher {} started.".format(PUBLISHER_VERSION), 1, verbosity=LOG_COMPACT)
@@ -13554,6 +13741,13 @@ def execute_outage_assessment(app, result_consumer=None):
         report = None
         logger.write("CONTEXT", "This ComPython is not below an IntReport: GridLens calculates and builds the report "
                      "tables but does not publish them (standalone run). Place it below the IntReport to publish.", 1)
+    if RESTORE_JOURNAL is not None:
+        # Before anything is read: an outage still 'Ignored' from a dead run would otherwise count as disabled.
+        restore_interrupted_run(app, study_case, RESTORE_JOURNAL, logger)
+        if RESTORE_JOURNAL.failure:
+            logger.write("CONTEXT", "The restore journal {} cannot be written ({}): a change made by this run can "
+                         "only be put back while PowerFactory keeps running.".format(
+                             RESTORE_JOURNAL.path, RESTORE_JOURNAL.failure), 1, "WARNING")
     try:
         qds = app.GetFromStudyCase("ComStatsim")
     except Exception:
@@ -13664,6 +13858,10 @@ def execute_outage_assessment(app, result_consumer=None):
                 n1_runs = calculate_n1(app, study_case, qds, request, records, ready, logger, study_time_state,
                                        result_objects, grid=n1_grid)
         else:
+            if RESTORE_JOURNAL is not None:
+                if original_result is not None:
+                    RESTORE_JOURNAL.note(original_result, 'monitors', 0, 1)
+                RESTORE_JOURNAL.note(qds, PLANNED_OUTAGE_OPTION, original_option, 0, 1)
             default_monitors = ensure_default_variables(original_result, logger)
             enable_parallel_computation(qds_guard, qds, logger)
             span = set_qds_span(qds_guard, qds, ready, logger)
@@ -13720,11 +13918,15 @@ def execute_outage_assessment(app, result_consumer=None):
         restoring = time.monotonic()
         logger.write("RESTORE", "Restoring the original PowerFactory state.", 5, verbosity=LOG_DETAILED)
         state_errors.extend(_restore_study_time(study_time_state, logger))
-        if default_monitors:
-            state_errors.extend(restore_default_variables(default_monitors, logger))
+        monitor_errors = restore_default_variables(default_monitors, logger) if default_monitors else []
+        state_errors.extend(monitor_errors)
+        if RESTORE_JOURNAL is not None and original_result is not None and not monitor_errors:
+            RESTORE_JOURNAL.discard((object_key(original_result), 'monitors'))
         if qds is not None:
-            state_errors.extend(
-                _restore_planned_outage_option(qds, original_option, logger))
+            option_errors = _restore_planned_outage_option(qds, original_option, logger)
+            state_errors.extend(option_errors)
+            if RESTORE_JOURNAL is not None and not option_errors:
+                RESTORE_JOURNAL.restored(qds, PLANNED_OUTAGE_OPTION, original_option)
             state_errors.extend(_restore_qds_span(qds_guard, qds, span, logger))
             _log_results_binding(qds, original_result, logger)
         _log_kept_results(result_objects, logger)

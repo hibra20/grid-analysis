@@ -3,7 +3,7 @@ import { CircleCheck, CircleHelp, CircleX, LoaderCircle, TriangleAlert } from 'l
 import { useDataValidation } from '../hooks/useDataValidation';
 import { useQualityStrip } from '../hooks/useQualityStrip';
 import type { OutageOverview } from '../hooks/useOutageManagement';
-import { dataQuality, type DataQualityLevel } from '../util/dataQuality';
+import { dataQuality, type DataQualityLevel, outageText } from '../util/dataQuality';
 import { heatGradient, stripLegend } from '../util/qualityStrip';
 import { runProblems } from '../util/resultProvenance';
 import { workspaceDefinition, workspaceHref, type PageId, type WorkspaceId } from '../util/workspaces';
@@ -32,8 +32,9 @@ export default function DataQualityIndicator({ overview, page, search, onNavigat
   const databaseProblem = !!overview.problem;
   const { strip, error: convergenceError } = useQualityStrip(overview.overview);
   const unconfirmed = strip?.unconfirmed ?? null;
-  const quality = useMemo(() => dataQuality({ report, pending, error, scenarios, resultsError, databaseProblem, unconfirmed, convergenceError }),
-    [report, pending, error, scenarios, resultsError, databaseProblem, unconfirmed, convergenceError]);
+  const outageFindings = strip?.outage_findings;
+  const quality = useMemo(() => dataQuality({ report, pending, error, scenarios, resultsError, databaseProblem, unconfirmed, convergenceError, outageFindings }),
+    [report, pending, error, scenarios, resultsError, databaseProblem, unconfirmed, convergenceError, outageFindings]);
   // A strip of earlier results must not colour a database that is now unusable.
   const fill = !databaseProblem && strip ? heatGradient(strip.cells, strip.heat) : null;
   const legend = fill && strip ? stripLegend(strip.steps) : [];
@@ -88,6 +89,10 @@ export default function DataQualityIndicator({ overview, page, search, onNavigat
       {!databaseProblem && problems.length > 0 && <ul className="data-quality__problems" aria-label="Auffällige Läufe">
         {problems.slice(0, MAX_PROBLEMS).map(p => <li key={`${p.scenario}|${p.kind}`}>{p.scenario} ({p.kind}): {p.state}</li>)}
         {problems.length > MAX_PROBLEMS && <li>… und {problems.length - MAX_PROBLEMS} weitere</li>}
+      </ul>}
+      {!databaseProblem && !!outageFindings?.length && <ul className="data-quality__problems" aria-label="Auffällige Freischaltungen">
+        {outageFindings.slice(0, MAX_PROBLEMS).map(f => <li key={`${f.scenario}|${f.outage}|${f.finding}`}>{outageText(f)}</li>)}
+        {outageFindings.length > MAX_PROBLEMS && <li>… und {outageFindings.length - MAX_PROBLEMS} weitere</li>}
       </ul>}
       {fill && strip?.start != null && strip.end != null && <div className="data-quality__timeline">
         <span className="data-quality__heat" style={{ backgroundImage: fill }} aria-hidden />

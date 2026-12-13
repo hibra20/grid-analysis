@@ -4,7 +4,20 @@
  */
 export type StripState = 'ok' | 'unknown' | 'missing' | 'failed';
 
+/** A planned outage that does not act as planned in the results (backend quality.outage_findings). */
+export interface OutageFinding {
+  /** Scenario id and name. */
+  scenario: string;
+  name: string;
+  outage: string;
+  /** no_effect: nothing changes inside its window; persists: its equipment stays off after it, for `hours`. */
+  finding: 'no_effect' | 'persists';
+  hours: number | null;
+}
+
 export interface QualityStrip {
+  /** Absent from a server that was not restarted yet. */
+  outage_findings?: OutageFinding[];
   /** Epoch seconds, end exclusive; null without time steps. */
   start: number | null;
   end: number | null;
