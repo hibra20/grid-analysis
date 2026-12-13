@@ -29,10 +29,11 @@ removed again in step 5 like the others. They are recorded and stored, not asses
 Not yet verified on a real PowerFactory project.
 
 Not converged time steps are excluded by the dashboard import (`gridlens_dashboard._read_qds`), as `main_qt.py`
-read_qds excludes them from its evaluation: steps PowerFactory flags with `b:noconv` != 0, and steps without any
-line/transformer loading value (NaN-filled load flows), stay on the time axis but every value of the step is stored
-as missing. They are never shown as numbers nor used in figures, verdicts, profiles or maps; the run gets status
-`not_converged` with a note, and the result metadata lists `not_converged_times`.
+read_qds excludes them from its evaluation: steps PowerFactory flags with `b:noconv` != 0 stay on the time axis but
+every value of the step is stored as missing. They are never shown as numbers nor used in figures, verdicts, profiles
+or maps; the run gets status `not_converged` with a note, and the result metadata lists `not_converged_times`. Unlike
+`main_qt.py`, the import derives nothing from the values: a step without loading values that PowerFactory does not flag
+is stored as a step with missing values, and without a `b:noconv` column the convergence of a run is unknown.
 
 The dashboard handoff changes `execute_outage_assessment` in three places:
 

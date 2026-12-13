@@ -682,6 +682,7 @@ body {
 /* Accent text stays light in dark mode; filled controls retain white-label contrast. */
 .grid-theme-scope [class~="bg-[var(--grid-primary)]"][class~="text-white"] {
   background-color: var(--grid-primary-fill);
+  color: var(--grid-primary-ink);
 }
 .grid-theme-scope [class~="bg-[var(--grid-primary)]"][class~="text-white"]:hover:not(:disabled) {
   background-color: var(--grid-primary-fill-hover);

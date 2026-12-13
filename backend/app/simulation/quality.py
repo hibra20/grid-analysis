@@ -1,9 +1,7 @@
 """Quality of a QDS run: at how many time steps the load flow converged.
 
-The criterion is the one of the source evaluation (gridlens_runtime.read_qds): a time step at which no line or
-transformer has a loading value means the load flow failed there; a branch out of operation leaves only its own
-series without a value. run_times already holds the highest branch loading per time (NULL when no branch has
-a value), so the figure needs no scan of the raw values and works for every imported database.
+Only PowerFactory says whether a load flow converged: its per-step flag b:noconv, which the import stores as
+not_converged_times. Nothing is derived from the values; a run without the flag has unknown convergence.
 
 Separately, steps at which single series have no valid value (de-energised parts, invalid numbers) are counted
 from result_values; they do not make the load flow unconverged but limit what the step says.
@@ -14,9 +12,10 @@ rows and after the last row are counted apart; the period end itself is not expe
 there is not known), so a missing step is certain and never an artefact of the end.
 """
 
+import json
+
 from app.simulation.names import has_table
 
-LOADING = "loading"
 # A spacing of at least this many grid steps leaves at least one time step without a row.
 GAP_FACTOR = 1.5
 
@@ -56,20 +55,18 @@ def expected_steps(times, step, period=None):
 
 def run_quality(db, run_id):
     """{steps, converged, not_converged, not_converged_times, steps_with_missing, step_seconds, first, last,
-    convergence_source} for one run, or None when the run has no per-time figures (older import). `converged` and
-    `not_converged` are None when the run records no branch loading, so convergence cannot be judged.
+    convergence_source} for one run, or None when the run has no per-time figures (older import).
 
-    `convergence_source` says what the figure rests on: "solver" when the import read PowerFactory's own per-step
-    flag (b:noconv) as well, "derived" when only the presence of branch loading values was checked."""
-    steps, failed, first, last = db.execute(
-        "SELECT COUNT(*), COALESCE(SUM(loading_max IS NULL), 0), MIN(t), MAX(t) FROM run_times WHERE run_id=?",
-        (run_id,)).fetchone()
+    `convergence_source` is "solver" when the import read PowerFactory's per-step flag (b:noconv), else "none":
+    then `converged` and `not_converged` are None."""
+    steps, first, last = db.execute("SELECT COUNT(*), MIN(t), MAX(t) FROM run_times WHERE run_id=?", (run_id,)).fetchone()
     if not steps:
         return None
-    judged = failed < steps or db.execute(
-        "SELECT 1 FROM analysis_series WHERE run_id=? AND metric_id=? LIMIT 1", (run_id, LOADING)).fetchone() is not None
-    times = [t for (t,) in db.execute(
-        "SELECT t FROM run_times WHERE run_id=? AND loading_max IS NULL ORDER BY t", (run_id,))] if judged and failed else []
+    flag, recorded = (db.execute(
+        "SELECT json_extract(metadata, '$.nonconverged_flag'), json_extract(metadata, '$.not_converged_times') "
+        "FROM assessment_results WHERE analysis_run_id=? AND kind='QDS' ORDER BY 1 DESC LIMIT 1",
+        (run_id,)).fetchone() if _has_table(db, "assessment_results") else None) or (None, None)
+    times = json.loads(recorded or "[]") if flag else []
     # IN (subquery) makes SQLite search result_values by its primary key (result_id first); a JOIN let it scan the
     # whole table, which holds every n-1 cell as well (2.7 million rows: 0.2 s per run instead of 0.05 ms).
     missing = db.execute(
@@ -82,15 +79,12 @@ def run_quality(db, run_id):
         "SELECT a.period_start, a.period_end FROM assessment_results r JOIN assessments a ON a.id=r.assessment_id "
         "WHERE r.analysis_run_id=? LIMIT 1", (run_id,)).fetchone() if _has_table(db, "assessments") else None
     expected, before, inside, after, gaps = expected_steps(stamps, grid, tuple(period) if period else None)
-    flag = db.execute(
-        "SELECT MAX(json_extract(metadata, '$.nonconverged_flag')) FROM assessment_results WHERE analysis_run_id=? AND kind='QDS'",
-        (run_id,)).fetchone()[0] if _has_table(db, "assessment_results") else None
     return {
-        "convergence_source": "solver" if flag else "derived",
+        "convergence_source": "solver" if flag else "none",
         "run_id": run_id,
         "steps": steps,
-        "converged": steps - failed if judged else None,
-        "not_converged": failed if judged else None,
+        "converged": steps - len(times) if flag else None,
+        "not_converged": len(times) if flag else None,
         "not_converged_times": times,
         "steps_with_missing": missing,
         "step_seconds": grid,
@@ -110,11 +104,73 @@ def _has_table(db, name):
     return has_table(db, name)
 
 
+# States of a slice of the study period, the better one first: a slice shows the worst state inside it.
+STRIP_STATES = ("ok", "unknown", "missing", "failed")
+_OK, _UNKNOWN, _MISSING, _FAILED = range(4)
+# How much a time step heats its slice: without a load-flow solution nothing of it is usable.
+_HEAT = (0, 0, .5, 1)
+
+
+def _step_states(db, run_id):
+    """(whether PowerFactory's flag was read, {time: state}) of one run; time steps without a row are missing."""
+    figures = run_quality(db, run_id)
+    if figures is None:
+        return False, {}
+    judged = figures["convergence_source"] == "solver"
+    states = {t: _OK if judged else _UNKNOWN for (t,) in db.execute("SELECT t FROM run_times WHERE run_id=?", (run_id,))}
+    lost, step = [], figures["step_seconds"]
+    if step:
+        lost += [figures["first"] - k * step for k in range(1, figures["missing_before"] + 1)]
+        lost += [figures["last"] + k * step for k in range(1, figures["missing_after"] + 1)]
+        lost += [t for after, before in figures["gaps"] for t in range(after + step, before - step // 2, step)]
+    if _has_table(db, "result_values"):
+        lost += [t for (t,) in db.execute(
+            "SELECT DISTINCT t FROM result_values WHERE result_id IN "
+            "(SELECT id FROM assessment_results WHERE analysis_run_id=? AND kind='QDS') AND state='invalid_or_missing'",
+            (run_id,))]
+    states.update(dict.fromkeys(lost, _MISSING))
+    states.update(dict.fromkeys(figures["not_converged_times"], _FAILED))
+    return judged, states
+
+
+def timeline(db, runs_of, cells):
+    """The study period in at most `cells` slices, each with the worst state of all runs at its time steps and its
+    heat, and the scenarios whose convergence PowerFactory has not confirmed. `runs_of`: {scenario id: [run ids]}.
+
+    {start, end (epoch seconds, end exclusive), cells: [state or None for a slice without time steps],
+    heat: [0..1 or None, the share of the slice's time steps with problems, missing values counting half],
+    steps: {state: number of time steps}, unconfirmed: [scenario ids]}."""
+    flagged, worst = {}, {}
+    for run_id in dict.fromkeys(run for runs in runs_of.values() for run in runs):  # the REF run is shared
+        flagged[run_id], states = _step_states(db, run_id)
+        for t, state in states.items():
+            worst[t] = max(state, worst.get(t, _OK))
+    answer = {
+        "start": None, "end": None, "cells": [], "heat": [],
+        "steps": {name: 0 for name in STRIP_STATES},
+        "unconfirmed": [scenario for scenario, runs in runs_of.items() if not all(flagged[run] for run in runs)],
+    }
+    if not worst:
+        return answer
+    times = sorted(worst)
+    start, end = times[0], times[-1] + (nominal_step(times) or 1)
+    slices = [None] * min(cells, len(times))
+    heat, counted = [0] * len(slices), [0] * len(slices)
+    for t in times:
+        at = (t - start) * len(slices) // (end - start)
+        slices[at] = max(worst[t], slices[at] or _OK)
+        heat[at] += _HEAT[worst[t]]
+        counted[at] += 1
+        answer["steps"][STRIP_STATES[worst[t]]] += 1
+    answer.update(start=start, end=end, cells=[None if s is None else STRIP_STATES[s] for s in slices],
+                  heat=[h / n if n else None for h, n in zip(heat, counted)])
+    return answer
+
+
 def n1_quality(db, scenario_id):
     """Coverage of the n-1 and (n-1)' sweep of a scenario: study times requested, calculated and missing, cells that
     could not be read, the recording limits (cells inside them are not recorded: they are OK only where the limit
     proves it) and the status PowerFactory gave; None for a kind that was not calculated."""
-    import json
     if not _has_table(db, "assessment_results"):
         return {}
     assessment, _sep, case = scenario_id.rpartition('-')

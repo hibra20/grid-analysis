@@ -765,7 +765,7 @@ def test_the_import_stores_the_mrid_beside_the_unchanged_element_key(native):
 
 class UnconvergedResult(Result):
     """A QDS result whose step 4 PowerFactory flags as not converged (b:noconv) although it still holds numbers,
-    and whose step 6 holds only NaN (a failed load flow without the flag)."""
+    and whose step 6 holds only NaN although PowerFactory does not flag it."""
 
     def __init__(self, rows=301, qds=None):
         super().__init__(rows, qds)
@@ -793,20 +793,22 @@ def test_unconverged_steps_are_kept_on_the_axis_but_never_shown_or_evaluated(nat
         for run_id, _status, _note in runs:
             times = [t for (t,) in store.db.execute('SELECT t FROM run_times WHERE run_id=? ORDER BY t', (run_id,))]
             assert len(times) == 301  # the steps stay on the time axis ...
-            failed = [times[4], times[6]]
+            failed, empty = [times[4]], times[6]  # only PowerFactory's flag decides what did not converge
             rows = values.query(store.db, run_id, 'SELECT v.t, v.value FROM analysis_series s JOIN analysis_values v '
                                 'ON v.series_id=s.id WHERE s.run_id=? ORDER BY v.t', (run_id,))
-            assert all(value is None for t, value in rows if t in failed)  # ... without any value, flagged or NaN
-            assert all(value is not None for t, value in rows if t not in failed)
+            assert all(value is None for t, value in rows if t == times[4])  # flagged: no value at all
+            # not flagged: exactly the NaN columns (loading, voltage) have no value, the rest is kept as delivered
+            assert [value for t, value in rows if t == empty].count(None) == 2
+            assert all(value is not None for t, value in rows if t not in (times[4], empty))
             figures = dict(store.db.execute('SELECT t, loading_max FROM run_times WHERE run_id=?', (run_id,)))
             assert figures[times[4]] is None and figures[times[6]] is None and figures[times[5]] == 90.0
             checked = quality.run_quality(store.db, run_id)
-            assert checked['not_converged'] == 2 and checked['not_converged_times'] == failed
+            assert checked['not_converged'] == 1 and checked['not_converged_times'] == failed
             assert checked['convergence_source'] == 'solver'  # PowerFactory's own flag was read
-            # A failed step is one state of the step, not thousands of missing cells.
-            assert checked['steps_with_missing'] == 0
+            # The failed step is one state of the step; the unflagged empty step is reported as missing values.
+            assert checked['steps_with_missing'] == 1
         metadata = json.loads(store.db.execute("SELECT metadata FROM assessment_results WHERE kind='QDS' LIMIT 1").fetchone()[0])
-        assert metadata['nonconverged_flag'] is True and len(metadata['not_converged_times']) == 2
+        assert metadata['nonconverged_flag'] is True and len(metadata['not_converged_times']) == 1
     finally:
         store.close()
 

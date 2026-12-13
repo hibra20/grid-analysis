@@ -137,7 +137,7 @@ All equipment is assessed: lines and transformers by loading, busbars by voltage
 | Not permissible | overload or voltage violation caused or aggravated by the outage |
 | Conditionally permissible | no new violation, but pre-existing load > 100 %, reserve < 5 pp, warning range ≥ 80 % newly reached or voltage closer than 0.02 p.u. to a limit |
 | Permissible | otherwise, with highest loading and reserve, and only when PowerFactory's own convergence flag (`b:noconv`) confirms that REF and OUTAGE converged at every time step |
-| Not assessable | no result values; a violation, or a loading ≥ 80 %, without a REF value (cause unknown) and nothing else decisive; or convergence not confirmed by PowerFactory (no quality record, non-converged or missing steps, or only derived from the presence of loading values) |
+| Not assessable | no result values; a violation, or a loading ≥ 80 %, without a REF value (cause unknown) and nothing else decisive; or convergence not confirmed by PowerFactory (no quality record, no `b:noconv` flag, non-converged or missing steps) |
 
 Reserve and warning-range findings count only as outage effects when REF has a value: a loading of 97 % without REF
 is reported as known high load of unknown origin, not as "reserve < 5 pp because of the outage". Violations caused
@@ -198,6 +198,7 @@ please check timings there.
 | `GET /api/simulation/across-scenarios/index?analysis=` | scenarios of one analysis (default: the newest), outages, period |
 | `GET /api/simulation/across-scenarios/cells?ids=a&ids=b&over=…&warning=&band_lower=&band_upper=&margin=` | reduced values of up to 50 scenarios in one answer (`null` for an unknown one); a large scenario lists its relevant elements (`listing`) |
 | `GET /api/simulation/across-scenarios/{id}/cells` | reduced values of one scenario (cached) |
+| `GET /api/simulation/across-scenarios/quality-strip?analysis=` | the study period in up to 60 slices, each the worst state inside it (`ok`, `unknown`, `missing`, `failed`) and its heat (`heat`, 0..1: the share of its time steps with problems, missing values counting half; colours the data quality light from green to red), the number of time steps per state and the scenarios without PowerFactory's convergence flag (ETag) |
 | `GET /api/simulation/grids` | grids of the stored elements with their element count |
 | `GET /api/simulation/across-scenarios` | everything together (index plus all scenarios) |
 | `GET /api/simulation/outage-management` | catalog, jobs, saved scenarios and the script's progress (ETag, 304 when unchanged) |
@@ -306,3 +307,7 @@ itself not expected), the steps without a row (before the first, between rows, a
 non-converged steps and steps with single missing series. A step without a row makes the result incomplete: no positive
 verdict. Per scenario the n-1 and (n-1)' sweep show the study times calculated against requested, missing ones, cells
 that could not be read and the recording limits (cells inside them are not recorded: OK only where the limit proves it).
+
+The data quality light in the dashboard head shows the study period as a temperature map over all REF and OUTAGE runs:
+red where PowerFactory flags a step as not converged (`b:noconv`), orange where values or rows are missing, green where
+it converged, grey without the flag. A scenario without the flag is not counted as converged.

@@ -56,10 +56,52 @@ function endsOf(shape: SVGElement): [Point, Point] | null {
 }
 
 /**
+ * The busbar nearest to a point, of equally near ones the first. A large drawing has thousands of busbars and
+ * transformers, so only the busbars around the point are compared: they are filed in the cells of a grid, and the
+ * cells are searched ring by ring until no further ring can hold a nearer one.
+ */
+function busbarSearch(busbars: readonly Busbar[]): (p: Point) => Busbar {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const { box } of busbars) {
+    left = Math.min(left, box.left); top = Math.min(top, box.top);
+    right = Math.max(right, box.right); bottom = Math.max(bottom, box.bottom);
+  }
+  // About one busbar per cell. A point outside of all busbars starts at the nearest cell.
+  const size = Math.max(right - left, bottom - top) / Math.ceil(Math.sqrt(busbars.length)) || 1;
+  const cell = (at: number, from: number, to: number) => Math.floor((Math.min(to, Math.max(from, at)) - from) / size);
+  const columns = cell(right, left, right) + 1, rows = cell(bottom, top, bottom) + 1;
+  const cells: number[][] = Array.from({ length: columns * rows }, () => []);
+  busbars.forEach(({ box }, i) => {
+    for (let y = cell(box.top, top, bottom); y <= cell(box.bottom, top, bottom); y += 1) {
+      for (let x = cell(box.left, left, right); x <= cell(box.right, left, right); x += 1) cells[y * columns + x].push(i);
+    }
+  });
+  return (p) => {
+    const cx = cell(p.x, left, right), cy = cell(p.y, top, bottom);
+    let best = -1, bestGap = Infinity;
+    for (let ring = 0; ; ring += 1) {
+      for (let y = Math.max(0, cy - ring); y <= Math.min(rows - 1, cy + ring); y += 1) {
+        // The top and bottom row of the ring are new as a whole, of the rows between only both ends.
+        const step = Math.abs(y - cy) === ring ? 1 : 2 * ring;
+        for (let x = cx - ring; x <= cx + ring; x += step) {
+          if (x < 0 || x >= columns) continue;
+          for (const i of cells[y * columns + x]) {
+            const d = gap(p, busbars[i].box);
+            if (d < bestGap || (d === bestGap && i < best)) { best = i; bestGap = d; }
+          }
+        }
+      }
+      // What the cells further out hold is at least `ring` cells away.
+      if (bestGap < ring * size || ring >= Math.max(columns, rows)) return busbars[best];
+    }
+  };
+}
+
+/**
  * For every shape of a transformer the voltage of the busbar its side is drawn to: a lead takes the busbar it ends at,
  * a winding the side of the nearest lead. Null where the drawing does not show it.
  */
-function sideVoltages(shapes: readonly SVGElement[], busbars: readonly Busbar[]): (number | null)[] {
+function sideVoltages(shapes: readonly SVGElement[], nearest: ((p: Point) => Busbar) | null): (number | null)[] {
   const centres = shapes.map(shape => {
     const box = boxOf(shape);
     return box ? { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 } : null;
@@ -67,9 +109,8 @@ function sideVoltages(shapes: readonly SVGElement[], busbars: readonly Busbar[])
   const ends = shapes.map(endsOf);
   const body = centres.filter((centre, i): centre is Point => centre !== null && ends[i] === null);
   const points = body.length ? body : centres.filter((centre): centre is Point => centre !== null);
-  if (!points.length || !busbars.length) return shapes.map(() => null);
+  if (!points.length || !nearest) return shapes.map(() => null);
   const symbol = { x: points.reduce((sum, p) => sum + p.x, 0) / points.length, y: points.reduce((sum, p) => sum + p.y, 0) / points.length };
-  const nearest = (p: Point) => busbars.reduce((best, bus) => gap(p, bus.box) < gap(p, best.box) ? bus : best);
   const leads = new Map<number, { inner: Point; kv: number }>();
   ends.forEach((pair, i) => {
     if (!pair) return;
@@ -98,7 +139,8 @@ function transformerSides(paints: readonly { all: readonly SVGElement[] }[], ele
     if (elements[i]?.[4] !== 'ElmTerm' || !voltageLevelOf(kv)) return [];
     return paint.all.flatMap(shape => { const box = boxOf(shape); return box ? [{ box, kv: kv as number }] : []; });
   });
-  for (const i of transformers) sides.set(i, sideVoltages(paints[i].all, busbars));
+  const nearest = busbars.length ? busbarSearch(busbars) : null;
+  for (const i of transformers) sides.set(i, sideVoltages(paints[i].all, nearest));
   return sides;
 }
 

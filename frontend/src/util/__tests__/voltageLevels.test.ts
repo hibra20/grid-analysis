@@ -135,6 +135,57 @@ test('each side of a transformer takes the colour of the busbar its lead is draw
   assert.deepEqual(shapes.map(shape => shape.style.stroke), ['#d3262a', '#7a45d1', '#d3262a', '#7a45d1']);
 });
 
+/** A busbar shape that counts how often its box is looked at. */
+function countedBusbar(box: [number, number, number, number], reads: { count: number }) {
+  const [left, top, right, bottom] = box;
+  return Object.assign(fakeShape({ fill: '#0f172a' }), {
+    getBoundingClientRect: () => ({ get left() { reads.count += 1; return left; }, top, right, bottom, width: right - left, height: bottom - top }),
+  });
+}
+
+test('a transformer looks only at the busbars around it, not at every busbar of the drawing', () => {
+  // 40 x 40 busbars, 50 px apart, alternating 380 and 110 kV; 400 transformers, each between two neighbours.
+  const reads = { count: 0 };
+  const busbars = Array.from({ length: 1600 }, (_, i) => countedBusbar([i % 40 * 50, Math.floor(i / 40) * 50, i % 40 * 50 + 20, Math.floor(i / 40) * 50 + 4], reads));
+  const transformers = Array.from({ length: 400 }, (_, i) => {
+    const x = (i % 20) * 100 + 10, y = Math.floor(i / 20) * 100 + 2;
+    return [drawn([x, y, x + 25, y + 2], [[x + 25, y], [x, y]]), drawn([x + 25, y, x + 50, y + 2], [[x + 25, y], [x + 50, y]])];
+  });
+  const paints = [...busbars.map(shape => ({ all: [shape] })), ...transformers.map(all => ({ all }))];
+  const elements = [...busbars.map((_, i) => ['b', 'Bus', null, i % 2 ? 110 : 380, 'ElmTerm']), ...transformers.map(() => ['t', 'Trf', null, 380, 'ElmTr2'])];
+  paintVoltageLevels(paints, elements);
+  assert.ok(transformers.every(([high, low]) => high.style.stroke === '#d3262a' && low.style.stroke === '#1769d1'));
+  assert.ok(reads.count < 400 * 1600 / 4, `${reads.count} box reads`);
+});
+
+test('the busbar found is the nearest one, the first of equally near ones, whatever the layout', () => {
+  let seed = 7;
+  const random = (limit: number) => { seed = (seed * 48271) % 2147483647; return seed % limit; };
+  const levels = [380, 220, 110, 60, 16];
+  for (let layout = 0; layout < 40; layout += 1) {
+    // Short and very long busbars, clustered and spread out; transformers also far outside of all of them.
+    const spread = layout % 2 ? 4000 : 300;
+    const boxes = Array.from({ length: 1 + random(120) }, (): [number, number, number, number] => {
+      const x = random(spread), y = random(spread);
+      return [x, y, x + 1 + random(random(10) ? 40 : spread), y + 1 + random(8)];
+    });
+    const windings = Array.from({ length: 40 }, () => {
+      const x = random(spread * 3) - spread, y = random(spread * 3) - spread;
+      return drawn([x, y, x + 10, y + 10]);
+    });
+    const busKv = boxes.map(() => levels[random(levels.length)]);
+    paintVoltageLevels([...boxes.map(box => ({ all: [drawn(box)] })), ...windings.map(shape => ({ all: [shape] }))],
+      [...busKv.map(kv => ['b', 'Bus', null, kv, 'ElmTerm']), ...windings.map(() => ['t', 'Trf', null, null, 'ElmTr2'])]);
+    windings.forEach(shape => {
+      const { left, top, right, bottom } = shape.getBoundingClientRect();
+      const x = (left + right) / 2, y = (top + bottom) / 2;
+      const gaps = boxes.map(([l, t, r, b]) => Math.hypot(Math.max(l - x, 0, x - r), Math.max(t - y, 0, y - b)));
+      const expected = voltageLevelOf(busKv[gaps.indexOf(Math.min(...gaps))])!.color;
+      assert.equal(shape.style.stroke, expected, `layout ${layout} at ${x}/${y}`);
+    });
+  }
+});
+
 test('windings drawn without separate leads take the voltage of the nearer busbar', () => {
   const high = drawn([190, 170, 210, 190]), low = drawn([115, 125, 135, 145]);
   paintVoltageLevels([{ all: [HIGH_BUS] }, { all: [LOW_BUS] }, { all: [high, low] }], [...BUSBARS, ['t', 'Trf', null, 345, 'ElmTr2']]);

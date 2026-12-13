@@ -251,7 +251,7 @@ export function intelligenceCell(
     result.reason =
       convergence === "converged"
         ? "Native Solverflags von REF und OUTAGE bestätigen die Konvergenz."
-        : `Kein vollständiger Konvergenznachweis. ${q?.convergence_source === "derived" ? "Status nur aus Ergebniswerten abgeleitet." : ""} ${q?.not_converged ?? "Unbekannt"} nicht konvergierte Schritte.`;
+        : `Kein vollständiger Konvergenznachweis. ${q && q.convergence_source !== "solver" ? "PowerFactory hat kein Konvergenz-Flag (b:noconv) geliefert." : ""} ${q?.not_converged ?? "Unbekannt"} nicht konvergierte Schritte.`;
     return result;
   }
   if (row.summary === "n1" || row.summary === "prime") {

@@ -115,11 +115,11 @@ export interface AcrossScenario {
 /** How many time steps of one QDS run converged (backend app/simulation/quality.py). */
 export interface RunQuality {
   run_id?: string;
-  /** 'solver': PowerFactory's own per-step flag (b:noconv) was read; 'derived': only branch loading values were
-   *  checked. Absent from older servers. */
-  convergence_source?: 'solver' | 'derived';
+  /** 'solver': PowerFactory's own per-step flag (b:noconv) was read; 'none': PowerFactory delivered no flag, so
+   *  convergence is unknown (never derived from values). Absent from older servers. */
+  convergence_source?: 'solver' | 'none';
   steps: number;
-  /** null when the run records no branch loading, so convergence cannot be judged. */
+  /** null without PowerFactory's flag. */
   converged: number | null;
   not_converged: number | null;
   /** Every time step without a load-flow solution (epoch seconds). */

@@ -9,7 +9,7 @@ const scenario = (id: string, ...statuses: (string | undefined)[]): ResultScenar
   id, name: id, runs: statuses.map((status, i) => ({ run_id: `${id}-${i}`, kind: i ? 'OUTAGE' : 'REF', status })),
 });
 const ok = (n: number) => Array.from({ length: n }, (_, i) => scenario(`ok${i}`, 'completed', 'completed'));
-const input = (over: Partial<Parameters<typeof dataQuality>[0]> = {}) => ({ report, pending: false, error: '', scenarios: ok(6), ...over });
+const input = (over: Partial<Parameters<typeof dataQuality>[0]> = {}) => ({ report, pending: false, error: '', scenarios: ok(6), unconfirmed: [] as string[] | null, ...over });
 
 test('green only when the structure is validated and every run of every scenario completed', () => {
   const q = dataQuality(input());
@@ -26,7 +26,7 @@ test('amber counts incomplete, not converged and failed scenarios by their worst
   const scenarios = [...ok(3), scenario('B', 'completed', 'incomplete'), scenario('C', 'incomplete', 'not_converged'), scenario('D', 'failed', 'incomplete')];
   const q = dataQuality(input({ scenarios }));
   assert.equal(q.level, 'warning');
-  assert.deepEqual(q.counts, { scenarios: 6, converged: 3, incomplete: 1, notConverged: 1, failed: 1 });
+  assert.deepEqual(q.counts, { scenarios: 6, converged: 3, incomplete: 1, notConverged: 1, failed: 1, unconfirmed: 0 });
   assert.equal(q.findings, 3);
   assert.equal(q.lines[0], '6 Szenarien · 3 konvergiert · 1 unvollständig · 1 nicht konvergiert · 1 fehlgeschlagen');
   assert.equal(q.label, 'Datenqualität · 3 Hinweise');
@@ -70,7 +70,7 @@ test('pending validation is grey even if the previous report was invalid', () =>
 });
 
 test('an unknown run status is treated as incomplete, never as converged', () => {
-  assert.deepEqual(scenarioCounts([scenario('A', 'mystery')]), { scenarios: 1, converged: 0, incomplete: 1, notConverged: 0, failed: 0 });
+  assert.deepEqual(scenarioCounts([scenario('A', 'mystery')]), { scenarios: 1, converged: 0, incomplete: 1, notConverged: 0, failed: 0, unconfirmed: 0 });
 });
 
 test('an unusable results database is red, even while old scenarios are still in memory', () => {
@@ -88,4 +88,26 @@ test('a failed results request without any answer is grey and says why, not "loa
 
 test('a transient request failure keeps the state of the last answer', () => {
   assert.equal(dataQuality(input({ resultsError: 'The results database could not be loaded.' })).level, 'ok');
+});
+
+test('a completed scenario counts as converged only when PowerFactory confirmed it', () => {
+  const q = dataQuality(input({ unconfirmed: ['ok0', 'ok1'] }));
+  assert.equal(q.lines[0], '6 Szenarien · 4 konvergiert · 2 ohne Konvergenz-Flag');
+  assert.equal(q.level, 'warning');
+  assert.equal(q.findings, 2);
+});
+
+test('a scenario with a problem run is counted once, not again as unconfirmed', () => {
+  const q = dataQuality(input({ scenarios: [...ok(1), scenario('B', 'completed', 'not_converged')], unconfirmed: ['B'] }));
+  assert.equal(q.lines[0], '2 Szenarien · 1 konvergiert · 1 nicht konvergiert');
+  assert.equal(q.findings, 1);
+});
+
+test('while the convergence status is not known, nothing is called converged', () => {
+  const loading = dataQuality(input({ unconfirmed: null }));
+  assert.equal(loading.level, 'unknown');
+  assert.ok(!loading.lines.join(' ').includes('konvergiert'));
+  const failed = dataQuality(input({ unconfirmed: null, convergenceError: 'Der Konvergenz-Status konnte nicht geladen werden.' }));
+  assert.equal(failed.label, 'Datenqualität · unbekannt');
+  assert.equal(failed.lines[0], 'Der Konvergenz-Status konnte nicht geladen werden.');
 });

@@ -1,8 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { CircleCheck, CircleHelp, CircleX, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useDataValidation } from '../hooks/useDataValidation';
+import { useQualityStrip } from '../hooks/useQualityStrip';
 import type { OutageOverview } from '../hooks/useOutageManagement';
 import { dataQuality, type DataQualityLevel } from '../util/dataQuality';
+import { heatGradient, stripLegend } from '../util/qualityStrip';
 import { runProblems } from '../util/resultProvenance';
 import { workspaceDefinition, workspaceHref, type PageId, type WorkspaceId } from '../util/workspaces';
 import { ValidationReportDialog } from './DataValidationStatus';
@@ -10,6 +12,8 @@ import './dataQualityIndicator.css';
 
 const ICONS: Record<DataQualityLevel, typeof CircleCheck> = { ok: CircleCheck, warning: TriangleAlert, critical: CircleX, unknown: CircleHelp };
 const MAX_PROBLEMS = 5;
+const stepCount = (n: number) => `${n.toLocaleString('de-DE')} ${n === 1 ? 'Zeitschritt' : 'Zeitschritte'}`;
+const utcDay = (epoch: number) => new Date(epoch * 1000).toLocaleDateString('de-DE', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 /**
  * Traffic light for the data quality in the dashboard head. It replaces the former separate "Datenstruktur geprüft"
@@ -26,8 +30,14 @@ export default function DataQualityIndicator({ overview, page, search, onNavigat
   const scenarios = overview.overview?.scenarios ?? null;
   const resultsError = overview.error;
   const databaseProblem = !!overview.problem;
-  const quality = useMemo(() => dataQuality({ report, pending, error, scenarios, resultsError, databaseProblem }),
-    [report, pending, error, scenarios, resultsError, databaseProblem]);
+  const { strip, error: convergenceError } = useQualityStrip(overview.overview);
+  const unconfirmed = strip?.unconfirmed ?? null;
+  const quality = useMemo(() => dataQuality({ report, pending, error, scenarios, resultsError, databaseProblem, unconfirmed, convergenceError }),
+    [report, pending, error, scenarios, resultsError, databaseProblem, unconfirmed, convergenceError]);
+  // A strip of earlier results must not colour a database that is now unusable.
+  const fill = !databaseProblem && strip ? heatGradient(strip.cells, strip.heat) : null;
+  const legend = fill && strip ? stripLegend(strip.steps) : [];
+  const timeline = legend.map(entry => `${stepCount(entry.steps)} ${entry.label}`).join(', ');
   const problems = useMemo(() => runProblems(scenarios ?? []), [scenarios]);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLSpanElement>(null);
@@ -64,7 +74,10 @@ export default function DataQualityIndicator({ overview, page, search, onNavigat
   return <span ref={root} className="data-quality" data-level={quality.level}>
     <button ref={trigger} type="button" className="data-quality__chip" data-level={quality.level}
       aria-expanded={open} aria-controls={popoverId} aria-haspopup="true"
-      aria-label={`${quality.label}. ${lines.join('. ')}`} title={lines.join('\n')}
+      data-strip={fill ? '' : undefined}
+      style={fill ? { backgroundImage: fill } : undefined}
+      aria-label={`${quality.label}. ${lines.join('. ')}${timeline ? `. Zeitverlauf: ${timeline}` : ''}`}
+      title={[...lines, ...(timeline ? [`Zeitverlauf: ${timeline}`] : [])].join('\n')}
       onClick={() => setOpen(!open)}>
       <Icon size={15} aria-hidden className={pending ? 'data-quality__spin' : undefined} />
       <span><strong>Datenqualität</strong><span className="data-quality__state"> · {suffix}</span></span>
@@ -76,6 +89,14 @@ export default function DataQualityIndicator({ overview, page, search, onNavigat
         {problems.slice(0, MAX_PROBLEMS).map(p => <li key={`${p.scenario}|${p.kind}`}>{p.scenario} ({p.kind}): {p.state}</li>)}
         {problems.length > MAX_PROBLEMS && <li>… und {problems.length - MAX_PROBLEMS} weitere</li>}
       </ul>}
+      {fill && strip?.start != null && strip.end != null && <div className="data-quality__timeline">
+        <span className="data-quality__heat" style={{ backgroundImage: fill }} aria-hidden />
+        <p className="data-quality__range"><span>{utcDay(strip.start)}</span><span>{utcDay(strip.end - 1)} (UTC)</span></p>
+        <p className="data-quality__scale">Grün: keine Probleme. Je mehr Stunden betroffen sind, desto röter.</p>
+        <ul className="data-quality__legend" aria-label="Zeitverlauf">
+          {legend.map(entry => <li key={entry.state}><i data-state={entry.state} aria-hidden />{entry.label}: {stepCount(entry.steps)}</li>)}
+        </ul>
+      </div>}
       <div className="data-quality__actions">
         <a href={workspaceHref('quality', search)} onClick={follow}>Zur Datenqualität</a>
         <button type="button" onClick={() => { setOpen(false); dialog.current?.showModal(); }}>Prüfbericht öffnen</button>

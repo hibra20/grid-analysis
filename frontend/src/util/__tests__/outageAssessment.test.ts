@@ -171,8 +171,8 @@ test('non-converged or incomplete results are never reported as permissible; rea
 });
 
 test('without PowerFactory\'s convergence flag a calm scenario is not assessable; violations still count', () => {
-  const derived = { ...quality(0), convergence_source: 'derived' as const };
-  const unflagged = { ...scenario, quality: { REF: quality(0), OUTAGE: derived } };
+  const none = { ...quality(0), convergence_source: 'none' as const };
+  const unflagged = { ...scenario, quality: { REF: quality(0), OUTAGE: none } };
   const a = assessScenario(unflagged, [line('L1', cell(50, 50))]);
   assert.equal(a.verdict, 'unknown');
   assert.equal(a.convergence, 'unassessable');

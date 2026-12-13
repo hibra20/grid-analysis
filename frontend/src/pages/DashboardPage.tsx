@@ -869,7 +869,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
             </div>            </Activity></div>
           </section>
 
-          <div ref={tabScrollRef} className="flex-1 overflow-y-auto">
+          <div ref={tabScrollRef} className="relative flex-1 overflow-y-auto">
             <ValidationGate refreshKey={refreshNonce}>
             {page === 'evaluation' && (
               <AcrossScenarios page="evaluation" refreshKey={refreshNonce} progress={progressNotes}

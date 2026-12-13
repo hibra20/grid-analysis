@@ -296,10 +296,30 @@ test("a simulated time requires native solver evidence; finite values alone cann
     timeConfidence(
       {
         ...original,
-        quality: { REF: { ...q, convergence_source: "derived" }, OUTAGE: q },
+        quality: { REF: { ...q, convergence_source: "none" }, OUTAGE: q },
       },
       0,
     ),
     "unconfirmed",
   );
+});
+
+test("a quality cell without PowerFactory's convergence flag says that the flag is missing", () => {
+  const q = {
+    convergence_source: "none" as const,
+    steps: 3,
+    converged: null,
+    not_converged: null,
+    not_converged_times: [],
+    steps_with_missing: 0,
+    step_seconds: 900,
+    first: 0,
+    last: 1800,
+  };
+  const cell = intelligenceCell(
+    { id: "q", name: "Konvergenz", type: "Netz", grid: "", kv: null, summary: "quality" },
+    { ...scenario, quality: { REF: q, OUTAGE: q } },
+    "quality",
+  );
+  assert.match(cell.reason, /kein Konvergenz-Flag \(b:noconv\)/);
 });

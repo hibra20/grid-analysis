@@ -77,8 +77,8 @@ export function causeOf(cell: AcrossCell | undefined): Cause | null {
 // -- Convergence -------------------------------------------------------------------
 
 /**
- * 'unassessable': convergence is not proven: no quality record, a run without branch loading, or no PowerFactory
- * convergence flag (b:noconv) recorded, so only the presence of loading values speaks for it.
+ * 'unassessable': convergence is not proven: no quality record, or PowerFactory delivered no convergence flag
+ * (b:noconv).
  */
 export type Convergence = 'converged' | 'not-converged' | 'unassessable';
 

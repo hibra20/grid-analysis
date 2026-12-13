@@ -461,6 +461,12 @@ def across_index(analysis: str | None = Query(None, max_length=200), db=Depends(
     return across.scenario_index(db, analysis)
 
 
+@router.get("/across-scenarios/quality-strip")
+def across_quality_strip(request: Request, analysis: str | None = Query(None, max_length=200), db=Depends(store)):
+    """Convergence and missing values over the study period, for the data quality light in the dashboard head."""
+    return _revalidate(request, JSONResponse(across.quality_timeline(db, analysis)))
+
+
 # Bound retained JSON independently of the number of assets and requested threshold combinations.
 _decode_cells = partial(from_json, cache_strings='keys')
 _cells_json = TTLCache(max_entries=64, ttl_seconds=600, max_bytes=64 * 1024 * 1024)

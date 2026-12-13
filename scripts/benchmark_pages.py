@@ -25,7 +25,7 @@ def main():
     base = args.base_url.rstrip('/') + '/api/simulation/'
 
     def get(route, params=None):
-        url = base + route + ('?' + urlencode(params) if params else '')
+        url = base + route + ('?' + urlencode(params, doseq=True) if params else '')
         started = time.perf_counter()
         with urlopen(Request(url, headers={'Accept-Encoding': 'gzip'}), timeout=300) as response:
             wire = response.read()
@@ -45,10 +45,21 @@ def main():
     analysis = timeline['analysis']
     xgrid = json.dumps(['North'])
 
+    def cells(**params):
+        """The values of every scenario: the route takes at most 50 ids, and answers null for one it does not have."""
+        ms = size = 0
+        for start in range(0, len(scenarios), 50):
+            data, took, wire = get('across-scenarios/cells', {'ids': scenarios[start:start + 50], **params})
+            missing = [i for i, part in data['cells'].items() if part is None]
+            if missing:
+                raise ValueError(f'no values for {len(missing)} scenario(s): {missing[0]}')
+            ms, size = ms + took, size + wire
+        return None, ms, size
+
     requests = {
         # Evaluation page
         'evaluation: scenario index': lambda: get('across-scenarios/index'),
-        'evaluation: cells of every scenario': lambda: get('across-scenarios/cells', {'ids': ','.join(scenarios)}),
+        'evaluation: cells of every scenario': cells,
         'evaluation: distribution': lambda: get('across-scenarios/distribution'),
         'evaluation: distribution without North': lambda: get('across-scenarios/distribution', {'xgrid': xgrid}),
         'evaluation: time course (year)': lambda: get(f'scenarios/{first}/times'),
@@ -64,8 +75,7 @@ def main():
         'map: hour, all scenarios': lambda: get('network/at-time', {'analysis': analysis, 't': t}),
         # Global filters (grid scope, time range, resolution) on the evaluation and map pages
         'evaluation: time course without North': lambda: get(f'scenarios/{first}/times', {'xgrid': xgrid}),
-        'evaluation: cells, one month': lambda: get('across-scenarios/cells', {
-            'ids': ','.join(scenarios), 'start': t - 15 * 86400, 'end': t + 15 * 86400}),
+        'evaluation: cells, one month': lambda: cells(start=t - 15 * 86400, end=t + 15 * 86400),
         'evaluation: redispatch comparison': lambda: get('redispatch/comparison'),
         'evaluation: redispatch comparison without North': lambda: get('redispatch/comparison', {'xgrid': xgrid}),
         'map: timeline without North': lambda: get('network/timeline', {'metric': 'loading', 'compact': 'true', 'xgrid': xgrid}),

@@ -5,7 +5,8 @@ import type { ResultScenario } from './resultProvenance.ts';
  * Traffic light for the data quality in the dashboard head. Derived from data the app already has:
  * the backend validation report (structure) and the status of every run in the results overview.
  *
- * ok       validation completed without findings and every run of every scenario is 'completed'
+ * ok       validation completed without findings, every run of every scenario is 'completed' and PowerFactory's
+ *          convergence flag is recorded for it
  * warning  validated, but validation warnings, or runs that are incomplete / not converged / failed
  * critical validation rejected the data (or could not be completed because of an error), or the results database
  *          has another schema version or is not a results file
@@ -24,16 +25,22 @@ export interface DataQualityInput {
   resultsError?: string;
   /** The results database itself is unusable (schema version, not a results file): critical, not just unknown. */
   databaseProblem?: boolean;
+  /** Scenarios whose convergence PowerFactory has not confirmed; null while that is not known yet (or failed). */
+  unconfirmed: readonly string[] | null;
+  /** Why the convergence status could not be loaded. */
+  convergenceError?: string;
 }
 
 export interface DataQualityCounts {
   scenarios: number;
-  /** Every run of the scenario is 'completed' (or records no status, like results of older imports). */
+  /** Every run of the scenario is 'completed' (or records no status) and PowerFactory confirmed its convergence. */
   converged: number;
   /** Worst run of the scenario is 'incomplete' or 'partial': time points without a result. */
   incomplete: number;
   notConverged: number;
   failed: number;
+  /** Completed, but without PowerFactory's convergence flag. */
+  unconfirmed: number;
 }
 
 export interface DataQuality {
@@ -53,8 +60,8 @@ const SEVERITY: Record<string, 'incomplete' | 'notConverged' | 'failed'> = {
 const RANK = { incomplete: 1, notConverged: 2, failed: 3 } as const;
 
 /** Scenario counts by their worst run. A run without a status is not judged and does not count against the scenario. */
-export function scenarioCounts(scenarios: readonly ResultScenario[]): DataQualityCounts {
-  const counts: DataQualityCounts = { scenarios: scenarios.length, converged: 0, incomplete: 0, notConverged: 0, failed: 0 };
+export function scenarioCounts(scenarios: readonly ResultScenario[], unconfirmed: readonly string[] = []): DataQualityCounts {
+  const counts: DataQualityCounts = { scenarios: scenarios.length, converged: 0, incomplete: 0, notConverged: 0, failed: 0, unconfirmed: 0 };
   for (const scenario of scenarios) {
     let worst: keyof typeof RANK | null = null;
     for (const run of scenario.runs) {
@@ -63,7 +70,9 @@ export function scenarioCounts(scenarios: readonly ResultScenario[]): DataQualit
       const kind = SEVERITY[run.status] ?? 'incomplete';
       if (worst === null || RANK[kind] > RANK[worst]) worst = kind;
     }
-    if (worst === null) counts.converged += 1; else counts[worst] += 1;
+    if (worst !== null) counts[worst] += 1;
+    else if (unconfirmed.includes(scenario.id)) counts.unconfirmed += 1;
+    else counts.converged += 1;
   }
   return counts;
 }
@@ -72,15 +81,19 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 function scenarioLine(counts: DataQualityCounts): string {
   const parts = [plural(counts.scenarios, 'Szenario', 'Szenarien'), `${counts.converged} konvergiert`];
+  if (counts.unconfirmed) parts.push(`${counts.unconfirmed} ohne Konvergenz-Flag`);
   if (counts.incomplete) parts.push(`${counts.incomplete} unvollständig`);
   if (counts.notConverged) parts.push(`${counts.notConverged} nicht konvergiert`);
   if (counts.failed) parts.push(`${counts.failed} fehlgeschlagen`);
   return parts.join(' · ');
 }
 
-export function dataQuality({ report, pending, error, scenarios, resultsError = '', databaseProblem = false }: DataQualityInput): DataQuality {
-  const counts = scenarios ? scenarioCounts(scenarios) : { scenarios: 0, converged: 0, incomplete: 0, notConverged: 0, failed: 0 };
-  const problemScenarios = counts.incomplete + counts.notConverged + counts.failed;
+export function dataQuality({ report, pending, error, scenarios, resultsError = '', databaseProblem = false,
+  unconfirmed, convergenceError = '' }: DataQualityInput): DataQuality {
+  const counts = scenarioCounts(scenarios ?? [], unconfirmed ?? []);
+  const problemScenarios = counts.incomplete + counts.notConverged + counts.failed + counts.unconfirmed;
+  // Without the convergence status no scenario can be called converged.
+  const known = scenarios && unconfirmed ? [scenarioLine(counts)] : [];
   const make = (level: DataQualityLevel, label: string, lines: string[], findings = 0): DataQuality =>
     ({ level, label: `Datenqualität · ${label}`, lines, counts, findings });
 
@@ -90,7 +103,7 @@ export function dataQuality({ report, pending, error, scenarios, resultsError = 
   if (pending) return make('unknown', 'wird geprüft', ['Das Backend prüft die gespeicherten Daten.']);
   if (error || report?.status === 'invalid') {
     const detail = report?.status === 'invalid' ? `${report.errors} Fehler in der Datenprüfung` : 'Datenprüfung fehlgeschlagen';
-    return make('critical', 'Fehler', [error || detail, ...(scenarios ? [scenarioLine(counts)] : [])]);
+    return make('critical', 'Fehler', [error || detail, ...known]);
   }
   if (!report) return make('unknown', 'unbekannt', ['Noch kein Prüfergebnis.']);
 
@@ -102,6 +115,12 @@ export function dataQuality({ report, pending, error, scenarios, resultsError = 
   if (!scenarios && resultsError) return make('unknown', 'unbekannt', [resultsError, structure]);
   if (!scenarios) return make('unknown', 'Ergebnisse werden geladen', [structure, 'Der Status der Szenarien ist noch nicht bekannt.']);
   if (counts.scenarios === 0) return make('unknown', 'keine Ergebnisse', [structure, 'Keine Szenario-Ergebnisse gespeichert.']);
+
+  if (!unconfirmed) {
+    return convergenceError
+      ? make('unknown', 'unbekannt', [convergenceError, structure])
+      : make('unknown', 'Ergebnisse werden geladen', [structure, 'Der Konvergenz-Status ist noch nicht bekannt.']);
+  }
 
   const findings = warnings + problemScenarios;
   const lines = [scenarioLine(counts), structure];

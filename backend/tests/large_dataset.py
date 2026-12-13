@@ -119,7 +119,7 @@ class QdsResult(VariableSelection, PFObject):
     """ElmRes of a QDS: a relative hour axis over the period the ComStatsim is set to when the copy is kept.
 
     As PowerFactory, it records its own per-step convergence flag b:noconv (0: converged) as the last column; a model
-    with `records_noconv = False` leaves it out, so the import can only derive convergence from the loading values.
+    with `records_noconv = False` leaves it out, so nothing is known about the convergence of its runs.
     """
 
     def __init__(self, model, qds):
@@ -165,7 +165,9 @@ class QdsResult(VariableSelection, PFObject):
         if column == 0:
             vector.V = [float(h) for h in range(self.rows)]
         elif self.noconv and column == len(self.columns) - 1:
-            vector.V = [0.0] * self.rows  # every step converged; failed steps of a model show as missing values
+            # Converged unless the model says otherwise: `noconv_flag(t, active)` is what PowerFactory would flag.
+            flag = getattr(self.model, 'noconv_flag', None)
+            vector.V = [float(flag(self.start + h * 3600, self.active)) if flag else 0.0 for h in range(self.rows)]
         elif fast is not None:
             # Same values as columns()[column - 1], computed for the whole column at once (very large models).
             vector.V = fast(column - 1, self.start, self.rows, self.active)

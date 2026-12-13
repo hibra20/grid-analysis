@@ -2,7 +2,10 @@
 
 import math
 
-from app.simulation import across, quality
+import pytest
+from fastapi.testclient import TestClient
+
+from app.simulation import across, quality, settings
 from app.simulation.store import ScenarioStore
 from tests import large_dataset
 from tests.large_dataset import YEAR_START, Model
@@ -12,7 +15,7 @@ FAILED_HOURS = range(30, 33)  # three hours without a load-flow solution in the 
 
 class Diverging(Model):
     """No branch and no busbar has a value at FAILED_HOURS while the planned outage is active (OUTAGE run only).
-    It records no b:noconv flag, so only the missing loading values show the failed steps."""
+    It records no b:noconv flag, so PowerFactory says nothing about whether these steps converged."""
 
     records_noconv = False
 
@@ -26,7 +29,7 @@ class Diverging(Model):
         return math.nan if self._failed(t, active) else super().voltage(i, t, active)
 
 
-def test_unconverged_steps_are_counted_per_run(tmp_path):
+def test_without_powerfactorys_flag_convergence_is_unknown_never_derived_from_the_values(tmp_path):
     path = tmp_path / 'quality.sqlite3'
     model = Diverging(20, 1, 0, 24, spacing=48)
     outage = model.outages[0]
@@ -38,14 +41,12 @@ def test_unconverged_steps_are_counted_per_run(tmp_path):
         figures = across.scenario_index(store)['scenarios'][0]['quality']
         ref, case = figures['REF'], figures['OUTAGE']
         assert ref['steps'] == case['steps'] == 72
-        assert ref['converged'] == 72 and ref['not_converged'] == 0 and ref['not_converged_times'] == []
-        assert case['not_converged'] == len(FAILED_HOURS) and case['converged'] == 72 - len(FAILED_HOURS)
-        assert case['not_converged_times'] == [YEAR_START + h * 3600 for h in FAILED_HOURS]
-        # A step that did not converge is one state of the step: its values are not counted as missing cells as well.
-        assert case['steps_with_missing'] == 0
+        for run in (ref, case):
+            assert run['converged'] is None and run['not_converged'] is None and run['not_converged_times'] == []
+            assert run['convergence_source'] == 'none'
+        # The steps without values are what they are: steps with missing values.
+        assert ref['steps_with_missing'] == 0 and case['steps_with_missing'] == len(FAILED_HOURS)
         assert case['step_seconds'] == 3600
-        # This model records no b:noconv column: convergence is derived from the loading values only.
-        assert ref['convergence_source'] == case['convergence_source'] == 'derived'
         assert quality.run_quality(store.db, 'no such run') is None
     finally:
         store.close()
@@ -63,3 +64,90 @@ def test_powerfactory_convergence_flag_is_the_source_when_recorded(tmp_path):
         assert store.db.execute("SELECT COUNT(*) FROM analysis_series WHERE metric_id LIKE '%noconv%'").fetchone()[0] == 0
     finally:
         store.close()
+
+
+# -- the quality strip of the dashboard head ----------------------------------------------------------
+
+EMPTY_HOURS = range(40, 43)  # no values in the case run, and PowerFactory does not flag these steps
+
+
+class Patchy(Diverging):
+    """PowerFactory flags FAILED_HOURS as not converged; at EMPTY_HOURS the values are missing without a flag."""
+
+    records_noconv = True
+
+    def noconv_flag(self, t, active):
+        return Diverging._failed(self, t, active)
+
+    def _failed(self, t, active):
+        return Diverging._failed(self, t, active) or bool(active) and (t - YEAR_START) // 3600 in EMPTY_HOURS
+
+
+@pytest.fixture
+def strip_of(tmp_path):
+    """The store of a 72 h run with one outage in hours 20..44, built with the given model."""
+    opened = []
+
+    def build(model_class):
+        model = model_class(20, 1, 0, 24, spacing=48)
+        outage = model.outages[0]
+        outage.starttime, outage.endtime = YEAR_START + 20 * 3600, YEAR_START + 45 * 3600 - 1
+        path = tmp_path / 'strip.sqlite3'
+        large_dataset.build(path, model=model, period_hours=72, settings={'qds_period': 'configured'})
+        opened.append(ScenarioStore(path))
+        return opened[-1]
+
+    yield build
+    for store in opened:
+        store.close()
+
+
+def test_the_strip_shows_every_hour_of_the_period_with_its_state(strip_of):
+    strip = across.quality_timeline(strip_of(Patchy), cells=72)
+    expected = ['failed' if h in FAILED_HOURS else 'missing' if h in EMPTY_HOURS else 'ok' for h in range(72)]
+    assert strip['cells'] == expected
+    assert strip['steps'] == {'ok': 66, 'unknown': 0, 'missing': 3, 'failed': 3}
+    assert (strip['start'], strip['end']) == (YEAR_START, YEAR_START + 72 * 3600)
+    assert strip['unconfirmed'] == []
+
+
+@pytest.mark.parametrize('cells, expected', [
+    (6, ['ok', 'ok', 'failed', 'missing', 'ok', 'ok']),
+    (3, ['ok', 'failed', 'ok']),  # failed and missing in one slice: the worse one shows
+])
+def test_a_slice_of_the_strip_takes_the_worst_state_inside_it(strip_of, cells, expected):
+    assert across.quality_timeline(strip_of(Patchy), cells=cells)['cells'] == expected
+
+
+def test_the_heat_of_a_slice_is_the_share_of_its_hours_with_problems(strip_of):
+    """Its temperature: a not converged hour counts fully, an hour with missing values half."""
+    store = strip_of(Patchy)
+    hourly = across.quality_timeline(store, cells=72)['heat']
+    assert hourly == [1 if h in FAILED_HOURS else .5 if h in EMPTY_HOURS else 0 for h in range(72)]
+    assert across.quality_timeline(store, cells=1)['heat'] == [(3 + 3 * .5) / 72]
+
+
+def test_without_the_flag_the_strip_is_unknown_and_the_scenario_unconfirmed(strip_of):
+    store = strip_of(Diverging)
+    strip = across.quality_timeline(store, cells=72)
+    assert strip['cells'] == ['missing' if h in FAILED_HOURS else 'unknown' for h in range(72)]
+    assert strip['unconfirmed'] == [s['id'] for s in across.scenario_index(store)['scenarios']]
+
+
+def test_a_time_step_without_a_row_is_missing(strip_of):
+    store = strip_of(Patchy)
+    store.db.execute('DELETE FROM run_times WHERE t=?', (YEAR_START + 5 * 3600,))
+    strip = across.quality_timeline(store, cells=72)
+    assert strip['cells'][5] == 'missing' and strip['cells'][4] == strip['cells'][6] == 'ok'
+
+
+def test_the_dashboard_reads_the_strip_of_an_analysis(strip_of, monkeypatch):
+    store = strip_of(Patchy)
+    monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', str(store.path))
+    monkeypatch.setattr(settings, 'ANALYSIS_MODE', 'sqlite')
+    from app.main import app
+    with TestClient(app) as api:
+        answer = api.get('/api/simulation/across-scenarios/quality-strip')
+    assert answer.status_code == 200
+    body = answer.json()
+    assert len(body['cells']) == 60 and body['steps']['failed'] == 3 and body['unconfirmed'] == []

@@ -310,7 +310,6 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
         flagged = _nonconverged_rows(obj, noconv_column, len(timestamps))
         skip = pa.array([bool(x) for x in flagged], pa.bool_()) if any(flagged) else None
         no_value = pa.scalar(None, pa.float64())
-        branch_valued, branches = None, 0
         gaps = []
         per_time = RunTimes(len(timestamps))
         per_area = areas.AreaTimes(len(timestamps))
@@ -318,10 +317,7 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
         # The transaction already owns SQLite's write lock. Reserve ids once, then insert metadata in batches.
         next_id = db.execute('SELECT COALESCE(MAX(id),0)+1 FROM analysis_series').fetchone()[0]
         columns, series, limits, metrics, equipment = [], [], [], {}, {}
-        # Line and transformer loadings first: once they are read, every step without any of them is known as not
-        # converged, and the remaining series are stored without values there too (no second read of a column).
-        is_branch = lambda c: STANDARD_METRICS.get(c[3], '') == 'loading' and c[2]['category'] in ('line', 'transformer')
-        ordered = sorted(chosen.values(), key=lambda c: not is_branch(c))
+        ordered = list(chosen.values())
         for offset, (_priority, column, entry, variable) in enumerate(ordered):
             unit = _unit(obj, column)
             metric = STANDARD_METRICS.get(variable, variable.replace(':', '_'))
@@ -341,14 +337,8 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
         db.executemany('INSERT INTO element_limits VALUES(?,?,?,?,?)', limits)
         db.executemany('INSERT INTO analysis_series VALUES(?,?,?,?)', series)
         metadata_rows = {'analysis_series': series, 'analysis_elements': equipment.values(), 'element_limits': limits}
-        masked = False
         for row, (_priority, column, entry, variable) in zip(series, ordered):
             series_id, _run, metric, _element = row
-            if not masked and not is_branch((_priority, column, entry, variable)):
-                masked = True
-                if branches and branch_valued is not None and branch_valued.false_count:
-                    unvalued = pc.invert(branch_valued)
-                    skip = unvalued if skip is None else pc.or_(skip, unvalued)
             lower, upper = elements.limits(entry, metric)
             native_values = _values(obj, column, len(timestamps))
             arrow = pa.array(native_values, pa.float64())
@@ -356,10 +346,6 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
                 arrow = pc.if_else(skip, no_value, arrow)
                 if metric == areas.METRIC:
                     native_values = arrow.to_pylist()
-            if not masked:
-                valid = pc.is_valid(arrow)
-                branch_valued = valid if branch_valued is None else pc.or_(branch_valued, valid)
-                branches += 1
             writer.add(series_id, timestamps, arrow)
             per_time.add(metric, entry['category'], arrow, lower, upper)
             per_scenario.add(entry['id'], metric, arrow, lower, upper)
@@ -367,17 +353,13 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
                 per_area.add(entry['category'], entry['area'], native_values, entry.get('ends'))
             if arrow.null_count:
                 gaps.append((column, pc.indices_nonzero(pc.is_null(arrow))))
-        # Not converged: flagged by PowerFactory, or no line/transformer has a loading value (the criterion of
-        # app/simulation/quality.py). Their missing values are one state of the step, not missing cells.
-        failed = bytearray(flagged)
-        if branches and branch_valued is not None:
-            for row in pc.indices_nonzero(pc.invert(branch_valued)).to_pylist():
-                failed[row] = 1
-        not_converged = [t for t, bad in zip(timestamps, failed) if bad]
+        # Only PowerFactory's flag says that a step did not converge; its values are one state of the step, not missing
+        # cells. A step without values that PowerFactory does not flag is a step with missing values.
+        not_converged = [t for t, bad in zip(timestamps, flagged) if bad]
         incomplete = False
         for column, rows in gaps:
             cells = [(result_id, timestamps[row], '', column, None, None, 'invalid_or_missing')
-                     for row in rows.to_pylist() if not failed[row]]
+                     for row in rows.to_pylist() if not flagged[row]]
             if cells:
                 incomplete = True
                 db.executemany('INSERT INTO result_values VALUES(?,?,?,?,?,?,?)', cells)
@@ -392,9 +374,8 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
         db.execute('UPDATE analysis_runs SET status=? WHERE id=?', (run_status, analysis_id))
         notes = []
         if not_converged:
-            notes.append('{} of {} time steps did not converge{}; their values are kept as missing and are neither shown '
-                         'nor evaluated.'.format(len(not_converged), len(timestamps),
-                                                 ' (b:noconv)' if any(flagged) else ' (no branch loading value)'))
+            notes.append('{} of {} time steps did not converge (b:noconv); their values are kept as missing and are neither '
+                         'shown nor evaluated.'.format(len(not_converged), len(timestamps)))
         if incomplete:
             notes.append('One or more native QDS values are invalid or missing.')
         if notes:
