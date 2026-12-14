@@ -154,7 +154,7 @@ def run_quality(root=ROOT):
     interpreter = backend_python(root)
     if not interpreter.is_file():
         raise SystemExit(
-            "Backend environment missing. Run uv sync --frozen --extra dev in backend/."
+            "Backend environment missing. Create backend/.venv and install backend[dev] with backend/constraints.txt."
         )
     npm = "npm.cmd" if os.name == "nt" else "npm"
     checks = [
@@ -344,6 +344,8 @@ def wheelhouse(root=ROOT, out_dir=None):
             "--python-version",
             "3.12",
             "--only-binary=:all:",
+            "-c",
+            str(root / "backend/constraints.txt"),
             str(root / "backend"),
             "PyQt6>=6.7,<7",
         ],

@@ -24,9 +24,6 @@ try {
     $frontendPort = Get-Port 'FRONTEND_PORT' 5186
     if ($apiPort -eq $frontendPort) { throw 'API_PORT and FRONTEND_PORT must differ.' }
 
-    if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
-        throw 'uv is required. Install it from https://docs.astral.sh/uv/.'
-    }
     if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
         throw 'Node.js 22.13 or newer is required.'
     }
@@ -39,11 +36,19 @@ try {
     }
 
     Write-Host 'Checking backend dependencies...'
-    Push-Location $backendDir
-    try {
-        & uv sync --frozen --extra dev --python 3.12
+    if (-not (Test-Path $python -PathType Leaf)) {
+        & py -3.12 -m venv (Join-Path $backendDir '.venv')
+        if ($LASTEXITCODE -ne 0) { throw 'Python 3.12 is required to create backend\.venv.' }
+    }
+    $constraints = Join-Path $backendDir 'constraints.txt'
+    $state = (Get-FileHash $constraints).Hash + (Get-FileHash (Join-Path $backendDir 'pyproject.toml')).Hash
+    $marker = Join-Path $backendDir '.venv\.gridlens-dev-installed'
+    if (-not (Test-Path $marker) -or (Get-Content $marker -Raw).Trim() -ne $state) {
+        & $python -m ensurepip --upgrade | Out-Null
+        & $python -m pip install -q -c $constraints -e "$backendDir[dev]"
         if ($LASTEXITCODE -ne 0) { throw 'Backend dependency installation failed.' }
-    } finally { Pop-Location }
+        Set-Content -Path $marker -Value $state -Encoding ASCII
+    }
     $lockHash = (Get-FileHash (Join-Path $frontendDir 'package-lock.json') -Algorithm SHA256).Hash
     $lockMarker = Join-Path $frontendDir 'node_modules\.nahriva-lock-hash'
     $installedHash = if (Test-Path $lockMarker) { (Get-Content $lockMarker -Raw).Trim() } else { '' }

@@ -12,16 +12,11 @@ VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)")
 
 def read_versions(root=ROOT):
     project = tomllib.loads((root / "backend/pyproject.toml").read_text())
-    lock = tomllib.loads((root / "backend/uv.lock").read_text())
     backend = project["project"]
-    own = [item for item in lock["package"] if item["name"] == backend["name"]]
-    if len(own) != 1:
-        raise ValueError("The Python lockfile must contain the product exactly once.")
     package = json.loads((root / "frontend/package.json").read_text())
     npm_lock = json.loads((root / "frontend/package-lock.json").read_text())
     versions = {
         "backend/pyproject.toml": backend["version"],
-        "backend/uv.lock": own[0]["version"],
         "frontend/package.json": package["version"],
         "frontend/package-lock.json": npm_lock["version"],
         "frontend/package-lock.json packages root": npm_lock["packages"][""]["version"],
@@ -47,18 +42,13 @@ def next_version(current, part=None, target=None):
 def bump(root, part=None, target=None):
     current = read_versions(root)
     target = next_version(current, part, target)
-    paths = [root / name for name in ("backend/pyproject.toml", "backend/uv.lock", "frontend/package.json", "frontend/package-lock.json")]
+    paths = [root / name for name in ("backend/pyproject.toml", "frontend/package.json", "frontend/package-lock.json")]
     original = {path: path.read_text() for path in paths}
     updated = {}
     updated[paths[0]], count = re.subn(r'(?m)^version\s*=\s*"' + re.escape(current) + r'"', f'version = "{target}"', original[paths[0]], count=1)
     if count != 1:
         raise ValueError("Product version not found in pyproject.toml.")
-    name = tomllib.loads(original[paths[0]])["project"]["name"]
-    pattern = r'(\[\[package\]\]\s*\nname = "' + re.escape(name) + r'"\s*\nversion = ")' + re.escape(current) + '"'
-    updated[paths[1]], count = re.subn(pattern, lambda match: match[1] + target + '"', original[paths[1]])
-    if count != 1:
-        raise ValueError("Product version not found in uv.lock.")
-    for path in paths[2:]:
+    for path in paths[1:]:
         data = json.loads(original[path])
         data["version"] = target
         if path.name == "package-lock.json":

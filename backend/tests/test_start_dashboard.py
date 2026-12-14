@@ -89,7 +89,8 @@ def package(tmp_path):
     root = tmp_path / 'GridLens'
     (root / 'scripts').mkdir(parents=True)
     (root / 'backend').mkdir()
-    (root / 'backend/uv.lock').write_text('locked 1')
+    (root / 'backend/constraints.txt').write_text('locked 1')
+    (root / 'backend/pyproject.toml').write_text('version 1')
     (root / 'release-info.json').write_text('{}')
     for name in ('setup.command', 'start-dashboard.command'):
         shutil.copy(ROOT / 'scripts' / name, root / 'scripts')
@@ -115,6 +116,7 @@ def test_the_release_uses_python_3_12_even_when_a_newer_one_is_installed(package
     assert [call.split()[0] for call in calls] == ['3.12'] * 3
     assert calls[0].startswith('3.12 -m venv') and calls[1].startswith('3.12 -m pip install')
     assert calls[2].endswith('scripts/serve.py --port 9001')
+    assert f'-c {root}/backend/constraints.txt' in calls[1]
 
 
 def test_an_environment_with_another_python_is_rebuilt(package):
@@ -133,7 +135,9 @@ def test_a_second_start_installs_nothing_until_the_dependencies_change(package):
     assert start()[0].returncode == 0
     result, calls = start()
     assert result.returncode == 0 and len(calls) == 1 and calls[0].endswith('scripts/serve.py')
-    (root / 'backend/uv.lock').write_text('locked 2')
+    (root / 'backend/constraints.txt').write_text('locked 2')
+    assert any(' -m pip install ' in call for call in start()[1])
+    (root / 'backend/pyproject.toml').write_text('version 2')
     assert any(' -m pip install ' in call for call in start()[1])
 
 
@@ -153,3 +157,17 @@ def test_setup_creates_the_environment_on_this_computer_without_starting_the_das
     assert result.returncode == 0, result.stderr
     assert [call.split()[1:3] for call in calls] == [['-m', 'venv'], ['-m', 'pip']]
     assert (root / 'backend/.venv/bin/python').exists()
+
+
+def test_the_developer_environment_is_installed_once_and_again_when_dependencies_change(package):
+    root, bin_dir, start = package
+    shutil.copy(ROOT / 'scripts/dev_env.sh', root / 'scripts')
+    stub(bin_dir / 'python3.12', '3.12')
+    result, calls = start(script='dev_env.sh')
+    assert result.returncode == 0, result.stderr
+    assert calls[0].startswith('3.12 -m venv')
+    assert f'-m pip install -q -c {root}/backend/constraints.txt -e {root}/backend[dev]' in calls[-1]
+    result, calls = start(script='dev_env.sh')
+    assert result.returncode == 0 and not any(' install ' in call for call in calls)
+    (root / 'backend/constraints.txt').write_text('locked 2')
+    assert any(' -m pip install ' in call for call in start(script='dev_env.sh')[1])

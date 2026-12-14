@@ -26,10 +26,9 @@ stages:
           - task: NodeTool@0
             inputs:
               versionSpec: $(NODE_VERSION)
-          - script: python -m pip install --quiet uv
-            displayName: Install uv
-          - script: uv sync --frozen --extra dev --python $(PYTHON_VERSION)
-            workingDirectory: backend
+          - script: |
+              python -m venv backend/.venv
+              backend/.venv/bin/python -m pip install -c backend/constraints.txt -e "backend[dev]"
             displayName: Backend environment
           - script: npm ci
             workingDirectory: frontend

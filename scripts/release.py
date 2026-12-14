@@ -10,7 +10,7 @@ from release_version import bump, next_version, read_versions
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILES = (
-    'backend/pyproject.toml', 'backend/uv.lock',
+    'backend/pyproject.toml',
     'frontend/package.json', 'frontend/package-lock.json',
 )
 

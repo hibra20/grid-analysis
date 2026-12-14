@@ -28,7 +28,7 @@ during downloads/builds. The window shows recent output and reports failures wit
 Backend readiness checks import the required packages in the backend interpreter and verify its Python
 major/minor against PowerFactory. The frontend check verifies the index and its referenced assets. Completed
 installations skip setup; broken packages and incomplete builds trigger repair. Python 3.12+ is required in
-PowerFactory. The installer can obtain a matching Python and portable Node when missing. An existing backend
+PowerFactory. The installer uses the Python installed on the PC (it downloads none) and can obtain a portable Node when missing. An existing backend
 venv with another Python version is moved to a backup before replacement. Project-local setup output is in
 `.tools/setup.log`, `first-run.stdout.log` and `first-run.stderr.log`; the JSON progress file is internal.
 
@@ -40,8 +40,8 @@ windows are blocked per project folder; after the active setup finishes, another
 
 1. **Copy the project** (or unpack the release package) to the PC, for example to `C:\OutageAssessment`.
    A release package is built with `.\scripts\setup.ps1 -Package` and already contains the finished frontend.
-2. **Python is optional:** `scripts/setup.ps1` uses Python 3.12+ if it finds it; otherwise it downloads the portable
-   `uv` into `.tools\` and lets it install Python for the current user.
+2. **Python 3.12+ must be installed** on the PC (PowerFactory needs one anyway). `scripts/setup.ps1` does not
+   download Python; if it finds none, it stops and says which version to install.
 3. **Run the setup** by double-clicking `scripts/setup.cmd`, or in a normal PowerShell (not as administrator):
 
    ```powershell
@@ -60,9 +60,25 @@ windows are blocked per project folder; after the active setup finishes, another
    `python scripts/package_release.py --wheelhouse`). `-Autostart` is optional: without it the
    PowerFactory script starts the dashboard itself, and
    `scripts\start-dashboard.cmd` shows the existing results at any time, without PowerFactory.
+
+   The setup installs exactly the versions in `backend\constraints.txt` with plain pip.
 4. **In PowerFactory** create an external ComPython script that points to
    `C:\OutageAssessment\powerfactory\start_assessment.py`. Cases are defined in the case manager that
    opens when it runs.
+
+## Dependency versions
+
+`backend/constraints.txt` holds the tested version of every Python package, for user PCs, developers and CI.
+To change or update dependencies, on the development machine:
+
+1. Edit `backend/pyproject.toml` if a dependency or its range changes.
+2. In a new, empty environment:
+   `python -m pip install -e "./backend[dev,desktop]"`, then run the tests.
+3. Write the result back: `python -m pip freeze --exclude-editable`. Keep the two comment lines at the top of
+   the file, and keep the lines with a `; sys_platform ...` condition: `pip freeze` lists only what your own system
+   needs, so it leaves out packages for other systems, such as `colorama` for Windows.
+
+A test fails when a dependency is missing from the file or outside its range.
 
 ## Test before the rollout
 
@@ -137,7 +153,7 @@ foreign Host headers and browser requests from external origins. No firewall ope
 | Logs | next to the database: `<name>.server.log` (autostart) and `<name>.dashboard.log` (started by the script), rotated at 5 MB |
 | Backup | copying the database while the server runs is not safe (WAL). Better `sqlite3 results.sqlite3 ".backup backup.sqlite3"` or stop the server briefly; **also copy the folder `results.values`** (the raw values, read-only files) as `backup.values` |
 | Read the results elsewhere | read-only views for Excel, Power BI and Python: [DATABASE.md](DATABASE.md) |
-| Archive an analysis | once: `backend\.venv\Scripts\python.exe -m pip install ".\backend[archive]"` (pyarrow; offline from the wheelhouse). Then `backend\.venv\Scripts\python.exe scripts\export_parquet.py --out D:\archive` writes the newest complete analysis as read-only Parquet files with a checksummed manifest; `--verify D:\archive\<id>` checks one later. Reads the database only, safe while the server runs. Details: [STORAGE.md](STORAGE.md) |
+| Archive an analysis | `backend\.venv\Scripts\python.exe scripts\export_parquet.py --out D:\archive` writes the newest complete analysis as read-only Parquet files with a checksummed manifest; `--verify D:\archive\<id>` checks one later. Reads the database only, safe while the server runs. Details: [STORAGE.md](STORAGE.md) |
 | Update | unpack the new release package over the folder (configuration and database stay), run `scripts/setup.ps1` again, restart the task. If the new version reports "written by an earlier version", delete the database with `scripts/stop-dashboard.cmd -DeleteDatabase` and calculate again (see [DATABASE.md](DATABASE.md)) |
 | Stop the dashboard, release the database | double-click `scripts/stop-dashboard.cmd`: stops the autostart task, a Windows service of the same name and every server process of this folder, then checks that the database is free. `-DisableAutostart` keeps the task from starting again at logon; `-DeleteDatabase` deletes the database afterwards (asks first); `-DryRun` only shows what it would stop |
 | Remove | `scripts\uninstall.ps1` (removes the task; the database stays) |

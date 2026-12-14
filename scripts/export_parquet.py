@@ -4,7 +4,7 @@
     backend/.venv/Scripts/python.exe scripts/export_parquet.py --db x.sqlite3 --analysis <id> --out D:/archive
     backend/.venv/Scripts/python.exe scripts/export_parquet.py --verify D:/archive/<id>
 
-Needs pyarrow: backend/.venv/Scripts/python.exe -m pip install "./backend[archive]". Reads the database only.
+Uses pyarrow, which the setup installs with the backend. Reads the database only.
 """
 
 import argparse

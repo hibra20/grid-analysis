@@ -4,8 +4,7 @@
   Needs no administrator rights and changes nothing outside this folder.
 
 .DESCRIPTION
-  1. Python 3.12+: uses the one on this PC; otherwise downloads the portable "uv" into .tools\ and lets
-     it install Python for the current user.
+  1. Python 3.12+: uses the one on this PC. Python is not downloaded; without it the setup stops and says so.
   2. Backend: creates backend\.venv and installs the packages.
   3. Frontend: builds frontend\dist. A release package already contains it, then this step is skipped.
      Otherwise Node 22.13+ is used; if it is missing, portable Node is downloaded into .tools\.
@@ -63,7 +62,6 @@ $MinNode = [version]'22.13.0'
 $FallbackNode = '22.16.0'
 $Venv = Join-Path $Root 'backend\.venv'
 $VenvPython = if ($IsWin) { Join-Path $Venv 'Scripts\python.exe' } else { Join-Path $Venv 'bin/python' }
-$script:Uv = $null
 
 $Clock = [Diagnostics.Stopwatch]::StartNew()
 $script:Steps = New-Object System.Collections.ArrayList
@@ -187,50 +185,27 @@ function Find-Python {
   return $found
 }
 
-function Get-Uv {
-  if ($script:Uv) { return $script:Uv }
-  $existing = Get-Command uv -ErrorAction SilentlyContinue
-  if ($existing) { Info "uv found on this PC: $($existing.Source)"; $script:Uv = $existing.Source; return $script:Uv }
-  if (-not $IsWin) { Fail 'Python 3.12 or newer is required (install it, or install uv from https://docs.astral.sh/uv/).' }
-  $dir = Join-Path $Tools 'uv'
-  $exe = Join-Path $dir 'uv.exe'
-  if (Test-Path $exe) { Info "Portable uv already present: $exe" }
-  else {
-    Info 'uv is not installed; downloading the portable version into .tools\uv (current user, no administrator rights).'
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    $arch = if ((Windows-Arch) -eq 'arm64') { 'aarch64' } else { 'x86_64' }
-    $name = "uv-$arch-pc-windows-msvc.zip"
-    $zip = Join-Path $Tools $name
-    $base = 'https://github.com/astral-sh/uv/releases/latest/download'
-    Download "$base/$name" $zip
-    Download "$base/$name.sha256" "$zip.sha256"
-    $expected = ((Get-Content "$zip.sha256" -Raw).Trim() -split '\s+')[0]
-    Verify-Hash $zip $expected
-    Info "Extracting $zip"
-    Expand-Archive -Path $zip -DestinationPath $dir -Force
-    $inner = Get-ChildItem -Path $dir -Recurse -Filter uv.exe | Select-Object -First 1
-    if (-not $inner) { Fail 'uv.exe was not found in the downloaded archive.' }
-    if ($inner.FullName -ne $exe) { Copy-Item $inner.FullName $exe -Force }
-    Remove-Item $zip, "$zip.sha256" -Force -ErrorAction SilentlyContinue
-    Info "Installed: $exe"
-  }
-  $script:Uv = $exe
-  [void](Invoke-Logged $exe @('--version'))
-  return $exe
-}
-
 Step '1/6 Python 3.12+'
 Info "Looking for Python 3.12+ (project folder: $Root)"
 if ($Python) { Info "  -Python was given: $Python" }
 $py = @(Find-Python)
-if ($py) { Info "Decision: use $($py -join ' ')" } else {
-  Info 'Python 3.12+ was not found on this PC; the portable uv installs it for the current user.'
-  [void](Get-Uv)
+# An environment from an earlier setup keeps working even when its Python is not on the PATH.
+if (-not $py -and (Test-Path $VenvPython)) { $py = @(Test-Python $VenvPython @()) }
+if (-not $py) {
+  $wanted = if ($PythonVersion) { $PythonVersion } else { '3.12' }
+  Fail "Python $wanted was not found on this PC. Install it (python.org or your software centre, 'Install for me only' needs no administrator rights), then run this again. -Python <path to python.exe> selects a specific one."
 }
+Info "Decision: use $($py -join ' ')"
 
 # ---- 2. Backend ----------------------------------------------------------------------------------
 
 Step '2/6 Backend environment'
+# Earlier setups downloaded a package tool here; nothing uses it any more.
+$OldDownload = Join-Path $Tools 'uv'
+if (Test-Path $OldDownload) {
+  Info "Removing the no longer needed download of an earlier setup: $OldDownload"
+  try { Remove-Item -Path $OldDownload -Recurse -Force } catch { Info "  could not be removed: $($_.Exception.Message)" }
+}
 if ($PythonVersion -and (Test-Path $VenvPython)) {
   $existingVersion = ''
   try { $existingVersion = (& $VenvPython -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null) } catch { }
@@ -244,40 +219,30 @@ if (Test-Path $VenvPython) {
   Info "Virtual environment exists: $Venv (not recreated)"
 } else {
   Info "Creating the virtual environment: $Venv"
-  if ($py) {
-    $pyArgs = @()
-    if ($py.Length -gt 1) { $pyArgs = $py[1..($py.Length - 1)] }
-    if (Invoke-Logged $py[0] ($pyArgs + @('-m', 'venv', $Venv))) { Fail 'The virtual environment could not be created.' }
-  } else {
-    if (Invoke-Logged (Get-Uv) @('venv', '--python', $(if ($PythonVersion) { $PythonVersion } else { '3.12' }), $Venv)) { Fail 'uv could not create the Python 3.12 environment.' }
-  }
+  $pyArgs = @()
+  if ($py.Length -gt 1) { $pyArgs = $py[1..($py.Length - 1)] }
+  if (Invoke-Logged $py[0] ($pyArgs + @('-m', 'venv', $Venv))) { Fail 'The virtual environment could not be created.' }
 }
 Info "Environment Python: $VenvPython"
 [void](Invoke-Logged $VenvPython @('--version'))
 $BackendDir = Join-Path $Root 'backend'
+# The versions tested in development, pinned: every PC gets the same packages.
+$Constraints = Join-Path $Root 'backend\constraints.txt'
 $hasPip = $false
 try { & $VenvPython -m pip --version 2>&1 | Out-Null; $hasPip = ($LASTEXITCODE -eq 0) } catch { }
-if (-not $hasPip -and -not $script:Uv -and -not (Get-Command uv -ErrorAction SilentlyContinue)) {
+if (-not $hasPip) {
   & $VenvPython -m ensurepip --upgrade 2>&1 | Out-Null
   try { & $VenvPython -m pip --version 2>&1 | Out-Null; $hasPip = ($LASTEXITCODE -eq 0) } catch { }
 }
+if (-not $hasPip) { Fail "The environment $Venv has no pip and ensurepip could not add it. Delete that folder and run this again." }
 if ($Wheelhouse) { Info "Offline installation from the wheelhouse: $Wheelhouse (no package index is contacted)" }
 else { Info 'Packages are downloaded from the package index (internet access needed).' }
-if ($hasPip) {
-  Info 'Installer: pip'
-  $pipArgs = @('-m', 'pip', 'install', '--disable-pip-version-check')
-  if ($Wheelhouse) { $pipArgs += @('--no-index', '--find-links', $Wheelhouse) }
-  $code = Invoke-Logged $VenvPython ($pipArgs + @($BackendDir, 'PyQt6>=6.7,<7'))
-} else {
-  Info 'Installer: uv (the environment has no pip)'
-  $uvArgs = @('pip', 'install', '--python', $VenvPython)
-  if ($Wheelhouse) { $uvArgs += @('--no-index', '--find-links', $Wheelhouse) }
-  $code = Invoke-Logged (Get-Uv) ($uvArgs + @($BackendDir, 'PyQt6>=6.7,<7'))
-}
+$pipArgs = @('-m', 'pip', 'install', '--disable-pip-version-check', '-c', $Constraints)
+if ($Wheelhouse) { $pipArgs += @('--no-index', '--find-links', $Wheelhouse) }
+$code = Invoke-Logged $VenvPython ($pipArgs + @($BackendDir, 'PyQt6>=6.7,<7'))
 if ($code) { Fail 'Package installation failed (no internet access? Use -Wheelhouse, see docs/DEPLOYMENT.md).' }
 Info 'Installed packages in the backend environment:'
-if ($hasPip) { [void](Invoke-Logged $VenvPython @('-m', 'pip', 'list', '--disable-pip-version-check')) }
-else { [void](Invoke-Logged (Get-Uv) @('pip', 'list', '--python', $VenvPython)) }
+[void](Invoke-Logged $VenvPython @('-m', 'pip', 'list', '--disable-pip-version-check'))
 Info 'Backend packages are installed.'
 
 # ---- 3. Frontend ---------------------------------------------------------------------------------
@@ -439,11 +404,7 @@ if ($Package) {
   if (-not (Test-Path $ReleaseScript)) { Fail 'Release building requires the development repository. This user package already contains the production build.' }
   Info 'Preparing the test and lint dependencies in the local backend environment.'
   $ReleaseBackend = $BackendDir + '[dev]'
-  if ($hasPip) {
-    $releaseInstall = Invoke-Logged $VenvPython ($pipArgs + @($ReleaseBackend))
-  } else {
-    $releaseInstall = Invoke-Logged (Get-Uv) ($uvArgs + @($ReleaseBackend))
-  }
+  $releaseInstall = Invoke-Logged $VenvPython ($pipArgs + @($ReleaseBackend))
   if ($releaseInstall -ne 0) { Fail 'Release test dependencies could not be installed. No release was created.' }
   $packageResult = Invoke-Logged $VenvPython @($ReleaseScript, '--build')
   if ($packageResult -ne 0) { Fail 'The release package could not be built.' }

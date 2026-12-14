@@ -188,6 +188,8 @@ elif sys.argv[1:3] == ['-m', 'venv']:
     shutil.copy(__file__, target)
     target.chmod(0o755)
 elif sys.argv[1:3] == ['-m', 'pip']:
+    with open(pathlib.Path(__file__).parents[3 if '.venv' in __file__ else 0] / 'pip.log', 'a') as log:
+        log.write(' '.join(sys.argv[1:]) + '\\n')
     if INSTALL_FAILURE and 'install' in sys.argv:
         raise SystemExit(1)
     print('Fixture installer: no downloads performed')
@@ -202,6 +204,9 @@ else:
         old.parent.mkdir(parents=True)
         old.write_text('#!' + sys.executable + '\nprint(' + repr(old_version) + ')\n')
         old.chmod(0o755)
+    downloaded = root / '.tools/uv/uv.exe'  # left behind by an earlier setup
+    downloaded.parent.mkdir(parents=True)
+    downloaded.touch()
     harness = tmp_path / 'run-setup.ps1'
     harness.write_text('''param($Root, $Python, $PythonVersion, $ProgressFile)
 function Invoke-RestMethod { return @{ status = 'ready' } }
@@ -219,7 +224,10 @@ exit $LASTEXITCODE
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(progress.read_text(encoding='utf-8-sig'))['status'] == 'complete'
     assert (root / 'backend/.venv/bin/python').is_file()
+    assert not downloaded.parent.exists()
     assert bool(list((root / 'backend').glob('.venv.backup-*'))) == bool(old_version)
+    installs = [line for line in (root / 'pip.log').read_text().splitlines() if ' install ' in line]
+    assert installs and all(f"-c {root / 'backend/constraints.txt'}" in line for line in installs)
 
 
 def test_updated_frontend_sources_trigger_automatic_rebuild(installation, monkeypatch):

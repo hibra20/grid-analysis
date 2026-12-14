@@ -17,7 +17,7 @@ Unter Windows dieselben Befehle mit `scripts\release.cmd patch` bzw. `scripts\re
 verwenden. `minor` und `major` sind ebenfalls möglich. Der Starter verwendet die Backend-Umgebung, prüft
 den sauberen Arbeitsstand, Git-Identität und freie lokale/Remote-Tags und führt die bestehenden vollständigen
 Qualitätsprüfungen aus. Anschließend erhöht er alle Produktversionen gemeinsam, committet ausschließlich die
-vier Versionsdateien, erstellt einen annotierten Tag und pusht Branch und Tag atomar nach `origin`. GitHub Actions
+drei Versionsdateien, erstellt einen annotierten Tag und pusht Branch und Tag atomar nach `origin`. GitHub Actions
 baut den getaggten Stand erneut und veröffentlicht nach bestandenen Prüfungen das ZIP. Es werden keine Tags
 überschrieben und keine Force-Pushes verwendet.
 
@@ -33,8 +33,7 @@ backend/.venv/bin/python scripts/release_version.py --check
 ```
 
 `minor` und `major` erhöhen entsprechend die Funktions- oder Hauptversion. `--set 2.0.0` setzt eine ausdrücklich
-gewählte höhere Version. Der Befehl aktualisiert `backend/pyproject.toml`, den Produkteintrag in `backend/uv.lock`,
-`frontend/package.json` und beide Produktversionsfelder in `frontend/package-lock.json`. Abhängigkeiten bleiben
+gewählte höhere Version. Der Befehl aktualisiert `backend/pyproject.toml`, `frontend/package.json` und beide Produktversionsfelder in `frontend/package-lock.json`. Abhängigkeiten bleiben
 unverändert. Inkonsistente Eingaben werden vor dem Schreiben abgelehnt. Die Tasks **Release: Bump Patch/Minor/Major**
 und **Release: Check Versions** führen dieselben Aktionen aus. Es werden weder Commits noch Tags automatisch angelegt.
 
@@ -64,7 +63,7 @@ zugrunde liegenden Commit; bei lokalen Änderungen wird zusätzlich auf den abwe
 | Release: Publish to GitHub | Ausschließlich geprüfte Artefakte des aktuellen sauberen Commits veröffentlichen. |
 | Release: Build & Publish | Den vollständigen Ablauf aus einem sauberen Commit ausführen. |
 
-Voraussetzung sind `backend/.venv` mit den Backend-Entwicklungsabhängigkeiten (`uv sync --frozen --extra dev`) und installierte Frontend-Entwicklungsabhängigkeiten. `scripts/setup.ps1 -Package` bereitet die Backend-Testwerkzeuge im lokalen Environment zusätzlich vor. Die Tasks verwenden die Backend-Umgebung; auf Windows deren `Scripts/python.exe`.
+Voraussetzung sind `backend/.venv` mit den Backend-Entwicklungsabhängigkeiten (`python -m pip install -c backend/constraints.txt -e "backend[dev]"`) und installierte Frontend-Entwicklungsabhängigkeiten. `scripts/setup.ps1 -Package` bereitet die Backend-Testwerkzeuge im lokalen Environment zusätzlich vor. Die Tasks verwenden die Backend-Umgebung; auf Windows deren `Scripts/python.exe`.
 
 Die gleichen Aktionen stehen über `backend/.venv/bin/python scripts/package_release.py --inventory`, `--validate`, `--candidate`, `--build`, `--publish` und `--build-publish` zur Verfügung. Auf Windows ist der Interpreterpfad `backend\.venv\Scripts\python.exe`.
 
@@ -72,7 +71,7 @@ Die gleichen Aktionen stehen über `backend/.venv/bin/python scripts/package_rel
 
 | Enthalten | Begrenzung |
 |---|---|
-| Backend | `backend/app/**/*.py`, SQL-Migrationen, `pyproject.toml`, `uv.lock`. |
+| Backend | `backend/app/**/*.py`, SQL-Migrationen, `pyproject.toml`, `constraints.txt`. |
 | Frontend | Ausschließlich gebaute Browserdateien in `frontend/dist`; keine Source Maps und kein `node_modules`. |
 | PowerFactory | `start_assessment.py`, `gridlens_runtime.py` mit `gridlens_parts/*.py`, `gridlens_dashboard.py`, `first_run.py`. |
 | Installation und Start | Die ausdrücklich gelisteten Setup-, Bootstrap-, Launcher-, Start-, Stop- und Deinstallationsskripte. |

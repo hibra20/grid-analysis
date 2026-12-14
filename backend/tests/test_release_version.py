@@ -17,7 +17,6 @@ def product_versions(tmp_path):
     (tmp_path / "backend").mkdir()
     (tmp_path / "frontend").mkdir()
     (tmp_path / "backend/pyproject.toml").write_text('[project]\nname = "gridlens-backend"\nversion = "1.2.3"\n')
-    (tmp_path / "backend/uv.lock").write_text('version = 1\n[[package]]\nname = "dependency"\nversion = "1.2.3"\n[[package]]\nname = "gridlens-backend"\nversion = "1.2.3"\n')
     (tmp_path / "frontend/package.json").write_text(json.dumps({"name":"gridlens-dashboard","version":"1.2.3"}))
     (tmp_path / "frontend/package-lock.json").write_text(json.dumps({"version":"1.2.3","packages":{"":{"version":"1.2.3"},"node_modules/dependency":{"version":"1.2.3"}}}))
     return tmp_path
@@ -27,7 +26,6 @@ def product_versions(tmp_path):
 def test_bump_synchronizes_product_without_changing_dependencies(product_versions, part, expected):
     assert bump(product_versions, part) == ("1.2.3", expected)
     assert read_versions(product_versions) == expected
-    assert 'name = "dependency"\nversion = "1.2.3"' in (product_versions / "backend/uv.lock").read_text()
     lock=json.loads((product_versions / "frontend/package-lock.json").read_text())
     assert lock["packages"]["node_modules/dependency"]["version"]=="1.2.3"
 

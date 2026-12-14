@@ -218,7 +218,7 @@ export default function DatabasePicker({ refreshKey = 0 }: { refreshKey?: number
             {value === 'contents' ? 'Contents' : value === 'database' ? 'Open SQLite' : value === 'export' ? 'Save Parquet' : 'Reopen Parquet'}
           </button>)}
         </div>
-        {mode !== 'contents' && !parquet && <p className="text-sm text-[var(--grid-muted)]">Parquet support requires installing the backend archive extra: pip install "./backend[archive]".</p>}
+        {mode !== 'contents' && !parquet && <p className="text-sm text-[var(--grid-muted)]">Parquet support is missing on the dashboard server. Run the setup again to repair the installation.</p>}
         {mode !== 'contents' && <p className="text-sm text-[var(--grid-muted)]">{mode === 'export'
           ? 'Save the selected complete analysis, results, settings and current view to a Parquet archive folder on the dashboard server.'
           : mode === 'import' ? 'Reopen a saved archive folder into a new SQLite database on the dashboard server. Existing files are never overwritten.'

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lint, test and build everything. Needs backend/.venv (uv sync --frozen --extra dev) and frontend/node_modules (npm ci).
+# Lint, test and build everything. Needs backend/.venv (scripts/dev_env.sh) and frontend/node_modules (npm ci).
 set -euo pipefail
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$project_dir/backend"

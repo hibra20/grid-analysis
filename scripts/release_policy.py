@@ -27,7 +27,7 @@ PRODUCT_TREES = {
 }
 PRODUCT_FILES = (
     "backend/pyproject.toml",
-    "backend/uv.lock",
+    "backend/constraints.txt",
     "powerfactory/start_assessment.py",
     "powerfactory/gridlens_runtime.py",
     "powerfactory/gridlens_parts/configuration.py",

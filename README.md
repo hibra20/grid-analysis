@@ -41,7 +41,7 @@ An incompatible existing backend environment is preserved as `backend/.venv.back
 `scripts/setup.cmd` / `scripts/setup.ps1` remain available for manual setup, offline installation and advanced options.
 
 **Release package on a Mac:** the package contains no Python environment; it is created on that computer. Run
-`sh scripts/setup.command` once (Python 3.12, from Homebrew or downloaded by uv), then `sh scripts/start-dashboard.command`
+`sh scripts/setup.command` once (needs an installed Python 3.12, from python.org or Homebrew), then `sh scripts/start-dashboard.command`
 (add `--db /path/to/results.sqlite3` for another file). The start script runs the setup itself if it is still missing and
 replaces an environment built with another Python version. Stop with Ctrl+C.
 
@@ -88,7 +88,7 @@ For a test on a Windows PC before the rollout, `backend/.venv/bin/python scripts
 
 ## Quick start (macOS, development)
 
-Requirements: Node.js >= 22.13, npm and uv.
+Requirements: Node.js >= 22.13, npm and Python 3.12.
 
 ```bash
 ./scripts/start-dashboard.command                 # choose the database in the dashboard

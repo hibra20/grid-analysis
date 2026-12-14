@@ -25,7 +25,6 @@ def repository(tmp_path):
     (root / 'backend').mkdir()
     (root / 'frontend').mkdir()
     (root / 'backend/pyproject.toml').write_text('[project]\nname = "gridlens-backend"\nversion = "1.2.3"\n')
-    (root / 'backend/uv.lock').write_text('version = 1\n[[package]]\nname = "gridlens-backend"\nversion = "1.2.3"\n')
     (root / 'frontend/package.json').write_text(json.dumps({'version': '1.2.3'}))
     (root / 'frontend/package-lock.json').write_text(json.dumps({'version': '1.2.3', 'packages': {'': {'version': '1.2.3'}}}))
     git(root, 'init', '-b', 'main')
@@ -50,7 +49,7 @@ def test_default_is_a_plan_without_git_or_version_changes(repository, monkeypatc
     assert not git(root, 'ls-remote', str(remote))
 
 
-def test_publish_checks_then_commits_four_version_files_and_pushes_tag(repository, monkeypatch):
+def test_publish_checks_then_commits_the_version_files_and_pushes_tag(repository, monkeypatch):
     root, remote = repository
     checked = []
     monkeypatch.setattr(release, 'run_quality', lambda path: checked.append(read_versions(path)))
