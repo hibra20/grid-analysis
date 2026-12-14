@@ -25,6 +25,7 @@ import api from '../api/client';
 import { readParam, writeParam } from '../util/shareLink';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { useSimulationTime } from '../hooks/useSimulationTime';
+import { heldResult } from '../util/heldResult';
 import SimulationTimeDock from '../components/SimulationTimeDock';
 import { views, type ScenarioTimes } from '../api/views';
 import { scenarioIndex } from '../api/scenarioIndex';
@@ -127,7 +128,7 @@ export default function NetworkPage() {
   const [resultLayer,setResultLayer]=useState<'combined'|'voltage'>(()=>readParam('map_metric')==='voltage'?'voltage':'combined');
   const [mapFocus, setMapFocus] = useState(()=>readParam('focus')==='map');
   const [inspectorVisible,setInspectorVisible]=useState(true);
-  const [hour, setHour] = useState<{ key: string; data: NetworkHour } | null>(null);
+  const [hour, setHour] = useState<{ context: string; t: number; data: NetworkHour } | null>(null);
   const [hourError, setHourError] = useState('');
   const [allowed, setAllowed] = useState(false);
   const [theme, setTheme] = useThemeMode();
@@ -232,15 +233,17 @@ export default function NetworkPage() {
     setMapFocus(false); writeParam('focus', null);
     if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
   };
-  const hourKey = `${filterKey}|${t}|${element}|${revision}`;
+  const hourContext = `${filterKey}|${element}|${revision}`;
   useEffect(()=>{
     if(t===null) return;
     const controller = new AbortController(); setHourError('');
-    networkApi.hour({analysis,t,element:element??undefined,grid,kv,scope},controller.signal).then(result=>setHour({key:hourKey,data:result}))
+    networkApi.hour({analysis,t,element:element??undefined,grid,kv,scope},controller.signal).then(result=>setHour({context:hourContext,t,data:result}))
       .catch(failure=>{if(!controller.signal.aborted)setHourError(loadError(failure).message);});
     return ()=>controller.abort();
-  },[analysis,t,element,grid,kv,scope,hourKey]);
-  const loadedHour = hour?.key===hourKey ? hour.data : null;
+  },[analysis,t,element,grid,kv,scope,hourContext]);
+  const loadedHour = t===null || hourError ? null : heldResult(hour, hourContext);
+  // Playback waits for these values too, so they are never more than one step behind the shown time.
+  const hourPending = t!==null && !hourError && !(hour?.context===hourContext && hour.t===t);
   const current = useMemo(() => loadedHour && { ...loadedHour,
     scenarios: loadedHour.scenarios.filter(s => keep(s.id)), plants: loadedHour.plants.filter(p => keep(p.scenario_id)) }, [loadedHour, keep]);
   const selectedHour = current?.scenarios.find(s=>s.id===scenario?.id);
@@ -371,6 +374,6 @@ export default function NetworkPage() {
       {data&&scenarios.length===0&&<div className="nw-empty">{noResultsReason}</div>}
       </ValidationGate>
     </main>
-    {canDisplay&&<SimulationTimeDock times={times} time={t} onPick={pickTime} criticalTimes={criticalTimes} busy={mapBusy}/>}
+    {canDisplay&&<SimulationTimeDock times={times} time={t} onPick={pickTime} criticalTimes={criticalTimes} busy={mapBusy||hourPending}/>}
   </div></div></FilterLanguage.Provider></GridFilterContext.Provider>;
 }

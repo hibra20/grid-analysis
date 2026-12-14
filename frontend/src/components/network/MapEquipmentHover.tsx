@@ -1,5 +1,6 @@
 import EquipmentConnections from './EquipmentConnections';
 import { useEffect, useMemo, useState } from 'react';
+import { heldResult } from '../../util/heldResult';
 import { networkApi, type EquipmentHour, type EquipmentMetric } from '../../api/network';
 import './mapEquipmentHover.css';
 import CoffeeLoader from '../ui/CoffeeLoader';
@@ -12,11 +13,12 @@ const label = (metric:EquipmentMetric) => ({loading:'Auslastung',voltage:'Spannu
 export default function MapEquipmentHover({analysis,t,elementId,name,scenarioId,revision,onTiming,showConnections=false,onPickRelated}: {
   analysis:string|null; t:number; elementId:string; name:string; scenarioId:string; revision:string; onTiming?:(ms:number)=>void; showConnections?:boolean; onPickRelated?:(id:string)=>void;
 }) {
-  const [result,setResult]=useState<{key:string;data:EquipmentHour}|null>(null);
+  const [result,setResult]=useState<{context:string;t:number;data:EquipmentHour}|null>(null);
   const [error,setError]=useState('');
   const [retry,setRetry]=useState(0);
   const cache=useMemo(()=>new Map<string,{data:EquipmentHour;at:number}>(),[]);
-  const key=`${analysis}|${t}|${elementId}|${revision}|${retry}`;
+  const context=`${analysis}|${elementId}|${revision}`;
+  const key=`${context}|${t}|${retry}`;
   useEffect(()=>{
     const controller=new AbortController(); setError('');
     const timer=window.setTimeout(()=>{
@@ -28,13 +30,15 @@ export default function MapEquipmentHover({analysis,t,elementId,name,scenarioId,
         if(controller.signal.aborted)return;
         cache.set(key,{data,at:Date.now()});
         if(cache.size>32)cache.delete(cache.keys().next().value!);
-        setResult({key,data});
+        setResult({context,t,data});
         onTiming?.(performance.now()-started);
       }).catch(()=>{if(!controller.signal.aborted)setError('Stundenvergleich konnte nicht geladen werden.');});
     },120);
     return ()=>{window.clearTimeout(timer);controller.abort();};
-  },[analysis,t,elementId,revision,retry,key,cache,onTiming]);
-  const data=result?.key===key?result.data:null;
+  },[analysis,t,elementId,revision,retry,key,context,cache,onTiming]);
+  const data=error?null:heldResult(result,context);
+  // The header names the time of the values shown, which lags the playback by one request.
+  const shownTime=data&&result?result.t:t;
   const metrics=useMemo(()=>{
     const found=new Map<string,EquipmentMetric>();
     for(const scenario of data?.scenarios??[])for(const metric of scenario.metrics)found.set(metric.id,metric);
@@ -45,7 +49,7 @@ export default function MapEquipmentHover({analysis,t,elementId,name,scenarioId,
   return <>
     <header className="ab-map-hover__header"><div><strong>{data?.element.name??name}</strong>
       <span>{data?.element.grid}{data?.element.nominal_kv!=null?` · ${format(data.element.nominal_kv)} kV`:''}</span></div>
-      <div><b>{time(t)} UTC</b><span>Vergleich über alle Szenarien</span></div></header>
+      <div><b>{time(shownTime)} UTC</b><span>Vergleich über alle Szenarien</span></div></header>
     {!data&&!error&&<CoffeeLoader size="sm" label="Stundenwerte aller Szenarien werden geladen …" />}
     {error&&<p role="alert" className="ab-map-hover__notice">{error} <button type="button" onClick={()=>setRetry(n=>n+1)}>Erneut laden</button></p>}
     {data&&<><div className="ab-map-hover__scroll"><table aria-label={`Stundenvergleich ${data.element.name}`}>
