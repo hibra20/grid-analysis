@@ -153,7 +153,9 @@ result variables come from the active `ComStatsim`; the script restores every Po
 ## Settings
 
 `outage-assessment.config.json` in the project folder, written by the setup
-(`{"database": "D:/Results/outages.sqlite3", "host": "127.0.0.1", "port": 8765}`), sets `database`, `host` and `port`. The environment
+(`{"host": "127.0.0.1", "port": 8765}`), sets `host` and `port`. The results stay in `backend/data` of the folder the project is
+in, so it can be moved or copied. Add `"database": "D:/Results/outages.sqlite3"` only for a place elsewhere. If there is no database
+at that place, `start-dashboard` opens the dashboard and lets you choose one. The environment
 variables `OA_DATABASE`, `OA_HOST` and `OA_PORT` take precedence. The PowerFactory script and the
 autostart use the same file, so both work on the same database. The configuration and database filenames retain
 their established legacy names for compatibility; the product is named Multi-Source Intelligence Dashboard throughout the interface and releases.

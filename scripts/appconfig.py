@@ -4,6 +4,9 @@ Order of precedence: environment variable, then outage-assessment.config.json in
 then the defaults given by the caller. Typical file:
 
     {"database": "D:/OutageAssessment/results/outages.sqlite3", "host": "127.0.0.1", "port": 8765}
+
+"database" is only needed for a place outside the project folder. Without it the results stay in
+backend/data of the folder the project is in now.
 """
 
 import json
@@ -13,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_NAME = "outage-assessment.config.json"
 DEFAULT_PORT = 8765
+DEFAULT_DATABASE = ("backend", "data", "outage-assessment.sqlite3")
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
@@ -25,7 +29,11 @@ def load(root=ROOT, *, database=None, host="127.0.0.1", port=DEFAULT_PORT):
         except ValueError as exc:
             raise ValueError(f"{path.name} is not valid JSON: {exc}") from None
     env = os.environ
-    chosen = env.get("OA_DATABASE") or data.get("database") or database or Path(root) / "backend/data/outage-assessment.sqlite3"
+    stored = data.get("database")
+    # Earlier setups stored the default with the full path of that time, which broke after moving the folder.
+    if stored and tuple(str(stored).replace("\\", "/").split("/")[-3:]) == DEFAULT_DATABASE:
+        stored = None
+    chosen = env.get("OA_DATABASE") or stored or database or Path(root).joinpath(*DEFAULT_DATABASE)
     chosen = Path(chosen).expanduser()
     if not chosen.is_absolute():
         chosen = Path(root) / chosen

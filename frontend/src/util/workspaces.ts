@@ -46,3 +46,27 @@ export function legacyIntelligenceHref(pathname: string, search: string, hash = 
   query.set('view', 'assessment');
   return `/?${query}${hash}`;
 }
+
+/** The stations of the start timeline, in reading order. The network map is not one: it keeps its own round button. */
+export const START_STATIONS: readonly { id: WorkspaceId; title: string }[] = [
+  { id: 'scenarios', title: 'Szenarien' },
+  { id: 'assessment', title: 'Zusammenfassung' },
+  { id: 'loading', title: 'Auslastung' },
+  { id: 'voltage', title: 'Spannung' },
+  { id: 'contingencies', title: 'N-1 & Inselnetze' },
+  { id: 'compare', title: 'Vergleich' },
+  { id: 'redispatch', title: 'Wirtschaftlichkeit' },
+  { id: 'quality', title: 'Datenqualität' },
+  { id: 'charts', title: 'Custom Charts' },
+];
+/** The section a link to `/` names; without one the start page stays alone. */
+export function windowView(search: string): WorkspaceId | null {
+  const view = new URLSearchParams(search).get('view');
+  return isWorkspaceId(view) ? view : null;
+}
+/** The start page with the same calculation and filters. */
+export function startHref(search: string): string {
+  const query = new URLSearchParams(search);
+  query.delete('view');
+  return query.size ? `/?${query}` : '/';
+}

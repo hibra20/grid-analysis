@@ -12,6 +12,7 @@ import { costHeatColour, costMagnitude, mapVoltageBounds } from '../../util/map/
 import { clearMapBackground, outlineEquipment, outlineMapPlots, prepareHeatBackground } from '../../util/map/mapBackground';
 import MapMapping from '../network/MapMapping';
 import MapEquipmentHover from '../network/MapEquipmentHover';
+import { clearRoad, drawRoad, drawnEnds, isCircuit, roadEnds, shapeEnds, type RoadEnd, type RoadTerminal } from '../../util/map/mapRoad';
 import { SvgMapViewport } from '../../util/map/svgMapViewport';
 import { figmaGroupName } from '../../util/map/mapFilter';
 import CoffeeLoader from '../ui/CoffeeLoader';
@@ -207,7 +208,9 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
   const [loaded, setValues] = useState<{ map: string; data: MapValues } | null>(null);
   const [error, setError] = useState('');
   const [contrast,setContrast]=useState(()=>readParam('contrast')==='strong'?'strong':'normal');
+  // Hovering only focuses the equipment; the comparison of the scenarios opens on click and stays until closed.
   const [hovered,setHovered]=useState<{mapKey:string;index:number}|null>(null);
+  const [opened,setOpened]=useState<{mapKey:string;index:number}|null>(null);
   const [profiling]=useState(()=>readParam('perf')==='1');
   const [timings,setTimings]=useState<MapTimings>({});
   const recordTiming=useCallback((part:Partial<MapTimings>)=>{if(profiling)setTimings(previous=>({...previous,...part}));},[profiling]);
@@ -216,8 +219,6 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
   const frame = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const lastPointer=useRef({x:0,y:0});
-  const hideTimer=useRef(0);
-  const hoverKey=useRef('');
   const view = useRef({ x: 0, y: 0, k: 1 });
   const pending = useRef(0);
   const viewport=useRef<SvgMapViewport<Paint>|null>(null);
@@ -239,7 +240,8 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
   }, [mapRevision]);
   const name = list?.maps.some(m=>m.name===chosen)?chosen:list?.maps[0]?.name ?? null;
   const mapKey = `${name}|${analysis}|${mapRevision}|${dataRevision}`;
-  const hoveredIndex=hovered?.mapKey===mapKey?hovered.index:null;
+  const openedIndex=opened?.mapKey===mapKey?opened.index:null;
+  const focusIndex=hovered?.mapKey===mapKey?hovered.index:openedIndex;
   // Selecting an asset refreshes page details; unchanged cost deliveries must not repaint 30,000 loading halos.
   const activeCosts=mode==='redispatch'?costs:undefined;
   const costsById=useMemo(()=>new Map(activeCosts?.map(c=>[c.element_id,c.cost_eur])??[]),[activeCosts]);
@@ -551,8 +553,37 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
   }, [drawing, plotHighlights, elementIndex, mask]);
 
   useEffect(()=>{
-    if(drawing&&drawing!=='invalid')outlineEquipment(drawing.svg,hoveredIndex==null?null:drawing.paints[hoveredIndex]?.heat,'hover');
-  },[drawing,hoveredIndex]);
+    if(drawing&&drawing!=='invalid')outlineEquipment(drawing.svg,focusIndex==null?null:drawing.paints[focusIndex]?.heat,'hover');
+  },[drawing,focusIndex]);
+
+  // Hovering a circuit greys everything else and shows where it starts and ends. The ends come from the imported
+  // connection model; without it only the circuit itself stands out.
+  useEffect(()=>{
+    if(!drawing||drawing==='invalid'||focusIndex==null)return;
+    const element=drawing.elements[focusIndex];
+    if(!element||!isCircuit(element[4]))return;
+    const controller=new AbortController();
+    const draw=(ends:RoadEnd[])=>drawRoad(drawing.svg,drawing.paints[focusIndex].all,
+      ends.map(end=>({shapes:drawing.paints[end.index].all,label:end.label})));
+    // Without imported connections, the ends are read from the drawing: the busbars the line stops at.
+    const fromDrawing=():RoadEnd[]=>{
+      const boxes=viewport.current?.boxes, extent=viewport.current?.extent;
+      if(!boxes||!extent)return [];
+      const busbars=drawing.elements.flatMap((other,i)=>other[4]==='ElmTerm'?[{index:i,box:boxes[i]}]:[]);
+      return drawnEnds(shapeEnds(drawing.svg,drawing.paints[focusIndex].all),busbars,extent.width*.008)
+        .map(index=>({index,label:drawing.elements[index][1]}));
+    };
+    // A short pause, so that crossing the map with the pointer does not flash it grey.
+    const timer=window.setTimeout(()=>{
+      const drawn=fromDrawing();
+      draw(drawn);
+      api.get<{terminals?:RoadTerminal[]}>('/network/equipment-connections',{params:{analysis,element:element[0],limit:1},signal:controller.signal})
+        .then(({data})=>{const known=roadEnds(data.terminals??[],elementIndex);
+          if(!controller.signal.aborted&&known.length)draw(known);})
+        .catch(()=>{/* The ends read from the drawing stay. */});
+    },120);
+    return ()=>{window.clearTimeout(timer);controller.abort();clearRoad(drawing.svg);};
+  },[drawing,focusIndex,elementIndex,analysis]);
 
   useEffect(()=>{
     if(!drawing||drawing==='invalid'||!shownMap)return;
@@ -620,30 +651,17 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     if(tip.current)observer.observe(tip.current);
     if(frame.current)observer.observe(frame.current);
     return ()=>observer.disconnect();
-  },[hoveredIndex,drawing]);
-  useEffect(()=>()=>window.clearTimeout(hideTimer.current),[]);
-  const keepTip=()=>{window.clearTimeout(hideTimer.current);hideTimer.current=0;};
-  const hideTip=()=>{
-    if(hideTimer.current)return;
-    hideTimer.current=window.setTimeout(()=>{
-      hideTimer.current=0;
-      if(tip.current?.contains(document.activeElement))return;
-      hoverKey.current='';setHovered(null);
-    },250);
-  };
-  const closeTip=()=>{keepTip();hoverKey.current='';setHovered(null);};
+  },[openedIndex,drawing]);
+  const closeTip=()=>setOpened(null);
   const openTip=(i:number,x:number,y:number)=>{
-    keepTip();
     lastPointer.current={x,y};
-    const key=`${mapKey}|${i}`;
-    if(hoverKey.current!==key){hoverKey.current=key;setHovered({mapKey,index:i});}
+    setOpened({mapKey,index:i});
     positionTip();
   };
+  const focus=(i:number|null)=>setHovered(old=>i===null?null:old?.mapKey===mapKey&&old.index===i?old:{mapKey,index:i});
   const showTip = (event: ReactPointerEvent | null) => {
-    if(event?.target instanceof Element&&event.target.closest('.ab-map__hover'))return;
-    const i = event ? indexAt(event.target) : null;
-    if(i===null||!shownMap||!event){hideTip();return;}
-    openTip(i,event.clientX,event.clientY);
+    if(event?.target instanceof Element&&event.target.closest('.ab-map__hover')){focus(null);return;}
+    focus(event&&shownMap?indexAt(event.target):null);
   };
   const onDown = (event: ReactPointerEvent) => {
     frame.current?.setPointerCapture(event.pointerId);
@@ -668,7 +686,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     const dy = now.y - last.y;
     if (!gesture.current.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
     gesture.current.moved = true;
-    closeTip();
+    focus(null);
     move({ ...view.current, x: view.current.x + dx, y: view.current.y + dy });
   };
   const onUp = (event: ReactPointerEvent) => {
@@ -679,6 +697,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     // Pointer capture sends pointerup to the frame; hit-test the SVG underneath the release position.
     const i = indexAt(document.elementFromPoint(event.clientX, event.clientY));
     if (i !== null) { pickedOnMap.current = shownMap.match.elements[i][0]; onPickAsset?.(pickedOnMap.current); openTip(i,event.clientX,event.clientY); }
+    else closeTip();
   };
   const onDoubleClick = (event: ReactMouseEvent) => {
     const index = indexAt(document.elementFromPoint(event.clientX, event.clientY));
@@ -767,12 +786,12 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
           <span className="ab-map__legend-mark ab-map__legend-mark--work"><svg viewBox="0 0 24 24" aria-hidden><rect x="2" y="6" width="20" height="8" rx="1" />{WORK_ICON.map(d => <path key={d} d={d} />)}</svg>Wartung</span>
         </div>
         {valuesStale&&pendingHint&&<div className="ab-map__pending" role="status">Stundenwerte werden aktualisiert …</div>}
-        <div ref={tip} className="ab-map__hover" hidden={hoveredIndex===null||!hasResults} role="region" aria-label="Stundenvergleich beim Hover" tabIndex={0}
-          onPointerEnter={keepTip} onPointerLeave={hideTip} onFocus={keepTip} onBlur={hideTip}
-          onPointerDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}
+        <div ref={tip} className="ab-map__hover" hidden={openedIndex===null||!hasResults} role="region" aria-label="Szenarienvergleich des Betriebsmittels" tabIndex={0}
+          onPointerDown={event=>event.stopPropagation()} onPointerUp={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}
           onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closeTip();}}}>
-          {hoveredIndex!==null&&shownMap&&scenarioId!==null&&t!==null&&<MapEquipmentHover showConnections={shownMap.match.elements[hoveredIndex][0] === selectedElementId} onPickRelated={id => { onPickAsset?.(id); closeTip(); }} analysis={analysis} t={t} elementId={shownMap.match.elements[hoveredIndex][0]}
-            name={shownMap.match.elements[hoveredIndex][1]} scenarioId={scenarioId} revision={`${mapRevision}|${dataRevision}`} onTiming={profiling?recordHoverTiming:undefined}/>}
+          <button type="button" className="ab-map__hover-close" aria-label="Szenarienvergleich schließen" onClick={closeTip}>✕</button>
+          {openedIndex!==null&&shownMap&&scenarioId!==null&&t!==null&&<MapEquipmentHover showConnections={shownMap.match.elements[openedIndex][0] === selectedElementId} onPickRelated={id => { onPickAsset?.(id); closeTip(); }} analysis={analysis} t={t} elementId={shownMap.match.elements[openedIndex][0]}
+            name={shownMap.match.elements[openedIndex][1]} scenarioId={scenarioId} revision={`${mapRevision}|${dataRevision}`} onTiming={profiling?recordHoverTiming:undefined}/>}
         </div>
         <div className="nw-frame-overlay" onPointerDown={event => event.stopPropagation()} onPointerMove={event => event.stopPropagation()}
           onPointerUp={event => event.stopPropagation()} onPointerCancel={event => event.stopPropagation()} onPointerOver={event => event.stopPropagation()}

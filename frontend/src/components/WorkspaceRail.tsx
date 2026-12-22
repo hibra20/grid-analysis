@@ -17,9 +17,9 @@ import {
 import {
   NAVIGATION_GROUPS,
   WORKSPACES,
+  startHref,
   workspaceDefinition,
   workspaceHref,
-  workspacesOf,
   type PageId,
   type WorkspaceId,
 } from "../util/workspaces";
@@ -57,8 +57,6 @@ export default function WorkspaceRail({
   search?: string;
   mapHref?: string;
 }) {
-  /** Homepage = the first section of the dashboard (case and outages, then the verdict). */
-  const homeId = workspacesOf("evaluation")[0].id;
   const [pinned, setExpanded] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [keyboardFocus, setKeyboardFocus] = useState(false);
@@ -169,10 +167,9 @@ export default function WorkspaceRail({
         >
           <a
             className="lp-rail__brand"
-            href={workspaceHref(homeId, search ?? window.location.search)}
+            href={startHref(search ?? window.location.search)}
             aria-label="Multi-Source Intelligence Dashboard – zur Startseite"
             title="Zur Startseite"
-            onClick={(event) => follow(event, homeId)}
           >
             <span className="lp-brand-mark" aria-hidden>
               <Network size={21} />

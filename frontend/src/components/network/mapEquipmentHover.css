@@ -28,3 +28,4 @@
 .ab-map__performance small { display:block; margin-top:5px; color:var(--grid-muted); font-size:9px; }
 .ab-map__pending { position:absolute; top:10px; left:10px; z-index:3; padding:6px 9px; border:1px solid var(--grid-border); border-radius:5px; background:var(--grid-surface); color:var(--grid-text); font-size:11px; pointer-events:none; }
 @media (prefers-contrast:more) { .ab-map__hover { border-color:var(--grid-text); } }
+.ab-map__hover-close { position:sticky; float:right; top:6px; right:6px; z-index:1; min-width:26px; min-height:26px; margin:6px 6px 0 0; border:1px solid var(--grid-border); border-radius:6px; background:var(--grid-surface); color:var(--grid-text); cursor:pointer; }

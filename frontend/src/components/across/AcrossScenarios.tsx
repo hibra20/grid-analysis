@@ -67,9 +67,11 @@ function OnDemandPanel({ title, description, children }: {
   );
 }
 
-export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, progress, calculation, onSectionsChange }: {
+export default memo(function AcrossScenarios({ page = 'evaluation', only, refreshKey, progress, calculation, onSectionsChange }: {
   /** Render the workspaces of the selected page. */
   page?: DashboardPageId;
+  /** Render this one workspace alone (the window over the start page). */
+  only?: WorkspaceId;
   refreshKey: number;
   /** What the PowerFactory script is doing and runs with problems: top of the assessment. */
   progress?: ReactNode;
@@ -93,7 +95,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
     () => (loaded && status !== 'all' ? { ...loaded, scenarios: byStatus(loaded.scenarios, status) } : loaded), [loaded, status]);
   const problemCount = useMemo(() => byStatus(loaded?.scenarios ?? [], 'problems').length, [loaded]);
   const { grid, scope } = useGridFilter();
-  const shows = useCallback((workspace: WorkspaceId) => workspacesOf(page).some((w) => w.id === workspace), [page]);
+  const shows = useCallback((workspace: WorkspaceId) => (only ? workspace === only : workspacesOf(page).some((w) => w.id === workspace)), [page, only]);
   // The chosen scenario travels in the address (?scenario=…), so a link or bookmark opens it again.
   const { scenario: selected, setScenario: setSelected, reference, comparisons } = useScenarioSelection();
   const [kind, setKind] = useState<EquipmentFilterValue>('all');
@@ -184,7 +186,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', refreshKey, 
   if (error && !data || !analysis || !full || full.scenarios.length === 0) {
     const message = error && !data ? error : loading ? 'Loading evaluation …' : loaded && status !== 'all'
       ? 'No scenario matches the status filter.' : 'No QDS assessment results for this selection.';
-    return <>{workspacesOf(page).map(meta => <DashboardSection key={meta.id} workspace={meta.id} lazy={meta.id !== 'scenarios' && meta.id !== 'assessment'}>
+    return <>{workspacesOf(page).filter(meta => shows(meta.id)).map(meta => <DashboardSection key={meta.id} workspace={meta.id} lazy={meta.id !== 'scenarios' && meta.id !== 'assessment'}>
       {meta.id === 'assessment' && matrix}
       {meta.id === 'quality' ? <ResultQuality scenarios={[]} codeOf={id => id} />
         : calculation?.problem && !data ? (meta.id === 'assessment' ? <DatabaseProblemNotice problem={calculation.problem} /> : <p role="alert" className="text-sm text-red-400">{DATABASE_PROBLEM_TITLE}</p>)

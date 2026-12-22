@@ -1,6 +1,6 @@
 import EquipmentConnections from '../components/network/EquipmentConnections';
 import { useCollapsible } from '../hooks/useCollapsible';
-import { isWorkspaceId, workspaceHref } from '../util/workspaces';
+import { isWorkspaceId, workspaceHref, startHref } from '../util/workspaces';
 import { Activity, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, Undo2, Redo2, Map as MapIcon, Maximize2, Minimize2, RefreshCw, X, ChartLine, TriangleAlert, ChevronDown, PanelRight } from 'lucide-react';
 import { loadError } from '../util/loadError';
@@ -268,7 +268,7 @@ export default function NetworkPage() {
   // The dashboard passes the section it was showing (view); the back link returns there, not to a fixed section.
   const backQuery = new URLSearchParams(window.location.search);
   const backView = backQuery.get('view');
-  const backHref = workspaceHref(isWorkspaceId(backView)&&backView!=='network' ? backView : 'assessment', `?${backQuery}`);
+  const backHref = isWorkspaceId(backView)&&backView!=='network' ? workspaceHref(backView, `?${backQuery}`) : startHref(`?${backQuery}`);
   const railQuery = new URLSearchParams(backQuery); railQuery.delete('view');
   const currentUnit = current?.scenarios.find(s=>s.metric)?.metric==='voltage' ? 'p.u.' : current?.scenarios.find(s=>s.metric)?.metric==='active_power' ? 'MW' : '%';
   const generatorSelected = ['ElmSym','ElmGenstat','ElmPvsys'].includes(current?.element?.class_name ?? '');

@@ -1,6 +1,7 @@
 """Looking at existing results without PowerFactory: the launcher behind scripts/start-dashboard.ps1."""
 
 from pathlib import Path
+import json
 import os
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ import dashboard_launcher
 def launcher(monkeypatch, tmp_path):
     """The command line with the server start replaced by a record of how it was asked for."""
     calls = {}
+    (tmp_path / 'configured.sqlite3').touch()
     config = {'database': tmp_path / 'configured.sqlite3', 'host': '127.0.0.1', 'port': 8765, 'production': False}
     monkeypatch.setattr(appconfig, 'load', lambda root: config)
 
@@ -54,6 +56,33 @@ def test_a_missing_database_is_reported_and_never_created(monkeypatch, tmp_path,
     assert dashboard_launcher.main(['--db', str(missing), '--no-browser']) == 1
     assert 'does not exist' in capsys.readouterr().err
     assert not missing.exists()
+
+
+def test_without_a_database_at_the_configured_place_the_user_chooses_one(launcher, tmp_path, monkeypatch, capsys):
+    import run_dashboard
+    (tmp_path / 'configured.sqlite3').unlink()
+    asked = []
+    monkeypatch.setattr(run_dashboard, 'main', lambda argv: asked.append(argv) or 0)
+    assert dashboard_launcher.main(['--no-browser']) == 0
+    assert asked == [['--port', '8765', '--no-browser']]
+    assert 'database' not in launcher and str(tmp_path / 'configured.sqlite3') in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('stored', [
+    'C:\\Old\\GridLens\\backend\\data\\outage-assessment.sqlite3',
+    '/old/gridlens/backend/data/outage-assessment.sqlite3',
+])
+def test_the_default_database_follows_a_moved_or_copied_project_folder(tmp_path, monkeypatch, stored):
+    monkeypatch.delenv('OA_DATABASE', raising=False)
+    (tmp_path / appconfig.CONFIG_NAME).write_text(json.dumps({'database': stored}))
+    assert appconfig.load(tmp_path)['database'] == tmp_path / 'backend/data/outage-assessment.sqlite3'
+
+
+def test_a_database_the_user_chose_elsewhere_is_kept(tmp_path, monkeypatch):
+    monkeypatch.delenv('OA_DATABASE', raising=False)
+    chosen = tmp_path / 'results' / 'outages.sqlite3'
+    (tmp_path / appconfig.CONFIG_NAME).write_text(json.dumps({'database': str(chosen)}))
+    assert appconfig.load(tmp_path)['database'] == chosen
 
 
 # ---- scripts/setup.command and start-dashboard.command (macOS, release package) ----------------

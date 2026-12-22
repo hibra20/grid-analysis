@@ -63,7 +63,7 @@ import DatabasePicker from '../components/DatabasePicker';
 import DataQualityIndicator from '../components/DataQualityIndicator';
 import NetworkMapOrb from '../components/ui/NetworkMapOrb';
 import WorkspaceRail from '../components/WorkspaceRail';
-import { PAGES, isWorkspaceId, workspaceDefinition, workspacesOf, type DashboardPageId, type WorkspaceId } from '../util/workspaces';
+import { PAGES, START_STATIONS, startHref, isWorkspaceId, workspaceDefinition, workspacesOf, type DashboardPageId, type WorkspaceId } from '../util/workspaces';
 import EvaluationScopeBar from '../components/EvaluationScopeBar';
 import { readParam, writeParam } from '../util/shareLink';
 import { loadPageView, saveScroll } from '../util/pageView';
@@ -71,6 +71,8 @@ import { useScenarioSelection } from '../hooks/useScenarioSelection';
 import { useTimeRange } from '../hooks/useTimeRange';
 import CoffeeLoader from '../components/ui/CoffeeLoader';
 import SectionToggle from '../components/ui/SectionToggle';
+import { openSection } from '../util/across/acrossScenarios';
+import { X } from 'lucide-react';
 
 // Up to this many elements the equipment list is loaded whole and searched in the browser; a larger run is searched
 // on the server, a page of SEARCH_PAGE matches at a time.
@@ -128,7 +130,13 @@ function RemovePanelButton({ onRemove, label }: { onRemove: () => void; label: s
   );
 }
 
-export default function DashboardPage({ page = 'evaluation' }: { page?: DashboardPageId }) {
+export default function DashboardPage({ page = 'evaluation', section, onOpenSection, onClose }: {
+  page?: DashboardPageId;
+  /** Show this one section as a window over the start page: no navigation rail, a title bar with a close button. */
+  section?: WorkspaceId;
+  onOpenSection?: (id: WorkspaceId) => void;
+  onClose?: () => void;
+}) {
   // The charts page comes back as it was left (e.g. from the network map).
   const [leftAs] = useState(() => (page === 'charts' ? loadPageView(window.location.pathname) : null));
   const [contextOpen, setContextOpen] = useCollapsible(true, 'dashboard:filters');
@@ -149,9 +157,12 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
   const activateWorkspace = useCallback((next: WorkspaceId) => {
     if (next === 'charts') setNeedsSources(true);
     setWorkspaceState(next);
-    writeParam('view', next === workspacesOf(page)[0].id ? null : next);
-  }, [page]);
+    // In a window the address names the open section; the scroll position must not drop it.
+    if (!section) writeParam('view', next === workspacesOf(page)[0].id ? null : next);
+  }, [page, section]);
   const setWorkspace = useWorkspaceScroll(tabScrollRef, workspace, activateWorkspace, leftAs?.scroll);
+  // A section collapsed on an earlier visit still opens in its window.
+  useEffect(() => { if (section) openSection(`workspace-${section}`); }, [section]);
   useEffect(() => {
     if (page !== 'charts') return;
     const leave = () => { if (tabScrollRef.current) saveScroll(window.location.pathname, tabScrollRef.current.scrollTop); };
@@ -826,24 +837,30 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
     <div className="grid-theme-scope dashboard-shell h-screen flex flex-col bg-[var(--grid-bg)] text-[var(--grid-text)] overflow-hidden">
       <header className="dashboard-topbar">
         <div className="dashboard-topbar__brand">
-          <DatabasePicker refreshKey={refreshNonce} />
-          <DataQualityIndicator overview={outageOverview} page={page} search={pageQuery} onNavigate={setWorkspace} />
+          {section && <h2 className="start-window__title">{START_STATIONS.find((station) => station.id === section)?.title}</h2>}
+          {page === 'charts' && <a className="ab-chip" href={startHref(window.location.search)}>← Start</a>}
+          {!section && <DatabasePicker refreshKey={refreshNonce} />}
+          <DataQualityIndicator overview={outageOverview} page={page} search={pageQuery} onNavigate={onOpenSection ?? setWorkspace} />
           <h1 className="sr-only">{APP_NAME}</h1>
         </div>
         <div className="dashboard-topbar__actions">
           <SectionToggle className="ab-chip topbar-icon" />
-          <Bookmarks />
-          <CompareDialog refreshKey={refreshNonce} />
-          <ShareLink />
-          <DatabaseGraphDialog refreshKey={refreshNonce} />
-          <LimitsDialog />
-          <CinematicThemeSwitch value={themeMode} onChange={setThemeMode} />
+          {/* Tools of the whole dashboard live on the start page; a window keeps only what acts on its section. */}
+          {!section && <>
+            <Bookmarks />
+            <CompareDialog refreshKey={refreshNonce} />
+            <ShareLink />
+            <DatabaseGraphDialog refreshKey={refreshNonce} />
+            <LimitsDialog />
+            <CinematicThemeSwitch value={themeMode} onChange={setThemeMode} />
+          </>}
+          {onClose && <button type="button" className="ab-chip topbar-icon" onClick={onClose} aria-label="Fenster schließen" title="Schließen (Esc)"><X size={16} aria-hidden /></button>}
         </div>
       </header>
 
 
       <div className="dashboard-workbench">
-        <WorkspaceRail page={page} value={workspace} onChange={setWorkspace} mapHref={mapHref} />
+        {!section && <WorkspaceRail page={page} value={workspace} onChange={setWorkspace} mapHref={mapHref} />}
         <main className="workspace-main">
           <section className="analysis-context-bar" aria-label={page === 'evaluation' ? 'What the evaluation covers' : 'Calculation'}>
             <button type="button" className="context-heading__toggle" aria-expanded={contextOpen} aria-controls={contextBodyId} onClick={() => setContextOpen(!contextOpen)}><span aria-hidden>⌄</span>Filter &amp; Berechnung</button>
@@ -872,7 +889,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
           <div ref={tabScrollRef} className="relative flex-1 overflow-y-auto">
             <ValidationGate refreshKey={refreshNonce}>
             {page === 'evaluation' && (
-              <AcrossScenarios page="evaluation" refreshKey={refreshNonce} progress={progressNotes}
+              <AcrossScenarios page="evaluation" only={section} refreshKey={refreshNonce} progress={progressNotes}
                 calculation={outageOverview} />
             )}
             {page === 'charts' && progressNotes}
@@ -1018,7 +1035,7 @@ export default function DashboardPage({ page = 'evaluation' }: { page?: Dashboar
         </main>
       </div>
     </div>
-    <div className="map-entry"><NetworkMapOrb href={mapHref} /></div>
+    {!section && <div className="map-entry"><NetworkMapOrb href={mapHref} /></div>}
     <ChartTemplatePicker
       open={chartPickerOpen}
       onClose={() => setChartPickerOpen(false)}

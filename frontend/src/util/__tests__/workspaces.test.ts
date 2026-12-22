@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { legacyIntelligenceHref, workspaceHref } from '../workspaces.ts';
+import { START_STATIONS, WORKSPACES, legacyIntelligenceHref, startHref, windowView, workspaceHref } from '../workspaces.ts';
 
 test('former matrix links retain calculation, repeated filters, selection and fragment', () => {
   const target = legacyIntelligenceHref('/intelligence', '?analysis=run-1&scenario=case-2&grid=North&grid=South&from=12&view=intelligence', '#details');
@@ -27,4 +27,21 @@ test('the matrix return destination belongs to the main dashboard and retains it
   assert.equal(target.searchParams.get('view'), 'assessment');
   assert.equal(target.searchParams.get('grid'), 'North');
   assert.equal(target.searchParams.get('analysis'), 'run');
+});
+
+test('the start timeline lists every evaluation section and the charts, not the network map', () => {
+  const ids = START_STATIONS.map((station) => station.id);
+  assert.deepEqual([...ids].sort(), WORKSPACES.map((w) => w.id).filter((id) => id !== 'network').sort());
+});
+
+test('only a link that names a section opens a window over the start page', () => {
+  assert.equal(windowView(''), null);
+  assert.equal(windowView('?analysis=run-1&scenario=case-2'), null);
+  assert.equal(windowView('?view=unknown'), null);
+  assert.equal(windowView('?view=voltage&analysis=run-1'), 'voltage');
+});
+
+test('a link to the start page keeps the calculation and drops the open section', () => {
+  assert.equal(startHref('?view=voltage&analysis=run-1&grid=North'), '/?analysis=run-1&grid=North');
+  assert.equal(startHref('?view=voltage'), '/');
 });

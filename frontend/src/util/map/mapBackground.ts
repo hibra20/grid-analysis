@@ -7,7 +7,7 @@ type OutlineKind = 'hover' | 'selected';
 const outlines = new WeakMap<SVGSVGElement, Partial<Record<OutlineKind, SVGGElement>>>();
 
 export function clearMapBackground(svg:SVGSVGElement,paints:{heat:SVGGElement|null;hit:SVGGElement|null}[]):void {
-  svg.querySelectorAll('[data-heat-background],[data-map-hit-targets],[data-equipment-outline],[data-cost-labels],[data-plot-outlines]').forEach(node=>node.remove());
+  svg.querySelectorAll('[data-heat-background],[data-map-hit-targets],[data-equipment-outline],[data-cost-labels],[data-plot-outlines],[data-road]').forEach(node=>node.remove());
   outlines.delete(svg);
   for(const paint of paints){paint.heat=null;paint.hit=null;}
 }

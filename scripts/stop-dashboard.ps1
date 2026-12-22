@@ -65,7 +65,8 @@ if (Test-Path $ConfigPath) {
   try { $cfg = Get-Content $ConfigPath -Raw | ConvertFrom-Json; Info "Read $ConfigPath" }
   catch { Warn "Could not read $ConfigPath ($($_.Exception.Message)); using defaults." }
 } else { Info 'No configuration file; using defaults.' }
-if (-not $Database) { $Database = if ($cfg -and $cfg.database) { [string]$cfg.database } else { Join-Path $Root 'backend\data\outage-assessment.sqlite3' } }
+# As in scripts\appconfig.py, a stored default location means "in this folder".
+if (-not $Database) { $Database = if ($cfg -and $cfg.database -and ([string]$cfg.database -notmatch '[\\/]backend[\\/]data[\\/]outage-assessment\.sqlite3$')) { [string]$cfg.database } else { Join-Path $Root 'backend\data\outage-assessment.sqlite3' } }
 if (-not [IO.Path]::IsPathRooted($Database)) { $Database = Join-Path $Root $Database }
 if (-not $Port) { $Port = if ($cfg -and $cfg.port) { [int]$cfg.port } else { 8765 } }
 Info "Database: $Database (exists: $(Test-Path $Database))"

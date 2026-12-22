@@ -324,15 +324,20 @@ $ConfigPath = Join-Path $Root 'outage-assessment.config.json'
 if ((Test-Path $ConfigPath) -and -not $Force) {
   Info "Decision: the configuration exists and is left unchanged (use -Force to rewrite): $ConfigPath"
 } else {
-  if (-not $Database) { $Database = Join-Path $Root 'backend\data\outage-assessment.sqlite3' }
-  $cfg = [ordered]@{ database = $Database; host = '127.0.0.1'; port = $Port }
+  # The default location is not stored: it follows the project folder when that is moved or copied.
+  $cfg = [ordered]@{ host = '127.0.0.1'; port = $Port }
+  if ($Database) { $cfg.database = $Database }
   $cfg | ConvertTo-Json | Set-Content -Path $ConfigPath -Encoding UTF8
   Info "Written: $ConfigPath"
 }
 $cfg = Get-Content $ConfigPath -Raw | ConvertFrom-Json
 $Port = [int]$cfg.port
-Info "Configuration in use: database = $($cfg.database); host = $($cfg.host); port = $($cfg.port)"
-$dbDir = Split-Path $cfg.database
+# Same rule as scripts\appconfig.py: without an own location the database is in this folder.
+$DbPath = [string]$cfg.database
+if (-not $DbPath -or $DbPath -match '[\\/]backend[\\/]data[\\/]outage-assessment\.sqlite3$') { $DbPath = Join-Path $Root 'backend\data\outage-assessment.sqlite3' }
+if (-not [IO.Path]::IsPathRooted($DbPath)) { $DbPath = Join-Path $Root $DbPath }
+Info "Configuration in use: database = $DbPath; host = $($cfg.host); port = $($cfg.port)"
+$dbDir = Split-Path $DbPath
 Info "Database folder: $dbDir (exists: $(Test-Path $dbDir))"
 New-Item -ItemType Directory -Force -Path $dbDir | Out-Null
 

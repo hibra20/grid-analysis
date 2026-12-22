@@ -246,6 +246,11 @@ def main(argv=None):
     try:
         config = appconfig.load(ROOT)
         database = Path(args.db or config["database"]).expanduser().resolve()
+        if not args.db and not database.is_file():
+            import run_dashboard  # beside this file
+            print("No results database at " + str(database) + ". Choose one in the dashboard.", flush=True)
+            return run_dashboard.main(["--port", str(args.port or config["port"])]
+                                      + (["--no-browser"] if args.no_browser else []))
         handle = start_dashboard(database, host=config["host"], port=args.port or config["port"], root=ROOT,
                                  reuse=True, production=config["production"])
         result = wait_for_dashboard(handle, open_browser=not args.no_browser)

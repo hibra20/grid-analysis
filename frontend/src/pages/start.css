@@ -1,0 +1,61 @@
+/* Start page: the areas as stations on one horizontal line, alternately above and below it. */
+.start-page { position: relative; height: 100dvh; display: flex; flex-direction: column; overflow: auto; color: var(--grid-text); background: var(--grid-bg-image, none), var(--grid-bg); background-size: cover; }
+/* A plain world map far in the background. A mask, so that it takes the text colour of either theme. */
+.world-map { position: absolute; inset: 56px 0 0; pointer-events: none; background: var(--grid-text); opacity: .07;
+  -webkit-mask: url(../assets/world.svg) center / contain no-repeat; mask: url(../assets/world.svg) center / contain no-repeat; }
+.start-page__bar, .start-page__main, .start-page__footer { position: relative; }
+.start-page__bar { z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 20px;
+  border-bottom: 1px solid var(--grid-border); background: color-mix(in srgb, var(--grid-surface) 82%, transparent); }
+.start-page__bar > :first-child { margin-right: auto; display: flex; align-items: center; gap: 12px; }
+.start-page__main { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 16px 32px; }
+.start-page__title { font-size: clamp(26px, 3.3vw, 46px); line-height: 1.15; font-weight: 300; }
+.start-page__title strong { font-weight: 800; }
+.start-page__title::before { content: ''; display: block; width: 74px; height: 5px; margin-bottom: 14px; border-radius: 3px; background: currentColor; }
+.start-page__lead { margin-top: 4px; font-size: 14px; color: var(--grid-muted); }
+.start-page__footer { display: flex; justify-content: flex-start; padding: 6px 20px; font-size: 11px; color: var(--grid-muted); }
+
+/* One column per station; --x is where its node and its thin upright sit, --half the height above and below. */
+.start-line { --half: 224px; --x: 18px; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); margin-top: 22px; position: relative; }
+.start-line::before { content: ''; position: absolute; left: 0; right: 0; top: calc(var(--half) - 1px); height: 2px; background: currentColor; opacity: .45; }
+.start-station { height: calc(var(--half) * 2); }
+.start-station a { position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: var(--half); color: inherit; text-decoration: none; }
+.start-station__glyph { width: min(150px, 100%); height: 96px; flex: none; overflow: visible; transition: transform 160ms ease; }
+.start-station__text { flex: 1; max-height: 112px; display: flex; flex-direction: column; gap: 4px; margin: 6px 0 0 calc(var(--x) - 1px); padding: 2px 4px 12px 12px; border-left: 2px solid var(--accent); }
+.start-station__text strong { font-size: 14px; font-weight: 750; white-space: nowrap; }
+.start-station__text > span { font-size: 12px; line-height: 1.35; color: var(--grid-muted); }
+.start-station__text i { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-top: 4px; border: 1.5px solid var(--grid-border); border-radius: 50%; color: var(--accent); }
+.start-station__node { position: absolute; left: calc(var(--x) - 10px); bottom: -10px; z-index: 1; width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid var(--accent); background: radial-gradient(circle, var(--accent) 0 5px, var(--grid-surface) 6px); }
+/* Every second station hangs below the line: upright, drawing, then the words. */
+.start-station:nth-child(even) a { justify-content: flex-start; top: var(--half); }
+.start-station:nth-child(even) a::before { content: ''; flex: none; height: 34px; margin-left: calc(var(--x) - 1px); border-left: 2px solid var(--accent); }
+.start-station:nth-child(even) .start-station__text { flex: none; max-height: none; border-left-color: var(--grid-border); }
+.start-station:nth-child(even) .start-station__node { bottom: auto; top: -10px; }
+.start-station a:hover .start-station__glyph, .start-station a:focus-visible .start-station__glyph { transform: translateY(-4px) scale(1.05); }
+.start-station a:hover i, .start-station a:focus-visible i { background: var(--accent); border-color: var(--accent); color: #fff; }
+.start-station a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+/* Narrow screens: the line runs downwards. */
+@media (max-width: 1100px) {
+  .start-page__main { justify-content: flex-start; padding-inline: 16px; }
+  .start-line { grid-template-columns: 1fr; margin-top: 18px; }
+  .start-line::before { left: 9px; right: auto; top: 0; bottom: 0; width: 2px; height: auto; }
+  .start-station { height: auto; }
+  .start-station a, .start-station:nth-child(even) a { flex-direction: row; justify-content: flex-start; align-items: center; gap: 16px; top: 0; height: auto; padding: 12px 0 12px 30px; }
+  .start-station:nth-child(even) a::before { display: none; }
+  .start-station__glyph { width: 96px; height: 66px; }
+  .start-station__text, .start-station:nth-child(even) .start-station__text { flex: 1; margin: 0; padding: 0 0 0 14px; }
+  .start-station__text i { display: none; }
+  .start-station__node, .start-station:nth-child(even) .start-station__node { left: 0; top: 50%; bottom: auto; margin-top: -10px; }
+}
+
+/* The window of one section, over the start page. No transform or backdrop-filter here: they would
+   capture the fixed popups inside. */
+.start-backdrop { position: fixed; inset: 0; z-index: 60; padding: 24px; background: rgb(0 0 0 / .5); animation: start-fade 160ms ease-out; }
+.start-window { height: 100%; overflow: hidden; border-radius: 14px; border: 1px solid var(--grid-border); background: var(--grid-bg); box-shadow: 0 30px 80px rgb(0 0 0 / .45); outline: none; }
+.start-window .dashboard-shell { height: 100%; }
+.start-window .dashboard-workbench { grid-template-columns: minmax(0, 1fr); }
+.start-window__title { font-size: 16px; font-weight: 650; margin-right: 12px; white-space: nowrap; }
+@media (max-width: 760px) { .start-backdrop { padding: 6px; } }
+@keyframes start-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .start-backdrop, .start-station__glyph { animation: none; transition: none; } }
