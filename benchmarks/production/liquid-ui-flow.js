@@ -8,7 +8,7 @@ async (page) => {
   await page.setViewportSize({width:1440,height:1000});
   await page.goto(base+'/intelligence?view=intelligence');
   await page.evaluate(()=>{
-    localStorage.setItem('grid-monitor-theme-mode','dark');
+    localStorage.setItem('grid-monitor-theme','dark');
     localStorage.setItem('gridlens-rail-expanded','0');
     for(const key of Object.keys(sessionStorage))if(key.startsWith('gridlens-intelligence:'))sessionStorage.removeItem(key);
   });

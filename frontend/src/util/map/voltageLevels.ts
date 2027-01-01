@@ -181,3 +181,16 @@ export function paintVoltageLevels(paints: readonly { all: readonly SVGElement[]
     if (own) for (const shape of paint.all) paintShape(shape, own, isLight);
   });
 }
+
+/** The stroke colours of the map generator by nominal voltage; greys below 100 kV say no level. */
+const GENERATED: Record<string, number> = { '#d62027': 380, '#008a45': 220, '#1f6fb2': 132, '#8e44ad': 110 };
+
+/** Gives drawn objects of a generated map that have no element the colours of the legend as well. */
+export function paintGeneratedLevels(svg: SVGSVGElement, isLight = true): void {
+  if (!svg.getAttribute('data-schema')?.startsWith('gridplanner-svg/')) return;
+  for (const shape of svg.querySelectorAll<SVGElement>('[data-map-object] [stroke]')) {
+    if (shape.closest('[data-index],[data-map-object]')?.hasAttribute('data-index')) continue;
+    const level = voltageLevelOf(GENERATED[shape.getAttribute('stroke')?.toLowerCase() ?? '']);
+    if (level) paintShape(shape, level, isLight);
+  }
+}

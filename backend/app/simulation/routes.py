@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from app.core.cache import TTLCache
 from app.analysis.bootstrap import database_path, get_repository, select_database
 from app.analysis.schema import OutdatedDatabaseError
-from app.simulation import across, areas, columnar, criteria, files, gridlens_store, compare, data, distribution, grids,inventory, maps, network, redispatch, settings, states, sweeps, timepoint
+from app.simulation import across, areas, columnar, criteria, files, gridlens_store, compare, data, distribution, grids,inventory, maps, network, redispatch, settings, states, sweeps, timepoint, variations
 from app.simulation.store import ScenarioStore, catalog_signature, database_revision, now
 from app.analysis.validation import inspect_database
 from app.core.validation import DataValidationError, require_valid
@@ -834,6 +834,21 @@ def network_map_match(request: Request, name: str, analysis: str | None = Query(
         revision = maps.match_revision(connection, name, analysis)
         return _map_resource(request, revision, lambda: JSONResponse(maps.match(connection, name, revision=revision)).body,
                              "application/json")
+    except FileNotFoundError:
+        raise HTTPException(404, "Map not found.") from None
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+
+
+@router.get("/maps/{name}/variations")
+def network_map_variations(request: Request, name: str, analysis: str | None = Query(None, max_length=200),
+                           db=Depends(optional_store)):
+    """The expansion stages of the analysis and which objects of the map they add, remove or switch off, and when."""
+    connection = db.db if db is not None else None
+    try:
+        revision = maps.match_revision(connection, name, analysis)
+        return _map_resource(request, revision and ("variations", revision),
+                             lambda: JSONResponse(variations.for_map(connection, name, analysis)).body, "application/json")
     except FileNotFoundError:
         raise HTTPException(404, "Map not found.") from None
     except ValueError as error:

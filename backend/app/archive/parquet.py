@@ -54,6 +54,8 @@ TABLES = (
     ("lodf_undefined", "lodf_undefined", "outage_key IN (SELECT id FROM _outages)"),
     ("elements", "elements", "assessment_id = :analysis"),
     ("element_terminals", "element_terminals", "assessment_id = :analysis"),
+    ("variation_stages", "variation_stages", "assessment_id = :analysis"),
+    ("variation_states", "variation_states", "assessment_id = :analysis"),
     ("map_links", "map_element_links", "element_id IN (SELECT element_id FROM elements WHERE assessment_id=:analysis)"),
     ("cases", "cases", "assessment_id = :analysis"),
     ("evaluations", "evaluations", "assessment_id = :analysis"),
@@ -210,7 +212,7 @@ def export_analysis(database, analysis_id, out_dir, on_file=None, context=None):
                     continue
                 source = file_name(db, table)  # the file may not have been written since its tables were renamed
                 if table in ('redispatch_imports', 'redispatch_hours', 'redispatch_reference_hours', 'map_element_links', 'assets',
-                             'element_assets', 'element_terminals', 'n1_times') and not db.execute(
+                             'element_assets', 'element_terminals', 'n1_times', 'variation_stages', 'variation_states') and not db.execute(
                         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (source,)).fetchone():
                     continue  # read-only export of an older database
                 schema = _schema(pa, db, source)
@@ -374,7 +376,7 @@ def verify_archive(path):
                 except (pa.ArrowException, OSError) as exc:
                     problems.append(f'{name}: {exc}')
         optional_v1 = {"study_catalog", "calculation_jobs", "scenario_cells", "lodf", "lodf_undefined"}
-        required = {table for _, table, _ in TABLES} - {"evaluations", "unresolved_rows", "redispatch_imports", "redispatch_hours", "redispatch_reference_hours", "map_element_links", "n1_pairs", "assets", "element_assets", "element_terminals", "n1_times"}
+        required = {table for _, table, _ in TABLES} - {"evaluations", "unresolved_rows", "redispatch_imports", "redispatch_hours", "redispatch_reference_hours", "map_element_links", "n1_pairs", "assets", "element_assets", "element_terminals", "n1_times", "variation_stages", "variation_states"}
         source = manifest.get('source')
         layout = source.get('layout_version') if isinstance(source, dict) else None
         from app.simulation.store import LAYOUT_VERSION
@@ -401,6 +403,8 @@ def verify_archive(path):
             required.add("element_terminals")
         if isinstance(layout, int) and layout >= 27:
             required.add("n1_times")
+        if isinstance(layout, int) and layout >= 29:
+            required |= {"variation_stages", "variation_states"}
         if manifest["format_version"] == 1:
             required -= optional_v1
         if required - tables:

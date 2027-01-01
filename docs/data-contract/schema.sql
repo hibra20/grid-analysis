@@ -282,6 +282,20 @@ CREATE TABLE unresolved_rows (
     diagnostic TEXT NOT NULL, cells TEXT NOT NULL, PRIMARY KEY(result_id,t,row_index)
 );
 
+CREATE TABLE variation_stages (
+    assessment_id TEXT NOT NULL REFERENCES assessments(id), t INTEGER NOT NULL,
+    variation TEXT NOT NULL, stage TEXT NOT NULL,
+    PRIMARY KEY(assessment_id, t, variation, stage)
+);
+
+CREATE TABLE variation_states (
+    assessment_id TEXT NOT NULL REFERENCES assessments(id), element_id TEXT NOT NULL, position INTEGER NOT NULL,
+    name TEXT NOT NULL, class_name TEXT NOT NULL, path TEXT NOT NULL, mrids TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('not_built','removed','out_of_service')),
+    start_t INTEGER, end_t INTEGER, stage TEXT NOT NULL,
+    PRIMARY KEY(assessment_id, element_id, position)
+);
+
 CREATE INDEX assessment_results_by_case ON assessment_results(assessment_id, case_id, kind);
 
 CREATE INDEX element_assets_asset ON element_assets(asset_id);
@@ -483,4 +497,4 @@ CREATE VIEW v_series AS
     JOIN analysis_metrics m ON m.run_id = se.run_id AND m.id = se.metric_id
     JOIN analysis_elements e ON e.run_id = se.run_id AND e.id = se.element_id;
 INSERT OR IGNORE INTO schema_migrations(version) VALUES(2);
-PRAGMA user_version=28;
+PRAGMA user_version=29;

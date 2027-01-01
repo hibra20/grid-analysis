@@ -809,6 +809,16 @@
   border-radius: 4px;
   background: color-mix(in srgb, var(--grid-danger) 20%, transparent);
 }
+.lp-time-dock__events b {
+  position: absolute;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  margin-left: -3px;
+  rotate: 45deg;
+  background: var(--grid-text);
+  pointer-events: auto;
+}
 @media (prefers-reduced-transparency: reduce) {
   .liquid-glass {
     background: var(--grid-surface);

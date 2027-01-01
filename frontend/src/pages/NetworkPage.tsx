@@ -91,7 +91,6 @@ export default function NetworkPage() {
     update();
     return () => observer.disconnect();
   }, []);
-  const [mapOpen, setMapOpen] = useCollapsible(true, 'network:map');
   const [inspectorOpen, setInspectorOpen] = useCollapsible(true, 'network:inspector');
   const [revision, setRevision] = useState(0);
   const [base, setBase] = useState<{ key: string | null; data: NetworkTimeline } | null>(null);
@@ -100,6 +99,7 @@ export default function NetworkPage() {
   const simulation=useSimulationTime();
   const chosenTime=simulation.time;
   const [mapBusy,setMapBusy]=useState(false);
+  const [stages,setStages]=useState<{t:number;label:string}[]>([]);
   const [eventTimes,setEventTimes]=useState<{key:string;data:ScenarioTimes}|null>(null);
   const [qualityIndex,setQualityIndex]=useState<{key:string;data:AcrossIndex}|null>(null);
   const qualityKey=`${analysis}|${revision}`;
@@ -278,16 +278,10 @@ export default function NetworkPage() {
     details.open = false;
     details.querySelector('summary')?.focus({ preventScroll: true });
   };
-  const toggleMapPanel = () => {
-    setMapOpen(!mapOpen);
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[aria-controls="network-map-body"]')?.focus({ preventScroll: true }));
-  };
-  const mapToggle = <button type="button" className="nw-panel-toggle" aria-label={mapOpen ? 'Netzkarte einklappen' : 'Netzkarte ausklappen'} aria-expanded={mapOpen} aria-controls="network-map-body" onClick={toggleMapPanel}><ChevronDown size={20} aria-hidden />Netzkarte</button>;
   const mapTools = <div className="nw-panel-tools">{results&&confidence!=='confirmed'&&<span className="nw-quality-badge" role="status" title="Neutrale Farben sind kein Zulässigkeitsurteil. Details unter Informationen zur Netzkarte."><TriangleAlert size={14}/>{confidence==='not-converged'?'Nicht konvergiert':'Unbestätigt'}</span>}
               <button type="button" className="nw-icon" aria-label="Zeitreihe öffnen" title="Zeitreihe des gewählten Betriebsmittels öffnen" disabled={!element || !mapChoices.names.has(element)} onClick={() => { if (element) openElementPlot(element); }}><ChartLine size={16}/></button>
             </div>;
   const mapControls = <>
-    {mapToggle}
     {!filtersOpen && scenario && <span className="nw-map-scenario" title={scenario.name}>{codeOf(scenario.id)}</span>}
     <details className="lp-map-filter-details nw-map-filter-popover" onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMapFilters(event.currentTarget); }
@@ -301,7 +295,7 @@ export default function NetworkPage() {
   </>;
   return <GridFilterContext.Provider value={NO_GLOBAL_FILTER}><FilterLanguage.Provider value={FILTER_TEXTS.de}><div className="grid-theme-scope nw-shell">
     <WorkspaceRail page="network" value="network" search={`?${railQuery}`} />
-    <div className={`grid-theme-scope across-scope nw-page${mapFocus && mapOpen?' nw-page--map-only':''}`} style={{ '--map-controls-top': `${mapControlsTop}px` } as CSSProperties}>
+    <div className={`grid-theme-scope across-scope nw-page${mapFocus?' nw-page--map-only':''}`} style={{ '--map-controls-top': `${mapControlsTop}px` } as CSSProperties}>
     <header className="nw-header">
       <div className="nw-brand"><a href={backHref} className="nw-back" aria-label="Zurück zum Dashboard"><ArrowLeft size={18}/></a><MapIcon size={23}/><div><h1>Netzkarte</h1></div></div>
       <div className="nw-actions">
@@ -334,17 +328,15 @@ export default function NetworkPage() {
       {/* The map needs only its SVG: no database, mapping or QDS results. Results colour it when they exist. */}
       {current?.delivery?.source.startsWith('DEMO_')&&<p className="nw-demo-notice" title="Synthetische Redispatch-Planung. Keine realen Betriebs- oder Abrechnungsdaten.">Demo-Daten</p>}
     <div className={`nw-stage${showInspector?'':' nw-stage--no-inspector'}`}>
-        <section className={`nw-map-panel${mapOpen ? '' : ' nw-map-panel--collapsed'}`} aria-label="Große interaktive Netzkarte">
-          {!mapOpen && <div className="nw-panel-heading">{mapToggle}{mapTools}</div>}
-          <div id="network-map-body" hidden={!mapOpen}><Activity mode={mapOpen ? 'visible' : 'hidden'}>
-
+        <section className="nw-map-panel" aria-label="Große interaktive Netzkarte">
+          <div id="network-map-body">
           <Suspense fallback={empty}><NetworkMap toolbarStart={mapControls} toolbarEnd={mapTools} canImportMapping={allowed} scenarioId={mapResults} t={mapResults === null ? null : t} noResultsReason={noResultsReason} onPickAsset={pickElement} onOpenAssetPlot={openElementPlot}
             contextInfo={<><p>Karte: {mapName ?? 'wird geladen …'} · Grids: {drawnGrids.join(', ') || 'noch nicht zugeordnet'}.</p><p>Auswertungsfilter: {scopeSummary}.</p></>}
-            selectedElementId={element} onElementsLoaded={onMapLoaded} onValuesPending={setMapBusy} mode={mapMode} resultLayer={resultLayer} confidence={confidence} costs={costLabels} costScale={costScale} dataRevision={`${revision}|${data?.delivery?.id??''}`}
+            selectedElementId={element} onElementsLoaded={onMapLoaded} onValuesPending={setMapBusy} onStagesLoaded={setStages} mode={mapMode} resultLayer={resultLayer} confidence={confidence} costs={costLabels} costScale={costScale} dataRevision={`${revision}|${data?.delivery?.id??''}`}
             filterMask={filterMask} filterMode={mapFilter.mode} plotHighlights={plotHighlights}
             frameOverlay={<>
               {mapPlots.plots.length > 0 && <Suspense fallback={null}><MapTimeSeriesWindows plots={mapPlots.plots} analysis={data?.analysis ?? analysis} scenarioId={scenario?.id ?? null}
-                scenarios={scenarios} range={range} revision={revision} onActivate={mapPlots.activate} onMinimize={mapPlots.minimize} onClose={mapPlots.close}/></Suspense>}</>}/></Suspense>          </Activity></div>
+                scenarios={scenarios} range={range} revision={revision} onActivate={mapPlots.activate} onMinimize={mapPlots.minimize} onClose={mapPlots.close}/></Suspense>}</>}/></Suspense></div>
         </section>
         {showInspector&&<aside className="nw-inspector" aria-label="Betriebsmittel über alle Szenarien">
           <div className="nw-inspector-title"><span className="nw-eyebrow">Betriebsmittel</span>{element&&<button className="nw-icon" aria-label="Auswahl aufheben" onClick={()=>pickElement(null)}><X size={14}/></button>}</div>
@@ -374,6 +366,6 @@ export default function NetworkPage() {
       {data&&scenarios.length===0&&<div className="nw-empty">{noResultsReason}</div>}
       </ValidationGate>
     </main>
-    {canDisplay&&<SimulationTimeDock times={times} time={t} onPick={pickTime} criticalTimes={criticalTimes} busy={mapBusy||hourPending}/>}
+    {canDisplay&&<SimulationTimeDock times={times} time={t} onPick={pickTime} criticalTimes={criticalTimes} stages={stages} busy={mapBusy||hourPending}/>}
   </div></div></FilterLanguage.Provider></GridFilterContext.Provider>;
 }

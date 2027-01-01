@@ -11,6 +11,8 @@ import { readParam, writeParam } from '../../util/shareLink';
 import { costHeatColour, costMagnitude, mapVoltageBounds } from '../../util/map/mapHeat';
 import { clearMapBackground, outlineEquipment, outlineMapPlots, prepareHeatBackground } from '../../util/map/mapBackground';
 import CgmesDrop from '../network/CgmesDrop';
+import MapViewSwitch from '../network/MapViewSwitch';
+import { mapIn, mapNetworks, viewOf } from '../../util/map/mapViews';
 import MapMapping from '../network/MapMapping';
 import MapEquipmentHover from '../network/MapEquipmentHover';
 import { clearRoad, drawRoad, drawnEnds, isCircuit, roadEnds, shapeEnds, type RoadEnd, type RoadTerminal } from '../../util/map/mapRoad';
@@ -19,8 +21,10 @@ import { figmaGroupName } from '../../util/map/mapFilter';
 import CoffeeLoader from '../ui/CoffeeLoader';
 import InfoBubble from '../InfoBubble';
 import { MapWorkMarkers, OVERLOAD_ICON, WORK_ICON } from '../../util/map/mapWorkMarkers';
-import { levelColour, paintVoltageLevels, VOLTAGE_LEGEND } from '../../util/map/voltageLevels';
+import { levelColour, paintGeneratedLevels, paintVoltageLevels, VOLTAGE_LEGEND } from '../../util/map/voltageLevels';
+import { latestStages, networkAt, showVariations, variationSummary, variedElements, variedNodes, type MapVariations } from '../../util/map/mapVariations';
 import '../network/mapWorkMarkers.css';
+import '../network/mapVariations.css';
 
 interface MapInfo { name: string; bytes: number }
 interface MapMatch {
@@ -76,6 +80,7 @@ interface MapValues {
 interface Paint { heatColour?:string; heatDisplay?:string; heatOpacity?:string; offline?: boolean; dimmed?: boolean; filtered?: boolean; strokes: SVGElement[]; dashes: string[]; all: SVGElement[]; opacity: string[]; nodes:SVGGraphicsElement[]; heat: SVGGElement | null; hit:SVGGElement|null; visible:boolean }
 interface MapTimings { fetchMs?:number; buildMs?:number; valuesMs?:number; decodeMs?:number; mappingMs?:number; svgMs?:number; cacheBytes?:number; drawMs?:number; hoverMs?:number; labelsMs?:number; shapes?:number; svgBytes?:number }
 
+const stageDate = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' });
 const SHAPES = 'path,line,polyline,polygon,rect,circle,ellipse';
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 40;
@@ -164,7 +169,7 @@ function criticalValue(values:MapValues,i:number):boolean {
  * asset view. Built for large maps: the drawing is inserted once, a new time only changes colours, and zooming and
  * panning update the SVG camera and visible equipment without rebuilding the React scene.
  */
-export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot, selectedElementId, onElementsLoaded, onValuesPending, mode='results', resultLayer='combined', confidence='unconfirmed', costs, costScale, dataRevision='', canImportMapping=false, filterMask=null, filterMode='hide', noResultsReason, frameOverlay, plotHighlights, contextInfo, toolbarStart, toolbarEnd }: {
+export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot, selectedElementId, onElementsLoaded, onValuesPending, onStagesLoaded, mode='results', resultLayer='combined', confidence='unconfirmed', costs, costScale, dataRevision='', canImportMapping=false, filterMask=null, filterMode='hide', noResultsReason, frameOverlay, plotHighlights, contextInfo, toolbarStart, toolbarEnd }: {
   /** The scenario and time whose results colour the map; null draws the map as a plain drawing (no QDS results). */
   scenarioId: string | null;
   t: number | null;
@@ -182,6 +187,8 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
   /** The matched elements (in the order of every value array) and the name of the shown map. */
   onElementsLoaded?: (elements: MapMatch['elements'], map: string, groups: string[][]) => void;
   onValuesPending?: (pending: boolean) => void;
+  /** The expansion stages of the calculation, once known (empty for a calculation without variations). */
+  onStagesLoaded?: (stages: MapVariations['stages']) => void;
   /** The page's map filter: 1 keeps the element at that index of `elements`; null shows everything. */
   filterMask?: Uint8Array | null;
   /** Filtered-out equipment is removed from the drawing ('hide') or drawn faint ('dim'). */
@@ -207,7 +214,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
   const [chosen, setChosen] = useState<string | null>(()=>readParam('map'));
   const [mapRevision,setMapRevision]=useState(0);
   const [listError,setListError]=useState('');
-  const [map, setMap] = useState<{ key: string; svg: string; match: MapMatch } | null>(null);
+  const [map, setMap] = useState<{ key: string; svg: string; match: MapMatch; /** null: could not be read. */ variations: MapVariations | null } | null>(null);
   const [loaded, setValues] = useState<{ map: string; data: MapValues } | null>(null);
   const [error, setError] = useState('');
   const [contrast,setContrast]=useState(()=>readParam('contrast')==='strong'?'strong':'normal');
@@ -258,8 +265,10 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     Promise.all([
       api.get<string>(`/maps/${encodeURIComponent(name)}.svg`, { signal: controller.signal, responseType: 'text' }),
       api.get<MapMatch>(`/maps/${encodeURIComponent(name)}/match`, { signal: controller.signal, params }),
+      // The map works without them, but must then say that it shows no network state.
+      api.get<MapVariations>(`/maps/${encodeURIComponent(name)}/variations`, { signal: controller.signal, params }).then(answer => answer.data, () => null),
     ])
-      .then(([svg, match]) => { setMap({ key: mapKey, svg: svg.data, match: match.data }); setError('');
+      .then(([svg, match, variations]) => { setMap({ key: mapKey, svg: svg.data, match: match.data, variations }); setError('');
         recordTiming({fetchMs:performance.now()-started,svgBytes:new Blob([svg.data]).size}); })
       .catch((e: unknown) => {
         if (controller.signal.aborted) return;
@@ -310,6 +319,13 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     const timer = window.setTimeout(() => setPendingHint(true), 500);
     return () => window.clearTimeout(timer);
   }, [valuesStale, t]);
+  const variations = shownMap?.variations ?? null;
+  useEffect(() => { if (shownMap) onStagesLoaded?.(shownMap.variations?.stages ?? []); }, [shownMap, onStagesLoaded]);
+  // The equipment goes with the values on the map: while the next time loads, both still show the previous one.
+  const networkTime = hasResults ? values?.t ?? t : null;
+  const networkState = useMemo(() => variations ? networkAt(variations, networkTime) : null, [variations, networkTime]);
+  const varied = useMemo(() => variedElements(networkState, shownMap?.match.layers ?? {}), [networkState, shownMap]);
+  const absentRef = useRef<ReadonlySet<number>>(new Set());
   const drawing = useMemo(() => {
     if (!shownMap) return null;
     const svg = sanitizeSvg(shownMap.svg);
@@ -317,6 +333,11 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     const paints = prepare(svg, shownMap.match.layers, shownMap.match.elements.length, shownMap.match.uuid_layers > 0);
     return { svg, paints, groups: groupPaths(svg, paints), elements: shownMap.match.elements };
   }, [shownMap]);
+  const variedObjects = useMemo(() => drawing && drawing !== 'invalid' && variations ? variedNodes(drawing.svg, variations) : null, [drawing, variations]);
+  useLayoutEffect(() => {
+    absentRef.current = varied.absent;
+    if (variedObjects) showVariations(variedObjects, networkState);
+  }, [variedObjects, networkState, varied]);
   useEffect(()=>{ if(shownMap&&drawing&&drawing!=='invalid') onElementsLoaded?.(shownMap.match.elements,shownMap.match.map,drawing.groups); },[shownMap,drawing,onElementsLoaded]);
   // A mask of another map (other length) is ignored until the page has recomputed it for this one.
   const mask=filterMask&&filterMask.length===(shownMap?.match.elements.length??-1)?filterMask:null;
@@ -390,6 +411,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
       // Voltage levels: lines, busbars and each transformer side take the colour of their nominal voltage. Painted
       // here, before the viewport hides off-screen shapes, because the transformer sides are read from the drawing.
       paintVoltageLevels(drawing.paints, drawing.elements, true);
+      paintGeneratedLevels(drawing.svg, true);
       viewport.current=new SvgMapViewport(drawing.svg,drawing.paints);
       workMarkers.current=new MapWorkMarkers(drawing.svg,viewport.current.boxes);
       overloadMarkers.current=new MapWorkMarkers(drawing.svg,viewport.current.boxes,'overload');
@@ -435,7 +457,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     if (!drawing || drawing === 'invalid' || !values) return;
     let first=0,second=0;
     const off = new Set(values.off ?? []);
-    const isPlanned = (i:number) => values.planned ? Boolean(values.planned[i]) : off.has(i);
+    const isPlanned = (i:number) => varied.off.has(i) || (values.planned ? Boolean(values.planned[i]) : off.has(i));
     const paint=(indices?:Set<number>)=>{
     const started=performance.now();
     const elements = shownMap?.match.elements ?? [];
@@ -454,7 +476,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
       const colour = mode==='redispatch'
         ? costHeatColour(cost,maxCost,colors.bands.severe,colors.neg,SHEET_MUTED)
         : (isPlanned(i)||confidence!=='confirmed') && !criticalValue(values,i) ? SHEET_MUTED : colourOf(values, i, colors, SHEET_MUTED);
-      let hasHeat = !outside && (!isPlanned(i) || criticalValue(values,i)) && (mode==='redispatch'
+      let hasHeat = !outside && !varied.absent.has(i) && (!isPlanned(i) || criticalValue(values,i)) && (mode==='redispatch'
         ? isPlant && cost != null : sampleAt(values,i) != null && (values.m[i]===0 || values.m[i]===1));
       if(mode==='results'&&resultLayer==='voltage'&&values.m[i]!==1)hasHeat=false;
       if (paint.heat) {
@@ -492,7 +514,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     };
     paintVisible.current=paint;paint();
     return ()=>{paintVisible.current=()=>undefined;cancelAnimationFrame(first);cancelAnimationFrame(second);};
-  }, [drawing, values, colors, grid, kv, shownMap,mode,resultLayer,confidence,costsById,maxCost,contrast,profiling,recordTiming,mask]);
+  }, [drawing, values, colors, grid, kv, shownMap,mode,resultLayer,confidence,costsById,maxCost,contrast,profiling,recordTiming,mask,varied]);
 
   useLayoutEffect(()=>{
     if(!drawing||drawing==='invalid'||!shownMap)return;
@@ -528,6 +550,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
         if (values.m[i] === 0 && value != null && value > LOADING_LIMITS.overload && !planned.has(i)) overloaded.add(i);
       }
     }
+    for (const index of varied.absent) { planned.delete(index); overloaded.delete(index); }
     const redraw = () => {
       const scene=viewport.current, area=frame.current;
       if (!scene || !area) return;
@@ -536,7 +559,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     };
     redrawWorkMarkers.current=redraw; redraw();
     return () => { redrawWorkMarkers.current=()=>undefined; };
-  }, [drawing, values, mask, mode, confidence, resultLayer]);
+  }, [drawing, values, mask, mode, confidence, resultLayer, varied]);
 
   useLayoutEffect(() => {
     if (!drawing || drawing === 'invalid') return;
@@ -635,7 +658,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     if (index == null) return null;
     const i = Number(index);
     const { mask: current, hide } = maskRef.current;
-    return current && hide && !current[i] ? null : i;
+    return absentRef.current.has(i) || (current && hide && !current[i]) ? null : i;
   };
   const positionTip=()=>{
     const box=tip.current; const area=frame.current?.getBoundingClientRect();
@@ -725,19 +748,22 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     {listError&&<p role="alert">{listError}</p>}
   </div>;
 
+  // Nothing to filter or to zoom yet: only the place to drop a data set.
   if (list && list.maps.length === 0) {
-    return (
-      <div className="ab-map">{cgmesDrop(true)||<p className="across-card__hint">Noch keine Netzkarte.</p>}<div className="ab-chips ab-map__controls">{toolbarStart}<InfoBubble label="Netzkarte laden">{mapFiles}</InfoBubble>{toolbarEnd}</div></div>
-    );
+    return <div className="ab-map ab-map--empty">{cgmesDrop(true) || <p className="across-card__hint">Noch keine Netzkarte.</p>}</div>;
   }
   const m = shownMap?.match;
   const l = LOADING_LIMITS;
+  const networks = mapNetworks(list?.maps.map(item => item.name) ?? []);
+  const network = networks.find(item => name !== null && item.names.includes(name));
+  const showMap = (next: string) => { setChosen(next); writeParam('map', next); };
   const viewControls = <>
-        {list && list.maps.length > 0 && (
-          <label className="ab-map__select">Karte <select className="ab-control" aria-label="Netzkarte auswählen" value={name ?? ''} onChange={(e) => {setChosen(e.target.value);writeParam('map',e.target.value);}}>
-            {list.maps.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+        {networks.length > 1 && network && (
+          <label className="ab-map__select">Netz <select className="ab-control" aria-label="Netz auswählen" value={networks.indexOf(network)} onChange={(e) => showMap(mapIn(networks[Number(e.target.value)], viewOf(name ?? '')))}>
+            {networks.map((item, i) => <option key={item.names[0]} value={i}>{item.label}</option>)}
           </select></label>
         )}
+        {network && name && <MapViewSwitch network={network} name={name} onChange={showMap}/>}
         {hasResults&&<label className="ab-map__contrast">Heatmap-Kontrast <select className="ab-control" aria-label="Heatmap-Kontrast" value={contrast} onChange={e=>{setContrast(e.target.value);writeParam('contrast',e.target.value);}}><option value="strong">Stark</option><option value="normal">Dezent</option></select></label>}
         <button type="button" className="ab-chip" onClick={() => zoomCentre(1.5)} aria-label="Zoom in">+</button>
         <button type="button" className="ab-chip" onClick={() => zoomCentre(1 / 1.5)} aria-label="Zoom out">−</button>
@@ -770,6 +796,11 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
           </span>
           <span className="ab-sub">Kraftwerk-Hintergrund nach Kostenbetrag · gleiche Skala für alle Szenarien dieser Stunde · ohne Hintergrund = keine Kostendaten</span>
         </>}
+          {variations && variations.stages.length > 0 && <><h3>Netzvariationen</h3>
+            <p>Betriebsmittel erscheinen mit ihrer Ausbaustufe und verschwinden mit ihrem Rückbau; gestrichelt = außer Betrieb. Zeiten in UTC.</p>
+            <ul className="ab-map__stages">{variations.stages.map(stage => <li key={`${stage.t}|${stage.label}`} data-in-force={networkTime !== null && stage.t <= networkTime}>{stageDate.format(stage.t * 1000)} · {stage.label}</li>)}</ul>
+            {variations.not_drawn_total > 0 && <p>{variations.not_drawn_total.toLocaleString('de-DE')} geänderte Leitungen oder Transformatoren fehlen auf der Karte, zum Beispiel {variations.not_drawn.slice(0, 5).map(item => item.name).join(', ')}. Sie stehen nicht im CGMES-Datensatz oder haben dort eine andere mRID.</p>}
+          </>}
           <h3>Karten laden und zuordnen</h3>{mapFiles}
           {m && <MapStatus match={m} hasResults={hasResults} noResultsReason={noResultsReason}/>}
           {m && <details><summary>Zuordnungsdetails</summary><p>Nicht zugeordnete Ebenen: {m.unmatched_layers.join(', ') || 'keine'}</p><p>{m.counts.elements_without_layer.toLocaleString('de-DE')} Betriebsmittel ohne Kartenebene.</p></details>}
@@ -792,6 +823,13 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
           {VOLTAGE_LEGEND.map(level => <span key={level.id} title={level.hint}><i style={{ background: levelColour(level, true), height: `${2 * level.widthFactor + 1}px` }} />{level.label}</span>)}
           {hasResults && mode === 'results' && <span className="ab-map__legend-mark ab-map__legend-mark--overload"><svg viewBox="0 0 24 24" aria-hidden>{OVERLOAD_ICON.map(d => <path key={d} d={d} />)}</svg>Überlastung</span>}
           <span className="ab-map__legend-mark ab-map__legend-mark--work"><svg viewBox="0 0 24 24" aria-hidden><rect x="2" y="6" width="20" height="8" rx="1" />{WORK_ICON.map(d => <path key={d} d={d} />)}</svg>Wartung</span>
+          {hasResults && shownMap && (variations === null
+            ? <span className="ab-map__network-state">Netzvariationen nicht lesbar: Die Karte zeigt alle Betriebsmittel.</span>
+            : networkState && variations.stages.length > 0 && <span className="ab-map__network-state">
+              <b>Netzstand: {latestStages(networkState) || 'vor der ersten Ausbaustufe'}</b>
+              {variationSummary(networkState) && <small>{variationSummary(networkState)}</small>}
+              {networkState.next && <small>Nächste Stufe: {stageDate.format(networkState.next.t * 1000)}</small>}
+            </span>)}
         </div>
         {valuesStale&&pendingHint&&<div className="ab-map__pending" role="status">Stundenwerte werden aktualisiert …</div>}
         <div ref={tip} className="ab-map__hover" hidden={openedIndex===null||!hasResults} role="region" aria-label="Szenarienvergleich des Betriebsmittels" tabIndex={0}
@@ -869,7 +907,7 @@ function MapFileSteps() {
     <p>Am einfachsten: einen CGMES-Datensatz (XML oder ZIP) auf die Seite ziehen. Geokarte und Single Line werden erzeugt und über die mRID mit den Ergebnissen verknüpft. Alternativ eine eigene Zeichnung:</p>
     <ol><li>Netzplan in Figma als SVG mit „Include id attribute“ exportieren.</li>
       <li>Die SVG-Datei in diesen Ordner kopieren, zum Beispiel <code>nord.svg</code>. Mehrere Karten können nebeneinander liegen.</li>
-      <li>„Karten neu laden“ klicken und oben die Karte auswählen. Der Server muss nicht neu gestartet werden.</li></ol>
+      <li>„Karten neu laden“ klicken und oben das Netz auswählen. Der Server muss nicht neu gestartet werden.</li></ol>
     <p>Die SVG allein genügt für die Anzeige. Nur <code>nord.mapping.csv</code> (Spalten <code>figma_id,element_id</code>, Komma oder Semikolon, UTF-8) neben <code>nord.svg</code> macht Betriebsmittel auswählbar und liefert Messwerte; die Datei wird bei „Karten neu laden“ ohne Neustart erkannt.</p>
     <p>Für UUID-Karten trägt jede Objektgruppe ihre Figma-ID mit führendem Unterstrich. Bei älteren Karten stehen die Ebenen unter „Elements“ oder „Generators“; ihre Ebenennamen sind dann die <code>figma_id</code>.</p>
   </>;

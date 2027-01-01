@@ -308,8 +308,6 @@
 .lp-intelligence--focus .lp-matrix-body:not([hidden]) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .custom-chart-frame:has(.chart-frame-content > .across-card--collapsed) { resize: none; }
 .custom-chart-frame:has(.chart-frame-content > .across-card--collapsed) > .chart-frame-grip { display: none; }
-.nw-map-panel.nw-map-panel--collapsed { min-height: 0; height: auto; align-self: start; }
-.nw-map-panel--collapsed .nw-panel-heading { margin-bottom: 0; }
 @media (max-width: 760px) {
   .nw-panel-heading { flex-wrap: wrap; }
 }

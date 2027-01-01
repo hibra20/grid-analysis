@@ -113,6 +113,35 @@ Eine Zeile ist ein aufgezeichneter nativer Anschluss eines Betriebsmittels. Verb
 | `bus_path` | text |  | Gespeicherter nativer Objektpfad der angeschlossenen Sammelschiene. |
 | `nominal_kv` | real |  | Nennspannung dieses Anschlusses in kV; NULL bei fehlender nativer Angabe. |
 
+### `variation_stages`
+
+Eine Zeile ist eine datierte Ausbaustufe einer aktiven Netzvariation. Marken der Zeitleiste und Netzstand der Karte. Seit Layout 29.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `assessment_id` | text | Primärschlüssel | Analyse, zu der die Ausbaustufe gehört (assessments.id). |
+| `t` | integer | Primärschlüssel | Zeitpunkt, ab dem die Ausbaustufe gilt (Epoch-Sekunden). |
+| `variation` | text | Primärschlüssel | Name der Netzvariation. |
+| `stage` | text | Primärschlüssel | Name der Ausbaustufe. |
+
+### `variation_states`
+
+Eine Zeile ist ein Zeitraum, in dem ein Betriebsmittel wegen einer Netzvariation fehlt oder außer Betrieb ist. Nur Ausnahmen: Betriebsmittel ohne Zeile sind immer da. Die Karte blendet danach ein und aus. Seit Layout 29.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `assessment_id` | text | Primärschlüssel | Analyse, für die der Zeitraum gilt (assessments.id). |
+| `element_id` | text | Primärschlüssel | Schlüssel wie in elements; das Betriebsmittel muss dort nicht stehen, wenn es nicht überwacht wird. |
+| `position` | integer | Primärschlüssel | Laufende Nummer des Zeitraums je Betriebsmittel. |
+| `name` | text |  | Name des Betriebsmittels. |
+| `class_name` | text |  | PowerFactory-Klasse. |
+| `path` | text |  | Objektpfad in PowerFactory. |
+| `mrids` | text |  | JSON-Liste aller CIM-RDF-IDs des Objekts; darüber findet die Karte das gezeichnete Objekt. |
+| `state` | text |  | not_built (noch nicht gebaut), removed (zurückgebaut) oder out_of_service (außer Betrieb). |
+| `start_t` | integer |  | Beginn des Zeitraums (Epoch-Sekunden); NULL ohne Anfang. |
+| `end_t` | integer |  | Ende des Zeitraums, selbst nicht mehr enthalten; NULL ohne Ende. |
+| `stage` | text |  | Ausbaustufe, die das Betriebsmittel bringt, entfernt oder abschaltet. |
+
 ### `area_times`
 
 Eine Zeile ist ein Netzgebiet zu einem Zeitpunkt in einem Lauf. Summe der Wirkleistung von Lasten, Erzeugern und externen Netzen, dazu die Zahl der Reihen ohne gültigen Wert.

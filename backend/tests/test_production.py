@@ -217,6 +217,9 @@ def run_starter(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher, "validate_installation", lambda *a: None)
     monkeypatch.setattr(launcher, "start_dashboard", lambda *a, **k: {"port": 8765})
     monkeypatch.setattr(launcher, "stop_started_dashboard", lambda *a: None)
+    # Below this level a warning waits for the list at the end of the calculation, which is replaced here.
+    from outage_assessment.state import RUN_CONTEXT
+    monkeypatch.setitem(RUN_CONTEXT, "log_level", "detailed")
     return app
 
 

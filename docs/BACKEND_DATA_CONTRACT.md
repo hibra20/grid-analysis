@@ -195,7 +195,7 @@ JSON bleibt kompatibel. Große Kartenblöcke und begrenzte native Ergebniszeitre
 
 ## Vollständiges Tabellen- und Spaltenverzeichnis
 
-Automatisch aus dem laufenden Backend erzeugt: SQLite-Schema **2**, Layout **28**, natives Ergebnisschema **5**, Zustandskatalog **4**.
+Automatisch aus dem laufenden Backend erzeugt: SQLite-Schema **2**, Layout **29**, natives Ergebnisschema **5**, Zustandskatalog **4**.
 
 Die Kennzeichnung `NOT NULL` entspricht exakt `PRAGMA table_info`; fachlich erforderliche Kennungen müssen zusätzlich nichtleere Zeichenketten sein. `DEFAULT` bedeutet, dass die SQL-Spalte beim Insert ausgelassen werden kann. Die vollständigen CHECK-Constraints und Indizes stehen in [schema.sql](data-contract/schema.sql).
 
@@ -889,6 +889,39 @@ SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
 
 - FK 0: `result_id` → `assessment_results.id`; ON DELETE `NO ACTION`.
+
+### `variation_stages`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `assessment_id` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `t` | `INTEGER` | NOT NULL; PK 2 | `—` |
+| `variation` | `TEXT` | NOT NULL; PK 3 | `—` |
+| `stage` | `TEXT` | NOT NULL; PK 4 | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `assessment_id` → `assessments.id`; ON DELETE `NO ACTION`.
+
+### `variation_states`
+
+| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |
+|---|---|---|---|
+| `assessment_id` | `TEXT` | NOT NULL; PK 1 | `—` |
+| `element_id` | `TEXT` | NOT NULL; PK 2 | `—` |
+| `position` | `INTEGER` | NOT NULL; PK 3 | `—` |
+| `name` | `TEXT` | NOT NULL | `—` |
+| `class_name` | `TEXT` | NOT NULL | `—` |
+| `path` | `TEXT` | NOT NULL | `—` |
+| `mrids` | `TEXT` | NOT NULL | `—` |
+| `state` | `TEXT` | NOT NULL | `—` |
+| `start_t` | `INTEGER` | NULL erlaubt | `—` |
+| `end_t` | `INTEGER` | NULL erlaubt | `—` |
+| `stage` | `TEXT` | NOT NULL | `—` |
+
+SQL-Fremdschlüssel (gleiche FK-Nummer = zusammengesetzte Beziehung):
+
+- FK 0: `assessment_id` → `assessments.id`; ON DELETE `NO ACTION`.
 
 ## Vorhandene SQL-Views
 

@@ -1,7 +1,7 @@
 (() => {
-  let mode = 'dark';
+  let mode = 'light';
   try {
-    const saved = localStorage.getItem('grid-monitor-theme-mode');
+    const saved = localStorage.getItem('grid-monitor-theme');
     if (['light', 'dark', 'system'].includes(saved)) mode = saved;
   } catch {}
   const theme = mode === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : mode;

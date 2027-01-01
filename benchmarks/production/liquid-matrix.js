@@ -13,7 +13,7 @@ async (page) => {
   await page.evaluate(()=>{
     for(const key of Object.keys(sessionStorage))if(key.startsWith('gridlens-intelligence:'))sessionStorage.removeItem(key);
     localStorage.setItem('gridlens-rail-expanded','0');
-    localStorage.setItem('grid-monitor-theme-mode','dark');
+    localStorage.setItem('grid-monitor-theme','dark');
   });
   await page.reload();
   await page.locator('.lp-matrix').waitFor();

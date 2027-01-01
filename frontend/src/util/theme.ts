@@ -1,6 +1,7 @@
 export type ThemeMode = 'dark' | 'light' | 'system';
 
-export const THEME_STORAGE_KEY = 'grid-monitor-theme-mode';
+// Not the earlier key 'grid-monitor-theme-mode': every visit saved the former dark default there, chosen or not.
+export const THEME_STORAGE_KEY = 'grid-monitor-theme';
 
 export function isThemeMode(value: string | null): value is ThemeMode {
   return value === 'dark' || value === 'light' || value === 'system';
@@ -9,10 +10,10 @@ export function isThemeMode(value: string | null): value is ThemeMode {
 export function storedThemeMode(): ThemeMode {
   try {
     const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    return isThemeMode(stored) ? stored : 'dark';
+    return isThemeMode(stored) ? stored : 'light';
   } catch {
     const current = document.documentElement.dataset.gridThemeMode ?? null;
-    return isThemeMode(current) ? current : 'dark';
+    return isThemeMode(current) ? current : 'light';
   }
 }
 

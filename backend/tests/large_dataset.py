@@ -38,7 +38,8 @@ import gridlens_dashboard as bridge
 import gridlens_runtime as gl
 from outage_assessment import config as oa_config
 from outage_assessment.planning.case_config import empty_case_config
-from tests.gridlens_fixture import App, PFObject, PlannedOutage, VariableSelection
+from tests.gridlens_fixture import App as PlainApp, PFObject, PlannedOutage, VariableSelection
+from tests.pf_variations import Varied, VariedApp
 
 YEAR_START = int(datetime(2025, 1, 1, tzinfo=timezone.utc).timestamp())
 GRIDS = ('North', 'Central', 'South')
@@ -46,7 +47,11 @@ RECORDING_LOADING = 80.0
 RECORDING_VOLTAGE = (0.95, 1.05)
 
 
-class Equipment(PFObject):
+class App(VariedApp, PlainApp):
+    pass
+
+
+class Equipment(Varied, PFObject):
     """A branch or busbar with a full path inside its grid, so that the dashboard's grid filter has something to do."""
 
     def __init__(self, name, kind, grid, **attributes):
@@ -275,6 +280,9 @@ def build(path, branches=330, cases=6, contingencies=100, window=120, spacing=No
     """
     model = model or Model(branches, cases, contingencies, window, spacing)
     app = App(model.outages)
+    app.active, app.equipment = getattr(model, 'variations', ()), [*model.branches, *model.buses]
+    for item in app.equipment:
+        item.app = app
     app.qds.startTime, app.qds.endTime = YEAR_START, YEAR_START + period_hours * 3600
     app.qds.stepSize, app.qds.stepUnit = 1, 2
     app.qds.results = app.original_result = QdsResult(model, app.qds)

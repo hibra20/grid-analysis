@@ -21,10 +21,11 @@ from itertools import repeat
 import gridlens_runtime as engine
 import native_rows
 import restore_journal
+import variation_states
 from app.analysis.metadata import next_series_id, update_statistics
 from app.simulation import across, areas, imports, prepared, sweeps
 from app.simulation import values as value_files
-from app.simulation import assets, gridlens_store as raw_store
+from app.simulation import assets, gridlens_store as raw_store, variations
 from app.simulation.across import ENERGISED_MIN_PU, VOLTAGE, per_unit
 from app.simulation.gridlens_store import RESULT_SCHEMA_VERSION
 from app.simulation.grids import grid_name
@@ -862,6 +863,17 @@ def _import_results(bundle, database, on_saved=None):
                 '{} by {}'.format(count, match) for match, count in sorted(matched.items())) or 'no equipment'), 6)
         except Exception as exc:
             logger.write('DASHBOARD', 'Equipment identity not assigned: ' + str(exc)[:300], 6, 'WARNING')
+        # The same for the network variations: without them the map shows the same equipment at every time.
+        try:
+            stages, changes = variation_states.read(app)
+            with db:
+                count = variations.save(db, assessment_id, stages, changes,
+                                        lambda key: identifier(catalog['project_path'] + '|' + key))
+            if stages:
+                logger.write('DASHBOARD', 'Network variations: {} stage(s), {} piece(s) of equipment come, go or are switched '
+                             'off.'.format(len(stages), count), 6)
+        except Exception as exc:
+            logger.write('DASHBOARD', 'Network variations not stored: ' + str(exc)[:300], 6, 'WARNING')
         # Only speeds up reading: a problem here never turns a stored result into a failed import.
         try:
             with db:

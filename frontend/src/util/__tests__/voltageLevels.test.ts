@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { levelColour, paintVoltageLevels, voltageLevelOf, VOLTAGE_LEGEND } from '../map/voltageLevels.ts';
+import { levelColour, paintGeneratedLevels, paintVoltageLevels, voltageLevelOf, VOLTAGE_LEGEND } from '../map/voltageLevels.ts';
 
 test('voltage levels: 380 kV red, 220 kV green, 110 kV blue, nearby real-world values fall into the same class', () => {
   assert.equal(voltageLevelOf(380)?.id, 'ehv');
@@ -190,4 +190,15 @@ test('windings drawn without separate leads take the voltage of the nearer busba
   const high = drawn([190, 170, 210, 190]), low = drawn([115, 125, 135, 145]);
   paintVoltageLevels([{ all: [HIGH_BUS] }, { all: [LOW_BUS] }, { all: [high, low] }], [...BUSBARS, ['t', 'Trf', null, 345, 'ElmTr2']]);
   assert.deepEqual([high.style.stroke, low.style.stroke], ['#d3262a', '#7a45d1']);
+});
+
+test('drawn objects of a generated map without an element take the legend colours too', () => {
+  const shape = (stroke: string, matched = false) => Object.assign(fakeShape({ stroke, 'stroke-width': '3' }),
+    { closest: () => ({ hasAttribute: () => matched }) });
+  const shapes = [shape('#8E44AD'), shape('#8E44AD', true), shape('#7F8C8D')];
+  const svg = (schema: string | null) => ({ getAttribute: () => schema, querySelectorAll: () => shapes }) as unknown as SVGSVGElement;
+  paintGeneratedLevels(svg(null));
+  assert.equal(shapes[0].style.stroke, undefined);
+  paintGeneratedLevels(svg('gridplanner-svg/1'));
+  assert.deepEqual(shapes.map(item => item.style.stroke), [VOLTAGE_LEGEND[2].color, undefined, undefined]);
 });

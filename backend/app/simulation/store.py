@@ -11,7 +11,7 @@ from pathlib import Path
 from app.analysis import metadata, schema
 from app.analysis.series import insert_values
 from app.simulation import sweeps, values
-from app.simulation.gridlens_store import (ASSET_TABLES, ELEMENT_TERMINALS_TABLE, INDEXES as EARLIER_INDEXES, N1_PAIRS_TABLE,
+from app.simulation.gridlens_store import (ASSET_TABLES, ELEMENT_TERMINALS_TABLE, INDEXES as EARLIER_INDEXES, N1_PAIRS_TABLE, VARIATION_TABLES,
                                            TABLES as GRIDLENS_TABLES)
 from app.simulation.redispatch import REFERENCE_TABLE, TABLES as REDISPATCH_TABLES
 from app.simulation.names import rename_tables
@@ -234,7 +234,7 @@ VIEWS = """
 """.format(grid=GRID_SQL)
 
 # PRAGMA user_version after an explicit schema write. Readers adapt older layouts on their own connection.
-LAYOUT_VERSION = 28
+LAYOUT_VERSION = 29
 
 MAP_LINKS = """
     CREATE TABLE IF NOT EXISTS map_element_links (
@@ -315,7 +315,7 @@ def _set_up_connection(db):
             db.execute("CREATE INDEX IF NOT EXISTS analysis_elements_name ON analysis_elements(run_id, name)")
     if schema.needs_setup(db, 19):
         db.executescript(HOUR_INDEXES)
-    db.executescript(MAP_LINKS + REFERENCE_TABLE + N1_PAIRS_TABLE + ASSET_TABLES + ELEMENT_TERMINALS_TABLE + sweeps.TABLES)
+    db.executescript(MAP_LINKS + REFERENCE_TABLE + N1_PAIRS_TABLE + ASSET_TABLES + ELEMENT_TERMINALS_TABLE + VARIATION_TABLES + sweeps.TABLES)
     if not metadata.begun_before(db) and not db.execute("SELECT 1 FROM run_keys").fetchone():
         metadata.expect_statistics(db)
     schema.mark_set_up(db, LAYOUT_VERSION)

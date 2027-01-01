@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { LiquidGlassButton, LiquidGlassSurface } from "./liquid/LiquidGlass";
 import { nextStudyTime } from "../util/scenarioIntelligence";
+import { stageMarks } from "../util/map/mapVariations";
 
 const date = new Intl.DateTimeFormat("de-DE", {
   timeZone: "UTC",
@@ -15,18 +16,23 @@ const date = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
 });
 
+const NO_STAGES: readonly { t: number; label: string }[] = [];
+
 export default function SimulationTimeDock({
   times,
   time,
   onPick,
   criticalTimes = [],
   busy = false,
+  stages = NO_STAGES,
 }: {
   times: readonly number[];
   time: number | null;
   onPick: (time: number) => void;
   criticalTimes?: readonly number[];
   busy?: boolean;
+  /** Expansion stages of the network, marked where they take effect. */
+  stages?: readonly { t: number; label: string }[];
 }) {
   const [playing, setPlaying] = useState(false),
     [speed, setSpeed] = useState(1),
@@ -42,6 +48,7 @@ export default function SimulationTimeDock({
     });
     return [...groups];
   }, [times, critical]);
+  const stageTicks = useMemo(() => stageMarks([...stages], times), [stages, times]);
   // Visual runs use screen buckets only; they do not imply a calculated violation duration.
   const bands = useMemo(() => {
     const runs: { start: number; end: number }[] = [];
@@ -135,6 +142,9 @@ export default function SimulationTimeDock({
           ))}
           {showTicks && marks.map((mark) => (
             <i key={mark} style={{ left: `${mark / 5}%` }} />
+          ))}
+          {stageTicks.map(({ at, label }) => (
+            <b key={at} title={`Ausbaustufe: ${label}`} style={{ left: `${at * 100}%` }} />
           ))}
         </div>
         <input

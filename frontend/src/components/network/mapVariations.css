@@ -1,0 +1,8 @@
+/* Equipment that a network variation has not built yet or has removed, and equipment it takes out of service. */
+.ab-map__canvas [data-variation="absent"] { display:none !important; }
+.ab-map__canvas [data-variation="off"] :is(path,line,polyline) { stroke-dasharray:6 5 !important; }
+.ab-map__legend .ab-map__network-state { display:block; max-width:260px; padding-top:5px; border-top:1px solid rgba(0,0,0,.12); white-space:normal; }
+.ab-map__network-state b, .ab-map__network-state small { display:block; }
+.ab-map__network-state small { margin-top:2px; font-weight:500; font-size:11px; }
+.ab-map__stages { margin:0 0 8px; padding-left:18px; }
+.ab-map__stages li[data-in-force="false"] { opacity:.6; }

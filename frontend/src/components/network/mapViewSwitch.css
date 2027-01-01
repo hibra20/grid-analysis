@@ -1,0 +1,7 @@
+.map-view-switch { display:inline-flex; align-items:center; gap:8px; min-height:34px; padding:0 4px; border:0; border-radius:17px; background:transparent; color:var(--grid-muted); font:inherit; font-size:12px; white-space:nowrap; cursor:pointer; }
+.map-view-switch span[data-active="true"] { color:var(--grid-text); font-weight:600; }
+.map-view-switch i { position:relative; width:38px; height:22px; border-radius:11px; background:var(--grid-primary); }
+.map-view-switch i::after { content:''; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:var(--grid-surface); transition:translate .16s ease; }
+.map-view-switch[aria-checked="true"] i::after { translate:16px; }
+.map-view-switch:focus-visible { outline:2px solid var(--grid-primary); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { .map-view-switch i::after { transition:none; } }

@@ -129,6 +129,25 @@ ELEMENT_TERMINALS_TABLE = """
     CREATE INDEX IF NOT EXISTS element_terminals_bus ON element_terminals(assessment_id, bus_id);
 """
 
+# Network variations (app/simulation/variations.py), layout 29. Only exceptions: equipment without a row in
+# variation_states exists during the whole period. An interval holds from start_t up to, not including, end_t.
+VARIATION_TABLES = """
+CREATE TABLE IF NOT EXISTS variation_stages (
+    assessment_id TEXT NOT NULL REFERENCES assessments(id), t INTEGER NOT NULL,
+    variation TEXT NOT NULL, stage TEXT NOT NULL,
+    PRIMARY KEY(assessment_id, t, variation, stage)
+);
+-- state: not_built, removed or out_of_service. mrids: JSON list of every CIM RDF ID of the object, so that a map finds
+-- it although it may have no result (elements holds monitored equipment only).
+CREATE TABLE IF NOT EXISTS variation_states (
+    assessment_id TEXT NOT NULL REFERENCES assessments(id), element_id TEXT NOT NULL, position INTEGER NOT NULL,
+    name TEXT NOT NULL, class_name TEXT NOT NULL, path TEXT NOT NULL, mrids TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('not_built','removed','out_of_service')),
+    start_t INTEGER, end_t INTEGER, stage TEXT NOT NULL,
+    PRIMARY KEY(assessment_id, element_id, position)
+);
+"""
+
 
 # Per contingency and overloaded branch over a whole sweep: the highest loading after the contingency, the study time
 # of it and at how many study times the branch was above its limit. Written once at import (sweeps.SweepWriter), so the

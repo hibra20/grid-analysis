@@ -40,7 +40,7 @@ def venv_packages(root=PROJECT_DIR, version=sys.version_info):
 
 
 # Modules of this project outside the packages app and outage_assessment.
-MODULES = {'gridlens_runtime', 'gridlens_dashboard', 'native_rows', 'restore_journal', 'appconfig', 'dashboard_launcher', 'first_run'}
+MODULES = {'gridlens_runtime', 'gridlens_dashboard', 'native_rows', 'variation_states', 'restore_journal', 'appconfig', 'dashboard_launcher', 'first_run'}
 
 
 def prepare_imports(packages=('app', 'outage_assessment')):

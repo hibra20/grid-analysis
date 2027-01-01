@@ -38,7 +38,7 @@ async (page) => {
     if(width<=760) {
       await page.getByRole('button',{name:'Kartenansicht und Zoom',exact:true}).click();
       const options=page.getByRole('dialog',{name:'Kartenansicht und Zoom',exact:true});
-      check(`mobile map options accessible at ${width}px`, await options.getByRole('combobox',{name:'Netzkarte auswählen',exact:true}).isVisible());
+      check(`mobile map options accessible at ${width}px`, await options.getByRole('button',{name:'Zoom in',exact:true}).isVisible());
       const drawing=page.locator('.ab-map__canvas svg').first();
       const before=await drawing.getAttribute('viewBox');
       await options.getByRole('button',{name:'Zoom in',exact:true}).click();
@@ -52,11 +52,7 @@ async (page) => {
     await page.screenshot({path:`output/playwright/map-compact-${width}.png`});
   }
   await page.setViewportSize({width:1920,height:1080});
-  await page.getByRole('button',{name:'Netzkarte einklappen',exact:true}).click();
-  check('closed map keeps a reachable toggle', await page.getByRole('button',{name:'Netzkarte ausklappen',exact:true}).isVisible());
-  await page.keyboard.press('Enter');
-  await page.locator('.ab-map__frame svg').first().waitFor();
-  check('keyboard restores map', await page.getByRole('button',{name:'Netzkarte einklappen',exact:true}).isVisible());
+  check('the map cannot be folded away', await page.locator('[aria-controls="network-map-body"]').count()===0);
   const time=await page.locator('.lp-time-dock__stamp strong').innerText();
   await page.getByRole('button',{name:'Nächster Simulationszeitpunkt',exact:true}).click();
   await page.waitForFunction(old=>document.querySelector('.lp-time-dock__stamp strong').textContent!==old,time);

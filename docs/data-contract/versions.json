@@ -1,7 +1,7 @@
 {
   "documentation_version": "1.0.0",
   "sqlite_schema_version": 2,
-  "sqlite_layout_version": 28,
+  "sqlite_layout_version": 29,
   "native_result_schema_version": 5,
   "states_version": 4,
   "run_bundle_schema_version": 1

@@ -35,6 +35,7 @@ PRODUCT_FILES = (
     "powerfactory/start_assessment.py",
     "powerfactory/gridlens_runtime.py",
     "powerfactory/native_rows.py",
+    "powerfactory/variation_states.py",
     "powerfactory/restore_journal.py",
     "powerfactory/export_results.py",
     "powerfactory/outage_assessment.manifest.json",
