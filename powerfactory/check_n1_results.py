@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / 'powerfactory') not in sys.path:
+    sys.path.insert(0, str(ROOT / 'powerfactory'))
 DATABASE_PATH = None  # e.g. r'C:\OutageAssessment\backend\data\outage-assessment.sqlite3'
 MAX_RESULTS = 10
 MAX_SUBRESULTS = 3
@@ -52,6 +54,7 @@ def api_call(function, engine):
 
 
 def native_results(app, engine):
+    import native_rows
     study = app.GetActiveStudyCase()
     if study is None:
         raise RuntimeError('Bitte zuerst den betroffenen Study Case aktivieren.')
@@ -92,7 +95,7 @@ def native_results(app, engine):
                     sample['columns'].append({'index': column, 'variable': str(sub.GetVariable(column)),
                                               'object': serial_value(sub.GetObject(column), engine)})
                 for row in range(min(sample['row_count'], MAX_ROWS)):
-                    outage, diagnostics = engine.contingency_row_object(sub, row)
+                    outage, diagnostics = native_rows.contingency_row_object(sub, row)
                     sample['sampled_rows'].append({
                         'row': row, 'resolved': outage is not None,
                         'contingency': serial_value(outage, engine), 'resolver_diagnostics': diagnostics,
@@ -125,7 +128,7 @@ def database_results(path):
         db.execute('BEGIN')
         names = load_module('gridlens_names', ROOT / 'backend/app/simulation/names.py')
         names.current_names(db)
-        tables = {names.current(r[0]) for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table'")}
+        tables = {names.current(r[0]) for r in db.execute("SELECT name FROM main.sqlite_master WHERE type IN ('table','view')")}
         report['layout'] = db.execute('PRAGMA user_version').fetchone()[0]
         if 'assessment_results' not in tables:
             report['error'] = 'Diese Datei enthält keine native Ergebnistabelle des Multi-Source Intelligence Dashboard assessment_results.'
@@ -142,7 +145,9 @@ def database_results(path):
             item['metadata'] = json.loads(row['metadata'])
             item['counts'] = {table: db.execute('SELECT COUNT(*) FROM ' + table + ' WHERE result_id=?', (row['id'],)).fetchone()[0]
                               for table in ('result_columns', 'result_times', 'contingencies', 'n1_columns', 'unresolved_rows') if table in tables}
-            item['has_explicit_cells'] = db.execute('SELECT 1 FROM result_values WHERE result_id=? LIMIT 1', (row['id'],)).fetchone() is not None
+            item['has_explicit_cells'] = any(db.execute(
+                'SELECT 1 FROM ' + table + ' WHERE result_id=? LIMIT 1', (row['id'],)).fetchone() is not None
+                for table in ('result_values', 'sweep_values') if table in tables)
             report['n1_results'].append(item)
     finally:
         db.close()
@@ -151,7 +156,7 @@ def database_results(path):
 
 def diagnose(app, root=ROOT, database=None):
     root = Path(root)
-    engine = load_module('_oa_n1_diagnostic_runtime', root / 'powerfactory/gridlens_runtime.py')
+    import gridlens_runtime as engine
     project = app.GetActiveProject()
     report = {'created_at': datetime.now(timezone.utc).isoformat(), 'python': platform.python_version(),
               'platform': platform.platform(), 'project': engine.object_key(project),

@@ -8,10 +8,11 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app.analysis import schema
+from app.analysis import metadata, schema
 from app.analysis.series import insert_values
-from app.simulation import values
-from app.simulation.gridlens_store import N1_PAIRS_TABLE, TABLES as GRIDLENS_TABLES, ASSET_TABLES, ELEMENT_TERMINALS_TABLE
+from app.simulation import sweeps, values
+from app.simulation.gridlens_store import (ASSET_TABLES, ELEMENT_TERMINALS_TABLE, INDEXES as EARLIER_INDEXES, N1_PAIRS_TABLE,
+                                           TABLES as GRIDLENS_TABLES)
 from app.simulation.redispatch import REFERENCE_TABLE, TABLES as REDISPATCH_TABLES
 from app.simulation.names import rename_tables
 from app.core import textfilter
@@ -82,11 +83,6 @@ PF_TABLES = """
     CREATE TABLE IF NOT EXISTS scenario_provenance (
         scenario_id TEXT PRIMARY KEY REFERENCES scenarios(id),
         payload TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS element_limits (
-        run_id TEXT NOT NULL, element_id TEXT NOT NULL, metric_id TEXT NOT NULL,
-        lower REAL, upper REAL, PRIMARY KEY(run_id,element_id,metric_id),
-        FOREIGN KEY(run_id,element_id) REFERENCES analysis_elements(run_id,id)
     );
     -- Per QDS run and time: highest branch loading and how many branches exceed their limit, lowest and highest
     -- node voltage and how many nodes leave their band (limits of element_limits). Written by the bridge
@@ -238,7 +234,7 @@ VIEWS = """
 """.format(grid=GRID_SQL)
 
 # PRAGMA user_version after an explicit schema write. Readers adapt older layouts on their own connection.
-LAYOUT_VERSION = 26
+LAYOUT_VERSION = 28
 
 MAP_LINKS = """
     CREATE TABLE IF NOT EXISTS map_element_links (
@@ -289,8 +285,6 @@ BACKFILL = """
                                    AND c.status = 'IMPORT FAILED') THEN 'failed' ELSE 'complete' END
     WHERE status = 'unknown';
     CREATE INDEX IF NOT EXISTS scenarios_analysis ON scenarios(analysis_id, created_at);
-    -- Elements by name within a run: the equipment list in name order and the switched-off equipment of a scenario.
-    CREATE INDEX IF NOT EXISTS analysis_elements_name ON analysis_elements(run_id, name);
 """
 def prepare_write(db):
     """Bring metadata to the supported layout at an explicit write boundary."""
@@ -307,13 +301,23 @@ def _set_up_connection(db):
         db.execute("PRAGMA journal_mode=WAL")
         schema.apply(db)
         db.executescript(PF_TABLES + values.TABLE + GRIDLENS_TABLES + REDISPATCH_TABLES)
+        if metadata.begun_before(db):  # keeps the tables it was begun with
+            db.executescript(metadata.earlier_table('element_limits') + metadata.earlier_table('result_columns')
+                             + ';\n'.join(EARLIER_INDEXES.values()))
+        else:
+            db.executescript(metadata.LIMITS + metadata.COLUMNS)
         for table, column, declaration in ADDED_COLUMNS:
             if column not in {row[1] for row in db.execute("PRAGMA table_info(" + table + ")")}:
                 db.execute("ALTER TABLE {} ADD COLUMN {} {}".format(table, column, declaration))
         db.executescript(BACKFILL + VIEWS)
+        if metadata.begun_before(db):
+            # Elements by name within a run: the equipment list in name order and the switched-off equipment of a scenario.
+            db.execute("CREATE INDEX IF NOT EXISTS analysis_elements_name ON analysis_elements(run_id, name)")
     if schema.needs_setup(db, 19):
         db.executescript(HOUR_INDEXES)
-    db.executescript(MAP_LINKS + REFERENCE_TABLE + N1_PAIRS_TABLE + ASSET_TABLES + ELEMENT_TERMINALS_TABLE)
+    db.executescript(MAP_LINKS + REFERENCE_TABLE + N1_PAIRS_TABLE + ASSET_TABLES + ELEMENT_TERMINALS_TABLE + sweeps.TABLES)
+    if not metadata.begun_before(db) and not db.execute("SELECT 1 FROM run_keys").fetchone():
+        metadata.expect_statistics(db)
     schema.mark_set_up(db, LAYOUT_VERSION)
 class ScenarioStore:
     def __init__(self, path, *, migrate=False):

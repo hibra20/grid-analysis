@@ -12,6 +12,7 @@ import tempfile
 import hashlib
 
 from pydantic import BaseModel, ConfigDict, Field
+from app.analysis import metadata
 from app.simulation import across, data, grids, network, redispatch_signals, values
 from app.simulation.store import database_revision
 
@@ -303,15 +304,17 @@ def analytical_data(store, query):
         run_steps[run] = step
         if not explicit:
             inferred.append(run)
+        limits = metadata.limits(store.db, run)
         for r in store.db.execute(
-            "SELECT s.id,s.element_id,s.metric_id,e.name,e.path,m.unit,COALESCE(l.lower,m.lower),COALESCE(l.upper,m.upper),"
+            "SELECT s.id,s.element_id,s.metric_id,e.name,e.path,m.unit,m.lower,m.upper,"
             "g.grid,g.nominal_kv FROM analysis_series s JOIN analysis_elements e ON e.run_id=s.run_id AND e.id=s.element_id "
             "JOIN analysis_metrics m ON m.run_id=s.run_id AND m.id=s.metric_id "
-            "LEFT JOIN element_limits l ON l.run_id=s.run_id AND l.element_id=s.element_id AND l.metric_id=s.metric_id "
             "LEFT JOIN elements g ON g.assessment_id=? AND g.element_id=s.element_id WHERE s.run_id=?",
             (analysis, run),
         ):
             sid, element, metric, name, path, unit, lower, upper, grid, kv = r
+            own = limits.get((element, metric), (None, None))
+            lower, upper = (lower if own[0] is None else own[0]), (upper if own[1] is None else own[1])
             if allowed is not None and element not in allowed:
                 continue
             if (

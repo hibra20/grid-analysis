@@ -33,6 +33,16 @@ LOGICAL = (
      'SELECT n.result_id, n.contingency_id, n.column_id FROM n1_pairs n WHERE NOT EXISTS (SELECT 1 FROM result_columns c '
      'WHERE c.result_id=n.result_id AND c.column_id=n.column_id) OR NOT EXISTS (SELECT 1 FROM contingencies k '
      'WHERE k.result_id=n.result_id AND k.id=n.contingency_id)'),
+    ('error', 'n1_times without column or contingency', ('n1_times', 'result_columns', 'contingencies'),
+     'SELECT n.result_id, n.metric, n.t FROM n1_times n WHERE (n.high_column IS NOT NULL AND NOT EXISTS (SELECT 1 FROM '
+     'result_columns c WHERE c.result_id=n.result_id AND c.column_id=n.high_column)) OR (n.high_contingency IS NOT NULL AND '
+     'NOT EXISTS (SELECT 1 FROM contingencies k WHERE k.result_id=n.result_id AND k.id=n.high_contingency))'),
+    ('error', 'n1_columns without cells', ('n1_columns', 'result_values', 'sweep_values'),
+     'SELECT DISTINCT n.result_id FROM n1_columns n WHERE NOT EXISTS (SELECT 1 FROM sweep_values s WHERE '
+     's.result_id=n.result_id) AND NOT EXISTS (SELECT 1 FROM result_values v WHERE v.result_id=n.result_id)'),
+    ('error', 'result_values without column', ('result_values', 'result_columns'),
+     'SELECT DISTINCT v.result_id, v.column_id FROM result_values v WHERE NOT EXISTS (SELECT 1 FROM result_columns c '
+     'WHERE c.result_id=v.result_id AND c.column_id=v.column_id)'),
     # QDS cells carry no contingency ('').
     ('error', 'result_values without contingency', ('result_values', 'contingencies'),
      "SELECT DISTINCT v.result_id, v.contingency_id FROM result_values v WHERE v.contingency_id<>'' AND NOT EXISTS "
@@ -97,7 +107,7 @@ def _check_sqlite(db, report, checked):
     for (table, target), rows in sorted(broken.items()):
         report('error', f'foreign key {table} -> {target}', [f'rowid {r}' for r in rows], len(rows))
     checked.append('declared foreign keys')
-    tables = {current(row[0]) for row in db.execute("SELECT name FROM main.sqlite_master WHERE type='table'")}
+    tables = {current(row[0]) for row in db.execute("SELECT name FROM main.sqlite_master WHERE type IN ('table','view')")}
     if 'result_columns' in tables:
         for name in gridlens_store.missing_indexes(db):
             report('warning', 'index missing: ' + name, ['add with scripts/add_indexes.py <database> --apply'])
@@ -116,7 +126,10 @@ def _check_values(db, path, report, checked, checksums):
         return
     folder = values.folder(path)
     listed = set()
-    for run, name, rows, size, digest in db.execute('SELECT run_id, path, rows, bytes, sha256 FROM run_values'):
+    stored = db.execute('SELECT run_id, path, rows, bytes, sha256 FROM run_values').fetchall()
+    if has_table(db, 'sweep_values'):
+        stored += db.execute('SELECT result_id, path, rows, bytes, sha256 FROM sweep_values').fetchall()
+    for run, name, rows, size, digest in stored:
         file = folder / name
         listed.add(name)
         listed.update(known for table in ('analysis_series', 'analysis_elements', 'element_limits')
@@ -141,5 +154,5 @@ def _check_values(db, path, report, checked, checksums):
     if folder.is_dir():
         left = sorted(f.name for f in folder.iterdir() if f.is_file() and f.name not in listed)
         if left:
-            report('warning', 'files in the values folder that no run refers to', left)
+            report('warning', 'files in the values folder that no run or n-1 result refers to', left)
     checked.append('value files' + ('' if checksums else ' (without checksums)'))

@@ -32,9 +32,9 @@ def main(argv=None):
         if not path.is_file():
             raise sqlite3.OperationalError('no such file')
         with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
-            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name=?",
                           (file_name(db, 'result_columns'),)).fetchone() is None:
-                raise sqlite3.OperationalError('the table result_columns is missing')
+                raise sqlite3.OperationalError('result_columns is missing')
             missing = gridlens_store.missing_indexes(db)
     except sqlite3.DatabaseError as error:
         print(f'Not a results database: {path} ({error})')

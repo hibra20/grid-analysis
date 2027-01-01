@@ -10,7 +10,7 @@ import {
   verdictCounts,
   voltageResult,
 } from '../outageAssessment.ts';
-import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine, AcrossScenario } from '../across/acrossScenarios.ts';
+import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine, AcrossScenario, Exceedance } from '../across/acrossScenarios.ts';
 
 const quality = (notConverged: number | null, missing = 0) => ({
   steps: 10, converged: notConverged === null ? null : 10 - notConverged, not_converged: notConverged, not_converged_times: [],
@@ -20,20 +20,31 @@ const quality = (notConverged: number | null, missing = 0) => ({
 const scenario: AcrossScenario = {
   id: 's', name: 'S', outages: [], outaged_element_ids: [], has_lodf: false, quality: { REF: quality(0), OUTAGE: quality(0) },
 };
+/** The comparison at one time step: the value and REF there, beyond a limit when `out` is positive. */
+const exceedance = (out: number, ref: number | null, refBeyond = (ref ?? 0) > 0): Exceedance | null => (out <= 0 ? null : {
+  new: ref !== null && ref <= 0 ? out : null, worse: ref !== null && ref > 0 ? out - ref : null,
+  unreferenced: ref === null ? 1 : 0, ref_beyond: refBeyond,
+});
 const cell = (value: number | null, base: number | null, outaged = false): AcrossCell => ({
   outaged, value, window_base: base, delta: value === null || base === null ? null : value - base, lodf: null, hours_over: null,
+  exceedance: value === null || outaged ? null : exceedance(value - 100, base === null ? null : base - 100),
 });
 const line = (name: string, c: AcrossCell, type = 'line'): AcrossLine => ({ id: name, name, class_name: null, type, base: null, cells: { s: c } });
+const busCell = (ref: [number, number] | null, out: [number, number], [lower, upper]: [number, number], dark = 0): AcrossBusCell => ({
+  outaged: false, ref, out, hours_outside: null, deenergised_hours: dark, exceedance: {
+    below: exceedance(lower - out[0], ref && lower - ref[0]), above: exceedance(out[1] - upper, ref && ref[1] - upper) },
+});
 const bus = (limits: [number, number] | null, ref: [number, number], out: [number, number], unit = 'p.u.'): AcrossBus => ({
   id: 'b', name: 'SS', class_name: null, type: 'bus', unit, limits,
-  cells: { s: { outaged: false, ref, out, hours_outside: null } as AcrossBusCell },
+  cells: { s: busCell(ref, out, unit === 'p.u.' ? [0.9, 1.1] : limits ?? [0, 1e9]) },
 });
 
 test('cause: new, aggravated and unchanged overloads are told apart', () => {
   assert.equal(causeOf(cell(95, 60)), null);
   assert.equal(causeOf(cell(105, 90)), 'caused');
   assert.equal(causeOf(cell(118, 104)), 'aggravated');
-  assert.equal(causeOf(cell(104.5, 104)), 'preexisting');
+  assert.equal(causeOf(cell(104.5, 104)), 'aggravated'); // more than 0.1 pp above REF, as in the calculation package
+  assert.equal(causeOf(cell(104.1, 104.05)), 'preexisting');
   assert.equal(causeOf(cell(100, 60)), null); // exactly 100 % is not an overload
   assert.equal(causeOf(cell(130, 60, true)), null); // switched-off equipment has no verdict
   assert.equal(causeOf(cell(120, null)), 'unknown'); // no REF value: overload stands, cause is not known
@@ -49,7 +60,7 @@ test('an overload without a REF value is never reported as caused by the outage 
   // A proven caused overload elsewhere still decides the verdict.
   assert.equal(assessScenario(scenario, [line('L1', cell(120, null)), line('L2', cell(110, 60))]).verdict, 'not-permissible');
   const v = bus(null, [0.99, 1.02], [0.88, 1.02]);
-  v.cells.s = { outaged: false, ref: null, out: [0.88, 1.02], hours_outside: null } as AcrossBusCell;
+  v.cells.s = busCell(null, [0.88, 1.02], [0.9, 1.1]);
   assert.equal(voltageResult(v, v.cells.s).cause, 'unknown');
   assert.equal(assessScenario(scenario, [line('L1', cell(50, 50))], [v]).verdict, 'unknown');
 });
@@ -65,7 +76,8 @@ test('voltage in p.u. is judged against the configured band 0.90 to 1.10, whatev
   assert.equal(voltageResult(bus(stored, [0.99, 1.02], [0.98, 1.02]), undefined).state, 'unknown');
   const b1 = bus(stored, [0.99, 1.02], [0.93, 1.02]); // outside 0.95 but inside 0.90
   assert.equal(voltageResult(b1, b1.cells.s).state, 'ok');
-  const b2 = bus(stored, [0.99, 1.02], [0.91, 1.02]);
+  const b2 = bus(stored, [0.99, 1.02], [0.905, 1.02]);
+  assert.equal(voltageResult(bus(stored, [1, 1], [0.915, 1.02]), busCell([1, 1], [0.915, 1.02], [0.9, 1.1])).state, 'ok');
   assert.equal(voltageResult(b2, b2.cells.s).state, 'near');
   const b3 = bus(stored, [0.99, 1.02], [0.88, 1.02]);
   assert.deepEqual([voltageResult(b3, b3.cells.s).state, voltageResult(b3, b3.cells.s).cause], ['violated', 'caused']);
@@ -92,7 +104,7 @@ test('verdict: not permissible when the outage causes an overload, naming the wo
 });
 
 test('verdict: a pre-existing overload alone is only conditional', () => {
-  const a = assessScenario(scenario, [line('L1', cell(104.5, 104)), line('L2', cell(50, 50))]);
+  const a = assessScenario(scenario, [line('L1', cell(104, 104)), line('L2', cell(50, 50))]);
   assert.equal(a.verdict, 'conditional');
   assert.equal(a.preexisting, 1);
 });
@@ -141,7 +153,7 @@ test('high load without a REF value is reported as known load of unknown origin,
 
 test('cause counts tell outage-caused overloads from the load a branch already carried', () => {
   const l = line('L', cell(0, 0));
-  l.cells = { a: cell(105, 90), b: cell(118, 104), c: cell(104.5, 104), d: cell(60, 60), e: cell(null, null, true) };
+  l.cells = { a: cell(105, 90), b: cell(118, 104), c: cell(104, 104), d: cell(60, 60), e: cell(null, null, true) };
   assert.deepEqual(causeCounts(l, ['a', 'b', 'c', 'd', 'e', 'missing']), { caused: 2, preexisting: 1 });
   assert.deepEqual(causeCounts(l, []), { caused: 0, preexisting: 0 });
 });
@@ -184,27 +196,48 @@ test('without PowerFactory\'s convergence flag a calm scenario is not assessable
   assert.equal(assessScenario(scenario, [line('L1', cell(50, 50))]).verdict, 'permissible');
 });
 
-test('cause: aggravation needs a coincident increase, not a larger maximum at another time', () => {
-  // The window maximum rises from 104 to 118 %, but at the same time step the case is never higher than REF.
-  const notAtTheSameTime: AcrossCell = { ...cell(118, 104), delta: -3, delta_up: 0, maxima_delta: 14 };
-  assert.equal(causeOf(notAtTheSameTime), 'preexisting');
-  // The maxima differ by 1 pp only, at the same time step the case is 12 pp higher.
-  const atTheSameTime: AcrossCell = { ...cell(105, 104), delta: 12, delta_up: 12, maxima_delta: 1 };
-  assert.equal(causeOf(atTheSameTime), 'aggravated');
+test('cause: every time step counts, not the highest values of the window', () => {
+  const at = (found: Partial<Exceedance>, value = 105, base = 110): AcrossCell =>
+    ({ ...cell(value, base), exceedance: { new: null, worse: null, unreferenced: 0, ref_beyond: true, ...found } });
+  // REF is above 100 % at another hour of the window and higher than the case; at this hour REF keeps the limit.
+  assert.equal(causeOf(at({ new: 5 })), 'aggravated', 'REF overloads the branch at another time');
+  assert.equal(causeOf(at({ new: 5, ref_beyond: false }, 105, 99)), 'caused');
+  // The highest value rises by 14 pp, but at the same time step the case is never higher than REF.
+  assert.equal(causeOf(at({ worse: 0 }, 118, 104)), 'preexisting');
+  assert.equal(causeOf(at({ worse: 12 }, 105, 104)), 'aggravated');
+  assert.equal(causeOf(at({ worse: -20 }, 105, 125)), 'preexisting', 'relieved, but still overloaded');
+  assert.equal(causeOf(at({ worse: -1, unreferenced: 3 })), 'unknown');
+  // An overload without its comparison is never attributed to the outage.
+  assert.equal(causeOf({ ...cell(120, 60), exceedance: undefined }), 'unknown');
 });
 
-test('voltage: aggravation needs a coincident drop below the band, not a lower minimum at another time', () => {
-  const lowBus = (deltaDown: number | null): AcrossBus => {
-    const b = bus([0.9, 1.1], [0.88, 1.0], [0.86, 1.0]);
-    b.cells.s = { ...b.cells.s, delta_down: deltaDown, delta_up: 0 };
-    return b;
-  };
-  // The minimum fell from 0.88 to 0.86, but at the same time step the case is never lower than REF.
-  const same = lowBus(0);
-  assert.equal(voltageResult(same, same.cells.s).cause, 'preexisting');
-  // 0.03 p.u. lower than REF at the same time step: aggravated.
-  const lower = lowBus(-0.03);
-  assert.equal(voltageResult(lower, lower.cells.s).cause, 'aggravated');
+test('voltage: each end of the band is compared on its own at every time step', () => {
+  const b = bus(null, [0.88, 1.0], [0.88, 1.12]);
+  const judged = (below: Exceedance | null, above: Exceedance | null) => voltageResult(b, { ...b.cells.s, exceedance: { below, above } }).cause;
+  const same: Exceedance = { new: null, worse: 0, unreferenced: 0, ref_beyond: true };
+  assert.equal(judged(same, null), 'preexisting');
+  assert.equal(judged({ ...same, worse: 0.0009 }, null), 'preexisting');
+  assert.equal(judged({ ...same, worse: 0.0011 }, null), 'aggravated');
+  assert.equal(judged(same, { new: 0.02, worse: null, unreferenced: 0, ref_beyond: false }), 'caused', 'an overvoltage beside an undervoltage in REF');
+});
+
+test('a busbar without voltage is a finding of its own: no undervoltage, but not permissible without conditions', () => {
+  const lines = [line('L1', cell(50, 50))];
+  const dark = bus(null, [1, 1], [1, 1]);
+  dark.cells.s = busCell([1, 1], [1, 1], [0.9, 1.1], 3);
+  assert.deepEqual(voltageResult(dark, dark.cells.s), { state: 'deenergised', cause: null, margin: voltageResult(bus(null, [1, 1], [1, 1]), busCell([1, 1], [1, 1], [0.9, 1.1])).margin });
+  const always = { ...dark, cells: { s: { ...dark.cells.s, out: null, exceedance: null } } };
+  for (const b of [dark, always]) {
+    const a = assessScenario(scenario, lines, [b]);
+    assert.deepEqual([a.verdict, a.deenergised, a.voltageViolations], ['conditional', 1, 0]);
+    assert.match(a.reasons[0], /1 busbar without voltage because of the outage \(max\. SS 3 h\)/);
+  }
+  // A violation the outage causes at another time weighs more.
+  const both = { ...dark, cells: { s: busCell([1, 1], [0.85, 1], [0.9, 1.1], 3) } };
+  assert.equal(voltageResult(both, both.cells.s).cause, 'caused');
+  assert.equal(assessScenario(scenario, lines, [both]).verdict, 'not-permissible');
+  const off = { ...always, cells: { s: { ...always.cells.s, outaged: true } } };
+  assert.equal(assessScenario(scenario, lines, [off]).verdict, 'permissible', 'switched off by the scenario itself');
 });
 
 test('quality: a time step the study expects but the run has no row for leaves the result incomplete', () => {

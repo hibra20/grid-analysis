@@ -27,6 +27,7 @@ import CoffeeLoader from '../ui/CoffeeLoader';
 
 const ScenarioMatrix = lazy(() => import('../intelligence/ScenarioMatrix'));
 const N1PairsChart = lazy(() => import('./N1PairsChart'));
+const N1CourseChart = lazy(() => import('./N1CourseChart'));
 const AcrossCharts = lazy(() => import('./AcrossCharts'));
 const DistributionCharts = lazy(() => import('./DistributionCharts'));
 const GridScenarioMatrix = lazy(() => import('./GridScenarioMatrix'));
@@ -193,7 +194,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', only, refres
         : loading && !error ? <CoffeeLoader label={message} /> : <p role={error ? 'alert' : 'status'}>{message}</p>}
       {meta.id === 'assessment' && progress}
       {meta.id === 'scenarios' && calculation && <CalculationContext {...calculation} scenarioIds={contextIds} />}
-      {meta.id === 'contingencies' && <Suspense fallback={<CoffeeLoader label="Kontingenzen werden geladen …" />}><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>}
+      {meta.id === 'contingencies' && <Suspense fallback={<CoffeeLoader label="Kontingenzen werden geladen …" />}><N1CourseChart {...n1Selection} /><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>}
       {loaded && status !== 'all' && <button type="button" className="ab-chip" onClick={() => setStatus('all')}>Show all scenarios</button>}
     </DashboardSection>)}</>;
   }
@@ -304,7 +305,7 @@ export default memo(function AcrossScenarios({ page = 'evaluation', only, refres
           <p className="ab-sub">Inselnetz- und Berechnungsbefunde stammen aus den importierten Ergebnissen. Nichtkonvergenz allein ist kein Nachweis einer Inselbildung.</p>
           <div className="ab-scroll"><table className="ab-table"><caption>Berechnungs- und Inselnetzhinweise je Szenario</caption><thead><tr><th>Szenario</th><th>Berechnungsstatus</th><th>Importierter Hinweis</th></tr></thead><tbody>{scenarioList.map(s => <tr key={s.id}><td>{codeOf(s.id)} · {s.name}</td><td>{s.status ?? 'nicht aufgezeichnet'}</td><td>{s.lodf_note || 'Kein gesonderter Inselnetzhinweis gespeichert'}</td></tr>)}</tbody></table></div>
           </SectionCard>
-          <Suspense fallback={<CoffeeLoader label="N-1-Ergebnisse werden geladen …" />}><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>
+          <Suspense fallback={<CoffeeLoader label="N-1-Ergebnisse werden geladen …" />}><N1CourseChart {...n1Selection} /><N1PairsChart kind="n1BeforeAfter" {...n1Selection} /><N1PairsChart kind="n1Flow" {...n1Selection} /></Suspense>
         </DashboardSection>}
         {shows('redispatch') && <DashboardSection workspace="redispatch" lazy>
           <RedispatchComparison revision={refreshKey} visibleIds={costScenarioIds} />

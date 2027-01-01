@@ -173,7 +173,7 @@ def run_import(args):
         'series': db.execute('SELECT COUNT(*) FROM analysis_series').fetchone()[0],
         'qds_values': db.execute('SELECT COALESCE(SUM(rows),0) FROM run_values').fetchone()[0]
         + db.execute('SELECT COUNT(*) FROM analysis_values').fetchone()[0],
-        'n1_cells': db.execute('SELECT COUNT(*) FROM result_values').fetchone()[0],
+        'n1_cells': db.execute('SELECT (SELECT COALESCE(SUM(rows),0) FROM sweep_values)+(SELECT COUNT(*) FROM result_values)').fetchone()[0],
     }
     db.close()
     report = {

@@ -4,7 +4,15 @@ import shutil
 import sqlite3
 from pathlib import Path
 
+from app.analysis.metadata import next_series_id
 from app.simulation import values
+
+
+def add_series(db, run_id, metric, element):
+    """Store one series and return its id (analysis_series is a view, so there is no lastrowid)."""
+    series = next_series_id(db)
+    db.execute("INSERT INTO analysis_series(id,run_id,metric_id,element_id) VALUES(?,?,?,?)", (series, run_id, metric, element))
+    return series
 
 
 def run_values(db, run_id):

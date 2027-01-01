@@ -37,7 +37,7 @@ def test_without_powerfactorys_flag_convergence_is_unknown_never_derived_from_th
     outage = model.outages[0]
     # The case run covers the whole period; the outage covers hours 20..44, the failed hours lie inside it.
     outage.starttime, outage.endtime = YEAR_START + 20 * 3600, YEAR_START + 45 * 3600 - 1
-    large_dataset.build(path, model=model, period_hours=72, settings={'qds_period': 'configured'})
+    large_dataset.build(path, model=model, period_hours=72, whole_period=True)
     store = ScenarioStore(path)
     try:
         figures = across.scenario_index(store)['scenarios'][0]['quality']
@@ -95,7 +95,7 @@ def strip_of(tmp_path):
         outage = model.outages[0]
         outage.starttime, outage.endtime = YEAR_START + 20 * 3600, YEAR_START + 45 * 3600 - 1
         path = tmp_path / 'strip.sqlite3'
-        large_dataset.build(path, model=model, period_hours=72, settings={'qds_period': 'configured'})
+        large_dataset.build(path, model=model, period_hours=72, whole_period=True)
         opened.append(ScenarioStore(path))
         return opened[-1]
 

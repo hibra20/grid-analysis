@@ -30,7 +30,7 @@ for file in .venv/bin/python rust_backend/target/release/bench-backend web/dist/
   [[ -e "$file" ]] || problem "$file (einmal ausführen: bash setup.sh)"
 done
 command -v node >/dev/null || problem "node ist nicht im Suchpfad"
-playwright="${PLAYWRIGHT_MODULE:-/opt/homebrew/lib/node_modules/playwright/index.mjs}"
+playwright="${PLAYWRIGHT_MODULE:-$(npm root -g)/playwright/index.mjs}"
 [[ -f "$playwright" ]] || problem "Playwright nicht gefunden: $playwright (PLAYWRIGHT_MODULE setzen)"
 if [[ -f .data/full/manifest.json ]]; then
   fine "Testdaten vorhanden"

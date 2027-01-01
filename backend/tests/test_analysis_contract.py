@@ -16,8 +16,8 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'powerfactory'))
 import gridlens_dashboard as bridge
-import gridlens_runtime as gl
-from app.simulation import across, settings, states
+from outage_assessment import config as oa_config
+from app.simulation import across, settings, states, sweeps
 from app.simulation import gridlens_store as raw
 from app.simulation.store import LAYOUT_VERSION, ScenarioStore
 from tests import large_dataset
@@ -124,8 +124,7 @@ def test_every_state_the_api_reports_is_in_the_catalogue(tmp_path, client):
     catalogue = states.catalogue()
     store = ScenarioStore(str(path))
     try:
-        seen = {row[0] for row in store.db.execute('SELECT DISTINCT state FROM result_values')}
-        assert seen <= set(catalogue['cell'])
+        assert set(sweeps.STATES) <= set(catalogue['cell'])
         assert {row[0] for row in store.db.execute('SELECT DISTINCT status FROM assessment_results')} <= set(catalogue['result'])
         assert {row[0] for row in store.db.execute('SELECT DISTINCT status FROM cases')} <= set(catalogue['case'])
         assert {row[0] for row in store.db.execute('SELECT status FROM assessments')} <= set(catalogue['analysis'])
@@ -150,9 +149,8 @@ def test_the_time_axis_stays_unique_and_evenly_spaced_across_the_change_to_summe
         app.qds.startTime, app.qds.endTime = start - 86400, start + 2 * 86400
         app.qds.stepSize, app.qds.stepUnit = 15, 1
         app.qds.results = app.original_result = Result(qds=app.qds)
-        monkeypatch.setattr(gl, 'CASE_SOURCE', 'per_outage')
-        monkeypatch.setattr(gl, 'CASE_CONFIG_DIR', str(tmp_path / 'cases'))
-        monkeypatch.setattr(gl, 'GRID_NAME_FILTER', '')
+        monkeypatch.setattr(oa_config, 'CASE_SOURCE', 'per_outage')
+        monkeypatch.setattr(oa_config, 'CASE_CONFIG_DIR', str(tmp_path / 'cases'))
         outcome = bridge.run_assessment(app, tmp_path / 'dst.sqlite3')
         store = ScenarioStore(str(tmp_path / 'dst.sqlite3'))
         try:

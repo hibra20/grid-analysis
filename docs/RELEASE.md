@@ -73,7 +73,7 @@ Die gleichen Aktionen stehen über `backend/.venv/bin/python scripts/package_rel
 |---|---|
 | Backend | `backend/app/**/*.py`, SQL-Migrationen, `pyproject.toml`, `constraints.txt`. |
 | Frontend | Ausschließlich gebaute Browserdateien in `frontend/dist`; keine Source Maps und kein `node_modules`. |
-| PowerFactory | `start_assessment.py`, `gridlens_runtime.py` mit `gridlens_parts/*.py`, `gridlens_dashboard.py`, `first_run.py`. |
+| PowerFactory | `start_assessment.py`, die Kopie des Rechenpackages `outage_assessment/`, `gridlens_runtime.py`, `gridlens_dashboard.py`, `native_rows.py`, `restore_journal.py`, `export_results.py`, `first_run.py`. |
 | Installation und Start | Die ausdrücklich gelisteten Setup-, Bootstrap-, Launcher-, Start-, Stop- und Deinstallationsskripte. |
 | Konfiguration | Keine Konfigurations- oder Vorlagendateien; das Setup erzeugt `outage-assessment.config.json`. |
 | Dokumentation | Nicht enthalten: kein `docs/`, keine README, Release Notes, Markdown- oder Datenvertragsdokumentation. Release Notes können separat im GitHub Release erscheinen. |

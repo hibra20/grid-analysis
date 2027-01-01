@@ -3,7 +3,7 @@
 Only PowerFactory says whether a load flow converged: its per-step flag b:noconv, which the import stores as
 not_converged_times. Nothing is derived from the values; a run without the flag has unknown convergence.
 
-Separately, steps at which single series have no valid value (de-energised parts, invalid numbers) are counted
+Separately, steps at which single series have no valid value (branches without a loading, invalid numbers) are counted
 from result_values; they do not make the load flow unconverged but limit what the step says.
 
 The expected time steps come from the study, not from the rows present: the period of the analysis (assessments)
@@ -54,6 +54,19 @@ def expected_steps(times, step, period=None):
     return len(times) + before + inside + after, before, inside, after, gaps
 
 
+def _convergence(db, run_id):
+    """(whether PowerFactory's flag was read, the time steps it marks as not converged) of one run."""
+    flag, recorded = (db.execute(
+        "SELECT json_extract(metadata, '$.nonconverged_flag'), json_extract(metadata, '$.not_converged_times') "
+        "FROM assessment_results WHERE analysis_run_id=? AND kind='QDS' ORDER BY 1 DESC LIMIT 1",
+        (run_id,)).fetchone() if _has_table(db, "assessment_results") else None) or (None, None)
+    return flag, json.loads(recorded or "[]") if flag else []
+
+
+def not_converged_times(db, run_id):
+    return _convergence(db, run_id)[1]
+
+
 def run_quality(db, run_id):
     """{steps, converged, not_converged, not_converged_times, steps_with_missing, step_seconds, first, last,
     convergence_source} for one run, or None when the run has no per-time figures (older import).
@@ -63,11 +76,7 @@ def run_quality(db, run_id):
     steps, first, last = db.execute("SELECT COUNT(*), MIN(t), MAX(t) FROM run_times WHERE run_id=?", (run_id,)).fetchone()
     if not steps:
         return None
-    flag, recorded = (db.execute(
-        "SELECT json_extract(metadata, '$.nonconverged_flag'), json_extract(metadata, '$.not_converged_times') "
-        "FROM assessment_results WHERE analysis_run_id=? AND kind='QDS' ORDER BY 1 DESC LIMIT 1",
-        (run_id,)).fetchone() if _has_table(db, "assessment_results") else None) or (None, None)
-    times = json.loads(recorded or "[]") if flag else []
+    flag, times = _convergence(db, run_id)
     # IN (subquery) makes SQLite search result_values by its primary key (result_id first); a JOIN let it scan the
     # whole table, which holds every n-1 cell as well (2.7 million rows: 0.2 s per run instead of 0.05 ms).
     missing = db.execute(
@@ -234,8 +243,8 @@ def outage_findings(db, ref_run, case_run, outages):
 
 
 def n1_quality(db, scenario_id):
-    """Coverage of the n-1 and (n-1)' sweep of a scenario: study times requested, calculated and missing, cells that
-    could not be read, the recording limits (cells inside them are not recorded: they are OK only where the limit
+    """Coverage of the n-1 and (n-1)' sweep of a scenario: study times requested, calculated, missing and left out on
+    purpose, load flows calculated and without a solution (None when the import did not record it), cells that could not be read, the recording limits (cells inside them are not recorded: they are OK only where the limit
     proves it) and the status PowerFactory gave; None for a kind that was not calculated."""
     if not _has_table(db, "assessment_results"):
         return {}
@@ -248,7 +257,12 @@ def n1_quality(db, scenario_id):
         requested, calculated = meta.get("requested_times") or [], meta.get("calculated_times") or []
         found[kind] = {
             "status": status, "reason": reason, "requested": len(requested), "calculated": len(calculated),
-            "missing": len(meta.get("missing_times") or []) or max(0, len(requested) - len(calculated)),
+            # Times the flow estimate left out on purpose are not missing.
+            "missing": (len(meta["missing_times"]) if meta.get("missing_times") is not None
+                        else max(0, len(requested) - len(calculated))),
+            "left_out": len(meta.get("left_out_times") or []), "method": meta.get("method"),
+            "calculated_loadflows": meta.get("calculated_loadflows"),
+            "not_converged_loadflows": meta.get("not_converged_loadflows"),
             "unreadable_cells": meta.get("unreadable_cells") or 0,
             "recording_limits": meta.get("recording_limits"),
         }

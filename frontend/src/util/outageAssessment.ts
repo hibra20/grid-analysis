@@ -5,7 +5,7 @@
 import { LOADING_LIMITS } from '../config/loadingBands.ts';
 import { ASSESSMENT, type Verdict } from '../config/assessment.ts';
 import { formatVoltage, isPerUnit } from './voltage.ts';
-import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine, AcrossScenario } from './across/acrossScenarios.ts';
+import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine, AcrossScenario, Exceedance } from './across/acrossScenarios.ts';
 
 // -- Equipment kinds -----------------------------------------------------------
 
@@ -55,23 +55,28 @@ export type Cause = 'caused' | 'aggravated' | 'preexisting' | 'unknown';
 export const CAUSE_LABEL: Record<Cause, string> = {
   caused: 'caused by the outage',
   aggravated: 'aggravated by the outage',
-  preexisting: 'Pre-existing load, unchanged',
+  preexisting: 'already in REF, not aggravated',
   unknown: 'cause unknown (no REF value)',
 };
 
+/** The most severe cause decides, as in the calculation package. */
+const CAUSE_ORDER: readonly Cause[] = ['caused', 'aggravated', 'unknown', 'preexisting'];
+
 /**
- * Overload (> 100 %) of a branch: new because of the outage, worse because of it, already there in REF, or of unknown
- * cause when REF has no value in the window. A missing REF value never counts as proof that the outage caused it.
+ * The cause of a violation from its comparison with REF at the same time steps: caused where REF keeps the limit at that
+ * time, aggravated where REF violates it by less (more than the tolerance) or violates it only at another time of the
+ * period, unknown where REF has no value. A missing REF value never counts as proof that the outage caused it.
  */
+function causeOfExceedance(found: Exceedance, tolerance: number): Cause {
+  if (found.new !== null) return found.ref_beyond ? 'aggravated' : 'caused';
+  if (found.worse !== null && found.worse > tolerance) return 'aggravated';
+  return found.unreferenced > 0 ? 'unknown' : 'preexisting';
+}
+
+/** Overload (above 100 %) of a branch: new because of the outage, worse because of it, already there in REF, or unknown. */
 export function causeOf(cell: AcrossCell | undefined): Cause | null {
   if (!cell || cell.outaged || cell.value === null || cell.value <= LOADING_LIMITS.overload) return null;
-  const base = cell.window_base;
-  if (base === null) return 'unknown';
-  if (base <= LOADING_LIMITS.overload) return 'caused';
-  // Aggravated only by a coincident increase: the same time step in the case and in REF. The difference of the two
-  // window maxima (maxima_delta) may compare different times and proves nothing.
-  const increase = cell.delta_up !== undefined ? cell.delta_up : cell.delta;
-  return (increase ?? 0) >= ASSESSMENT.aggravationPp ? 'aggravated' : 'preexisting';
+  return cell.exceedance ? causeOfExceedance(cell.exceedance, ASSESSMENT.aggravationPp) : 'unknown';
 }
 
 // -- Convergence -------------------------------------------------------------------
@@ -101,7 +106,8 @@ export function convergenceOf(scenario: AcrossScenario): Convergence {
 
 // -- Voltage ---------------------------------------------------------------------
 
-export type VoltageState = 'ok' | 'near' | 'violated' | 'unknown';
+/** 'deenergised': without voltage at times at which REF has one, and no violation the outage causes. */
+export type VoltageState = 'ok' | 'near' | 'violated' | 'deenergised' | 'unknown';
 
 export interface VoltageResult {
   state: VoltageState;
@@ -126,21 +132,16 @@ export const marginOf = (range: [number, number], limits: [number | null, number
 
 export function voltageResult(bus: AcrossBus, cell: AcrossBusCell | undefined): VoltageResult {
   const band = busBand(bus);
-  if (!cell || cell.outaged || !cell.out || !band) return { state: 'unknown', cause: null, margin: null };
-  const margin = marginOf(cell.out, band);
-  if (margin === null) return { state: 'unknown', cause: null, margin: null };
-  if (margin >= 0) return { state: margin < ASSESSMENT.voltageMarginPu ? 'near' : 'ok', cause: null, margin };
-  // Without a REF range the violation stands, but its cause cannot be told.
-  const refMargin = cell.ref ? marginOf(cell.ref, band) : null;
-  if (refMargin === null) return { state: 'violated', cause: 'unknown', margin };
-  // Aggravated only by a change at the same time step towards the violated side of the band; servers without the
-  // coincident change fall back to the difference of the margins.
-  const below = band[0] !== null && cell.out[0] < band[0];
-  const coincident = below ? cell.delta_down : cell.delta_up;
-  const worse = coincident !== undefined
-    ? (coincident !== null && (below ? -coincident : coincident) > ASSESSMENT.voltageAggravationPu)
-    : margin < refMargin - ASSESSMENT.voltageAggravationPu;
-  const cause: Cause = refMargin >= 0 ? 'caused' : worse ? 'aggravated' : 'preexisting';
+  if (!cell || cell.outaged) return { state: 'unknown', cause: null, margin: null };
+  const dark = (cell.deenergised_hours ?? 0) > 0;
+  const margin = cell.out && band ? marginOf(cell.out, band) : null;
+  if (margin === null) return { state: dark ? 'deenergised' : 'unknown', cause: null, margin: null };
+  if (margin >= 0) return dark ? { state: 'deenergised', cause: null, margin } : { state: margin < ASSESSMENT.voltageMarginPu ? 'near' : 'ok', cause: null, margin };
+  // Each end of the band is compared on its own: an overvoltage is new beside an undervoltage in REF.
+  const causes = [cell.exceedance?.below, cell.exceedance?.above].flatMap((side) =>
+    side ? [causeOfExceedance(side, isPerUnit(bus.unit) ? ASSESSMENT.voltageAggravationPu : ASSESSMENT.voltageAggravationPu * (bus.nominal_kv ?? 0))] : []);
+  const cause = CAUSE_ORDER.find((known) => causes.includes(known)) ?? 'unknown';
+  if (dark && cause !== 'caused' && cause !== 'aggravated') return { state: 'deenergised', cause: null, margin };
   return { state: 'violated', cause, margin };
 }
 
@@ -165,6 +166,8 @@ export interface Assessment {
   highLoadUnknownCause: number;
   voltageViolations: number;
   voltageNear: number;
+  /** Busbars without voltage at times at which REF has one: a finding of its own, no voltage violation. */
+  deenergised: number;
   /** Most loaded branch in service and the reserve to 100 % (pp, negative when overloaded). */
   worst: { name: string; value: number; reserve: number } | null;
 }
@@ -223,6 +226,8 @@ export function assessScenario(
   let voltagePre = 0;
   let voltageUnknown = 0;
   let voltageNear = 0;
+  let deenergised = 0;
+  let longestDark: { name: string; hours: number } | null = null;
   let voltageEvaluated = 0;
   let voltageWorst: { name: string; range: [number, number]; unit: string } | null = null;
   for (const bus of buses) {
@@ -231,6 +236,11 @@ export function assessScenario(
     if (result.state === 'unknown') continue;
     voltageEvaluated += 1;
     if (result.state === 'near') voltageNear += 1;
+    if (result.state === 'deenergised') {
+      deenergised += 1;
+      const hours = cell?.deenergised_hours ?? 0;
+      if (longestDark === null || hours > longestDark.hours) longestDark = { name: bus.name, hours };
+    }
     if (result.state === 'violated') {
       if (result.cause === 'preexisting') voltagePre += 1;
       else if (result.cause === 'unknown') voltageUnknown += 1;
@@ -243,7 +253,7 @@ export function assessScenario(
 
   const convergence = convergenceOf(scenario);
   if (evaluated === 0 && voltageEvaluated === 0) {
-    return { verdict: 'unknown', reasons: [], caused, aggravated, preexisting, unknownCause: 0, convergence, pushedIntoWarning: pushed, lowReserve, highLoadUnknownCause: 0, voltageViolations: 0, voltageNear: 0, worst };
+    return { verdict: 'unknown', reasons: [], caused, aggravated, preexisting, unknownCause: 0, convergence, pushedIntoWarning: pushed, lowReserve, highLoadUnknownCause: 0, voltageViolations: 0, voltageNear: 0, deenergised: 0, worst };
   }
 
   const reasons: string[] = [];
@@ -252,7 +262,8 @@ export function assessScenario(
   if (unknownCause > 0) reasons.push(`${plural(unknownCause, 'equipment item', 'equipment items')} above 100 % with the outage; cause unknown (no REF value)`);
   if (voltageUnknown > 0) reasons.push(`Voltage band left: ${plural(voltageUnknown, 'busbar', 'busbars')}; cause unknown (no REF value)`);
   if (voltageCaused > 0) reasons.push(`Voltage band left: ${plural(voltageCaused, 'busbar', 'busbars')}${voltageWorst ? ` (${voltageWorst.name} ${formatVoltage(voltageWorst.range[0], voltageWorst.unit)}–${formatVoltage(voltageWorst.range[1], voltageWorst.unit)} ${voltageWorst.unit})` : ''}`);
-  if (preexisting > 0) reasons.push(`Pre-existing load above 100 % unchanged: ${preexisting}`);
+  if (deenergised > 0) reasons.push(`${plural(deenergised, 'busbar', 'busbars')} without voltage because of the outage${longestDark ? ` (max. ${longestDark.name} ${UP_TO_ONE_DECIMAL.format(longestDark.hours)} h)` : ''}`);
+  if (preexisting > 0) reasons.push(`Load above 100 % already in REF, not aggravated: ${preexisting}`);
   if (voltagePre > 0) reasons.push(`Voltage violation already in REF: ${voltagePre}`);
   if (lowReserve > 0) reasons.push(`${plural(lowReserve, 'equipment item', 'equipment items')} with reserve < ${ASSESSMENT.thermalReservePp} pp${lowReserveWorst ? ` (max. ${lowReserveWorst.name} ${pct(lowReserveWorst.value)})` : ''}`);
   if (highLoadUnknown > 0) reasons.push(`${plural(highLoadUnknown, 'equipment item', 'equipment items')} at ≥ ${LOADING_LIMITS.warning} % with the outage; effect of the outage unknown (no REF value)`);
@@ -261,7 +272,7 @@ export function assessScenario(
 
   let verdict: Verdict;
   if (caused + aggravated + voltageCaused > 0) verdict = 'not-permissible';
-  else if (preexisting + pushed + lowReserve + voltagePre + voltageNear > 0) verdict = 'conditional';
+  else if (deenergised + preexisting + pushed + lowReserve + voltagePre + voltageNear > 0) verdict = 'conditional';
   else verdict = 'permissible';
   // A violation of unknown cause is real but cannot be attributed: the outage cannot be cleared, nor judged as causing it.
   if (verdict !== 'not-permissible' && unknownCause + voltageUnknown > 0) verdict = 'unknown';
@@ -281,7 +292,7 @@ export function assessScenario(
   }
   return {
     verdict, reasons, caused, aggravated, preexisting, unknownCause: unknownCause + voltageUnknown, convergence,
-    pushedIntoWarning: pushed, lowReserve, highLoadUnknownCause: highLoadUnknown, voltageViolations: voltageCaused + voltagePre + voltageUnknown, voltageNear, worst,
+    pushedIntoWarning: pushed, lowReserve, highLoadUnknownCause: highLoadUnknown, voltageViolations: voltageCaused + voltagePre + voltageUnknown, voltageNear, deenergised, worst,
   };
 }
 

@@ -61,7 +61,7 @@ export default memo(function ResultQuality({ scenarios, codeOf }: { scenarios: A
       title="Result quality · load-flow convergence"
       summary={summary.tone === 'ok' ? `${count.format(summary.converged)} / ${count.format(summary.steps)} ${unit} converged`
         : summary.tone === 'warning' ? `${count.format(summary.notConverged)} ${unit} not converged` : 'not judgeable'}
-      hint="A time step without any line or transformer value means the load flow failed there (same criterion as the PowerFactory evaluation). Its values are missing, not zero. Steps with missing values: single series without a valid value, e.g. de-energised parts. Expected steps come from the study period on the grid of the run; a step without a row makes the result incomplete (no positive verdict). n-1: study times requested against calculated, unreadable cells and the recording limits (cells inside them are not recorded)."
+      hint="Convergence comes from PowerFactory's own flag of each time step (b:noconv). The values of a step that did not converge are missing, not zero. Steps with missing values: single series without a valid value; a busbar without voltage is a result of its own and not counted here. Expected steps come from the study period on the grid of the run; a step without a row makes the result incomplete (no positive verdict). n-1: study times requested against calculated, unreadable cells and the recording limits (cells inside them are not recorded)."
       actions={<>
         <TableFilter value={query} onChange={setQuery} label="Filter runs" placeholder="Filter runs" shown={listed.length} total={rows.length} />
         <FilterStatus table={table} noun="runs" />
@@ -117,17 +117,20 @@ export default memo(function ResultQuality({ scenarios, codeOf }: { scenarios: A
           <table className="ab-table" aria-label="n-1 coverage per scenario">
             <thead><tr>
               <th>Scenario</th><th>Sweep</th><th>Status</th><th className="ab-num">Study times calculated</th>
-              <th className="ab-num">missing</th><th className="ab-num">Unreadable cells</th><th>Recording limit (loading / voltage)</th>
+              <th className="ab-num">missing</th><th className="ab-num">Load flows without a solution</th><th className="ab-num">Unreadable cells</th><th>Recording limit (loading / voltage)</th>
             </tr></thead>
             <tbody>{scenarios.flatMap((s) => (["n-1", "(n-1)'"] as const).map((kind) => {
               const n1 = s.n1_quality?.[kind];
               if (!n1) return null;
+              const failed = n1.not_converged_loadflows;
               const incomplete = n1.missing > 0 || n1.unreadable_cells > 0;
               return <tr key={`${s.id}|${kind}`}>
                 <td><span className="ab-code">{codeOf(s.id)}</span> {s.name}</td><td>{kind}</td>
                 <td title={n1.reason ?? undefined}>{n1.status ?? '–'}</td>
-                <td className="ab-num">{count.format(n1.calculated)} / {count.format(n1.requested)}</td>
+                <td className="ab-num" title={n1.method ? `method ${n1.method}` : undefined}>{count.format(n1.calculated)} / {count.format(n1.requested)}{n1.left_out ? ` (${count.format(n1.left_out)} left out by the method)` : ''}</td>
                 <td className="ab-num" style={incomplete ? { color: 'var(--ab-severe)', fontWeight: 600 } : undefined}>{count.format(n1.missing)}</td>
+                <td className="ab-num" style={failed ? { color: 'var(--ab-severe)', fontWeight: 600 } : undefined}>{failed == null ? 'not recorded'
+                  : `${count.format(failed)}${n1.calculated_loadflows ? ` / ${count.format(n1.calculated_loadflows)}` : ''}`}</td>
                 <td className="ab-num">{count.format(n1.unreadable_cells)}</td>
                 <td>{n1.recording_limits ? `${(n1.recording_limits.loading ?? []).join(', ') || '–'} % / ${(n1.recording_limits.voltage ?? []).join(' – ') || '–'} p.u.` : 'not recorded'}</td>
               </tr>;

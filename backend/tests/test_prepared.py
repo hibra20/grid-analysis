@@ -4,6 +4,7 @@ import pytest
 
 from app.simulation import across, prepared
 from app.simulation.store import ScenarioStore
+from tests.stored_values import add_series
 
 
 @pytest.mark.parametrize('timestamps', [[0, 900, 1800, 5400, 9000], [100]])
@@ -26,8 +27,7 @@ def test_prepared_statistics_equal_sql(tmp_path, monkeypatch, timestamps):
             db.execute('INSERT INTO analysis_elements VALUES(?,?,?,?,?,?)', ('r', name, name, '', category, ''))
             if lower is not None or upper is not None:
                 db.execute('INSERT INTO element_limits VALUES(?,?,?,?,?)', ('r', name, metric, lower, upper))
-            series = db.execute('INSERT INTO analysis_series(run_id,metric_id,element_id) VALUES(?,?,?)',
-                                ('r', metric, name)).lastrowid
+            series = add_series(db, 'r', metric, name)
             db.executemany('INSERT INTO analysis_values VALUES(?,?,?)', [(series, t, v) for t, v in zip(timestamps, vals)])
             stats.add(name, metric, vals, lower, upper)
             clock.add(metric, category, vals, lower, upper)
@@ -41,6 +41,7 @@ def test_prepared_statistics_equal_sql(tmp_path, monkeypatch, timestamps):
                     row[2] = value if row[2] is None else min(row[2], value)
                     row[3] = value if row[3] is None else max(row[3], value)
                     row[4] += (lower is not None and value < lower) or (upper is not None and value > upper)
+    clock.store(db, 'r', timestamps)  # the time step of the run, which a series with gaps does not show
     for window in windows:
         assert stats.loading_stats(window, across.DEFAULT_LIMITS) == across._loading_stats(db, 'r', window, across.DEFAULT_LIMITS)
         assert stats.voltage_range(window) == across._voltage_range(db, 'r', window)

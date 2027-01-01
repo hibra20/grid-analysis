@@ -33,7 +33,7 @@ RENAMED_INDEXES = {
 }
 
 # Read in the order they were written (ORDER BY rowid), so their views carry the rowid along.
-_ORDERED = {'assessments', 'cases', 'assessment_results', 'scenarios', 'redispatch_imports'}
+ORDERED = {'assessments', 'cases', 'assessment_results', 'scenarios', 'redispatch_imports'}
 
 
 def current(name):
@@ -64,7 +64,7 @@ def current_names(db):
     present = _tables(db)
     for old, new in RENAMED.items():
         if old in present and new not in present:
-            rowid = 'rowid AS rowid,' if new in _ORDERED else ''
+            rowid = 'rowid AS rowid,' if new in ORDERED else ''
             db.execute(f'CREATE TEMP VIEW IF NOT EXISTS "{new}" AS SELECT {rowid}* FROM main."{old}"')
 
 

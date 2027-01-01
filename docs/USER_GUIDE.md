@@ -7,7 +7,7 @@ Das Multi-Source Intelligence Dashboard ist eine lokale Anwendung für die Auswe
 1. Die ZIP vollständig in einen eigenen Ordner entpacken, zum Beispiel `C:\GridLens`.
 2. `scripts\setup.cmd` starten. Fehlende Python- und GUI-Pakete benötigen bei der Standardinstallation Internet. Das Frontend ist bereits gebaut; Node ist für das Release-Paket nicht erforderlich.
 3. In PowerFactory ein `ComPython`-Objekt für die externe Datei `powerfactory\start_assessment.py` anlegen.
-4. Projekt und Study Case aktivieren und dieses Skript ausführen. Berechnungsnamen und Fälle im Case Manager festlegen.
+4. Projekt und Study Case aktivieren und dieses Skript ausführen. Studienname (optional) und Fälle im Case Manager festlegen.
 5. Nach Speicherung des ersten berechneten Falls öffnet sich das Dashboard. Weitere Fälle werden während des Imports ergänzt.
 
 **Ergebnisse später wieder ansehen, ohne PowerFactory:** `scripts\start-dashboard.cmd` doppelklicken. Es wird nichts berechnet; das Dashboard öffnet die vorhandene Ergebnisdatenbank im Browser. Eine andere Datei: `scripts\start-dashboard.cmd -Database D:\Results\outages.sqlite3`. Beenden mit `scripts\stop-dashboard.cmd`.
@@ -18,13 +18,17 @@ PowerFactory muss eine unterstützte Python-Version ab 3.12 verwenden. Erstinsta
 
 Das Setup erstellt `outage-assessment.config.json` mit Datenbankdatei, lokaler Adresse und Port. Echte Ergebnisdaten, Zugangsdaten und vorhandene Benutzerkonfigurationen werden nicht im Release mitgeliefert.
 
-Eine Ergebnisdatenbank kann zugehörige Parquet-Dateien in einem benachbarten `.values`-Verzeichnis besitzen. Für Sicherung und Transport diese Dateien gemeinsam berücksichtigen; bevorzugt die Archivfunktionen der Anwendung verwenden. Vor einem Versionswechsel eigene Daten sichern.
+Zu einer Ergebnisdatenbank gehört das benachbarte Verzeichnis `.values` mit den Zeitreihen und den n-1-Ergebnissen. Datenbank und Verzeichnis immer gemeinsam sichern und kopieren; bevorzugt die Archivfunktionen der Anwendung verwenden. Vor einem Versionswechsel eigene Daten sichern.
 
 ## Bedienung
 
 Die globalen Filter begrenzen Grid, Spannungsebene, Szenario und Zeitfenster. Eigene Diagramme können weitere lokale Einschränkungen besitzen. Unbekannte oder fehlende Ergebnisse sind keine gemessenen Nullwerte. Bei einer technischen Bewertung zählen die tatsächlichen Grenzwerte und die Vergleichsabdeckung.
 
 Diagramme werden über den Griff verschoben, alternativ mit Alt + Pfeil nach oben/unten. Größe und Reihenfolge werden lokal wiederhergestellt. Das Info-Symbol erklärt anspruchsvolle Darstellungen. Die Netzkarte bietet die räumliche Betriebsmittelauswahl.
+
+Unter **N-1 & Inselnetze** zeigt die erste Karte den Verlauf über die Studienzeit: wann es eng wird, wie viele Betriebsmittel betroffen sind und welche Ausfälle keine Lastflusslösung haben. **Hour of day**, **Weekday** und **Month** verdichten dieselben Zeitpunkte. Eine Lücke in der Linie bedeutet, dass alle Werte innerhalb der Aufzeichnungsgrenzen von PowerFactory lagen oder nichts konvergiert ist.
+
+Wurde mit einer Vorauswahl gerechnet (DC screening, Flow estimate), sind nicht alle Ausfälle geprüft. Die Methode steht in derselben Karte.
 
 ## Weitere Anwenderinformationen
 

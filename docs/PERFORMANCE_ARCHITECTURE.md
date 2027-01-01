@@ -3,7 +3,7 @@
 Stand: 29.11.2026. SQLite, Parquet, DuckDB, Python, FastAPI, React und SVG bleiben erhalten.
 Das persistente Layout bleibt 24. Layout 25 und dessen Importvertrag werden hier nicht vorweggenommen.
 
-**Nachtrag:** Inzwischen gilt Layout 26. Layout 25 hat die Tabelle `element_terminals` ergänzt, Layout 26 die
+**Nachtrag:** Inzwischen gilt Layout 28 (Betriebsmittel einmal gespeichert, [DATABASE.md](DATABASE.md#equipment-stored-once-layout-28)); Layout 27 hat die n-1-Zellen nach Parquet verlegt. Layout 25 hat die Tabelle `element_terminals` ergänzt, Layout 26 die
 Tabellennamen ohne Softwarepräfix eingeführt, siehe [DATABASE.md](DATABASE.md#table-names-layout-26).
 
 ## Datenfluss

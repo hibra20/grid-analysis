@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { overridesOf, type CriteriaProfile } from '../../config/criteria.ts';
 
-const defaults = { warning: 80, overload: 100, clear: 110, severe: 120, voltageLower: 0.9, voltageUpper: 1.1, voltageMargin: 0.02, thermalReservePp: 5, aggravationPp: 2 };
+const defaults = { warning: 80, overload: 100, clear: 110, severe: 120, voltageLower: 0.9, voltageUpper: 1.1, voltageMargin: 0.01, thermalReservePp: 5, aggravationPp: 0.1 };
 
 test('criteria: only the values that differ from the defaults become overrides', () => {
   const profile: CriteriaProfile = {

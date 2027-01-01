@@ -109,7 +109,7 @@ def test_views_give_readable_results_for_external_tools(tmp_path):
     store = ScenarioStore(str(path))
     with store.db:
         store.db.execute(
-            "UPDATE analysis_elements SET path='\\P.IntPrj\\Network Data.IntPrjfolder\\D7 Grid.ElmNet\\' || name"
+            "UPDATE equipment SET path='\\P.IntPrj\\Network Data.IntPrjfolder\\D7 Grid.ElmNet\\' || name"
         )
     db = store.db
     scenarios = db.execute("SELECT * FROM v_scenarios ORDER BY scenario").fetchall()

@@ -38,6 +38,7 @@ flowchart TD
     style G fill:#dbeafe,color:#1e40af,stroke:#2563eb
 ```
 
+- GridLensAssessment kann seine Ergebnisse zusätzlich hierher exportieren: im dortigen Case-Manager in Schritt 3 „Export to dashboard“ wählen. Unter „Database“ steht dort, in welche Datei: eine vorhandene bekommt den Lauf als neue Studie dazu, eine neue wird angelegt, leer gilt die eingerichtete Datenbank.
 - Der manuelle Start führt keine PowerFactory-Berechnung aus. Native Ergebnisse werden über den PowerFactory-Fallmanager importiert.
 - Datenbankwechsel und Archivoperationen sind nur verfügbar, wenn der Server den lokalen Dateizugriff erlaubt; im Netzwerkbetrieb sind sie standardmäßig deaktiviert.
 - Bei neueren Importen gehören die SQLite-Datei und der zugehörige `.values`-Ordner zusammen. Ein vollständiges Parquet-Archiv enthält zusätzlich ein `manifest.json` und die archivierten Tabellen.

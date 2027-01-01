@@ -9,6 +9,7 @@ from app.simulation.chart_analysis import calculate, CACHE
 from app.simulation.chart_comparison import weighted_tau
 from app.simulation.data import component_id
 from app.simulation import redispatch
+from tests.stored_values import add_series
 
 
 @pytest.fixture
@@ -77,10 +78,7 @@ def chart_store(tmp_path):
             ("B", "voltage", [1, 1.12, 1.01, None, 0.85, 1]),
             ("G", "active_power", [10, 20, 30, None, 40, 50]),
         ]:
-            sid = db.execute(
-                "INSERT INTO analysis_series(run_id,metric_id,element_id) VALUES(?,?,?) RETURNING id",
-                (run, metric, element),
-            ).fetchone()[0]
+            sid = add_series(db, run, metric, element)
             for i, v in enumerate(vals):
                 if i != 3:  # A completely absent cell, distinct from an explicit null.
                     db.execute(
@@ -652,7 +650,9 @@ def test_redispatch_series_without_selection_keeps_only_the_largest_plants(chart
 def test_automatic_time_series_shows_only_the_top_equipment(chart_store):
     every = query(chart_store, "timeSeries", metric="active_power")["panels"][0]
     assert {r["element"] for r in every["rows"]} == {"G"} and every["note"] is None
-    chart_store.db.execute("UPDATE analysis_series SET metric_id='active_power' WHERE metric_id='loading'")
+    chart_store.db.execute(
+        "UPDATE run_series SET metric=(SELECT key FROM metric_names WHERE id='active_power') "
+        "WHERE metric=(SELECT key FROM metric_names WHERE id='loading')")
     chart_store.db.commit()
     CACHE.clear()
     top = query(chart_store, "timeSeries", metric="active_power", top=1)["panels"][0]

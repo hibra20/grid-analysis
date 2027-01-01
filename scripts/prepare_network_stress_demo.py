@@ -27,7 +27,6 @@ from app.simulation.store import ScenarioStore
 from tests import large_dataset
 from tests.gridlens_fixture import PFObject
 from tests.large_dataset import Equipment, GRIDS, Model, YEAR_START
-import gridlens_runtime as gl
 
 PER_REGION = 149  # branches + as many busbars + two generators: 300 equipment per region
 VOLTAGES = (380, 220, 110)
@@ -229,7 +228,7 @@ def main():
             outage.starttime=YEAR_START+((2*k+1)*hours//12-window//2)*3600
             outage.endtime=outage.starttime+window*3600-1
         large_dataset.build(path,model=model,period_hours=hours,
-                            settings={'qds_period':gl.QDS_SPAN_CONFIGURED})
+                            whole_period=True)
     else:
         model=StressModel(contingencies=args.contingencies,n1_step=args.n1_step)
         large_dataset.build(path,model=model)

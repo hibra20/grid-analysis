@@ -263,17 +263,16 @@ export function intelligenceCell(
         label: "Nicht berechnet",
         reason: "Für diesen Sweep ist kein Prüfumfang gespeichert.",
       };
+    const failed = q.not_converged_loadflows ?? 0;
+    const partial = !!(q.missing || q.unreadable_cells || failed || q.status !== "completed");
     return {
       ...result,
       value: q.missing,
-      unit: "fehlende Paare",
-      tone:
-        q.missing || q.unreadable_cells || q.status !== "completed"
-          ? "partial"
-          : "info",
+      unit: "fehlende Studienzeitpunkte",
+      tone: partial ? "partial" : "info",
       label: `${q.calculated}/${q.requested}`,
-      partial: !!(q.missing || q.unreadable_cells || q.status !== "completed"),
-      reason: `${q.calculated} von ${q.requested} Kontingenz-Zeitpunkt-Paaren; ${q.unreadable_cells} unlesbare Zellen. ${q.reason ?? ""} Dies ist eine Abdeckungsangabe, kein Sicherheitsurteil.`,
+      partial,
+      reason: `${q.calculated} von ${q.requested} Studienzeitpunkten berechnet${q.left_out ? `, ${q.left_out} von der Methode bewusst ausgelassen` : ""}; ${failed} Lastflüsse ohne Lösung; ${q.unreadable_cells} unlesbare Zellen. ${q.reason ?? ""} Dies ist eine Abdeckungsangabe, kein Sicherheitsurteil.`,
     };
   }
   if (row.summary === "islands")
@@ -315,7 +314,7 @@ export function intelligenceCell(
     const cell = row.bus.cells[scenario.id],
       bound = layer === "voltage_min" ? 0 : 1,
       limits = busBand(row.bus);
-    result.planned = cell?.outaged ?? false;
+    result.planned = (cell?.outaged || cell?.outaged_partly) ?? false;
     result.unit = row.bus.unit ?? "";
     result.referenceUnit = result.unit;
     const value = cell?.out?.[bound],
@@ -350,7 +349,7 @@ export function intelligenceCell(
     }
   } else if (row.line) {
     const cell = row.line.cells[scenario.id];
-    result.planned = cell?.outaged ?? false;
+    result.planned = (cell?.outaged || cell?.outaged_partly) ?? false;
     const ref = referenceId
       ? row.line.cells[referenceId]?.value
       : cell?.window_base;
@@ -419,9 +418,19 @@ export function intelligenceCell(
   if (result.partial)
     result.reason +=
       " Konvergenz oder Vollständigkeit ist nicht vollständig belegt.";
+  const dark = row.bus?.cells[scenario.id]?.deenergised_hours;
+  if (dark) {
+    if (result.value === null) {
+      result.label = "Spannungslos";
+      result.reason = "";
+    }
+    result.reason += ` Spannungslos für ${formatOne.format(dark)} h, in denen REF Spannung hat; keine Unterspannung.`;
+  }
   if (result.planned)
     result.reason +=
-      " Geplante Freischaltung; der tatsächliche elektrische Zustand wird daraus nicht abgeleitet.";
+      (row.bus ?? row.line)?.cells[scenario.id]?.outaged_partly
+        ? " Zeitweise geplant freigeschaltet; bewertet sind die Zeitschritte, in denen das Betriebsmittel in Betrieb ist."
+        : " Geplante Freischaltung; der tatsächliche elektrische Zustand wird daraus nicht abgeleitet.";
   return result;
 }
 

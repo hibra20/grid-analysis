@@ -118,16 +118,58 @@ export interface N1Pairs {
   pairs: N1Pair[];
 }
 
+/** One study time of an n-1 sweep over every chosen element and contingency. */
+export interface N1CoursePoint {
+  t: number;
+  /** null: no recorded value, everything lies inside the recording limits or nothing converged. */
+  low: number | null;
+  low_element: string | null;
+  low_contingency: string | null;
+  high: number | null;
+  high_element: string | null;
+  high_contingency: string | null;
+  /** Element-contingency combinations beyond a limit, and the elements and contingencies involved. */
+  violations: number;
+  elements: number;
+  contingencies: number;
+  /** Contingencies calculated at this time, and those without a load-flow solution. */
+  calculated: number;
+  not_converged: number;
+}
+
+export interface N1Course {
+  scenario_id: string;
+  kind: N1Pairs['kind'];
+  metric: ViewMetric;
+  status: string;
+  reason: string | null;
+  /** null for a result imported before the course was kept. */
+  points: N1CoursePoint[] | null;
+  not_converged: { total: number; contingencies: { id: string; contingency: string; times: number; first: number; last: number }[] };
+  coverage: {
+    method: string | null; only_critical: boolean | null; screening: string[] | null;
+    missing_times: number[] | null; left_out_times: number[] | null; uncalculated_times: number[] | null;
+    cut_off: string[] | null; calculated_loadflows: number | null; not_converged_loadflows: number | null;
+    unreadable_cells: number | null; step_seconds: number | null;
+  };
+}
+
+type N1Filter = { grid: string | null; kv: number | null; equipment?: 'all' | 'line' | 'transformer'; elementIds?: string[] };
+const n1Params = (range: TimeRange, filter: N1Filter) => ({
+  ...(range.from === null ? {} : { start: range.from }), ...(range.to === null ? {} : { end: range.to }),
+  ...(filter.grid === null ? {} : { grid: filter.grid }), ...(filter.kv === null ? {} : { kv: filter.kv }),
+  ...(filter.equipment && filter.equipment !== 'all' ? { equipment: filter.equipment } : {}),
+  ...(filter.elementIds?.length ? { element_ids: filter.elementIds.join(',') } : {}),
+});
+
 export const views = {
-  async n1Pairs(scenarioId: string, kind: N1Pairs['kind'], range: TimeRange, limit: number,
-    filter: { grid: string | null; kv: number | null; equipment?: 'all' | 'line' | 'transformer'; elementIds?: string[] }, signal?: AbortSignal) {
-    const params = {
-      kind, limit, ...(range.from === null ? {} : { start: range.from }), ...(range.to === null ? {} : { end: range.to }),
-      ...(filter.grid === null ? {} : { grid: filter.grid }), ...(filter.kv === null ? {} : { kv: filter.kv }),
-      ...(filter.equipment && filter.equipment !== 'all' ? { equipment: filter.equipment } : {}),
-      ...(filter.elementIds?.length ? { element_ids: filter.elementIds.join(',') } : {}),
-    };
-    return (await api.get<N1Pairs>(`/scenarios/${encodeURIComponent(scenarioId)}/n1-pairs`, { params, signal })).data;
+  async n1Course(scenarioId: string, kind: N1Pairs['kind'], metric: ViewMetric, range: TimeRange, filter: N1Filter, signal?: AbortSignal) {
+    return (await api.get<N1Course>(`/scenarios/${encodeURIComponent(scenarioId)}/n1-course`,
+      { params: { kind, metric, ...n1Params(range, filter) }, signal })).data;
+  },
+  async n1Pairs(scenarioId: string, kind: N1Pairs['kind'], range: TimeRange, limit: number, filter: N1Filter, signal?: AbortSignal) {
+    return (await api.get<N1Pairs>(`/scenarios/${encodeURIComponent(scenarioId)}/n1-pairs`,
+      { params: { kind, limit, ...n1Params(range, filter) }, signal })).data;
   },
   async times(scenarioId: string, range: TimeRange, signal?: AbortSignal, filter?: { grid: string | null; kv: number | null; scope: EvaluationScope }) {
     const params = { ...(range.from === null ? {} : { start: range.from }), ...(range.to === null ? {} : { end: range.to }), ...(filter ? { points: 50000, grid: filter.grid ?? undefined, kv: filter.kv ?? undefined, ...scopeParams(filter.scope) } : {}) };

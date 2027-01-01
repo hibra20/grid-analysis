@@ -3,18 +3,19 @@
 The results live in **one SQLite file and the folder of the same name with `.values`** beside it (default
 `backend\data\outage-assessment.sqlite3` and `outage-assessment.values\`, configured in
 `outage-assessment.config.json`). SQLite holds analyses, scenarios, elements, limits and every summary written at
-import; the folder holds the raw QDS values, one immutable Parquet file per run (`run_values` names it, decision
-E2, see [STORAGE.md](STORAGE.md)). Both belong together: copy, back up and delete them together. Runs imported
-before layout 14, and databases restored by older releases, keep their values in `analysis_values`; the
-dashboard reads both. New archive restorations retain Parquet. PowerFactory writes native results. Redispatch
+import; the folder holds the raw values, one immutable Parquet file per QDS run (`run_values` names it) and per n-1
+result (`sweep_values` names it), see [STORAGE.md](STORAGE.md). Both belong together: copy, back up and delete them together. Runs imported
+before layout 14, and databases restored by older releases, keep their values in `analysis_values`, n-1 results
+imported before layout 27 their cells in `result_values`; the dashboard reads both. New archive restorations retain Parquet. PowerFactory writes native results. Redispatch
 deliveries come from their producer through `POST /redispatch/import-csv` and use the same serialized write lock
 (see [REDISPATCH.md](REDISPATCH.md)); the dashboard has no upload button.
 The SQLite file uses WAL mode, so reading never blocks the script and the script never blocks a reader.
 
-Layout version: **26** (`PRAGMA user_version`; results schema 2 in `schema_migrations`). Layout 26 names the tables
+Layout version: **28** (`PRAGMA user_version`; results schema 2 in `schema_migrations`). Layout 28 stores every piece of equipment once ([Equipment stored once](#equipment-stored-once-layout-28)); layout 27 moves the cells of n-1 results into Parquet files ([n-1 results](#n-1-results-layout-27)); layout 26 names the tables
 after their content ([Table names](#table-names-layout-26)); layout 25 adds `element_terminals`. The tables are defined in
 `backend/app/analysis/migrations/002_analysis.sql` (results), `backend/app/simulation/store.py` (PowerFactory bridge,
-summaries, views) and `backend/app/simulation/gridlens_store.py` (analyses, master data, native results). An older
+summaries, views), `backend/app/simulation/gridlens_store.py` (analyses, master data, native results) and
+`backend/app/simulation/sweeps.py` (n-1 results). An older
 file is read through connection-local TEMP adapters without changing its schema, rows or layout number. Persistent extensions occur only at a controlled write boundary (import/worker), or an explicitly requested migration. Unknown SQLite files are refused and never initialized as results databases. Layout 24 adds `assets` and `element_assets` (durable equipment identity across analyses, see Identity below); they are filled for analyses imported from then on, nothing older is changed. Layout 22 adds `n1_pairs` (per sweep, contingency and overloaded branch: highest loading after the contingency, its time and the study times above the limit; written at import so the n-1 pairs chart never aggregates raw cells; results carry `metadata.n1_pairs = 1`); layout 23 its rank index. Layout 21 adds `redispatch_reference_hours` for explicit reference-run Redispatch costs. Layout 20 adds the cross-analysis table `map_element_links(map_id, figma_id, element_id)` with a composite primary key on the first two columns. [Figma mapping guide](FIGMA-ZUORDNUNG.md). Layout 19 indexes generator lookups and hourly Redispatch reads. Layout 18 adds `redispatch_imports` and `redispatch_hours`, defined in
 `backend/app/simulation/redispatch.py`: immutable delivery revisions and supplied hourly MWh, EUR/MWh and exact
 signed costs. These are distinct from native power-flow measurements and included in analysis archives.
@@ -29,7 +30,7 @@ matches neither a table nor a column name. The left column lists what the file c
 per class, measurement types with units, time range, Redispatch deliveries) and where the raw values live (the Parquet
 folder next to the file). It is read from the file itself (`GET /api/simulation/database/graph`,
 `backend/app/simulation/dbgraph.py`), so it also shows layouts and tables this document does not yet describe. The static
-picture in `docs/database-graph.html` is the hand-made overview of layout 26.
+picture in `docs/database-graph.html` is the hand-made overview of layout 28.
 
 ## Messgrößen und Spaltenbeschreibungen
 
@@ -55,7 +56,9 @@ Spannung; P, Q und I stehen in Zeitreihen und Custom Charts zur Verfügung.
 Three groups of tables: the **analysis** of one PowerFactory run with its scenarios and QDS values (diagram 1), the
 **native results** of the run as PowerFactory kept them, above all the n-1 sweeps (diagram 2), and a few
 **operational** tables (diagram 3). Solid lines are foreign keys; dashed lines are links by the same identifier
-(the element id is the same hash in `analysis_elements`, `elements` and `result_columns`).
+(the element id is the same hash in `analysis_elements`, `elements` and `result_columns`). `analysis_elements`,
+`analysis_series`, `element_limits` and `result_columns` are drawn as they are read; since layout 28 they are views
+([Equipment stored once](#equipment-stored-once-layout-28)).
 
 ### 1 · Analysis, scenarios, runs and values
 
@@ -197,10 +200,9 @@ erDiagram
     assessment_results ||--o{ result_times : "study times"
     assessment_results ||--o{ result_columns : "recorded columns"
     assessment_results ||--o{ contingencies : "n-1 contingencies"
-    result_columns ||--o{ result_values : "cells"
-    contingencies ||--o{ result_pairs : "row exists at time"
-    result_columns ||--o{ result_time_columns : "column exists at time"
-    assessment_results ||--o{ n1_hourly : "per column and hour: worst and trigger"
+    assessment_results ||--o| sweep_values : "file of the n-1 cells"
+    assessment_results ||--o{ n1_times : "per study time: worst, extent, convergence"
+    contingencies ||--o{ n1_pairs : "overloads branch"
     assessment_results ||--o{ n1_columns : "per column: extremes"
     assessment_results |o..o| analysis_runs : "analysis_run_id (QDS)"
 
@@ -212,22 +214,28 @@ erDiagram
         text status
         text analysis_run_id
     }
-    result_values {
+    sweep_values {
         text result_id PK
-        int t PK
-        text contingency_id PK
-        int column_id PK
-        real value
-        int code "PowerFactory cell code"
-        text state "value, not_recorded, missing_row ..."
+        text path "file in <db>.values"
+        int rows
+        int bytes
+        text sha256
     }
-    n1_hourly {
+    n1_times {
         text result_id PK
-        int column_id PK
+        text metric PK
         int t PK
         real high
         text high_contingency "the outage that triggered it"
-        int violations
+        int elements "beyond a limit"
+        int not_converged
+    }
+    n1_pairs {
+        text result_id PK
+        text contingency_id PK
+        int column_id PK
+        real post
+        int over_n
     }
 ```
 
@@ -276,7 +284,7 @@ analysis at a time, by default the newest one that has a scenario (`GET /api/sim
 different imports are never evaluated together. Columns added in layout 10: `status` (`importing`, `complete`,
 `failed`; `unknown` only for imports before layout 10), `source_system`, `calculation_types` (JSON list such as
 `["QDS","n-1","(n-1)'"]`), `project_path`, `study_case_path`, `created_by`, `period_start`, `period_end` (epoch seconds
-of the period the runs covered) and `result_schema_version` (4; 1/2/3 for earlier imports).
+of the period the runs covered) and `result_schema_version` (5; 1 to 4 for earlier imports).
 
 `elements` holds the master data of every monitored element of an analysis: `element_id` (the internal key below),
 `name`, `class_name`, `path`, `grid`, `nominal_kv` and `mrid`. `mrid` is the PowerFactory object's CIM RDF ID (`cimRdfId`, since 28.11.2026; to be
@@ -285,6 +293,85 @@ confirmed on a real project) and NULL when it has none or several different ones
 A file of layout 9 is read without migration. Connection-local views derive scenario ownership and analysis facts
 from the recorded provenance, result kinds and case status. Missing master-data tables remain empty. The original
 rows and `PRAGMA user_version` stay unchanged. An import may explicitly persist these extensions before writing.
+
+### Equipment stored once (layout 28)
+
+Every run and every n-1 result has the same equipment. Up to layout 27 each of them repeated its id (64 characters),
+name, class and path. Since layout 28 these are stored once and referred to by integer keys:
+
+| Table | One row per | Read and written as |
+|---|---|---|
+| `equipment` | piece of equipment: `key`, `id`, `name`, `class_name`, `path`. Another name or path under the same id is another row, so a run keeps what it was saved with | – |
+| `run_keys`, `result_keys` | run, native result: its short `key`. A trigger adds the row, it is deleted with its run or result | – |
+| `metric_names`, `quantities` | metric; PowerFactory variable with metric and unit | – |
+| `run_equipment` | equipment of a run, with its `type` | `analysis_elements` |
+| `run_series` | time series of a run; `id` is the `series_id` of the values | `analysis_series` |
+| `run_limits` | limits of an element for a metric in a run | `element_limits` |
+| `result_equipment` | recorded column of a native result | `result_columns` |
+
+The names on the right are **views** with the same columns as the earlier tables. Triggers accept `INSERT` and `DELETE`
+on them. `UPDATE` is not possible, and there is no `rowid`: take the id of a new series from
+`metadata.next_series_id`. In a `LEFT JOIN`, choose the rows of such a view by run or result first (a subquery or CTE);
+joined directly, SQLite builds the whole view. The definitions are in `backend/app/analysis/metadata.py` and
+`migrations/002_analysis.sql`.
+
+- **An earlier file keeps its four tables**, also when it is written again: its layout number becomes 28, but it does
+  not get smaller. Every reader works with both forms.
+- **A dashboard before layout 28 is not made for a new file.** Update dashboard and PowerFactory script together.
+- After an import SQLite measures these tables (`ANALYZE`, under a second), not the value tables; a new file starts with typical figures,
+  because without any the first import would look up each element by reading the whole run.
+- Equipment that no run or result refers to any more stays in `equipment`.
+
+To store an earlier file in the new form, copy it:
+
+```
+backend/.venv/bin/python scripts/compact_database.py <results.sqlite3> <new.sqlite3>
+```
+
+The source and its `.values` folder are only read. The script compares row counts, the content of the four tables and
+the checksum of every value file, and the new file appears only when all of it matches. It needs space for a second copy.
+
+| Measured | Tables (layout 27) | Shared equipment (layout 28) |
+|---|---|---|
+| the four tables, 30,000 elements, 7 QDS runs, 12 n-1 results | 465 MB | about 50 MB |
+| that demo file, copied (it also holds 835 MB n-1 cells from before layout 27) | 1,448 MB | 1,107 MB |
+| new import: 5,000 branches, 6 cases (synthetic) | 215 MB, 96 s | 98 MB, 98 s |
+
+### n-1 results (layout 27)
+
+Each n-1 or (n-1)' result has one Parquet file `<database>.values/<result id>.parquet`, sorted by column, contingency
+and time, read-only, with its SHA-256 in `sweep_values`:
+
+| Column | Meaning |
+|---|---|
+| `column_id` | the recorded quantity (`result_columns`); −1 in rows that only say that a contingency was calculated |
+| `contingency_id` | the contingency; empty in a row that says that a column was not recorded at that time |
+| `t` | study time, epoch seconds UTC |
+| `value` | the value, NULL when there is none |
+| `code` | what PowerFactory returned for the cell, NULL when unknown |
+| `state` | `value`, `not_converged`, `missing_column`, `read_error` or `invalid` |
+
+What is **not** in the file is an answer, too. In this order: no row −1 for the contingency at that time: it was not
+calculated (`missing_row`). Row −1 with `not_converged`: no solution, no value. A `missing_column` row: not recorded.
+Otherwise the value lies inside PowerFactory's recording limits (`not_recorded`). The dashboard's readers in
+`sweeps.py` apply this order; do not read a missing cell as "no violation" without it.
+
+Three summaries are written in the same transaction, so that no view aggregates cells it does not need:
+
+| Table | One row per | Answers |
+|---|---|---|
+| `n1_times` | study time and metric | When is it tight, how much is affected, what did not converge? |
+| `n1_columns` | element and metric | Which elements are worst, how often beyond a limit? |
+| `n1_pairs` | contingency and overloaded branch | Which contingency overloads which branch? |
+
+The metadata of the result (`assessment_results.metadata`) say how it was calculated and what it covers: `method`,
+`only_critical`, `screening`, `requested_times`, `calculated_times`, `missing_times`, `left_out_times` (left out on
+purpose by the method), `uncalculated_times`, `cut_off`, `retried`, `calculated_loadflows`, `not_converged_loadflows`,
+`unreadable_cells`, `unresolved_rows`.
+
+Results imported before layout 27 stay as they are, in `result_values`, `result_pairs`, `result_time_columns` and
+`n1_hourly`. Every view reads both forms; only the course over the study time needs a new import. An older dashboard
+cannot read a file of layout 27.
 
 ### Native terminals (layout 25)
 
@@ -335,10 +422,10 @@ all three while it imports a run, only for what PowerFactory recorded; see [AREA
 Layout 12 adds the index `analysis_elements_name (run_id, name)` for the equipment list in name order and the
 switched-off equipment of a scenario (100,000 elements: from 970 ms to 1.5 ms for the scenario index).
 
-`result_columns_element (result_id, element_id, metric, column_id)` finds an element's column in the reference sweep of the
-n-1 comparison. Without it that query reads all columns of the sweep for every cell (30,000 elements: not finished
-within 60 s; with the index 1.2 s per sweep). A new database gets it with its tables and every import creates it;
-an existing database is **not** changed by being opened. To add it there (81 MB, 0.5 s for that database; no result,
+`result_columns_element (result_id, element_id, metric, column_id)` finds the columns of one element in a result; since
+layout 28 it is an index of `result_equipment`. The n-1 comparison of whole sweeps no longer depends on it: it reads the
+columns of the reference sweep once (30,000 elements: 0.05 s; before, without the index, not finished within 40 s). A new
+database gets it with its tables and every import creates it; an existing database is **not** changed by being opened. To add it there (81 MB, 0.5 s for that database; no result,
 table or layout number changes, `DROP INDEX result_columns_element` removes it):
 
 ```
@@ -346,11 +433,24 @@ backend/.venv/bin/python scripts/add_indexes.py <database.sqlite3>            # 
 backend/.venv/bin/python scripts/add_indexes.py <database.sqlite3> --apply    # create, under the import lock
 ```
 
+An import prepares the evaluation of every scenario (`scenario_cells`). One prepared by an earlier program version is not
+used; the dashboard then calculates it again after every start (30,000 elements: 7 s per scenario). To prepare it again
+(results are not changed):
+
+```
+backend/.venv/bin/python scripts/refresh_summaries.py <database.sqlite3>            # report only
+backend/.venv/bin/python scripts/refresh_summaries.py <database.sqlite3> --apply    # store, under the import lock
+```
+
+`<database>.checked.json` beside the database keeps what the scan of every value file found, by the SHA-256 of the file, so
+that the next start need not read all values again. The checksums themselves are calculated at every start: a changed file
+is scanned again and reported. The file is only a shortcut and can be deleted; a backup does not need it.
+
 ### States
 
 Every value the API cannot give as a number carries a state from one versioned catalogue
 (`backend/app/simulation/states.py`, `GET /api/simulation/states`): cell states such as `invalid_or_missing`
-(NULL in `analysis_values`), `not_recorded` (n-1, PowerFactory code 3), `missing_row`, `missing_column`, `invalid`,
+and `de_energised` (both NULL in `analysis_values`), `not_recorded` (n-1, PowerFactory code 3), `missing_row`, `missing_column`, `invalid`,
 `read_error`; element state `outaged`; result, case and analysis states. A missing value is never 0.
 
 ### Identifiers
@@ -495,7 +595,7 @@ WHERE abs(lodf) = (SELECT MAX(abs(lodf)) FROM v_lodf WHERE scenario = l.scenario
 
 ```python
 import sqlite3, pandas as pd
-db = sqlite3.connect("file:C:/LocalData/outageAssessment/backend/data/outage-assessment.sqlite3?mode=ro", uri=True)
+db = sqlite3.connect("file:backend/data/outage-assessment.sqlite3?mode=ro", uri=True)  # from the project folder
 df = pd.read_sql("SELECT case_kind, timestamp_utc, value FROM v_samples "
                  "WHERE scenario=? AND element=? AND metric='loading'", db, params=("NE_L1", "Line A"))
 ```
@@ -559,11 +659,11 @@ success: `evaluating` blocks archiving until the assessment becomes `complete`.
 
 Layout 17 / native result contract 4 adds `unresolved_rows(result_id,t,row_index,diagnostic,cells)`.
 These are native contingency rows with unreadable identities, kept independently from identified
-`contingencies`, `result_pairs` and `result_values`. Their native result has status `incomplete` and metadata
+`contingencies` and the cells of the result. Their native result has status `incomplete` and metadata
 `unresolved_rows`; the original n-1 evaluation stays NOT EVALUATED. Archives include the diagnostic rows;
 contract-2/3 archives without this optional table remain compatible. Names of complete calculations are
 stored in `assessments.configuration.analysis_name` and exposed as `name` by the analysis APIs.
 
 ## Optional numeric transfer and bounded caches
 
-See [the production data path and measurements](PERFORMANCE_ARCHITECTURE.md) and the [numeric protocol](NUMERIC_API.md). The persistent layout stays at 24; the numerical API is independently versioned.
+See [the production data path and measurements](PERFORMANCE_ARCHITECTURE.md) and the [numeric protocol](NUMERIC_API.md). The numerical API is versioned independently of the database layout.

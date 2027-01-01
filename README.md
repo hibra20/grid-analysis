@@ -186,7 +186,7 @@ backend/.venv/bin/python scripts/smoke_production.py
 
 Backend tests use a synthetic results database (`backend/tests/qds_fixture.py`) and a native API
 replacement for PowerFactory. To try the dashboard with a large amount of data without PowerFactory,
-`backend/tests/large_dataset.py` runs the real path (main.py runtime, restoration, case-by-case import, n-1
+`backend/tests/large_dataset.py` runs the real path (calculation package, restoration, case-by-case import, n-1
 summaries) against synthetic PowerFactory objects: by default 330 branches and 330 busbars over a year, REF and 6
 planning cases, n-1 and (n-1)' with 100 contingencies (about 28 million QDS values, 95 million n-1 cells, 1 GB,
 one minute). It is development only and not part of the release ZIP.

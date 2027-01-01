@@ -27,14 +27,15 @@ from concurrent.futures import ThreadPoolExecutor
 from app.core.cache import TTLCache
 from app.simulation import values
 from app.simulation.across import (LOADING, VOLTAGE, _outage_context, _runs, _window_table, clip_windows,
-                                   resolve_analysis, scenario_index)
+                                   off_windows, resolve_analysis, scenario_index, windows_off)
 from app.simulation.grids import FULL_SCOPE, grid_name, in_scope
 from app.simulation.store import database_revision
 from app.simulation.names import has_table
 
 # Most classes or thresholds of one view: more cannot be read in a chart.
 MAX_POINTS = 200
-_CACHE = TTLCache(max_entries=64, ttl_seconds=600)
+# The keys hold the revision of the database: an entry never outlives its data. One answer is a few KB.
+_CACHE = TTLCache(max_entries=64, ttl_seconds=float('inf'))
 _STEP_CACHE = TTLCache(max_entries=256, ttl_seconds=3600)
 
 
@@ -188,7 +189,7 @@ class Elements(list):
         return " AND se.element_id IN " + values.IDS, (values.IdList(self),)
 
 
-def _elements(db, analysis_id, run_id, metric, scope, switched_off=()):
+def _elements(db, analysis_id, run_id, metric, scope, switched_off=None):
     """Elements of a run with a series of `metric` inside the scope, without the equipment the scenario switches
     off (an Elements list)."""
     rows = db.execute(
@@ -196,7 +197,8 @@ def _elements(db, analysis_id, run_id, metric, scope, switched_off=()):
         " ON se.run_id=e.run_id AND se.element_id=e.id AND se.metric_id=? WHERE e.run_id=?", (metric, run_id)).fetchall()
     nominal = dict(db.execute("SELECT element_id, nominal_kv FROM elements WHERE assessment_id=?", (analysis_id,))
                    ) if _has_table(db, "elements") else {}
-    kept = {row[0] for row in rows if row[1] not in switched_off and in_scope(grid_name(row[2]), nominal.get(row[0]), scope)}
+    kept = {row[0] for row in rows if not windows_off(switched_off or {}, row[1], row[2])
+            and in_scope(grid_name(row[2]), nominal.get(row[0]), scope)}
     return Elements(sorted(kept), sorted({row[0] for row in rows} - kept))
 
 
@@ -211,7 +213,7 @@ def axes(metric, *, lo, hi, width, cum_from, cum_to, cum_step, excess_to, excess
     return found
 
 
-def series_distribution(db, analysis_id, run_id, metric, scope, start, end, found, limit, switched_off=(), known=None,
+def series_distribution(db, analysis_id, run_id, metric, scope, start, end, found, limit, switched_off=None, known=None,
                         lock=None):
     """The views of one run: element-hours per class and beyond each threshold, with and without a value. `known`
     (elements, step in hours, times in range) spares the SQLite lookups when they were read before; `lock` guards the
@@ -277,16 +279,16 @@ def distribution(store, analysis=None, metric=LOADING, scope=FULL_SCOPE, start=N
         for scenario in chosen:
             row = db.execute("SELECT * FROM scenarios WHERE id=?", (scenario["id"],)).fetchone()
             runs = _runs(db, scenario["id"])
-            _ids, _chosen, _windows, equipment = _outage_context(store, row)
+            _ids, chosen_outages, _windows, _equipment = _outage_context(store, row)
             references.setdefault(runs["REF"], scenario)
-            plans.append((scenario, runs, equipment))
+            plans.append((scenario, runs, off_windows(chosen_outages)))
         # The element lists and steps come from SQLite one after the other; the value scans of the runs then run in
         # parallel (a Parquet run is scanned by DuckDB, which works outside the Python lock).
         jobs = [(run_id, metric, _elements(db, analysis_id, run_id, metric, scope), _run_step(db, run_id),
                  _times_in(db, run_id, start, end)) for run_id in references]
-        jobs += [(runs["OUTAGE"], metric, _elements(db, analysis_id, runs["OUTAGE"], metric, scope, equipment),
+        jobs += [(runs["OUTAGE"], metric, _elements(db, analysis_id, runs["OUTAGE"], metric, scope, off),
                   _run_step(db, runs["OUTAGE"]), _times_in(db, runs["OUTAGE"], start, end))
-                 for _scenario, runs, equipment in plans]
+                 for _scenario, runs, off in plans]
         parallel = all(values.file_of(db, values.database_of(db), job[0]) is not None for job in jobs)
         workers = min(len(jobs), max(1, (os.cpu_count() or 2) // 2)) if parallel and jobs else 1
 
@@ -307,7 +309,7 @@ def distribution(store, analysis=None, metric=LOADING, scope=FULL_SCOPE, start=N
             ref_series.append(dict(entry, id="REF" if len(references) == 1 else "REF:" + run_id, name=name,
                                    reference=None))
         series = [dict(entry, id=scenario["id"], name=scenario.get("name") or scenario["id"], reference=runs["REF"])
-                  for (scenario, runs, _equipment), entry in zip(plans, done[len(references):])]
+                  for (scenario, runs, _off), entry in zip(plans, done[len(references):])]
         return {
             "metric": metric, "unit": "%" if metric == LOADING else "p.u.", "limit": limit if metric == LOADING else None,
             "start": start, "end": end,
@@ -362,9 +364,9 @@ def change_distribution(store, analysis=None, metric=LOADING, scope=FULL_SCOPE, 
         for scenario in chosen:
             row = db.execute("SELECT * FROM scenarios WHERE id=?", (scenario["id"],)).fetchone()
             runs = _runs(db, scenario["id"])
-            _ids, _chosen, windows, equipment = _outage_context(store, row)
+            _ids, chosen_outages, windows, _equipment = _outage_context(store, row)
             windows = clip_windows(windows, (start, end)) if start is not None or end is not None else windows
-            kept = _elements(db, analysis_id, runs["OUTAGE"], metric, scope, equipment)
+            kept = _elements(db, analysis_id, runs["OUTAGE"], metric, scope, off_windows(chosen_outages))
             step = _run_step(db, runs["OUTAGE"])[0]
             changes, case_values = _sorted_changes(db, runs["REF"], runs["OUTAGE"], windows, metric, kept)
 
@@ -421,11 +423,11 @@ def element_breakdown(store, analysis=None, metric=LOADING, view="full", lower=N
         for scenario in chosen:
             row = db.execute("SELECT * FROM scenarios WHERE id=?", (scenario["id"],)).fetchone()
             runs = _runs(db, scenario["id"])
-            _ids, _chosen, _windows, equipment = _outage_context(store, row)
+            _ids, chosen_outages, _windows, _equipment = _outage_context(store, row)
             references.setdefault(runs["REF"], scenario)
-            runs_of.append((scenario["id"], scenario.get("name") or scenario["id"], runs["OUTAGE"], equipment))
+            runs_of.append((scenario["id"], scenario.get("name") or scenario["id"], runs["OUTAGE"], off_windows(chosen_outages)))
         series = [("REF" if len(references) == 1 else "REF:" + run, "REF" if len(references) == 1 else
-                   "REF {}".format(number), run, ()) for number, run in enumerate(references, 1)] + runs_of
+                   "REF {}".format(number), run, None) for number, run in enumerate(references, 1)] + runs_of
         nominal = dict(db.execute("SELECT element_id, nominal_kv FROM elements WHERE assessment_id=?",
                                   (analysis_id,))) if _has_table(db, "elements") else {}
         elements, listed = {}, []

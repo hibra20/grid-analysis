@@ -16,8 +16,17 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 
 import gridlens_dashboard as bridge
 import gridlens_runtime as gl
+import native_rows
+from outage_assessment import config as oa_config
+from outage_assessment.app import run
+from outage_assessment.config import STEP_UNIT_SECONDS
+from outage_assessment.gui import window
+from outage_assessment.gui.editor import CaseEditor
+from outage_assessment.n1 import run as n1_run
+from outage_assessment.planning.case_config import empty_case_config
+from outage_assessment.qds import recording
 from app.simulation import gridlens_store as raw
-from app.simulation import settings
+from app.simulation import settings, sweeps
 from app.simulation.store import ScenarioStore
 from tests.gridlens_fixture import App, ElmRes, PFObject, PlannedOutage, PERIOD_START
 
@@ -39,7 +48,7 @@ class Result(ElmRes):
     def clone(self):
         kept = copy.copy(self)
         if self.qds is not None:
-            step = self.qds.stepSize * gl.STEP_UNIT_SECONDS[self.qds.stepUnit]
+            step = self.qds.stepSize * STEP_UNIT_SECONDS[self.qds.stepUnit]
             kept._fill(int((self.qds.endTime - self.qds.startTime) // step))
         return kept
 
@@ -53,17 +62,16 @@ def native(tmp_path, monkeypatch):
     app = App([PlannedOutage('Chosen', endtime=WINDOW_END), PlannedOutage('Other', disabled=True, endtime=WINDOW_END)])
     app.qds.results = app.original_result = Result(qds=app.qds)
     app.qds.stepSize, app.qds.stepUnit = 15, 1
-    monkeypatch.setattr(gl, 'CASE_SOURCE', 'gui')
-    monkeypatch.setattr(gl, 'CASE_CONFIG_DIR', str(tmp_path / 'cases'))
-    monkeypatch.setattr(gl, 'GRID_NAME_FILTER', '')
-    for name in ('build_cases_payload', 'publish_report'):
-        monkeypatch.setattr(gl, name, lambda *a, **k: pytest.fail('Report tables must never be built or published'))
+    monkeypatch.setattr(oa_config, 'CASE_SOURCE', 'gui')
+    monkeypatch.setattr(oa_config, 'CASE_CONFIG_DIR', str(tmp_path / 'cases'))
+    for name in ('outage_assessment.report.payload.build_cases_payload', 'outage_assessment.app.run.publish_report'):
+        monkeypatch.setattr(name, lambda *a, **k: pytest.fail('Report tables must never be built or published'))
 
     def gui(records, *_args, **_kwargs):
-        config = gl.empty_case_config()
+        config = empty_case_config()
         config['cases'] = [{'id': 'C1', 'name': 'Both outages', 'outages': [record['key'] for record in records]}]
         return config
-    monkeypatch.setattr(gl, 'run_case_manager', gui)
+    monkeypatch.setattr(window, 'run_case_manager', gui)
     return app, tmp_path / 'native.sqlite3'
 
 
@@ -101,7 +109,7 @@ def test_gui_and_native_qds_then_import_without_evaluation_or_report(native):
 
 def test_cancel_calculates_nothing_and_does_not_import(native, monkeypatch):
     app, path = native
-    monkeypatch.setattr(gl, 'run_case_manager', lambda *a, **k: None)
+    monkeypatch.setattr(window, 'run_case_manager', lambda *a, **k: None)
     with pytest.raises(gl.OutageAssessmentCancelled):
         bridge.run_assessment(app, path)
     assert app.qds.execute_calls == 0 and not path.exists()
@@ -138,12 +146,18 @@ def die_in_the_case_run(app, path, monkeypatch):
         outage.outserv = flag
     app.qds.iopt_maint = died['option']
     app.original_result.monitors = died['monitors']
-    monkeypatch.setattr(gl, 'run_case_manager', lambda *a, **k: None)  # the next run changes nothing itself
+    monkeypatch.setattr(window, 'run_case_manager', lambda *a, **k: None)  # the next run changes nothing itself
     return journal
 
 
+def listed_warnings(app):
+    """The warnings of the run, which the log lists once at its end, each as one line."""
+    texts = [' '.join(line.split()).split('- ', 1) for line in app.messages]
+    return [text[1] for text in texts if len(text) == 2]
+
+
 def added_monitors(app):
-    return [m.loc_name for m in app.original_result.monitors if m.loc_name.startswith(gl.DEFAULT_MONITOR_PREFIX)]
+    return [m.loc_name for m in app.original_result.monitors if m.loc_name.startswith(recording.DEFAULT_MONITOR_PREFIX)]
 
 
 def test_what_a_dead_run_left_changed_is_put_back_at_the_next_start(native, monkeypatch):
@@ -239,16 +253,16 @@ def test_sparse_codes_missing_rows_read_errors_and_zero_are_distinct(native, mon
     def calculate(*_args):
         return {'C1': {'status': 'CALCULATED', 'kind': gl.N1_PRIME,
                        'elements_of': {fault_key: set()},
-                       'reference': {'kept': sweep, 'window_times': [PERIOD_START, PERIOD_START + 3600],
+                       'reference': {'kept': sweep, 'window_times': [PERIOD_START + 900 * step for step in range(5)],
                                      'recording_limits': {'loading': (80.0,)}}, 'scenario': None}}
-    original = gl.run_case_manager
+    original = window.run_case_manager
 
     def gui(*args, **kwargs):
         config = original(*args, **kwargs)
         config['assessments'] = ['n-0', gl.N1_REFERENCE]
         return config
-    monkeypatch.setattr(gl, 'run_case_manager', gui)
-    monkeypatch.setattr(gl, 'calculate_n1', calculate)
+    monkeypatch.setattr(window, 'run_case_manager', gui)
+    monkeypatch.setattr(run, 'calculate_n1', calculate)
     outcome = bridge.run_assessment(app, path)
     store = ScenarioStore(path)
     try:
@@ -259,7 +273,7 @@ def test_sparse_codes_missing_rows_read_errors_and_zero_are_distinct(native, mon
             ('not_recorded', None, 3), ('value', 0.0, 0), ('read_error', None, 7), ('missing_row', None, None)]
         assert native_result['metadata']['missing_times'] == [PERIOD_START + 3600]
         assert native_result['status'] == 'incomplete'
-        assert store.db.execute('SELECT COUNT(*) FROM result_values WHERE result_id=?', (native_result['id'],)).fetchone()[0] == 2
+        assert sweeps.count_cells(store.db, native_result['id']) == 2
     finally:
         store.close()
 
@@ -316,13 +330,13 @@ def test_failed_import_keeps_stored_runs_marks_missing_cases_and_keeps_native_re
 
 def test_cases_are_listed_one_by_one_while_the_import_continues(native, monkeypatch):
     app, path = native
-    original = gl.run_case_manager
+    original = window.run_case_manager
 
     def gui(*args, **kwargs):
         config = original(*args, **kwargs)
         config['cases'].append({'id': 'C2', 'name': 'Only chosen', 'outages': [config['cases'][0]['outages'][0]]})
         return config
-    monkeypatch.setattr(gl, 'run_case_manager', gui)
+    monkeypatch.setattr(window, 'run_case_manager', gui)
     listed = []
 
     def saved(done, total, detail, scenarios):
@@ -372,13 +386,13 @@ def test_starter_starts_dashboard_early_shows_it_after_the_first_case_and_never_
 
 def test_reused_cases_keep_widget_series_and_kept_runs_do_not_recalculate(native, monkeypatch):
     app, path = native
-    original = gl.run_case_manager
+    original = window.run_case_manager
 
     def gui(*args, **kwargs):
         config = original(*args, **kwargs)
         config['cases'].append(dict(config['cases'][0], id='C2', name='Independent copy'))
         return config
-    monkeypatch.setattr(gl, 'run_case_manager', gui)
+    monkeypatch.setattr(window, 'run_case_manager', gui)
     first = bridge.run_assessment(app, path)
     assert app.qds.execute_calls == 2
     store = ScenarioStore(path)
@@ -390,18 +404,18 @@ def test_reused_cases_keep_widget_series_and_kept_runs_do_not_recalculate(native
 
     def kept(*args, **kwargs):
         records, config, period, config_path = args[:4]
-        editor = gl.CaseEditor(records, gui(*args, **kwargs), period, kept=[first['native_run_id']])
+        editor = CaseEditor(records, gui(*args, **kwargs), period, kept=[first['native_run_id']])
         editor.set_evaluate_stamp(first['native_run_id'])
         return dict(editor.config, evaluate_stamp=first['native_run_id'])
     # The normal dialog returns a config and obtain_case_request reads the selected stamp from it.
-    monkeypatch.setattr(gl, 'run_case_manager', kept)
+    monkeypatch.setattr(window, 'run_case_manager', kept)
     second = bridge.run_assessment(app, path)
     assert second['native_run_id'] == first['native_run_id']
     assert app.qds.execute_calls == 2
 
 
-@pytest.mark.parametrize('n0,count,batch_size', [(True, 4, 2000), (False, 1, 2000), (True, 4, 2), (False, 2001, 2000)])
-def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkeypatch, n0, count, batch_size):
+@pytest.mark.parametrize('n0,count', [(True, 4), (False, 1), (False, 2001)])
+def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkeypatch, n0, count):
     app, path = native
     selected, other = app.outages
     step = 900 if n0 else 3600
@@ -425,7 +439,7 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
             return [kept_fault, off_fault] if pattern in ('*', '*.ComOutage') else []
 
         def Execute(self):
-            step = self.stepSize * gl.STEP_UNIT_SECONDS[self.stepUnit]
+            step = self.stepSize * STEP_UNIT_SECONDS[self.stepUnit]
             times = list(range(self.startTime, self.endTime, int(step)))
             self.calls.append((self.isPlannedOutages, times, selected.outserv, other.outserv))
             faults = [kept_fault] if self.isPlannedOutages else [kept_fault, off_fault]
@@ -436,33 +450,21 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
         get = app.GetFromStudyCase
         app.GetFromStudyCase = lambda name: None if name == 'ComStatsim' else get(name)
     ca = Analysis()
-    monkeypatch.setattr(gl, '_n1_command', lambda *args: (ca, None))
+    monkeypatch.setattr(n1_run, '_n1_command', lambda *args: (ca, None))
     contents = app.study.GetContents
     app.study.GetContents = lambda pattern='*', *args: [ca] if pattern == '*.ComSimoutage' else contents(pattern, *args)
 
     def gui(records, *_args, **_kwargs):
-        config = gl.empty_case_config()
+        config = empty_case_config()
         config['assessments'] = (['n-0'] if n0 else []) + ['n-1', "(n-1)'"]
         config['cases'] = [{'id': 'C1', 'name': 'Native sweeps', 'outages': [record['key'] for record in records if record['name'] == 'Chosen']}]
-        config['settings'] = {'max_n1_times': batch_size}
+        config['settings'] = {'n1_method': 'full'}
         return config
-    monkeypatch.setattr(gl, 'run_case_manager', gui)
-    committed = []
-    read_part = bridge._read_sweep_part
-
-    def observe_commit(db, obj, result_id, *args):
-        from sqlite3 import connect
-        with closing(connect(path)) as reader:
-            committed.append(reader.execute('SELECT COUNT(*) FROM result_times WHERE result_id=?', (result_id,)).fetchone()[0])
-        return read_part(db, obj, result_id, *args)
-
-    monkeypatch.setattr(bridge, '_read_sweep_part', observe_commit)
+    monkeypatch.setattr(window, 'run_case_manager', gui)
     outcome = bridge.run_assessment(app, path)
     expected_times = [PERIOD_START + index * step for index in range(count)]
-    batches = [expected_times[index:index + batch_size] for index in range(0, count, batch_size)]
     assert app.qds.execute_calls == (2 if n0 else 0)
-    assert ca.calls == [(0, batch, 0, 1) for batch in batches] + [(1, batch, 0, 1) for batch in batches]
-    assert committed == list(range(0, count, batch_size)) * 2
+    assert ca.calls == [(0, expected_times, 0, 1), (1, expected_times, 0, 1)]
     assert (ca.isPlannedOutages, ca.startTime, ca.endTime, ca.stepSize, ca.stepUnit, ca.stepNumber) == (1, 0, 1, 1, 2, 1)
     assert [outage.outserv for outage in app.outages] == [0, 1]
     store = ScenarioStore(path)
@@ -473,8 +475,6 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
     for result in (n1, prime):
         assert result['status'] == 'completed'
         assert result['metadata']['calculated_times'] == expected_times
-        if count > batch_size:
-            assert result['metadata']['imported_batches'] == len(batches)
     assert len(raw.contingencies(store.db, n1['id'])) == len(raw.contingencies(store.db, prime['id'])) == 2
     cid = bridge.identifier(gl.object_key(off_fault))
     assert all(point['state'] == 'missing_row' for point in raw.series(store.db, prime['id'], 0, cid))
@@ -513,26 +513,21 @@ def test_native_n1_and_n1_prime_run_and_restore_before_raw_import(native, monkey
         assert response.json()['rows'][0]['high'] == 110.0
         assert client.get('/api/simulation/gridlens/results/' + prime['id'] + '/extremes', params={'limit': 0}).status_code == 422
 
-    if n0 and count > batch_size:
+    if n0:
         def kept(records, config, period, *_args, **kwargs):
-            chosen = gl.CaseEditor(records, gui(records), period, kept=[outcome['native_run_id']])
+            chosen = CaseEditor(records, gui(records), period, kept=[outcome['native_run_id']])
             chosen.set_evaluate_stamp(outcome['native_run_id'])
             return dict(chosen.config, evaluate_stamp=outcome['native_run_id'])
 
-        monkeypatch.setattr(gl, 'run_case_manager', kept)
+        monkeypatch.setattr(window, 'run_case_manager', kept)
         reopened = bridge.run_assessment(app, path)
-        assert len(ca.calls) == 2 * len(batches)
+        assert len(ca.calls) == 2
         with closing(ScenarioStore(path)) as store:
             reopened_results = raw.assessment(store.db, reopened['assessment_id'])['results']
             reopened_sweeps = [result for result in reopened_results if result['kind'] != 'QDS']
             assert len(reopened_sweeps) == 2
             assert all(result['status'] == 'completed' and result['metadata']['calculated_times'] == expected_times
                        for result in reopened_sweeps)
-
-
-
-
-
 
 
 
@@ -561,21 +556,21 @@ def test_contingency_identity_supports_documented_axis_and_object_index(form):
             assert index == -7  # No row-number, sign or off-by-one guesses.
             return fault
 
-    found, _diagnostic = gl.contingency_row_object(NativeAxis(), 4)
+    found, _diagnostic = native_rows.contingency_row_object(NativeAxis(), 4)
     assert found is fault
 
 
 def test_calculation_name_groups_cases_and_survives_archive(native, monkeypatch, tmp_path):
     app, path = native
-    original = gl.run_case_manager
+    original = window.run_case_manager
     name = 'Winterplanung – Nord'
 
     def gui(*args, **kwargs):
         config = original(*args, **kwargs)
-        config['analysis_name'] = name
+        config['study_name'] = name
         return config
 
-    monkeypatch.setattr(gl, 'run_case_manager', gui)
+    monkeypatch.setattr(window, 'run_case_manager', gui)
     first = bridge.run_assessment(app, path)
     name = 'Sommerplanung – Süd'
     second = bridge.run_assessment(app, path)
@@ -605,16 +600,16 @@ def test_unresolved_contingency_rows_are_retained_without_inventing_identity(nat
                        'elements_of': {fault_key: set()},
                        'reference': {'kept': sweep, 'window_times': [PERIOD_START]}, 'scenario': None}}
 
-    original = gl.run_case_manager
+    original = window.run_case_manager
 
     def gui(*args, **kwargs):
         config = original(*args, **kwargs)
-        config['analysis_name'] = 'Identity diagnostics'
+        config['study_name'] = 'Identity diagnostics'
         config['assessments'] = ['n-0', gl.N1_REFERENCE]
         return config
 
-    monkeypatch.setattr(gl, 'run_case_manager', gui)
-    monkeypatch.setattr(gl, 'calculate_n1', calculate)
+    monkeypatch.setattr(window, 'run_case_manager', gui)
+    monkeypatch.setattr(run, 'calculate_n1', calculate)
     outcome = bridge.run_assessment(app, path)
     with closing(ScenarioStore(path)) as store:
         detail = raw.assessment(store.db, outcome['assessment_id'])
@@ -624,7 +619,7 @@ def test_unresolved_contingency_rows_are_retained_without_inventing_identity(nat
         [row] = store.db.execute('SELECT * FROM unresolved_rows WHERE result_id=?', (native['id'],))
         assert row['row_index'] == 1 and json.loads(row['cells'])[0]['value'] == 145.0
         assert json.loads(row['diagnostic'])
-        assert store.db.execute('SELECT COUNT(*) FROM result_values WHERE result_id=?', (native['id'],)).fetchone()[0] == 1
+        assert sweeps.count_cells(store.db, native['id']) == 1
         assert len(store.overview()['scenarios']) == 1
     monkeypatch.setattr(settings, 'ANALYSIS_DB_PATH', str(path))
     monkeypatch.setattr(settings, 'ANALYSIS_MODE', 'sqlite')
@@ -640,17 +635,6 @@ def test_unresolved_contingency_rows_are_retained_without_inventing_identity(nat
         assert store.db.execute('SELECT COUNT(*) FROM unresolved_rows').fetchone()[0] == 1
 
 
-def test_calculation_name_validation_accepts_older_configs_and_rejects_invalid_names():
-    config = gl.empty_case_config()
-    config.pop('analysis_name')
-    assert not gl.validate_case_config(config)
-    for value in (None, 14, 'X' * 121):
-        config['analysis_name'] = value
-        assert any('calculation name' in problem for problem in gl.validate_case_config(config))
-    config['analysis_name'] = 'Netzplanung – Woche 42'
-    assert not gl.validate_case_config(config)
-
-
 def test_duplicate_contingency_rows_preserve_both_values_and_only_skip_the_colliding_time(native, monkeypatch):
     app, path = native
     repeated = PFObject('Repeated fault', 'ComOutage')
@@ -661,15 +645,15 @@ def test_duplicate_contingency_rows_preserve_both_values_and_only_skip_the_colli
         Sub(PERIOD_START, [repeated, other, same_identity], [(0, 145.0), (0, 110.0), (0, 155.0)]),
         Sub(later, [repeated, other], [(0, 120.0), (0, 112.0)]),
     ])
-    original = gl.run_case_manager
+    original = window.run_case_manager
 
     def gui(*args, **kwargs):
         config = original(*args, **kwargs)
         config['assessments'] = ['n-0', gl.N1_REFERENCE]
         return config
 
-    monkeypatch.setattr(gl, 'run_case_manager', gui)
-    monkeypatch.setattr(gl, 'calculate_n1', lambda *args, **kwargs: {
+    monkeypatch.setattr(window, 'run_case_manager', gui)
+    monkeypatch.setattr(run, 'calculate_n1', lambda *args, **kwargs: {
         'C1': {'status': 'CALCULATED', 'kind': gl.N1_REFERENCE, 'scenario': None,
                'reference': {'kept': sweep, 'window_times': [PERIOD_START, later]}}})
     outcome = bridge.run_assessment(app, path)
@@ -701,7 +685,7 @@ def test_identity_resolution_rejects_monitored_equipment_and_retains_diagnostics
     owner = PFObject('Line A', 'ElmLne')
     axis = type('Axis', (), {'GetObjectValue': lambda *args: (0, owner),
                             'GetValue': lambda *args: (0, 90.0), 'GetObj': lambda *args: owner})()
-    found, diagnostics = gl.contingency_row_object(axis, 0)
+    found, diagnostics = native_rows.contingency_row_object(axis, 0)
     assert found is None
     assert any(item.get('class') == 'ElmLne' for item in diagnostics)
 
@@ -720,16 +704,16 @@ def test_indexed_contingency_identity_is_read_by_the_import(native, monkeypatch)
             return self.faults[-index - 1]
 
     sweep = Sweep([IndexedSub(PERIOD_START, [fault], [(0, 110.0)])])
-    original = gl.run_case_manager
+    original = window.run_case_manager
 
     def gui(*args, **kwargs):
         config = original(*args, **kwargs)
-        config['analysis_name'] = 'Indexed native result'
+        config['study_name'] = 'Indexed native result'
         config['assessments'] = ['n-0', gl.N1_REFERENCE]
         return config
 
-    monkeypatch.setattr(gl, 'run_case_manager', gui)
-    monkeypatch.setattr(gl, 'calculate_n1', lambda *a, **k: {
+    monkeypatch.setattr(window, 'run_case_manager', gui)
+    monkeypatch.setattr(run, 'calculate_n1', lambda *a, **k: {
         'C1': {'status': 'CALCULATED', 'kind': gl.N1_REFERENCE, 'elements_of': {fault_key: set()},
                'reference': {'kept': sweep, 'window_times': [PERIOD_START]}, 'scenario': None}})
     outcome = bridge.run_assessment(app, path)
@@ -738,19 +722,6 @@ def test_indexed_contingency_identity_is_read_by_the_import(native, monkeypatch)
         result = next(row for row in detail['results'] if row['kind'] == 'n-1')
         assert result['status'] == 'completed' and result['metadata']['unresolved_rows'] == 0
         assert raw.contingencies(store.db, result['id'])[0]['path'] == fault_key
-
-
-def test_case_manager_requires_name_before_starting_calculation():
-    from types import SimpleNamespace
-    events = []
-    dialog = object.__new__(gl.CaseManagerDialog)
-    dialog.analysis_name = SimpleNamespace(text=lambda: '   ', setFocus=lambda: events.append('focus'))
-    dialog.finish_editing = lambda: None
-    dialog.error = lambda *args: events.append('error')
-    dialog.show_page = lambda *args: events.append('cases page')
-    dialog._settings_ready = lambda *a: pytest.fail('Must not start calculation without its name')
-    dialog.start()
-    assert events == ['error', 'cases page', 'focus']
 
 
 def test_n1_index_does_not_need_qds_or_read_measurement_cells(native, monkeypatch):
@@ -782,19 +753,22 @@ def test_default_variables_and_parallel_computation_are_set_for_the_run_and_rest
     app.qds.Execute = recording_execute
     bridge.run_assessment(app, path)
     assert seen and all(parallel == 1 for parallel, _ in seen)
-    assert all(set(gl.DEFAULT_VARIABLES) <= selected for _, selected in seen)
+    wanted = set(recording.DEFAULT_VARIABLES + recording.POWER_CURRENT_VARIABLES)
+    assert all(wanted <= selected for _, selected in seen)
     assert app.qds.iEnableParal == 0
     # Only the variable sets the Multi-Source Intelligence Dashboard added are removed; the user's own selection stays.
     assert {(m.classnm, tuple(m.vars)) for m in app.original_result.monitors} == {
         ('ElmLne', ('c:loading',)), ('ElmTerm', ('m:u',))}
 
 
-def test_power_and_current_of_branches_and_injections_are_recorded_next_to_loading_and_voltage():
-    recorded = set(gl.DEFAULT_VARIABLES)
+def test_power_and_current_of_branches_and_injections_are_recorded_next_to_loading_and_voltage(monkeypatch):
+    monkeypatch.setitem(recording.RUN_CONTEXT, 'for_database', True)
+    variables = recording.default_variables()
+    recorded = set(variables)
     for kind, side in (('ElmLne', 'bus1'), ('ElmTr2', 'bushv'), ('ElmLod', 'bus1'), ('ElmSym', 'bus1')):
         assert {(kind, 'm:P:' + side), (kind, 'm:Q:' + side), (kind, 'm:I:' + side)} <= recorded
     # The assessed variables come first, so a refused extra variable never costs the assessment.
-    assert gl.DEFAULT_VARIABLES[:4] == gl.ASSESSMENT_VARIABLE_SET
+    assert variables[:4] == recording.DEFAULT_VARIABLES
     assert not any(kind == 'ElmTerm' and variable != 'm:u' for kind, variable in recorded)
     stored = {bridge.STANDARD_METRICS[variable] for _kind, variable in recorded}
     assert stored == {'loading', 'voltage', 'active_power', 'reactive_power', 'current'}
@@ -875,77 +849,48 @@ def test_unconverged_steps_are_kept_on_the_axis_but_never_shown_or_evaluated(nat
         store.close()
 
 
+class DarkResult(Result):
+    """Bus A has no voltage at three converged steps: PowerFactory writes 0, a rounding residue or no number."""
+
+    def _fill(self, rows):
+        super()._fill(rows)
+        voltage = [1.0] * rows
+        voltage[4:7] = [0.0, 0.0999, float('nan')]
+        self.columns = (self.columns[0], self.columns[1], voltage, self.columns[3])
+
+
+def test_a_busbar_without_voltage_is_a_result_not_a_missing_value(native):
+    from app.simulation import across, quality, values
+    app, path = native
+    app.qds.results = app.original_result = DarkResult(qds=app.qds)
+    bridge.run_assessment(app, path)
+    store = ScenarioStore(path)
+    try:
+        for run_id, status in store.db.execute('SELECT id, status FROM analysis_runs').fetchall():
+            assert status == 'completed'
+            rows = values.query(store.db, run_id, "SELECT v.value FROM analysis_series s JOIN analysis_values v ON v.series_id=s.id "
+                                "WHERE s.run_id=? AND s.metric_id='voltage' ORDER BY v.t", (run_id,), named=False)
+            assert [value for (value,) in rows][3:8] == [1.0, None, None, None, 1.0]
+            assert quality.run_quality(store.db, run_id)['steps_with_missing'] == 0
+            assert store.db.execute('SELECT MIN(voltage_min) FROM run_times WHERE run_id=?', (run_id,)).fetchone()[0] == 1.0
+        assert {state for state, in store.db.execute('SELECT DISTINCT state FROM result_values')} == {'de_energised'}
+        [scenario] = across.scenario_index(store)['scenarios']
+        [bus] = across.scenario_cells(store, scenario['id'])['buses']
+        assert bus['cell']['out'] == [1.0, 1.0] and bus['cell']['exceedance'] is None
+        assert bus['cell']['deenergised_hours'] == 0, 'without voltage in REF as well: not caused by the outage'
+    finally:
+        store.close()
+
+
 @pytest.mark.parametrize('result, warned', [(Result, True), (UnconvergedResult, False)])
 def test_results_without_the_convergence_flag_are_named_in_the_powerfactory_log(native, result, warned):
     app, path = native
     app.qds.results = app.original_result = result(qds=app.qds)
     bridge.run_assessment(app, path)
-    warnings = [line for line in app.messages if 'WARNING' in line and 'b:noconv' in line]
+    warnings = [line for line in listed_warnings(app) if 'b:noconv' in line]
     assert len(warnings) == (1 if warned else 0)  # one line for the whole import, not one per case
     if warned:
         assert '2 of 2 QDS results' in warnings[0]
-
-
-class Refusing(PFObject):
-    """An object that does not take a new value for the given attributes."""
-
-    def __init__(self, *refused):
-        super().__init__('Kept', 'ElmRes')
-        self.__dict__['refused'] = refused  # set last: the base class still writes its attributes
-
-    def __setattr__(self, name, value):
-        if name in self.__dict__.get('refused', ()):
-            raise RuntimeError('read only')
-        super().__setattr__(name, value)
-
-
-class Copying:
-    def __init__(self, copy):
-        self.copy = copy
-
-    def AddCopy(self, _obj):
-        return self.copy
-
-
-@pytest.fixture
-def pf_log(monkeypatch):
-    app = App()
-    monkeypatch.setattr(gl, 'RUN_CONTEXT', {})
-    gl.reset_run_context()
-    gl.RUN_CONTEXT['logger'] = gl.RunLogger(app)
-    return lambda: [line for line in app.messages if 'WARNING' in line]
-
-
-def test_a_result_that_cannot_be_kept_or_marked_is_named_in_the_log(pf_log):
-    assert gl.keep_copy(Copying(None), PFObject('Sweep', 'ElmRes'), 'Kept', 'mark') is None
-    assert len(pf_log()) == 1 and "no copy 'Kept'" in pf_log()[0]
-    assert gl.keep_copy(Copying(Refusing('desc')), PFObject('Sweep', 'ElmRes'), 'Kept', 'mark') is not None
-    assert len(pf_log()) == 2 and 'mark' in pf_log()[1]
-    gl.mark_result_object(Refusing('desc'), 'C1', 'abc')
-    assert len(pf_log()) == 3 and 'C1' in pf_log()[2]
-
-
-def test_an_error_the_case_manager_cannot_show_still_reaches_the_log(pf_log):
-    dialog = gl.CaseManagerDialog.__new__(gl.CaseManagerDialog)  # its window cannot open: no Qt
-    dialog.qt = dialog.window = None
-    dialog.report_error(ValueError, ValueError('broken table'), None)
-    assert len(pf_log()) == 1 and 'broken table' in pf_log()[0]
-
-
-def test_a_tidy_up_step_that_fails_is_named_once_per_run(pf_log, monkeypatch):
-    class Stuck:
-        def Delete(self):
-            raise RuntimeError('object is locked')
-
-    for _ in range(3):
-        monkeypatch.setattr(gl, 'COLUMN_BUFFER', Stuck())
-        gl.close_column_buffer()
-    assert len(pf_log()) == 1 and 'object is locked' in pf_log()[0]
-
-
-def test_grids_that_cannot_be_read_are_named_in_the_log(pf_log):
-    assert gl.project_grids(object()) == []
-    assert len(pf_log()) == 2 and all('grids' in line for line in pf_log())
 
 
 def test_a_failed_import_that_cannot_be_marked_says_so_and_keeps_its_own_error(native, monkeypatch):
@@ -963,11 +908,11 @@ def test_a_failed_import_that_cannot_be_marked_says_so_and_keeps_its_own_error(n
     monkeypatch.setattr(bridge, '_read_qds', broken)
     with pytest.raises(ValueError, match='unreadable result'):
         bridge.run_assessment(app, path)
-    assert [line for line in app.messages if 'WARNING' in line and 'database is locked' in line]
+    assert any('database is locked' in line for line in listed_warnings(app))
 
 
 def outage_warnings(app):
-    return [line for line in app.messages if 'WARNING' in line and 'outage' in line.lower() and 'Case ' in line]
+    return [line for line in listed_warnings(app) if line.startswith('Case ')]
 
 
 def test_a_planned_outage_that_changes_nothing_is_named_in_the_powerfactory_log(native):
@@ -980,11 +925,12 @@ def test_a_planned_outage_that_changes_nothing_is_named_in_the_powerfactory_log(
 def test_an_outage_that_stays_off_after_its_window_is_named_in_the_powerfactory_log(native, monkeypatch):
     app, path = native
     finding = {'scenario': 'x', 'name': 'Both outages', 'outage': 'Chosen', 'finding': 'persists', 'hours': 36.0}
-    monkeypatch.setattr(bridge.across, 'quality_timeline', lambda *a, **k: {'outage_findings': [finding] * 25})
+    monkeypatch.setattr(bridge.across, 'quality_timeline', lambda *a, **k: {'outage_findings': [
+        dict(finding, outage='Chosen' + ' again' * number) for number in range(25)]})
     bridge.run_assessment(app, path)
     lines = outage_warnings(app)
     assert "outage 'Chosen' stays in effect for 36 h after its window" in lines[0]
-    assert len(lines) == 20 and any('5 more' in line for line in app.messages)  # the log stays readable
+    assert len(lines) == 20 and any('5 more' in line for line in listed_warnings(app))  # the log stays readable
 
 
 def test_an_outage_check_that_fails_never_fails_the_stored_import(native, monkeypatch):
@@ -995,20 +941,20 @@ def test_an_outage_check_that_fails_never_fails_the_stored_import(native, monkey
     monkeypatch.setattr(bridge.across, 'quality_timeline', broken)
     outcome = bridge.run_assessment(app, path)
     assert outcome['qds_results'] == 2
-    assert any('WARNING' in line and 'values file is locked' in line for line in app.messages)
+    assert any('values file is locked' in line for line in listed_warnings(app))
 
 
 def test_case_and_study_case_descriptions_reach_the_scenario_index_and_old_files_read_as_none(native, monkeypatch):
     app, path = native
     app.study.desc = ['Winter peak, reviewed 2026-11']
-    original = gl.run_case_manager
+    original = window.run_case_manager
 
     def gui(*args, **kwargs):
         config = original(*args, **kwargs)
         config['cases'][0]['description'] = '  Both lines out for the transformer replacement.  '
         return config
 
-    monkeypatch.setattr(gl, 'run_case_manager', gui)
+    monkeypatch.setattr(window, 'run_case_manager', gui)
     outcome = bridge.run_assessment(app, path)
     from app.simulation import across
     with closing(ScenarioStore(path)) as store:

@@ -183,4 +183,4 @@ foreign Host headers and browser requests from external origins. No firewall ope
 The flows are verified with tests and real server processes on macOS. On the PowerFactory PC please
 confirm once: the Windows installer (only checked syntactically), that the server started by the
 script survives the PowerFactory process (otherwise use autostart), and the case manager, calculation and
-import of main.py's workflow, checked only against PowerFactory stand-ins (see `docs/GRIDLENS.md`).
+import of the calculation package's workflow, checked only against PowerFactory stand-ins (see `docs/GRIDLENS.md`).

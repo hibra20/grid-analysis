@@ -14,12 +14,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 # Rules version of the evaluation that reads these values (raise when the meaning of a value changes).
-RULES_VERSION = "1"
+# 2: a violation is compared with REF at every time step, with the tolerances of the calculation package.
+RULES_VERSION = "2"
 DEFAULTS = {
     "warning": 80.0, "overload": 100.0, "clear": 110.0, "severe": 120.0,
-    "voltageLower": 0.9, "voltageUpper": 1.1, "voltageMargin": 0.02,
-    "thermalReservePp": 5.0, "aggravationPp": 2.0,
+    "voltageLower": 0.9, "voltageUpper": 1.1, "voltageMargin": 0.01,
+    "thermalReservePp": 5.0, "aggravationPp": 0.1,
 }
+# Defaults an earlier rules version had. A profile holds every value, also those nobody chose: such a value follows the
+# default of today, a value somebody set stays.
+EARLIER_DEFAULTS = {"1": {"voltageMargin": 0.02, "aggravationPp": 2.0}}
 UNITS = {"warning": "%", "overload": "%", "clear": "%", "severe": "%", "voltageLower": "p.u.", "voltageUpper": "p.u.",
          "voltageMargin": "p.u.", "thermalReservePp": "pp", "aggravationPp": "pp"}
 _LOCK = threading.Lock()
@@ -57,6 +61,13 @@ def _read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _in_force(version):
+    """A version as it is evaluated today; the file keeps what was saved."""
+    earlier = EARLIER_DEFAULTS.get(version["rules_version"], {})
+    return {**version, "values": {key: DEFAULTS[key] if earlier.get(key) == value else value
+                                  for key, value in version["values"].items()}}
+
+
 def _write(path, data):
     # Written to a temporary file and moved into place: a profile is never left half written.
     handle, temporary = tempfile.mkstemp(dir=str(path.parent), prefix=path.name, suffix=".tmp")
@@ -68,8 +79,9 @@ def _write(path, data):
 def profile(database):
     """{'active': version, 'current': the active version, 'versions': every version, newest first, 'units'}."""
     data = _read(path_for(database))
-    current = next(v for v in data["versions"] if v["version"] == data["active"])
-    return {"active": data["active"], "current": current, "versions": sorted(data["versions"], key=lambda v: -v["version"]),
+    versions = sorted(map(_in_force, data["versions"]), key=lambda v: -v["version"])
+    current = next(v for v in versions if v["version"] == data["active"])
+    return {"active": data["active"], "current": current, "versions": versions,
             "units": UNITS, "defaults": DEFAULTS}
 
 

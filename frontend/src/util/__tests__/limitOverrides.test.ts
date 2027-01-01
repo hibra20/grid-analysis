@@ -24,7 +24,7 @@ test('a large analysis says how many elements are listed, as the union over its 
   const part = (id: string, lines: string[]): CellsPayload => ({
     scenario_id: id, period_hours: 24, voltage_unit: 'p.u.', buses: [],
     lines: lines.map((name) => ({ id: name, name, class_name: 'ElmLne', type: 'line', ref_full: 80, cell })),
-    listing: { lines: 100000, buses: 100000, listed_lines: lines.length, listed_buses: 0, warning: 80, band: [0.9, 1.1], margin: 0.02, top: 500 },
+    listing: { lines: 100000, buses: 100000, listed_lines: lines.length, listed_buses: 0, warning: 80, band: [0.9, 1.1], margin: 0.01, top: 500 },
   });
   const index = { scenarios: [{ id: 's1', name: 'S1', outages: [] }, { id: 's2', name: 'S2', outages: [] }], period: null } as unknown as AcrossIndex;
   const merged = mergeCells(index, { s1: part('s1', ['A', 'B']), s2: part('s2', ['B', 'C']) });

@@ -8,6 +8,7 @@ a well-known key (run_id, assessment_id, ...) and the table that owns that key. 
 from datetime import datetime, timezone
 from pathlib import Path
 
+from app.analysis import metadata
 from app.simulation import values
 from app.simulation.names import EARLIER, current
 
@@ -24,6 +25,8 @@ GROUPS = (("gl_", "Study and equipment"), ("pf_", "Scenarios and time"), ("analy
 
 
 def _group(name):
+    if name in metadata.STORED:
+        return "Study and equipment" if name in ("equipment", "result_keys", "quantities", "result_equipment") else "Result series"
     return next((label for prefix, label in GROUPS if EARLIER.get(name, name).startswith(prefix)), "Other")
 
 
@@ -57,7 +60,7 @@ def _content(db, tables):
         add("Scenarios", "SELECT COUNT(*) FROM scenarios")
     if "analysis_runs" in have:
         add("Runs", "SELECT COUNT(*) FROM analysis_runs")
-    if "analysis_elements" in have:
+    if have & {"analysis_elements", "run_equipment"}:
         for row in db.execute("SELECT type,COUNT(DISTINCT id) FROM analysis_elements GROUP BY type ORDER BY 2 DESC"):
             items.append({"label": f"Equipment: {row[0]}", "value": row[1], "unit": ""})
     if "analysis_metrics" in have:

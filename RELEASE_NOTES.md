@@ -2,7 +2,10 @@
 
 ## Enthalten
 
-- PowerFactory integration (runtime 8.2.0)
+- PowerFactory-Anbindung mit dem Rechenpackage `outage_assessment` aus GridLensAssessment
+- Betriebsmittel nur einmal je Datenbank gespeichert (Datenbanklayout 28), neue Dateien sind dadurch kleiner;
+  vorhandene Dateien bleiben lesbar
+- n-1-Ergebnisse als Parquet-Dateien (Datenbanklayout 27), Verlauf über die Studienzeit, nicht konvergierte Ausfälle
 - Dashboard 1.0.0
 - Windows-Installation und Startskripte
 - Konfigurationstemplates

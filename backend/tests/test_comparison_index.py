@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from app.simulation import chart_comparison, integrity
+from app.simulation import integrity, sweeps
 from app.simulation.chart_analysis import CACHE, calculate
 from app.simulation.chart_data import ChartQuery
 from app.simulation.store import ScenarioStore
@@ -91,13 +91,15 @@ def test_a_missing_index_is_a_warning_of_the_check(database):
     assert title in {item['title'] for item in found['warnings']} and found['errors'] == []
 
 
-def test_the_comparison_finds_the_reference_column_by_index(database):
+def test_the_comparison_looks_up_the_reference_column_without_the_index(database):
+    """An existing file may lack the index; reading the whole reference sweep per element took minutes."""
+    drop_index(database)
     with closing(sqlite3.connect(database)) as db:
         result = db.execute("SELECT id FROM assessment_results WHERE kind='n-1' LIMIT 1").fetchone()[0]
-        plan = [row[3] for row in db.execute('EXPLAIN QUERY PLAN ' + chart_comparison.N1_COMPARISON_SQL,
-                                             (result, result, 'loading'))]
+        plan = [row[3] for row in db.execute('EXPLAIN QUERY PLAN ' + sweeps.COMPARED_COLUMNS_SQL,
+                                             (result, 'loading', result, 'loading'))]
     reference = [step for step in plan if step.startswith('SEARCH rc ')]
-    assert reference and INDEX in reference[0] and 'element_id=?' in reference[0], plan
+    assert reference and 'element_id=?' in reference[0], plan
 
 
 @pytest.mark.parametrize('metric', ['loading', 'voltage'])

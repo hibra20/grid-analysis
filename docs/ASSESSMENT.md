@@ -19,7 +19,7 @@
 - **Limits** (header): the thresholds of this evaluation (loading bands, voltage band and margin, thermal reserve,
   aggravation) form a versioned criteria profile of the results database (`<database>.criteria.json`,
   `GET/POST /api/simulation/criteria`): every save is a new immutable version with name and time, an earlier version
-  can be made active again, and every browser that opens the database uses the active version (the button shows it,
+  can be made active again (a value that was only the default of its time follows the default of today), and every browser that opens the database uses the active version (the button shows it,
   e.g. *Limits · v3*). A server that does not allow changes keeps them in the browser only and says so. Defaults stay in `frontend/src/config/`. The hours above the limit in the n-1 charts and the counts of the time-point view use the limits set
   for the run in PowerFactory instead.
 - **Large analyses** (more than 5,000 elements per scenario): only the relevant elements are listed, with a note
@@ -32,7 +32,7 @@
 
 ## Where the results come from
 
-The PowerFactory script runs main.py's case manager and calculation and imports the kept native results
+The PowerFactory script runs the case manager and calculation of the package `outage_assessment` and imports the kept native results
 case by case; see [GRIDLENS.md](GRIDLENS.md). Everything below works **read-only** on that database, on the
 scenarios of **one analysis** (the *Analysis* field in the header; default: the newest import). Each scenario is
 evaluated with the outage windows and equipment of its own import.
@@ -123,10 +123,20 @@ All templates are registered in `frontend/src/components/charts/chartTemplates.t
 - **Overload rate:** time above 100 % in the worst scenario, relative to the **simulation period**
   (not to the number of scenarios).
 - **Excess:** `max(loading − 100 %, 0)` in pp; sum, maximum and mean are in the table.
-- **Cause** against REF in the same window: *caused* (REF ≤ 100 %, above with the outage),
-  *aggravated* (already above, at least 2 pp higher at the same time step), *pre-existing* (unchanged), *unknown* (no REF value: the
-  violation stands, its cause cannot be told; a missing REF value is never read as "caused").
-- Equipment switched off in a scenario is not assessed there ("OFF").
+- **Cause** against REF at every time step in the outage windows, with the rules and tolerances of the calculation
+  package (`backend/tests/test_assessment_equality.py` compares both): *caused* (above 100 % at a time step at which REF is
+  not, and REF is above it at no time of the period), *aggravated* (at the same time step more than 0.1 pp above an
+  overload of REF, or a new overload of a branch REF overloads at another time), *already in REF* (not more than 0.1 pp
+  higher at any time step), *unknown* (REF has no value at that time: the violation stands, its cause cannot be told; a
+  missing REF value is never read as "caused"). The most severe of them counts. For busbars the same holds for each end of
+  the band with 0.001 p.u.: an overvoltage is new beside an undervoltage in REF.
+- **Without voltage:** a busbar below 0.1 p.u., or without a number, at a converged time step at which REF has a voltage. A
+  finding of its own with its hours (`deenergised_hours`); such a time step is no undervoltage, counts in no voltage figure
+  and does not make the run incomplete.
+- Equipment switched off in a scenario is not assessed while it is off. During the other outages of the scenario it is back
+  in service and counts like any other equipment; its loading, REF and Δ come from these time steps. "OFF" is equipment
+  without load at every time step of the outage windows. The n-1 comparison leaves the same times out, in both sweeps.
+  Distributions leave the equipment out for the whole scenario.
 
 ## Assessment
 
@@ -135,7 +145,7 @@ All equipment is assessed: lines and transformers by loading, busbars by voltage
 | Verdict | Criterion |
 |---|---|
 | Not permissible | overload or voltage violation caused or aggravated by the outage |
-| Conditionally permissible | no new violation, but pre-existing load > 100 %, reserve < 5 pp, warning range ≥ 80 % newly reached or voltage closer than 0.02 p.u. to a limit |
+| Conditionally permissible | no new violation, but busbars without voltage because of the outage, load > 100 % already in REF, reserve < 5 pp, warning range ≥ 80 % newly reached or voltage closer than 0.01 p.u. to a limit |
 | Permissible | otherwise, with highest loading and reserve, and only when PowerFactory's own convergence flag (`b:noconv`) confirms that REF and OUTAGE converged at every time step |
 | Not assessable | no result values; a violation, or a loading ≥ 80 %, without a REF value (cause unknown) and nothing else decisive; or convergence not confirmed by PowerFactory (no quality record, no `b:noconv` flag, non-converged or missing steps) |
 
@@ -245,8 +255,9 @@ all key figures across the scenarios stays under the scenario comparison.
 
 - **Network state matrix** (Assessment, chosen scenario): n-0 (REF), n-0' (planning case), n-1 (REF with contingencies)
   and (n-1)' (planning case with contingencies), each assessed on its own (its equipment beyond the limit), and the four
-  comparisons: n-0 → n-0' (caused or aggravated by the outage, relieved), n-1 → (n-1)' (new or worse, better or
-  resolved, same branch, worst contingency), n-0 → n-1 and n-0' → (n-1)' (critical only with a contingency). A click
+  comparisons: n-0 → n-0' (caused or aggravated by the outage, without voltage, relieved), n-1 → (n-1)' (new or worse, better or
+  resolved, each at the same contingency and study time; the most severe result of a branch counts, its row shows the pair
+  with the highest loading of that kind; a pair without a result in one of the sweeps is listed as not comparable), n-0 → n-1 and n-0' → (n-1)' (critical only with a contingency). A click
   lists the equipment. The tables add, where a value exists: limit and exceedance, n-0 and n-0', the largest change at the same time step, hours above 100/110/120 %, overload intensity, LODF, for contingencies the time, the loading before it, the hours above the limit and the number of critical contingencies, and for busbars the voltage ranges. n-1 comes from `GET /api/simulation/scenarios/{id}/n1-states` (branches PowerFactory recorded
   above the recording limit, in the evaluation scope and time range); equipment the scenario switches off is no finding
   of it. A sweep that was not calculated reads "not calculated", never "within limits".
@@ -273,8 +284,8 @@ follow the same range (whole delivered hours).
   it inside the outage windows, the largest over the scenarios, REF in the same windows in brackets (`window_intensity`,
   `ref_window_intensity`; `intensity` over the whole period).
 - **ΔU** is the change at the same time step on the side closer to the band: the largest drop (`delta_down`) for the
-  lower side, the largest rise (`delta_up`) for the upper side. A busbar outside the band counts as aggravated only when
-  the case is at least the aggravation tolerance further outside than REF at the same time step.
+  lower side, the largest rise (`delta_up`) for the upper side. The cause of a
+  violation is decided per time step (see Definitions).
 
 ## Which elements: drill-down from the distribution
 

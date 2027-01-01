@@ -30,7 +30,7 @@ def export(root=ROOT):
         lines = [MARKER, '\n## Vollständiges Tabellen- und Spaltenverzeichnis\n',
                  f'Automatisch aus dem laufenden Backend erzeugt: SQLite-Schema **{SCHEMA_VERSION}**, Layout **{LAYOUT_VERSION}**, natives Ergebnisschema **{RESULT_SCHEMA_VERSION}**, Zustandskatalog **{STATES_VERSION}**.\n',
                  'Die Kennzeichnung `NOT NULL` entspricht exakt `PRAGMA table_info`; fachlich erforderliche Kennungen müssen zusätzlich nichtleere Zeichenketten sein. `DEFAULT` bedeutet, dass die SQL-Spalte beim Insert ausgelassen werden kann. Die vollständigen CHECK-Constraints und Indizes stehen in [schema.sql](data-contract/schema.sql).\n']
-        for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
+        for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"):
             lines += [f'### `{table}`\n', '| Spalte | SQLite-Typ | Pflicht / Schlüssel | SQL-Standardwert |', '|---|---|---|---|']
             for _, name, kind, required, default, pk in db.execute(f'PRAGMA table_info("{table}")'):
                 flags = ('NOT NULL' if required else 'NULL erlaubt') + (f'; PK {pk}' if pk else '')

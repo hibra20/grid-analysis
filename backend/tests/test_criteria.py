@@ -20,6 +20,21 @@ def test_every_change_is_a_new_version_and_nothing_is_overwritten(tmp_path):
         criteria.activate(database, 9)
 
 
+def test_a_value_nobody_chose_follows_the_default_of_today(tmp_path):
+    import json
+    database = tmp_path / "results.sqlite3"
+    values = {**criteria.DEFAULTS, "overload": 105.0, "aggravationPp": 2.0, "voltageMargin": 0.03}
+    file = criteria.path_for(database)
+    file.write_text(json.dumps({"active": 1, "versions": [
+        {"version": 1, "name": "Winter", "created_at": None, "rules_version": "1", "values": values}]}), encoding="utf-8")
+    before = file.read_text(encoding="utf-8")
+    current = criteria.profile(database)["current"]["values"]
+    assert (current["aggravationPp"], current["voltageMargin"], current["overload"]) == (0.1, 0.03, 105.0)
+    assert file.read_text(encoding="utf-8") == before
+    # Saved under the rules of today, the same number is a choice.
+    assert criteria.save(database, {"aggravationPp": 2.0})["current"]["values"]["aggravationPp"] == 2.0
+
+
 def test_invalid_criteria_are_refused_with_every_reason():
     with pytest.raises(ValueError, match="rise from warning"):
         criteria.validate({"warning": 120.0})

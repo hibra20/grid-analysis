@@ -55,8 +55,8 @@ def test_every_value_of_the_analysis_is_archived_as_stored(database, archive):
         missing += sum(1 for row in stored if row[2] is None)
         assert pq.ParquetFile(archive / entry["path"]).metadata.row_group(0).column(0).compression == "ZSTD"
     assert missing > 0
-    n1 = next(f for f in manifest["files"] if f["table"] == "result_values")
-    assert n1["rows"] == db.execute("SELECT COUNT(*) FROM result_values").fetchone()[0] > 0
+    n1 = next(f for f in manifest["files"] if f["table"] == "sweep_values")
+    assert n1["rows"] == db.execute("SELECT rows FROM sweep_values WHERE result_id=?", (n1["result_id"],)).fetchone()[0] > 0
     assert set(pq.read_table(archive / n1["path"]).column_names) >= {"value", "code", "state"}
 
 
@@ -105,11 +105,14 @@ def test_restore_keeps_all_rows_and_analytical_results(database, archive, tmp_pa
     assert result["analysis_id"] == database[1]
     with sqlite3.connect(database[0]) as original, sqlite3.connect(target) as restored:
         manifest = json.loads((archive / "manifest.json").read_text())
-        for table in {f["table"] for f in manifest["files"]} - {"analysis_values"}:
+        for table in {f["table"] for f in manifest["files"]} - {"analysis_values", "sweep_values"}:
             assert sorted(original.execute(f'SELECT * FROM "{table}"').fetchall(), key=repr) == sorted(
                 restored.execute(f'SELECT * FROM "{table}"').fetchall(), key=repr), table
         for (run,) in original.execute("SELECT id FROM analysis_runs"):  # values: Parquet in both databases
             assert run_values(original, run) == run_values(restored, run)
+        # The n-1 cells: the same file under another name.
+        cells = "SELECT result_id,rows,bytes,sha256 FROM sweep_values ORDER BY result_id"
+        assert original.execute(cells).fetchall() == restored.execute(cells).fetchall() != []
         assert restored.execute("PRAGMA foreign_key_check").fetchall() == []
     original, restored = ScenarioStore(database[0]), ScenarioStore(target)
     try:

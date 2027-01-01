@@ -3,6 +3,7 @@ import api from '../../api/client';
 import { useGridFilter } from '../../hooks/useGridFilter';
 import { useTimeRange } from '../../hooks/useTimeRange';
 import type { AcrossBus, AcrossLine } from '../../util/across/acrossScenarios';
+import { ASSESSMENT } from '../../config/assessment';
 import { scopeParams } from '../../util/grids';
 import { stateMatrix, type ComparisonId, type Entry, type N1States, type StateId } from '../../util/stateMatrix';
 import { SectionCard } from './shared';
@@ -16,7 +17,7 @@ const STATE: Record<StateId, [string, string]> = {
 };
 /** Title, what counts as worse, what counts as better ('' when the comparison has no better side). */
 const COMPARISON: Record<ComparisonId, [string, string, string]> = {
-  outage: ['Planned outage', 'caused or aggravated', 'relieved'],
+  outage: ['Planned outage', 'caused, aggravated or without voltage', 'relieved'],
   contingency: ['Planned outage (n-1)', 'new or worse', 'better or resolved'],
   refVertical: ['Contingencies', 'critical only with a contingency', ''],
   planningVertical: ['Contingencies', 'critical only with a contingency', ''],
@@ -44,6 +45,7 @@ export default memo(function StateMatrix({ scenarioId, label, lines, buses, swit
   const range = useTimeRange();
   const params = useMemo(() => ({
     ...scopeParams(scope), ...(range.from === null ? {} : { start: range.from }), ...(range.to === null ? {} : { end: range.to }),
+    tolerance: ASSESSMENT.aggravationPp,
   }), [scope, range]);
   const key = JSON.stringify([scenarioId, params]);
   const [loaded, setLoaded] = useState<{ key: string; states: N1States | null } | null>(null);
@@ -113,13 +115,13 @@ export default memo(function StateMatrix({ scenarioId, label, lines, buses, swit
     const [title, worseText, betterText] = COMPARISON[open.id];
     // What the two values of a row are: before and after the planned outage, or without and with it under contingencies.
     const compare = COMPARED[open.id];
-    detail = { title, body: <div className="grid gap-3">{list(cell.worse, `▲ ${worseText}`, compare, VALUE[open.id])}{betterText && list(cell.better, `▼ ${betterText}`, compare)}</div> };
+    detail = { title, body: <div className="grid gap-3">{list(cell.worse, `▲ ${worseText}`, compare, VALUE[open.id])}{betterText && list(cell.better, `▼ ${betterText}`, compare)}{cell.open.length > 0 && list(cell.open, 'Not comparable: no result on one side', compare)}</div> };
   }
   return (
     <SectionCard
       id="across-state-matrix"
       title={`Network state matrix · ${label}`}
-      hint="Each state is assessed on its own against the limits (the number counts its equipment beyond the limit). Each arrow compares the same element: horizontally what the planned outage changes, vertically what the contingencies add; ▲ worse, ▼ better. n-1 counts the branches PowerFactory recorded above the recording limit, with the worst contingency per branch; equipment the scenario switches off is no finding. Click a state or an arrow for the equipment. Grid, voltage-level and time filters apply."
+      hint="Each state is assessed on its own against the limits (the number counts its equipment beyond the limit). Each arrow compares the same element: horizontally what the planned outage changes, vertically what the contingencies add; ▲ worse, ▼ better. n-0 and n-0' are compared at every time step, n-1 and (n-1)' at every pair of contingency and study time; the most severe result of an element counts, and its row shows the pair with the highest loading of that kind. n-1 counts the branches PowerFactory recorded above the recording limit, with the worst contingency per branch; equipment the scenario switches off is no finding. Click a state or an arrow for the equipment. Grid, voltage-level and time filters apply."
     >
       <div className="ab-sm" role="group" aria-label="Network state matrix">
         {state('ref')}{arrow('outage', 'h')}{state('planning')}

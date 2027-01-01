@@ -7,6 +7,8 @@ the reader connection; opening a results file never upgrades its persistent layo
 import sqlite3
 from pathlib import Path
 
+from app.analysis import metadata
+
 SCHEMA_FILE = Path(__file__).resolve().parent / "migrations" / "002_analysis.sql"
 SCHEMA_VERSION = 2  # schema_migrations.version written by SCHEMA_FILE
 # Messages SQLite gives for SQL it cannot parse; anything else (locked, read-only, disk full) is no
@@ -71,7 +73,9 @@ def mark_set_up(db, version):
 
 
 def apply(db):
-    """Create the analysis tables if missing. Only a damaged schema file is reported as one."""
+    """Create the analysis tables of a new file. Only a damaged schema file is reported as one."""
+    if metadata.begun_before(db):
+        return  # version 2 has had all of them from its first layout on; the names are its tables, not views
     try:
         sql = SCHEMA_FILE.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as exc:

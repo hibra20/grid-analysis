@@ -29,6 +29,18 @@ Beziehungen als Graph und eine Suche. Beschreibungen in der HTML-Datei ändern u
 
 ## Stammdaten der Betriebsmittel und Netzgebiete
 
+### `equipment`
+
+Eine Zeile ist ein Betriebsmittel. Name, Klasse und Pfad, einmal für die ganze Datenbank. Läufe und Ergebnisse verweisen mit der kurzen Nummer darauf. Ändern sich Name oder Pfad bei gleicher ID, entsteht eine weitere Zeile.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `key` | integer | Primärschlüssel | Kurze Nummer des Betriebsmittels in dieser Datenbank. |
+| `id` | text |  | Interner Schlüssel des Betriebsmittels: SHA-256 aus Projektpfad und Objektpfad. In allen Läufen desselben Projekts gleich; Umbenennen oder Verschieben in PowerFactory ergibt einen neuen Schlüssel. |
+| `name` | text |  | Name des Objekts. |
+| `class_name` | text |  | PowerFactory-Klasse (ElmLne, ElmTr2, ElmTerm, ElmLod, ElmSym, ElmXnet …). |
+| `path` | text |  | Objektpfad in PowerFactory. |
+
 ### `elements`
 
 Eine Zeile ist ein Betriebsmittel einer Analyse. Stammdaten: Name, Klasse, Pfad in PowerFactory, Netzgebiet, Nennspannung. Die CGMES-mRID ist die CIM-RDF-ID des Objekts, falls vorhanden.
@@ -131,7 +143,7 @@ Eine Zeile ist ein Gebietspaar zu einem Zeitpunkt in einem Lauf. Summierter Wirk
 
 ### `analysis_elements`
 
-Eine Zeile ist ein Betriebsmittel in einem Lauf. Name, Klasse, Art und Pfad. Die ID wird aus Projekt- und Objektpfad gebildet; Umbenennen in PowerFactory ergibt eine neue ID.
+Eine Zeile ist ein Betriebsmittel in einem Lauf. Name, Klasse, Art und Pfad. Die ID wird aus Projekt- und Objektpfad gebildet; Umbenennen in PowerFactory ergibt eine neue ID. Seit Layout 28 eine Sicht auf run_equipment und equipment; in früher begonnenen Dateien eine Tabelle.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
@@ -157,7 +169,7 @@ Eine Zeile ist eine Messgröße in einem Lauf. Zum Beispiel Auslastung, Spannung
 
 ### `element_limits`
 
-Eine Zeile ist eine Grenze für ein Betriebsmittel und eine Messgröße. Untere und obere Grenze je Betriebsmittel, vor allem das Spannungsband der Sammelschienen.
+Eine Zeile ist eine Grenze für ein Betriebsmittel und eine Messgröße. Untere und obere Grenze je Betriebsmittel, vor allem das Spannungsband der Sammelschienen. Seit Layout 28 eine Sicht auf run_limits; in früher begonnenen Dateien eine Tabelle.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
@@ -169,7 +181,7 @@ Eine Zeile ist eine Grenze für ein Betriebsmittel und eine Messgröße. Untere 
 
 ### `analysis_series`
 
-Eine Zeile ist eine Zeitreihe. Die Kombination aus Lauf, Messgröße und Betriebsmittel mit einer kurzen Nummer. Die Werte verweisen nur auf diese Nummer, das spart viel Platz.
+Eine Zeile ist eine Zeitreihe. Lauf, Messgröße und Betriebsmittel mit einer kurzen Nummer, auf die die Werte verweisen. Seit Layout 28 eine Sicht auf run_series; in früher begonnenen Dateien eine Tabelle.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
@@ -177,6 +189,57 @@ Eine Zeile ist eine Zeitreihe. Die Kombination aus Lauf, Messgröße und Betrieb
 | `run_id` | text | Verweis | Lauf, zu dem die Zeile gehört (analysis_runs.id). |
 | `metric_id` | text | Verweis | Messgröße (analysis_metrics.id). |
 | `element_id` | text | Verweis | Interner Schlüssel des Betriebsmittels: SHA-256 aus Projektpfad und Objektpfad. In allen Läufen desselben Projekts gleich; Umbenennen oder Verschieben in PowerFactory ergibt einen neuen Schlüssel. |
+
+### `run_keys`
+
+Eine Zeile ist die kurze Nummer eines Laufs. Entsteht und verschwindet mit der Zeile in analysis_runs.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `key` | integer | Primärschlüssel | Kurze Nummer des Laufs in dieser Datenbank. |
+| `run_id` | text | Verweis | Lauf (analysis_runs.id). |
+
+### `run_equipment`
+
+Eine Zeile ist ein Betriebsmittel in einem Lauf. Welche Betriebsmittel ein Lauf enthält. Lesbar als analysis_elements.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `run` | integer | Primärschlüssel | Lauf (run_keys.key). |
+| `equipment` | integer | Primärschlüssel | Betriebsmittel (equipment.key). |
+| `type` | text |  | Art im Dashboard: line, transformer, bus, load, generator, external, other. |
+
+### `metric_names`
+
+Eine Zeile ist die kurze Nummer einer Messgröße. Name und Einheit stehen je Lauf in analysis_metrics.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `key` | integer | Primärschlüssel | Kurze Nummer der Messgröße in dieser Datenbank. |
+| `id` | text |  | Messgröße, z. B. loading (analysis_metrics.id). |
+
+### `run_limits`
+
+Eine Zeile ist eine Grenze für ein Betriebsmittel und eine Messgröße in einem Lauf. Vor allem das Spannungsband der Sammelschienen. Lesbar als element_limits.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `run` | integer | Primärschlüssel | Lauf (run_keys.key). |
+| `equipment` | integer | Primärschlüssel | Betriebsmittel (equipment.key). |
+| `metric` | integer | Primärschlüssel | Messgröße (metric_names.key). |
+| `lower` | real |  | Untere Grenze in der Einheit der Messgröße (z. B. Spannungsband in p.u.); leer, wenn es keine gibt. |
+| `upper` | real |  | Obere Grenze in der Einheit der Messgröße (z. B. Auslastungsgrenze in %); leer, wenn es keine gibt. |
+
+### `run_series`
+
+Eine Zeile ist eine Zeitreihe. Lauf, Betriebsmittel und Messgröße einer Zeitreihe als kurze Nummern. Lesbar als analysis_series.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `id` | integer | Primärschlüssel | Kurze Nummer der Zeitreihe; die Werte verweisen nur auf sie. |
+| `run` | integer | Verweis | Lauf (run_keys.key). |
+| `equipment` | integer | Verweis | Betriebsmittel (equipment.key). |
+| `metric` | integer | Verweis | Messgröße (metric_names.key). |
 
 ### `analysis_values`
 
@@ -363,7 +426,7 @@ Eine Zeile ist die Originalbewertung eines Falls. Urteile und Statistiken, wie s
 
 ### `result_columns`
 
-Eine Zeile ist eine Spalte eines Ergebnisses. Welches Betriebsmittel und welche Variable aufgezeichnet wurde, mit Messgröße und Einheit. Der Index result_columns_element (Ergebnis, Betriebsmittel, Messgröße, Spalte) findet beim n-1-Vergleich die Spalte desselben Betriebsmittels im Referenzergebnis; neue Datenbanken und Importe legen ihn an, bestehende erhalten ihn nur mit scripts/add_indexes.py --apply.
+Eine Zeile ist eine Spalte eines Ergebnisses. Welches Betriebsmittel und welche Variable aufgezeichnet wurde, mit Messgröße und Einheit. Seit Layout 28 eine Sicht auf result_equipment, equipment und quantities; in früher begonnenen Dateien eine Tabelle.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
@@ -373,6 +436,37 @@ Eine Zeile ist eine Spalte eines Ergebnisses. Welches Betriebsmittel und welche 
 | `name` | text |  | Name des Betriebsmittels. |
 | `path` | text |  | Objektpfad. |
 | `class_name` | text |  | PowerFactory-Klasse. |
+| `variable` | text |  | Originalvariable in PowerFactory, z. B. c:loading, m:u, m:P:bus1. |
+| `metric` | text |  | Messgröße im Dashboard (siehe Tabelle „Messgrößen“). |
+| `unit` | text |  | Einheit laut PowerFactory. |
+
+### `result_keys`
+
+Eine Zeile ist die kurze Nummer eines Ergebnisses. Entsteht und verschwindet mit der Zeile in assessment_results.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `key` | integer | Primärschlüssel | Kurze Nummer des Ergebnisses in dieser Datenbank. |
+| `result_id` | text | Verweis | PowerFactory-Ergebnis (assessment_results.id). |
+
+### `result_equipment`
+
+Eine Zeile ist eine Spalte eines Ergebnisses. Betriebsmittel und Größe jeder Spalte als kurze Nummern. Lesbar als result_columns. Der Index result_columns_element findet die Spalten eines Betriebsmittels.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `result` | integer | Primärschlüssel | Ergebnis (result_keys.key). |
+| `column_id` | integer | Primärschlüssel | Spaltennummer im Ergebnis. |
+| `equipment` | integer | Verweis | Betriebsmittel (equipment.key). |
+| `quantity` | integer | Verweis | Größe (quantities.key). |
+
+### `quantities`
+
+Eine Zeile ist eine aufgezeichnete Größe. Welche PowerFactory-Variable welche Messgröße in welcher Einheit liefert; einmal für die ganze Datenbank.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `key` | integer | Primärschlüssel | Kurze Nummer der Größe in dieser Datenbank. |
 | `variable` | text |  | Originalvariable in PowerFactory, z. B. c:loading, m:u, m:P:bus1. |
 | `metric` | text |  | Messgröße im Dashboard (siehe Tabelle „Messgrößen“). |
 | `unit` | text |  | Einheit laut PowerFactory. |
@@ -399,6 +493,27 @@ Eine Zeile ist ein Studienzeitpunkt eines Ergebnisses. Die Zeitpunkte, für die 
 | `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
 
 ## n-1: Zellen und Zusammenfassungen
+
+### `n1_times`
+
+Eine Zeile ist ein Studienzeitpunkt eines n-1-Ergebnisses je Messgröße. Niedrigster und höchster Wert über alle Betriebsmittel und Ausfälle, der Umfang der Verletzungen und die Konvergenz. Grundlage des Verlaufs über die Studienzeit und der Auswertung nach Tageszeit, Wochentag und Monat.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
+| `metric` | text | Primärschlüssel | Messgröße (loading oder voltage). |
+| `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
+| `low` | real |  | Niedrigster aufgezeichneter Wert; leer, wenn keiner aufgezeichnet ist. |
+| `low_column` | integer |  | Spalte dazu (result_columns.column_id). |
+| `low_contingency` | text |  | Ausfall dazu (contingencies.id). |
+| `high` | real |  | Höchster aufgezeichneter Wert; leer, wenn keiner aufgezeichnet ist. |
+| `high_column` | integer |  | Spalte dazu (result_columns.column_id). |
+| `high_contingency` | text |  | Ausfall dazu (contingencies.id). |
+| `violations` | integer |  | Anzahl Kombinationen aus Ausfall und Betriebsmittel außerhalb einer Grenze. |
+| `elements` | integer |  | Anzahl Betriebsmittel außerhalb einer Grenze. |
+| `contingencies` | integer |  | Anzahl Ausfälle, die eine Verletzung auslösen. |
+| `calculated` | integer |  | Anzahl gerechneter Ausfälle. |
+| `not_converged` | integer |  | Anzahl davon ohne Lastflusslösung. |
 
 ### `n1_pairs`
 
@@ -435,54 +550,31 @@ Eine Zeile ist eine überwachte Spalte über die ganze n-1-Rechnung. Niedrigster
 | `violation_times` | integer |  | Anzahl Zeitpunkte mit mindestens einer Verletzung. |
 | `violations` | integer |  | Anzahl verletzender Kombinationen aus Ausfall und Zeitpunkt. |
 
-### `n1_hourly`
+### `sweep_values`
 
-Eine Zeile ist eine Spalte zu einem Zeitpunkt. Niedrigster und höchster Wert über alle Ausfälle mit dem Auslöser. Wird gespeichert und archiviert; eine Dashboard-Abfrage, die sie liest, wurde nicht gefunden.
-
-| Spalte | Typ | Schlüssel | Bedeutung |
-|---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
-| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (result_columns.column_id). |
-| `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
-| `low` | real |  | Niedrigster Wert über alle Ausfälle. |
-| `low_contingency` | text |  | Ausfall dazu. |
-| `high` | real |  | Höchster Wert über alle Ausfälle. |
-| `high_contingency` | text |  | Ausfall dazu. |
-| `violations` | integer |  | Anzahl Ausfälle, die die Grenze verletzen. |
-
-### `result_values`
-
-Eine Zeile ist eine n-1-Zelle: Zeitpunkt, Ausfall und Spalte. Rohwert mit PowerFactory-Code und Zustand, etwa „Wert“ oder „nicht aufgezeichnet“. Die größte Tabelle der n-1-Daten.
+Eine Zeile ist die Zellendatei eines n-1-Ergebnisses. Verweist auf die Parquet-Datei mit allen Zellen des Ergebnisses. Ohne Eintrag liegen die Zellen eines älteren Imports in result_values.
 
 | Spalte | Typ | Schlüssel | Bedeutung |
 |---|---|---|---|
 | `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
-| `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
-| `contingency_id` | text | Primärschlüssel | Ausfall (contingencies.id). |
-| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (result_columns.column_id). |
+| `format` | text |  | Dateiformat (parquet). |
+| `path` | text |  | Dateiname im Ordner <Datenbank>.values. |
+| `rows` | integer |  | Anzahl gespeicherter Zeilen. |
+| `bytes` | integer |  | Dateigröße in Byte. |
+| `sha256` | text |  | Prüfsumme der Datei; eine veränderte Datei wird erkannt. |
+
+### `<db>.values/<n-1 result>.parquet`
+
+Eine Zeile ist eine n-1-Zelle oder die Auskunft, dass ein Ausfall gerechnet wurde (Datei, keine Tabelle). Eine unveränderliche Datei je n-1-Ergebnis. Eine Zelle, die hier fehlt, obwohl ihr Ausfall konvergiert ist und ihre Spalte aufgezeichnet wurde, liegt innerhalb der Aufzeichnungsgrenzen.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `column_id` | integer | Verweis | Nummer der Spalte im Ergebnis (result_columns.column_id); -1 in den Zeilen, die nur sagen, dass der Ausfall zu diesem Zeitpunkt gerechnet wurde. |
+| `contingency_id` | text | Verweis | Ausfall (contingencies.id); leer in einer Zeile, die sagt, dass die Spalte zu diesem Zeitpunkt nicht aufgezeichnet wurde. |
+| `t` | integer |  | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
 | `value` | real |  | Wert nach dem Ausfall in der Einheit der Spalte; leer, wenn keiner vorliegt. |
-| `code` | integer |  | PowerFactory-Rückgabecode beim Lesen (0 = ohne Fehler, 3 = nicht aufgezeichnet). |
-| `state` | text |  | value, not_recorded, invalid, read_error oder invalid_or_missing. |
-
-### `result_pairs`
-
-Eine Zeile ist ein Ausfall zu einem Zeitpunkt. Hält fest, dass die Zeile im Ergebnis vorhanden war. So lässt sich „Zeile fehlt“ von „Wert fehlt“ unterscheiden.
-
-| Spalte | Typ | Schlüssel | Bedeutung |
-|---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
-| `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
-| `contingency_id` | text | Primärschlüssel | Ausfall (contingencies.id). |
-
-### `result_time_columns`
-
-Eine Zeile ist eine Spalte zu einem Zeitpunkt. Hält fest, dass die Spalte zu diesem Zeitpunkt vorhanden war.
-
-| Spalte | Typ | Schlüssel | Bedeutung |
-|---|---|---|---|
-| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
-| `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
-| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (result_columns.column_id). |
+| `code` | integer |  | PowerFactory-Rückgabecode beim Lesen (0 = ohne Fehler); leer, wenn unbekannt. |
+| `state` | text |  | value, not_converged, missing_column, read_error oder invalid. |
 
 ### `unresolved_rows`
 
@@ -495,6 +587,55 @@ Eine Zeile ist eine Ergebniszeile ohne lesbare Kennung. Zeilen, deren Ausfall ni
 | `row_index` | integer | Primärschlüssel | Zeilennummer im Ergebnisobjekt. |
 | `diagnostic` | text |  | Warum die Zeile keinem Ausfall zugeordnet werden konnte. |
 | `cells` | text |  | Die gelesenen Zellen als JSON (Beleg, nie als in Ordnung gewertet). |
+
+### `result_values`
+
+Eine Zeile ist eine n-1-Zelle: Zeitpunkt, Ausfall und Spalte. Eine n-1-Zelle eines Ergebnisses, das vor Layout 27 importiert wurde; neuere stehen in der Parquet-Datei aus sweep_values. Für QDS-Ergebnisse stehen hier weiterhin die einzelnen Lücken.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
+| `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
+| `contingency_id` | text | Primärschlüssel | Ausfall (contingencies.id). |
+| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (result_columns.column_id). |
+| `value` | real |  | Wert nach dem Ausfall in der Einheit der Spalte; leer, wenn keiner vorliegt. |
+| `code` | integer |  | PowerFactory-Rückgabecode beim Lesen (0 = ohne Fehler, 3 = nicht aufgezeichnet). |
+| `state` | text |  | value, not_recorded, invalid, read_error, invalid_or_missing oder de_energised. |
+
+### `n1_hourly`
+
+Eine Zeile ist eine Spalte zu einem Zeitpunkt. Niedrigster und höchster Wert über alle Ausfälle mit dem Auslöser. Seit Layout 27 durch n1_times ersetzt. Nur für Ergebnisse, die vor Layout 27 importiert wurden.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
+| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (result_columns.column_id). |
+| `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
+| `low` | real |  | Niedrigster Wert über alle Ausfälle. |
+| `low_contingency` | text |  | Ausfall dazu. |
+| `high` | real |  | Höchster Wert über alle Ausfälle. |
+| `high_contingency` | text |  | Ausfall dazu. |
+| `violations` | integer |  | Anzahl Ausfälle, die die Grenze verletzen. |
+
+### `result_pairs`
+
+Eine Zeile ist ein Ausfall zu einem Zeitpunkt. Hält fest, dass die Zeile im Ergebnis vorhanden war. So lässt sich „Zeile fehlt“ von „Wert fehlt“ unterscheiden. Nur für Ergebnisse, die vor Layout 27 importiert wurden.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
+| `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
+| `contingency_id` | text | Primärschlüssel | Ausfall (contingencies.id). |
+
+### `result_time_columns`
+
+Eine Zeile ist eine Spalte zu einem Zeitpunkt. Hält fest, dass die Spalte zu diesem Zeitpunkt vorhanden war. Nur für Ergebnisse, die vor Layout 27 importiert wurden.
+
+| Spalte | Typ | Schlüssel | Bedeutung |
+|---|---|---|---|
+| `result_id` | text | Primärschlüssel | PowerFactory-Ergebnis (assessment_results.id). |
+| `t` | integer | Primärschlüssel | Zeitpunkt in Sekunden seit 1970 (Epoch), immer UTC. |
+| `column_id` | integer | Primärschlüssel | Nummer der Spalte im Ergebnis (result_columns.column_id). |
 
 ## Redispatch-Lieferungen
 

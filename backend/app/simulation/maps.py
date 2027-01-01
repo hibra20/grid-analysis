@@ -16,6 +16,7 @@ from uuid import uuid4
 from pathlib import Path
 from time import perf_counter
 
+from app.analysis import metadata
 from app.core.cache import TTLCache
 from app.simulation import across, settings, states, timepoint
 from app.simulation.store import database_revision
@@ -460,14 +461,15 @@ def _layout(store, matched, run_id):
     """Choose the displayed series and its limits once, in map order."""
     def compute():
         by_element = {}
-        for series, element, metric, lower, upper in store.db.execute(
-            "SELECT s.id, s.element_id, s.metric_id, l.lower, l.upper FROM analysis_series s "
-            "LEFT JOIN element_limits l ON l.run_id=s.run_id AND l.element_id=s.element_id "
-            "AND l.metric_id=s.metric_id WHERE s.run_id=? AND s.metric_id IN (?,?,?)",
+        # Two reads instead of a LEFT JOIN: SQLite builds the whole view element_limits for one (analysis/metadata.py).
+        limits = metadata.limits(store.db, run_id)
+        for series, element, metric in store.db.execute(
+            "SELECT id, element_id, metric_id FROM analysis_series WHERE run_id=? AND metric_id IN (?,?,?)",
             (run_id, *METRICS),
         ):
             priority = METRICS.index(metric)
             if element not in by_element or priority < by_element[element][0]:
+                lower, upper = limits.get((element, metric), (None, None))
                 by_element[element] = (priority, series, lower, upper)
         rows = [by_element.get(element[0], (None, None, None, None)) for element in matched["elements"]]
         return MapLayout(matched, uuid4().hex, [r[0] for r in rows], [r[2] for r in rows],
@@ -511,12 +513,14 @@ def values(store, name, scenario_id, t, *, display=False, known_layout=None):
     matched = match(store.db, name, row["analysis_id"])
     if matched is None:
         return None
-    _ids, _chosen, windows, equipment = across._outage_context(store, row)
+    _ids, chosen, windows, _equipment = across._outage_context(store, row)
+    off = across.off_windows(chosen)
+    off_now = {r[0] for r in _elements(store.db, row["analysis_id"]) if across.is_off(off, r[1], r[4], t)}
     in_window = any(start <= t <= end for start, end in windows)
     layout = _layout(store, matched, runs["OUTAGE"])
     result = {"scenario_id": scenario_id, "t": t, "in_window": in_window, "states_version": states.STATES_VERSION,
               "v": _sample_column(store.db, runs["OUTAGE"], t, layout.series_ids),
-              "off": [i for i, e in enumerate(matched["elements"]) if e[1] in equipment] if in_window else []}
+              "off": [i for i, e in enumerate(matched["elements"]) if e[0] in off_now]}
     if not display or known_layout != layout.token:
         result.update(m=layout.metrics, lo=layout.lower, up=layout.upper)
     if display:

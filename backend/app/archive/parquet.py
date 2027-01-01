@@ -6,13 +6,14 @@ SQLite is the current working database; the archive is the hand-over and long-te
         manifest.json                     written last: an archive without it is incomplete
         <table>.parquet                   one file per table, rows of this analysis only
         analysis_values/<run>.parquet     the QDS values, one file per run, ordered by series and time
+        sweep_values/<result>.parquet     the n-1 cells, one file per result (app/simulation/sweeps.py)
 
 Every file is ZSTD-compressed and listed in the manifest with its row count, size and SHA-256. The archive is
 written to a hidden directory beside the target and renamed into place once it is complete and verified, and its
 files are made read-only; an existing archive is never overwritten. Values are copied as stored: a value
 PowerFactory did not deliver stays NULL (state `invalid_or_missing`), n-1 cells keep their code and state.
 
-Runs whose values the bridge stored in Parquet (app/simulation/values.py) are archived by copying that file.
+Runs and n-1 results whose values are in Parquet already are archived by copying that file.
 """
 
 import hashlib
@@ -27,7 +28,8 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app.simulation import values
+from app.analysis import metadata
+from app.simulation import sweeps, values
 from app.simulation.imports import ImportBusy, serialized
 from app.simulation.gridlens_store import RESULT_SCHEMA_VERSION
 from app.simulation.states import STATES_VERSION
@@ -81,10 +83,16 @@ TABLES = (
     ("n1_values", "result_values", "result_id IN (SELECT id FROM _results)"),
     ("n1_hourly", "n1_hourly", "result_id IN (SELECT id FROM _results)"),
     ("n1_columns", "n1_columns", "result_id IN (SELECT id FROM _results)"),
+    ("n1_course", "n1_times", "result_id IN (SELECT id FROM _results)"),
     ("n1_overload_pairs", "n1_pairs", "result_id IN (SELECT id FROM _results)"),
     ("assets", "assets", "id IN (SELECT asset_id FROM element_assets WHERE assessment_id = :analysis)"),
     ("element_assets", "element_assets", "assessment_id = :analysis"),
 )
+# Files of their own, one per run or result: table -> the field of the manifest that names its owner.
+VALUE_FILES = {"analysis_values": "run_id", "sweep_values": "result_id"}
+# Versions of the stored meaning an archive may have; every one of them can still be read.
+READABLE_SCHEMAS = (2, 3, 4, RESULT_SCHEMA_VERSION)
+READABLE_STATES = (1, 2, 3, STATES_VERSION)
 _VALUES_SQL = (
     "SELECT v.series_id, v.t, v.value FROM analysis_values v "
     "WHERE v.series_id IN (SELECT id FROM analysis_series WHERE run_id = ?) ORDER BY v.series_id, v.t"
@@ -116,10 +124,14 @@ def _arrow():
 
 def _schema(pa, db, table):
     """Arrow schema from the declared SQLite types: INTEGER -> int64, REAL -> float64, everything else text."""
+    if table == "sweep_values":
+        return sweeps.cell_schema(pa)
     types = {"INTEGER": pa.int64(), "REAL": pa.float64()}
+    name = current(table)
+    declaration = metadata.columns(name) if name in metadata.LOGICAL else db.execute(f"PRAGMA table_info({table})")
     return pa.schema([
         pa.field(name, types.get((declared or "").upper(), pa.string()), nullable=not notnull)
-        for _cid, name, declared, notnull, _default, _pk in db.execute(f"PRAGMA table_info({table})")
+        for _cid, name, declared, notnull, _default, _pk in declaration
     ])
 
 
@@ -198,7 +210,7 @@ def export_analysis(database, analysis_id, out_dir, on_file=None, context=None):
                     continue
                 source = file_name(db, table)  # the file may not have been written since its tables were renamed
                 if table in ('redispatch_imports', 'redispatch_hours', 'redispatch_reference_hours', 'map_element_links', 'assets',
-                             'element_assets', 'element_terminals') and not db.execute(
+                             'element_assets', 'element_terminals', 'n1_times') and not db.execute(
                         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (source,)).fetchone():
                     continue  # read-only export of an older database
                 schema = _schema(pa, db, source)
@@ -222,6 +234,15 @@ def export_analysis(database, analysis_id, out_dir, on_file=None, context=None):
                               "rows": rows})
                 if on_file:
                     on_file(f"values {run_id}", rows)
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sweep_values'").fetchone():
+                (partial / "sweep_values").mkdir()
+                for result_id, name, rows in db.execute("SELECT result_id,path,rows FROM sweep_values WHERE result_id IN "
+                                                        "(SELECT id FROM _results) ORDER BY result_id").fetchall():
+                    path = partial / "sweep_values" / name
+                    shutil.copyfile(values.folder(database) / name, path)
+                    files.append({"path": f"sweep_values/{name}", "table": "sweep_values", "result_id": result_id, "rows": rows})
+                    if on_file:
+                        on_file(f"n-1 cells {result_id}", rows)
             for entry in files:
                 path = partial / entry["path"]
                 entry["bytes"] = path.stat().st_size
@@ -300,7 +321,7 @@ def verify_archive(path):
     reference = ScenarioStore(':memory:')
     try:
         manifest = _manifest(path)
-        allowed = {table for _, table, _ in TABLES} | {"analysis_values"}
+        allowed = {table for _, table, _ in TABLES} | set(VALUE_FILES)
         listed = set()
         tables = set()
         problems = []
@@ -319,11 +340,12 @@ def verify_archive(path):
             if entry.get("table") not in allowed:
                 problems.append("unknown archive table: " + str(entry.get('table')))
                 continue
-            if entry["table"] != "analysis_values" and entry["table"] in tables:
+            if entry["table"] not in VALUE_FILES and entry["table"] in tables:
                 problems.append("duplicate archive table: " + entry['table'])
                 continue
-            if entry["table"] == 'analysis_values' and (not isinstance(entry.get('run_id'), str) or not entry['run_id']):
-                problems.append('invalid value-file run id: ' + name)
+            owner = VALUE_FILES.get(entry["table"])
+            if owner and (not isinstance(entry.get(owner), str) or not entry[owner]):
+                problems.append(f'invalid value-file {owner}: ' + name)
             tables.add(entry["table"])
             listed.add(file)
             if not isinstance(entry.get("rows"), int) or entry["rows"] < 0:
@@ -352,7 +374,7 @@ def verify_archive(path):
                 except (pa.ArrowException, OSError) as exc:
                     problems.append(f'{name}: {exc}')
         optional_v1 = {"study_catalog", "calculation_jobs", "scenario_cells", "lodf", "lodf_undefined"}
-        required = {table for _, table, _ in TABLES} - {"evaluations", "unresolved_rows", "redispatch_imports", "redispatch_hours", "redispatch_reference_hours", "map_element_links", "n1_pairs", "assets", "element_assets", "element_terminals"}
+        required = {table for _, table, _ in TABLES} - {"evaluations", "unresolved_rows", "redispatch_imports", "redispatch_hours", "redispatch_reference_hours", "map_element_links", "n1_pairs", "assets", "element_assets", "element_terminals", "n1_times"}
         source = manifest.get('source')
         layout = source.get('layout_version') if isinstance(source, dict) else None
         from app.simulation.store import LAYOUT_VERSION
@@ -360,8 +382,8 @@ def verify_archive(path):
             ('source.layout_version', layout, f'{OLDEST_LAYOUT}..{LAYOUT_VERSION}',
              isinstance(layout, int) and OLDEST_LAYOUT <= layout <= LAYOUT_VERSION),
             ('source.result_schema_version', source.get('result_schema_version') if isinstance(source, dict) else None,
-             [2, 3, RESULT_SCHEMA_VERSION], isinstance(source, dict) and source.get('result_schema_version') in (2, 3, RESULT_SCHEMA_VERSION)),
-            ('states_version', manifest.get('states_version'), [1, STATES_VERSION], manifest.get('states_version') in (1, STATES_VERSION)),
+             list(READABLE_SCHEMAS), isinstance(source, dict) and source.get('result_schema_version') in READABLE_SCHEMAS),
+            ('states_version', manifest.get('states_version'), list(READABLE_STATES), manifest.get('states_version') in READABLE_STATES),
         ):
             if not valid:
                 problems.append(f'manifest.{field}: expected {expected}; received {actual}')
@@ -377,6 +399,8 @@ def verify_archive(path):
             required |= {"assets", "element_assets"}
         if isinstance(layout, int) and layout >= 25:
             required.add("element_terminals")
+        if isinstance(layout, int) and layout >= 27:
+            required.add("n1_times")
         if manifest["format_version"] == 1:
             required -= optional_v1
         if required - tables:
@@ -415,8 +439,8 @@ def import_analysis(archive, database, on_file=None):
         raise ArchiveError("Invalid archive source metadata.")
     if (not isinstance(source.get("layout_version"), int)
             or not OLDEST_LAYOUT <= source["layout_version"] <= LAYOUT_VERSION
-            or source.get("result_schema_version") not in (2, 3, RESULT_SCHEMA_VERSION)
-            or manifest.get("states_version") not in (1, STATES_VERSION)):
+            or source.get("result_schema_version") not in READABLE_SCHEMAS
+            or manifest.get("states_version") not in READABLE_STATES):
         raise ArchiveError("Incompatible archive schema or states version. Use a matching dashboard version.")
     target.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(prefix=".restore-", suffix=".sqlite3", dir=target.parent)
@@ -436,10 +460,10 @@ def import_analysis(archive, database, on_file=None):
             with pq.ParquetFile(archive / entry["path"]) as parquet:
                 if not parquet.schema_arrow.equals(expected, check_metadata=False):
                     raise ArchiveError(f"Incompatible columns or types in {entry['path']}.")
-                if table == 'analysis_values':
+                if table in VALUE_FILES:
                     # Keep the already verified immutable file. Do not expand millions of values into SQLite.
-                    run = entry['run_id']
-                    name = hashlib.sha256(run.encode()).hexdigest() + '.parquet'
+                    owner = entry[VALUE_FILES[table]]
+                    name = hashlib.sha256(owner.encode()).hexdigest() + '.parquet'
                     base = values.folder(temporary)
                     base.mkdir(exist_ok=True)
                     dest = base / name
@@ -447,8 +471,8 @@ def import_analysis(archive, database, on_file=None):
                     if _sha256(dest) != entry['sha256']:
                         raise ArchiveError('Value file changed during restoration: ' + entry['path'])
                     dest.chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
-                    db.execute('INSERT INTO run_values VALUES(?,?,?,?,?,?)',
-                               (run, 'parquet', name, entry['rows'], entry['bytes'], entry['sha256']))
+                    db.execute(f"INSERT INTO {'run_values' if table == 'analysis_values' else table} VALUES(?,?,?,?,?,?)",
+                               (owner, 'parquet', name, entry['rows'], entry['bytes'], entry['sha256']))
                     if on_file:
                         on_file(entry['path'], entry['rows'])
                     continue
@@ -505,11 +529,19 @@ def import_analysis(archive, database, on_file=None):
                 'SELECT 1 FROM analysis_values GROUP BY series_id,t HAVING COUNT(*)>1 LIMIT 1')
             if invalid or duplicate:
                 raise ArchiveError('Invalid, foreign or duplicate values in run ' + run)
+        swept = {row[0] for row in db.execute("SELECT result_id FROM sweep_values")}
+        if {row[0] for row in db.execute("SELECT DISTINCT result_id FROM n1_times")} - swept:
+            raise ArchiveError("Missing n-1 cell files.")
+        for result_id in swept:
+            found = sweeps.faults(db, result_id)
+            if any(found[name][0] for name in ("t", "state", "column_id", "contingency_id", "duplicate")):
+                raise ArchiveError("Invalid, foreign or duplicate n-1 cells in result " + result_id)
         if db.execute("PRAGMA foreign_key_check").fetchone():
             raise ArchiveError("Archive has missing or incompatible record references.")
         db.commit()
         if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
             raise ArchiveError("Restored database failed its integrity check.")
+        from app.analysis.checked import file_of
         from app.analysis.validation import inspect_database
         from app.core.validation import require_valid
         checked = dict(inspect_database(temporary, manifest['analysis_id']))
@@ -527,6 +559,8 @@ def import_analysis(archive, database, on_file=None):
                 published_values = True
             os.link(temporary, target)  # exclusive publication
             published_database = True
+        if file_of(temporary).exists():
+            os.replace(file_of(temporary), file_of(target))  # what the check just found, for the first start
         return {"path": str(target.resolve()), "analysis_id": manifest["analysis_id"],
                 "context": manifest.get("context", {})}
     except DataValidationError:
@@ -540,5 +574,5 @@ def import_analysis(archive, database, on_file=None):
             _remove(values.folder(temporary))
         if published_values and not published_database:
             _remove(values.folder(target))
-        for suffix in ("", "-wal", "-shm", "-journal"):
+        for suffix in ("", "-wal", "-shm", "-journal", ".checked.json"):
             Path(temporary + suffix).unlink(missing_ok=True)

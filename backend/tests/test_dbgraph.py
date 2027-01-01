@@ -11,13 +11,13 @@ def test_an_empty_database_still_describes_its_structure(tmp_path):
     finally:
         store.close()
     tables = {n["id"]: n for n in found["nodes"]}
-    assert {"analysis_runs", "analysis_series", "assessments", "scenarios"} <= set(tables)
-    assert all(n["rows"] == 0 and n["exact"] for n in found["nodes"] if n["id"] == "analysis_series")
-    assert tables["analysis_series"]["group"] == "Result series" and tables["elements"]["group"] == "Study and equipment"
-    assert any(c["name"] == "run_id" for c in tables["analysis_series"]["columns"])
+    assert {"analysis_runs", "run_series", "assessments", "scenarios"} <= set(tables)
+    assert all(n["rows"] == 0 and n["exact"] for n in found["nodes"] if n["id"] == "run_series")
+    assert tables["run_series"]["group"] == "Result series" and tables["elements"]["group"] == "Study and equipment"
+    assert any(c["name"] == "equipment" for c in tables["run_series"]["columns"])
     edges = {(e["from"], e["to"]): e for e in found["edges"]}
-    assert edges[("analysis_series", "analysis_metrics")]["declared"] is True
-    assert {"run_id", "metric_id"} <= set(edges[("analysis_series", "analysis_metrics")]["columns"])
+    assert edges[("run_series", "run_equipment")]["declared"] is True
+    assert {"run", "equipment"} <= set(edges[("run_series", "run_equipment")]["columns"])
     assert edges[("scenario_runs", "scenarios")]["columns"] == ["scenario_id"]  # one line per pair of tables
     assert all(e["from"] in tables and e["to"] in tables and e["from"] != e["to"] for e in found["edges"])
     assert found["values"]["files"] == 0 and found["name"] == "empty.sqlite3"

@@ -1,10 +1,4 @@
 -- Generated from ScenarioStore; do not maintain a parallel schema.
-CREATE TABLE analysis_elements (
-    run_id TEXT NOT NULL REFERENCES analysis_runs(id), id TEXT NOT NULL,
-    name TEXT NOT NULL, className TEXT, type TEXT NOT NULL, path TEXT,
-    PRIMARY KEY (run_id, id)
-);
-
 CREATE TABLE analysis_metrics (
     run_id TEXT NOT NULL REFERENCES analysis_runs(id), id TEXT NOT NULL,
     name TEXT NOT NULL, unit TEXT NOT NULL, lower REAL, upper REAL,
@@ -16,16 +10,8 @@ CREATE TABLE analysis_runs (
     study_case TEXT NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL
 );
 
-CREATE TABLE analysis_series (
-    id INTEGER PRIMARY KEY,
-    run_id TEXT NOT NULL, metric_id TEXT NOT NULL, element_id TEXT NOT NULL,
-    UNIQUE (run_id, metric_id, element_id),
-    FOREIGN KEY (run_id, element_id) REFERENCES analysis_elements(run_id, id),
-    FOREIGN KEY (run_id, metric_id) REFERENCES analysis_metrics(run_id, id)
-);
-
 CREATE TABLE analysis_values (
-    series_id INTEGER NOT NULL REFERENCES analysis_series(id),
+    series_id INTEGER NOT NULL REFERENCES run_series(id),
     t INTEGER NOT NULL,
     value REAL,
     PRIMARY KEY (series_id, t)
@@ -97,12 +83,6 @@ CREATE TABLE element_assets (
         FOREIGN KEY(assessment_id, element_id) REFERENCES elements(assessment_id, element_id)
     );
 
-CREATE TABLE element_limits (
-        run_id TEXT NOT NULL, element_id TEXT NOT NULL, metric_id TEXT NOT NULL,
-        lower REAL, upper REAL, PRIMARY KEY(run_id,element_id,metric_id),
-        FOREIGN KEY(run_id,element_id) REFERENCES analysis_elements(run_id,id)
-    );
-
 CREATE TABLE element_terminals (
         assessment_id TEXT NOT NULL REFERENCES assessments(id), element_id TEXT NOT NULL,
         terminal TEXT NOT NULL, bus_id TEXT NOT NULL, bus_name TEXT NOT NULL, bus_path TEXT NOT NULL,
@@ -115,6 +95,10 @@ CREATE TABLE elements (
     name TEXT NOT NULL, class_name TEXT NOT NULL, path TEXT NOT NULL, grid TEXT NOT NULL,
     nominal_kv REAL, mrid TEXT,
     PRIMARY KEY(assessment_id, element_id)
+);
+
+CREATE TABLE equipment (
+    key INTEGER PRIMARY KEY, id TEXT NOT NULL, name TEXT NOT NULL, class_name TEXT, path TEXT
 );
 
 CREATE TABLE evaluations (
@@ -137,6 +121,8 @@ CREATE TABLE map_element_links (
         PRIMARY KEY(map_id, figma_id)
     ) WITHOUT ROWID;
 
+CREATE TABLE metric_names (key INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE);
+
 CREATE TABLE n1_columns (
     result_id TEXT NOT NULL, column_id INTEGER NOT NULL, metric TEXT NOT NULL,
     low REAL, low_t INTEGER, low_contingency TEXT, high REAL, high_t INTEGER, high_contingency TEXT,
@@ -155,6 +141,19 @@ CREATE TABLE n1_pairs (
     post REAL NOT NULL, t INTEGER NOT NULL, over_n INTEGER NOT NULL, upper REAL,
     PRIMARY KEY(result_id, contingency_id, column_id)
 ) WITHOUT ROWID;
+
+CREATE TABLE n1_times (
+    result_id TEXT NOT NULL REFERENCES assessment_results(id), metric TEXT NOT NULL, t INTEGER NOT NULL,
+    low REAL, low_column INTEGER, low_contingency TEXT, high REAL, high_column INTEGER, high_contingency TEXT,
+    violations INTEGER NOT NULL, elements INTEGER NOT NULL, contingencies INTEGER NOT NULL,
+    calculated INTEGER NOT NULL, not_converged INTEGER NOT NULL,
+    PRIMARY KEY(result_id, metric, t)
+) WITHOUT ROWID;
+
+CREATE TABLE quantities (
+        key INTEGER PRIMARY KEY, variable TEXT NOT NULL, metric TEXT NOT NULL, unit TEXT NOT NULL,
+        UNIQUE(variable, metric, unit)
+    );
 
 CREATE TABLE redispatch_hours (
     import_id TEXT NOT NULL REFERENCES redispatch_imports(id), scenario_id TEXT NOT NULL REFERENCES scenarios(id),
@@ -176,12 +175,15 @@ CREATE TABLE redispatch_reference_hours (
     CHECK(end_t=start_t+3600 AND start_t%3600=0), PRIMARY KEY(import_id,run_id,element_id,start_t)
 ) WITHOUT ROWID;
 
-CREATE TABLE result_columns (
-    result_id TEXT NOT NULL REFERENCES assessment_results(id), column_id INTEGER NOT NULL,
-    element_id TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, class_name TEXT NOT NULL,
-    variable TEXT NOT NULL, metric TEXT NOT NULL, unit TEXT NOT NULL,
-    PRIMARY KEY(result_id, column_id)
-);
+CREATE TABLE result_equipment (
+        result INTEGER NOT NULL REFERENCES result_keys(key), column_id INTEGER NOT NULL,
+        equipment INTEGER NOT NULL REFERENCES equipment(key), quantity INTEGER NOT NULL REFERENCES quantities(key),
+        PRIMARY KEY(result, column_id)
+    ) WITHOUT ROWID;
+
+CREATE TABLE result_keys (
+        key INTEGER PRIMARY KEY, result_id TEXT NOT NULL UNIQUE REFERENCES assessment_results(id) ON DELETE CASCADE
+    );
 
 CREATE TABLE result_pairs (
     result_id TEXT NOT NULL, t INTEGER NOT NULL, contingency_id TEXT NOT NULL,
@@ -190,9 +192,8 @@ CREATE TABLE result_pairs (
 ) WITHOUT ROWID;
 
 CREATE TABLE result_time_columns (
-    result_id TEXT NOT NULL, t INTEGER NOT NULL, column_id INTEGER NOT NULL,
-    PRIMARY KEY(result_id, t, column_id),
-    FOREIGN KEY(result_id, column_id) REFERENCES result_columns(result_id, column_id)
+    result_id TEXT NOT NULL REFERENCES assessment_results(id), t INTEGER NOT NULL, column_id INTEGER NOT NULL,
+    PRIMARY KEY(result_id, t, column_id)
 ) WITHOUT ROWID;
 
 CREATE TABLE result_times (
@@ -201,15 +202,36 @@ CREATE TABLE result_times (
 ) WITHOUT ROWID;
 
 CREATE TABLE result_values (
-    result_id TEXT NOT NULL, t INTEGER NOT NULL, contingency_id TEXT NOT NULL,
+    result_id TEXT NOT NULL REFERENCES assessment_results(id), t INTEGER NOT NULL, contingency_id TEXT NOT NULL,
     column_id INTEGER NOT NULL, value REAL, code INTEGER, state TEXT NOT NULL,
-    PRIMARY KEY(result_id, contingency_id, column_id, t),
-    FOREIGN KEY(result_id, column_id) REFERENCES result_columns(result_id, column_id)
+    PRIMARY KEY(result_id, contingency_id, column_id, t)
 ) WITHOUT ROWID;
+
+CREATE TABLE run_equipment (
+    run INTEGER NOT NULL REFERENCES run_keys(key), equipment INTEGER NOT NULL REFERENCES equipment(key),
+    type TEXT NOT NULL, PRIMARY KEY (run, equipment)
+) WITHOUT ROWID;
+
+CREATE TABLE run_keys (
+    key INTEGER PRIMARY KEY, run_id TEXT NOT NULL UNIQUE REFERENCES analysis_runs(id) ON DELETE CASCADE
+);
+
+CREATE TABLE run_limits (
+        run INTEGER NOT NULL, equipment INTEGER NOT NULL, metric INTEGER NOT NULL REFERENCES metric_names(key),
+        lower REAL, upper REAL, PRIMARY KEY(run, equipment, metric),
+        FOREIGN KEY(run, equipment) REFERENCES run_equipment(run, equipment)
+    ) WITHOUT ROWID;
 
 CREATE TABLE run_notes (
         run_id TEXT PRIMARY KEY REFERENCES analysis_runs(id), status TEXT NOT NULL, note TEXT NOT NULL
     );
+
+CREATE TABLE run_series (
+    id INTEGER PRIMARY KEY, run INTEGER NOT NULL, equipment INTEGER NOT NULL,
+    metric INTEGER NOT NULL REFERENCES metric_names(key),
+    UNIQUE (run, equipment, metric),
+    FOREIGN KEY (run, equipment) REFERENCES run_equipment(run, equipment)
+);
 
 CREATE TABLE run_times (
         run_id TEXT NOT NULL REFERENCES analysis_runs(id), t INTEGER NOT NULL,
@@ -250,20 +272,25 @@ CREATE TABLE study_catalog (
         id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL, updated_at TEXT NOT NULL
     );
 
+CREATE TABLE sweep_values (
+    result_id TEXT PRIMARY KEY REFERENCES assessment_results(id), format TEXT NOT NULL, path TEXT NOT NULL,
+    rows INTEGER NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL
+);
+
 CREATE TABLE unresolved_rows (
     result_id TEXT NOT NULL REFERENCES assessment_results(id), t INTEGER NOT NULL, row_index INTEGER NOT NULL,
     diagnostic TEXT NOT NULL, cells TEXT NOT NULL, PRIMARY KEY(result_id,t,row_index)
 );
-
-CREATE INDEX analysis_elements_name ON analysis_elements(run_id, name);
-
-CREATE INDEX analysis_series_element ON analysis_series(run_id, element_id);
 
 CREATE INDEX assessment_results_by_case ON assessment_results(assessment_id, case_id, kind);
 
 CREATE INDEX element_assets_asset ON element_assets(asset_id);
 
 CREATE INDEX element_terminals_bus ON element_terminals(assessment_id, bus_id);
+
+CREATE INDEX equipment_id ON equipment(id);
+
+CREATE INDEX equipment_name ON equipment(name, id);
 
 CREATE INDEX n1_pairs_rank ON n1_pairs(result_id, post DESC, over_n DESC);
 
@@ -274,9 +301,109 @@ CREATE INDEX redispatch_hours_by_time ON redispatch_hours(import_id, start_t);
 
 CREATE INDEX redispatch_imports_analysis ON redispatch_imports(analysis_id,created_at);
 
-CREATE INDEX result_columns_element ON result_columns(result_id, element_id, metric, column_id);
+CREATE INDEX result_columns_element ON result_equipment(result, equipment, quantity, column_id);
 
 CREATE INDEX scenarios_analysis ON scenarios(analysis_id, created_at);
+
+CREATE VIEW analysis_elements AS
+    SELECT k.run_id, e.id, e.name, e.class_name AS className, r.type, e.path
+    FROM run_keys k JOIN run_equipment r ON r.run = k.key JOIN equipment e ON e.key = r.equipment;
+
+CREATE TRIGGER analysis_elements_delete INSTEAD OF DELETE ON analysis_elements BEGIN
+    DELETE FROM run_equipment WHERE run = (SELECT key FROM run_keys WHERE run_id = old.run_id)
+        AND equipment IN (SELECT key FROM equipment WHERE id = old.id);
+END;
+
+CREATE TRIGGER analysis_elements_insert INSTEAD OF INSERT ON analysis_elements BEGIN
+    SELECT RAISE(ABORT, 'UNIQUE constraint failed: analysis_elements.run_id, analysis_elements.id')
+        WHERE EXISTS (SELECT 1 FROM equipment e CROSS JOIN run_equipment r ON r.equipment = e.key
+                      WHERE e.id = new.id AND r.run = (SELECT key FROM run_keys WHERE run_id = new.run_id));
+    INSERT INTO equipment(id, name, class_name, path) SELECT new.id, new.name, new.className, new.path
+        WHERE NOT EXISTS (SELECT 1 FROM equipment WHERE id = new.id AND name = new.name
+                          AND class_name IS new.className AND path IS new.path);
+    INSERT INTO run_equipment(run, equipment, type) VALUES(
+        (SELECT key FROM run_keys WHERE run_id = new.run_id),
+        (SELECT key FROM equipment WHERE id = new.id AND name = new.name
+         AND class_name IS new.className AND path IS new.path), new.type);
+END;
+
+CREATE TRIGGER analysis_runs_key AFTER INSERT ON analysis_runs BEGIN
+    INSERT INTO run_keys(run_id) VALUES(new.id);
+END;
+
+CREATE VIEW analysis_series AS
+    SELECT s.id, k.run_id, m.id AS metric_id, e.id AS element_id
+    FROM run_keys k JOIN run_series s ON s.run = k.key JOIN metric_names m ON m.key = s.metric
+    JOIN equipment e ON e.key = s.equipment;
+
+CREATE TRIGGER analysis_series_delete INSTEAD OF DELETE ON analysis_series BEGIN
+    DELETE FROM run_series WHERE id = old.id;
+END;
+
+CREATE TRIGGER analysis_series_insert INSTEAD OF INSERT ON analysis_series BEGIN
+    SELECT RAISE(ABORT, 'FOREIGN KEY constraint failed: analysis_series.metric_id')
+        WHERE NOT EXISTS (SELECT 1 FROM analysis_metrics WHERE run_id = new.run_id AND id = new.metric_id);
+    INSERT INTO metric_names(id) SELECT new.metric_id
+        WHERE NOT EXISTS (SELECT 1 FROM metric_names WHERE id = new.metric_id);
+    INSERT INTO run_series(id, run, equipment, metric) VALUES(
+        new.id, (SELECT key FROM run_keys WHERE run_id = new.run_id),
+        (SELECT r.equipment FROM equipment e CROSS JOIN run_equipment r ON r.equipment = e.key
+         WHERE e.id = new.element_id AND r.run = (SELECT key FROM run_keys WHERE run_id = new.run_id)),
+        (SELECT key FROM metric_names WHERE id = new.metric_id));
+END;
+
+CREATE TRIGGER assessment_results_key AFTER INSERT ON assessment_results BEGIN
+        INSERT INTO result_keys(result_id) VALUES(new.id);
+    END;
+
+CREATE VIEW element_limits AS
+        SELECT k.run_id, e.id AS element_id, m.id AS metric_id, l.lower, l.upper
+        FROM run_keys k JOIN run_limits l ON l.run = k.key JOIN metric_names m ON m.key = l.metric
+        JOIN equipment e ON e.key = l.equipment;
+
+CREATE TRIGGER element_limits_delete INSTEAD OF DELETE ON element_limits BEGIN
+        DELETE FROM run_limits WHERE run = (SELECT key FROM run_keys WHERE run_id = old.run_id)
+            AND equipment IN (SELECT key FROM equipment WHERE id = old.element_id)
+            AND metric = (SELECT key FROM metric_names WHERE id = old.metric_id);
+    END;
+
+CREATE TRIGGER element_limits_insert INSTEAD OF INSERT ON element_limits BEGIN
+        INSERT INTO metric_names(id) SELECT new.metric_id
+            WHERE NOT EXISTS (SELECT 1 FROM metric_names WHERE id = new.metric_id);
+        INSERT INTO run_limits(run, equipment, metric, lower, upper) VALUES(
+            (SELECT key FROM run_keys WHERE run_id = new.run_id),
+            (SELECT r.equipment FROM equipment e CROSS JOIN run_equipment r ON r.equipment = e.key
+             WHERE e.id = new.element_id AND r.run = (SELECT key FROM run_keys WHERE run_id = new.run_id)),
+            (SELECT key FROM metric_names WHERE id = new.metric_id), new.lower, new.upper);
+    END;
+
+CREATE VIEW result_columns AS
+        SELECT k.result_id, c.column_id, e.id AS element_id, e.name, e.path, e.class_name, q.variable, q.metric, q.unit
+        FROM result_keys k JOIN result_equipment c ON c.result = k.key JOIN equipment e ON e.key = c.equipment
+        JOIN quantities q ON q.key = c.quantity;
+
+CREATE TRIGGER result_columns_delete INSTEAD OF DELETE ON result_columns BEGIN
+        DELETE FROM result_equipment WHERE result = (SELECT key FROM result_keys WHERE result_id = old.result_id)
+            AND column_id = old.column_id;
+    END;
+
+CREATE TRIGGER result_columns_insert INSTEAD OF INSERT ON result_columns BEGIN
+        -- Raised here because INSERT OR IGNORE would skip a missing value silently.
+        SELECT RAISE(ABORT, 'NOT NULL constraint failed: result_columns') WHERE new.element_id IS NULL OR new.name IS NULL
+            OR new.path IS NULL OR new.class_name IS NULL OR new.variable IS NULL OR new.metric IS NULL OR new.unit IS NULL;
+        SELECT RAISE(ABORT, 'FOREIGN KEY constraint failed: result_columns.result_id')
+            WHERE NOT EXISTS (SELECT 1 FROM result_keys WHERE result_id = new.result_id);
+        INSERT INTO equipment(id, name, class_name, path) SELECT new.element_id, new.name, new.class_name, new.path
+            WHERE NOT EXISTS (SELECT 1 FROM equipment WHERE id = new.element_id AND name = new.name
+                              AND class_name IS new.class_name AND path IS new.path);
+        INSERT INTO quantities(variable, metric, unit) SELECT new.variable, new.metric, new.unit
+            WHERE NOT EXISTS (SELECT 1 FROM quantities WHERE variable = new.variable AND metric = new.metric AND unit = new.unit);
+        INSERT INTO result_equipment(result, column_id, equipment, quantity) VALUES(
+            (SELECT key FROM result_keys WHERE result_id = new.result_id), new.column_id,
+            (SELECT key FROM equipment WHERE id = new.element_id AND name = new.name
+             AND class_name IS new.class_name AND path IS new.path),
+            (SELECT key FROM quantities WHERE variable = new.variable AND metric = new.metric AND unit = new.unit));
+    END;
 
 CREATE VIEW v_elements AS
     SELECT e.run_id, e.id AS element_id, e.name AS element, e.className AS element_class,
@@ -356,4 +483,4 @@ CREATE VIEW v_series AS
     JOIN analysis_metrics m ON m.run_id = se.run_id AND m.id = se.metric_id
     JOIN analysis_elements e ON e.run_id = se.run_id AND e.id = se.element_id;
 INSERT OR IGNORE INTO schema_migrations(version) VALUES(2);
-PRAGMA user_version=26;
+PRAGMA user_version=28;

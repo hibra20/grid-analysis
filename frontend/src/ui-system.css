@@ -132,7 +132,8 @@
 .ab-chip:active:not(:disabled) {
   transform: scale(0.97);
 }
-.ab-chip[aria-pressed="true"] {
+.ab-chip[aria-pressed="true"],
+.ab-chip[aria-pressed="true"]:hover:not(:disabled) {
   border-color: transparent;
   background: var(--grid-primary-fill);
   color: var(--grid-primary-ink);

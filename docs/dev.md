@@ -24,25 +24,27 @@ Lies vor jeder Planung diese Dateien: `README.md`, `docs/GRIDLENS.md`, `docs/DAT
 
 ### 1.1 PowerFactory-Weg (Weg A, vorhanden)
 
-- Einstieg: `powerfactory/start_assessment.py` (ComPython in PowerFactory 2026, nur Standardbibliothek).
+- Einstieg: `powerfactory/start_assessment.py` (ComPython in PowerFactory 2026, mit PyQt und pyarrow).
 - Ablauf: Vorabprüfung (Ordner schreibbar, ≥ 2 GB frei, DB-Schema) → Dashboard-Server startet im Hintergrund →
-  **Case Manager** des integrierten Multi-Source-Intelligence-Dashboard-PowerFactory-Moduls → REF- und Fall-QDS, n-1 und (n-1)' nativ in
+  **Case Manager** des Rechenpackages → REF- und Fall-QDS, n-1 und (n-1)' nativ in
   PowerFactory → Wiederherstellung aller geänderten Einstellungen (verifiziert) → Import.
-- `powerfactory/gridlens_runtime.py` ist eine Kopie von main.py mit **einem** Hook (`result_consumer`) nach der
-  Wiederherstellung, statt Report-Auswertung und PDF. Der Code liegt in `powerfactory/gridlens_parts/`. Pflege laut `powerfactory/SOURCE.md`.
+- `powerfactory/outage_assessment/` ist eine unveränderte Kopie des Rechenpackages aus GridLensAssessment, übernommen mit
+  `scripts/sync_calculation.py`. Pflege laut `powerfactory/SOURCE.md`.
 - `powerfactory/gridlens_dashboard.py` (Bridge): liest die kept `ElmRes` spaltenweise (`GetColumnValues`),
   committet **pro Fall**, schreibt dabei die Dashboard-Zusammenfassung (`scenario_cells`) und die
-  n-1-Verdichtung (`n1_hourly`, `n1_columns`). Der Browser öffnet sich nach dem ersten gespeicherten Fall.
-- Der **PDF-Reporting-Weg** (main.py mit IntReport) bleibt eigenständig und wird nicht mit dem Dashboard vermischt.
+  n-1-Verdichtung (`n1_times`, `n1_columns`, `n1_pairs`). Der Browser öffnet sich nach dem ersten gespeicherten Fall.
+- Der **PDF-Reporting-Weg** (GridLensAssessment mit IntReport) bleibt eigenständig und wird nicht mit dem Dashboard vermischt.
 
 ### 1.2 Datenhaltung (vorhanden)
 
 - Eine SQLite-Datei je Arbeitsplatz, WAL (Lesen blockiert nie den Schreiber). Schema und Begründungen:
   `docs/DATABASE.md`, `backend/app/analysis/migrations/002_analysis.sql`, `backend/app/simulation/store.py`,
   `backend/app/simulation/gridlens_store.py`.
+- Betriebsmittel einmal gespeichert (Layout 28): `analysis_elements`, `analysis_series`, `element_limits` und `result_columns` sind
+  Sichten, siehe [DATABASE.md](DATABASE.md#equipment-stored-once-layout-28).
 - Zeitreihen kompakt: `analysis_series` + `analysis_values` (WITHOUT ROWID, Epoch-Sekunden UTC, `NULL` = kein Wert).
 - Native Rohdaten-Vertrag `gl_*`: Assessments, Fälle, Ergebnisobjekte, Spalten, Ausfälle (Contingencies),
-  Zeitpunkte, dünn besetzte n-1-Zellen mit Zustand (`value`, `not_recorded` = PF-Code 3 innerhalb der
+  Zeitpunkte, n-1-Zellen in Parquet mit Zustand (`value`, `not_converged`, `not_recorded` = PF-Code 3 innerhalb der
   Aufzeichnungsgrenzen, `missing_row`, `missing_column`, `invalid`, `read_error`).
 - Asset-Kennung heute: SHA-256 aus `<Projektpfad>|<PowerFactory-Objektpfad>`; Grid aus dem `ElmNet` im Pfad.
 
@@ -90,7 +92,7 @@ Lies vor jeder Planung diese Dateien: `README.md`, `docs/GRIDLENS.md`, `docs/DAT
   Version hat (Annahme A10), sonst bricht der Lauf vor dem Rechnen mit einer klaren Meldung ab.
 - **Code, Oberfläche, Kommentare, Doku und Tests auf Englisch.** Dieser Prompt ist deutsch.
 - Keine Demo-Modi in Produktion; synthetische Daten nur unter `backend/tests/`.
-- Das Dashboard rechnet **keine** Netzberechnungen und übernimmt **keine** main.py-Report-Bewertung; es
+- Das Dashboard rechnet **keine** Netzberechnungen und übernimmt **keine** Berichtsbewertung des Rechenpackages; es
   analysiert gespeicherte Rohergebnisse.
 - **Fehlende Ergebnisse sind nie 0.** Jeder Zustand wird ausdrücklich gespeichert und angezeigt.
 - Nicht mehr Benötigtes wird entfernt, nicht auskommentiert.
@@ -155,7 +157,7 @@ QDS-Struktur zu pressen.
   (`docs/AREAS.md`).
 - A10 PowerFactorys Python hat dieselbe Version (major.minor, 64 Bit) wie `backend\.venv`, damit das kompilierte
   pyarrow lädt; sonst muss pyarrow in PowerFactorys Python installiert werden. Am PowerFactory-PC zu prüfen.
-- A8 main.py legt den Lauf auf das Ausfallfenster (erster Beginn bis ein Schritt nach dem letzten Ende, Raster ab
+- A8 Das Rechenpackage legt den Lauf auf das Ausfallfenster (erster Beginn bis ein Schritt nach dem letzten Ende, Raster ab
   lokaler Mitternacht). Getestet über die Sommerzeit-Umstellung: Zeitachse eindeutig und gleichmäßig.
 
 ---
@@ -198,7 +200,7 @@ Messe P50/P95, CPU, RAM, Datei-I/O, kalter und warmer Cache. Benchmarks mit
 - **Asset-Identität:** CGMES-mRID, wo vorhanden; sonst der heutige Schlüssel (SHA-256 aus Projekt- und
   Objektpfad). Versioniertes Mapping PowerFactory-Objekt ↔ CGMES-Objekt ↔ Ergebnis-Asset.
 - **Zeit:** gespeichert in Epoch-Sekunden UTC. PowerFactory liefert Epoch-Sekunden (ComStatsim, IntPlannedout),
-  main.py bildet Tagesgrenzen aber in Ortszeit; Zeitzone und Sommerzeit der Anzeige und der Fenstergrenzen
+  das Rechenpackage bildet Tagesgrenzen aber in Ortszeit; Zeitzone und Sommerzeit der Anzeige und der Fenstergrenzen
   prüfen, festlegen und testen. Keine Interpolation, keine erfundenen Zeitpunkte.
 - **Grenzwerte:** Quelle je Wert festhalten (Lauf-Einstellung, Betriebsmittel-Bemessung, Dashboard-Konfiguration);
   nicht im Code verankern.
@@ -283,7 +285,7 @@ Jede Phase endet mit: grüne Checks (`bash scripts/check.sh`), aktualisierte Dok
 
 ## 9. Nicht-Ziele
 
-- Keine Netzberechnung im Dashboard, keine Nachbildung der main.py-PDF-Bewertung.
+- Keine Netzberechnung im Dashboard, keine Nachbildung der PDF-Bewertung.
 - Kein Neubau des Frontends in anderer Technik.
 - Keine Infrastruktur (Datenbankserver, Dienste, Ports) ohne Entscheidung E1.
 - Keine echten vertraulichen Netzdaten in Tests oder Beispielen.

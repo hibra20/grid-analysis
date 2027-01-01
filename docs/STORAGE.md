@@ -25,7 +25,7 @@ python scripts/export_parquet.py --verify D:/archive/<id>
 - **Content:** every row of the analysis: master data (`elements`, `run_elements`, `element_limits`, `series`),
   scenarios with provenance, runs and their status, the per-time summary (`run_times`), all QDS values
   (`analysis_values/<run>.parquet`, ordered by series and time) and all n-1 tables (native cells with code and
-  state, `n1_hourly`, `n1_columns`). Format 2 also includes cached evaluations, jobs, catalog and relevant LODF records.
+  state, `n1_times`, `n1_pairs`, `n1_columns`; for earlier imports `n1_hourly`). Format 2 also includes cached evaluations, jobs, catalog and relevant LODF records.
 - **Values as stored:** a value PowerFactory did not deliver stays NULL (state `invalid_or_missing`), never 0.
   Times are epoch seconds UTC (`manifest.json` says so).
 - **Format:** Parquet, ZSTD level 3, streamed batches / row groups of up to 250,000 rows with min/max statistics, column types from the
@@ -171,7 +171,30 @@ flowchart LR
 - **Files:** a results database is now the SQLite file and its `.values` folder; copy and back up both (see
   [DATABASE.md](DATABASE.md)). The archive copies a run's file as it is; new restorations retain Parquet
   (archives of layout 13–15 restore). Older restorations in SQLite remain readable.
-- **Not yet in Parquet:** the n-1 cells (`result_values`); they are sparse and stay in SQLite for now.
+- **n-1 cells:** in Parquet since layout 27, see below.
+
+Metadata in SQLite: since layout 28 equipment is stored once, decided in
+[ADR-001](ADR-001-metadaten-in-sqlite.md) and described in [DATABASE.md](DATABASE.md#equipment-stored-once-layout-28).
+
+### n-1 cells in Parquet (2026-12-30)
+
+Since layout 27 the cells of an n-1 result are a Parquet file as well (`sweep_values`, [DATABASE.md](DATABASE.md#n-1-results-layout-27)).
+Measured on a Mac with synthetic results: 330 branches, REF and 2 cases, 100 contingencies × 336 study times, 1.95 million
+n-1 cells. Both versions imported the same results; cells, coverage and overload pairs are identical.
+
+| | SQLite (before) | Parquet |
+|---|---|---|
+| SQLite file | 403 MB | 12 MB |
+| n-1 cells | in the SQLite file | 2.1 MB |
+| Import | 101 s | 91 s |
+| Highest memory use of the import | 0.52 GB | 0.72 GB |
+| Series of one element and contingency, first / repeated | 2 / 1 ms | 64 / 2 ms |
+| Overload pairs of the whole period, first / repeated | 137 / 4 ms | 74 / 4 ms |
+| Overload pairs of one week, first / repeated | 18 / 17 ms | 16 / 8 ms |
+| Course over the study time | – | 3 ms, for one grid 12 ms |
+
+The first request includes starting DuckDB. The memory use grew because the package reads both sides of a case at once.
+Real values compress less than these; the import in PowerFactory is not measured yet.
 
 ### Measured after the change (2026-11-15)
 

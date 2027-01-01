@@ -1,6 +1,6 @@
-# Architecture (historical snapshot)
+# Architecture
 
-Snapshot of 2026-11-07 (phases 2 and 3). This predates raw Parquet storage and layout 15; see
+First drawn on 2026-11-07; the PowerFactory part and the n-1 storage were updated on 2026-12-30. See
 [DATABASE.md](DATABASE.md), [STORAGE.md](STORAGE.md) and [PERFORMANCE.md](PERFORMANCE.md) for the current
 SQLite/Parquet contract, shared DuckDB instance, complete export, serialized imports and restore path. Planned
 extensions are in [dev.md](dev.md).
@@ -9,10 +9,10 @@ extensions are in [dev.md](dev.md).
 
 ```mermaid
 flowchart LR
-    subgraph PF["PowerFactory process (ComPython, standard library only)"]
+    subgraph PF["PowerFactory process (ComPython, with PyQt and pyarrow)"]
         Start["start_assessment.py<br/>preflight, server start, progress"]
-        Runtime["gridlens_runtime.py<br/>main.py 8.1 + result_consumer hook"]
-        CM["Case manager (tkinter)"]
+        Runtime["gridlens_runtime.py<br/>package outage_assessment + result_consumer"]
+        CM["Case manager (Qt)"]
         Calc["ComStatsim (QDS)<br/>ComSimoutage (n-1, (n-1)')"]
         Kept[("kept ElmRes copies<br/>in the study case")]
         Bridge["gridlens_dashboard.py<br/>import per run"]
@@ -39,7 +39,7 @@ flowchart LR
 ```
 
 No PowerFactory object ever reaches the dashboard process; the only link is the SQLite file. The PDF report path
-(main.py below an IntReport) is separate and not part of this repository's flow.
+(GridLensAssessment) is separate and not part of this repository's flow.
 
 ## One run, step by step
 
@@ -47,14 +47,14 @@ No PowerFactory object ever reaches the dashboard process; the only link is the 
 sequenceDiagram
     participant U as Engineer
     participant S as start_assessment
-    participant R as gridlens_runtime (main.py)
+    participant R as outage_assessment (package)
     participant B as gridlens_dashboard
     participant D as SQLite
     participant W as Dashboard server
     participant F as Browser
     U->>S: run ComPython
     S->>S: preflight (folder writable, >= 2 GB, schema version)
-    S->>D: open / set up (LAYOUT_VERSION 26)
+    S->>D: open / set up (layout of store.py)
     S->>W: spawn uvicorn (or reuse a running server)
     S->>R: execute_outage_assessment(result_consumer)
     R->>U: case manager
@@ -70,7 +70,7 @@ sequenceDiagram
         S->>W: first scenario: wait until ready, open browser
     end
     loop every n-1 sweep
-        B->>D: sparse cells + n1_hourly / n1_columns (commit)
+        B->>D: cells as Parquet file, n1_times / n1_columns / n1_pairs (commit)
     end
     F->>W: poll /outage-management every 3 s, reload on new scenarios
 ```
@@ -85,8 +85,8 @@ sequenceDiagram
 | `elements` (master data per analysis) | bridge (`Elements`) | `/facilities/{run}/components` (nominal kV), `/gridlens/assessments/{id}/elements` |
 | `scenario_cells` | bridge (`across.prepare_cells`, same transaction as the scenario) | `across.scenario_cells` |
 | `calculation_progress` | starter | overview banner |
-| `assessments`, `cases`, `assessment_results`, `result_columns`, `result_times`, `result_time_columns`, `result_pairs`, `contingencies`, `result_values` | bridge | `gridlens_routes.py` (raw API) |
-| `n1_hourly`, `n1_columns` | bridge (`SweepSummary`) | asset view, limits of the n-1 charts |
+| `assessments`, `cases`, `assessment_results`, `result_columns`, `result_times`, `contingencies`, `sweep_values` | bridge | `gridlens_routes.py` (raw API) |
+| `n1_times`, `n1_columns`, `n1_pairs` | bridge (`sweeps.SweepWriter`) | n-1 course, asset view, n-1 charts |
 | `run_times` (per run and time: extremes, violation counts) | bridge (`RunTimes`) | time-point view (`timepoint.py`) |
 | `lodf`, `lodf_undefined` | nothing (only the test fixture) | LODF parts of the evaluation |
 

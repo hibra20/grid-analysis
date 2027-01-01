@@ -66,7 +66,7 @@ def versions(root=ROOT):
             raise SystemExit(str(error)) from error
     runtime = re.search(
         r"^PUBLISHER_VERSION\s*=\s*['\"]([^'\"]+)['\"]",
-        (root / "powerfactory/gridlens_runtime.py").read_text(),
+        (root / "powerfactory/outage_assessment/version.py").read_text(),
         re.M,
     )
     return product, runtime.group(1) if runtime else "unknown"

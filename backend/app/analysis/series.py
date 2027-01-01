@@ -6,6 +6,8 @@ the import contract both go through here.
 
 from datetime import datetime
 
+from app.analysis.metadata import next_series_id
+
 
 def epoch(value):
     """Epoch seconds (int) of a datetime, an ISO string or a number."""
@@ -23,14 +25,14 @@ def insert_values(db, run_id, samples):
     """
     series = {}
     rows = []
+    next_id = next_series_id(db)
     for element_id, metric_id, time, value in samples:
         key = (metric_id, element_id)
         series_id = series.get(key)
         if series_id is None:
-            series_id = db.execute(
-                "INSERT INTO analysis_series(run_id, metric_id, element_id) VALUES(?,?,?)",
-                (run_id, metric_id, element_id),
-            ).lastrowid
+            series_id = next_id + len(series)
+            db.execute("INSERT INTO analysis_series(id, run_id, metric_id, element_id) VALUES(?,?,?,?)",
+                       (series_id, run_id, metric_id, element_id))
             series[key] = series_id
         rows.append((series_id, epoch(time), value))
     rows.sort()  # key order: appended to the end of the table instead of inserted in between

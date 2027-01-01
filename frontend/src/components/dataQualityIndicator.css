@@ -15,7 +15,7 @@
 .data-quality__chip[data-level=critical] { border-color: var(--grid-danger); } .data-quality__chip[data-level=critical] > svg { color: var(--grid-danger); }
 .data-quality__spin { animation: validation-spin 1.2s linear infinite; }
 /* Temperature map over the study period fills the whole pill: bright in both themes, with dark ink on it. */
-.data-quality { --heat-ok: #2fd072; --heat-mid: #ffd60a; --heat-warn: #ff9a1f; --heat-bad: #ff5147; --heat-unknown: #9fb0a8; --heat-ink: #08130d; }
+.data-quality { --heat-ok: #2fd072; --heat-mid: #ffd60a; --heat-warn: #ff9a1f; --heat-bad: #ff5147; --heat-unknown: #a9a9b2; --heat-ink: #08130d; }
 .data-quality__chip[data-strip][data-level] {
   justify-content: center; min-width: 260px; min-height: 36px; padding: 6px 18px;
   border-color: rgba(8, 19, 13, 0.35); background-origin: border-box; color: var(--heat-ink);

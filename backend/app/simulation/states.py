@@ -5,7 +5,7 @@ Cell states describe one value at one time, result and case states one stored re
 states one import. The catalogue holds only states the code produces; a new state is added here first.
 """
 
-STATES_VERSION = 2
+STATES_VERSION = 4
 MAP_QUALITY_VERSION = 1
 MAP_QUALITY = {
     'value': 'A finite native number, including zero; no claim about the actual electrical state.',
@@ -14,14 +14,19 @@ MAP_QUALITY = {
     'missing_study_time': 'The requested exact time is absent from the stored study clock.',
 }
 
-# QDS value the bridge stored as NULL: PowerFactory wrote no valid number (de-energised node, invalid cell).
+# QDS value the bridge stored as NULL: PowerFactory wrote no valid number.
 INVALID_OR_MISSING = "invalid_or_missing"
+# QDS voltage the bridge stored as NULL: the busbar has no voltage at a time step that converged.
+DE_ENERGISED = "de_energised"
 
 CELL_STATES = {
     "value": "A finite value from PowerFactory, including a real zero.",
-    INVALID_OR_MISSING: "No valid number from PowerFactory (de-energised node, invalid or missing cell). Never shown as 0.",
+    INVALID_OR_MISSING: "No valid number from PowerFactory (invalid or missing cell; before version 4 also a de-energised node). Never shown as 0.",
+    DE_ENERGISED: "The busbar has no voltage at this time step: PowerFactory reports no number or less than 0.1 p.u. "
+                  "for it. A result of its own, no undervoltage and no missing value.",
     "not_recorded": "n-1: inside the recording limits of the contingency analysis (PowerFactory code 3); the "
                     "value lies below the loading limit or inside the voltage band and is not stored.",
+    "not_converged": "n-1: PowerFactory found no load flow solution for this contingency at this study time. Not an OK.",
     "missing_row": "n-1: the contingency has no row at this study time (e.g. its equipment is already out of service).",
     "missing_column": "n-1: the element was not recorded at this study time.",
     "invalid": "n-1: the native cell holds no finite number.",

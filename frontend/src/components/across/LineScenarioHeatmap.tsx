@@ -98,6 +98,7 @@ export default memo(function LineScenarioHeatmap({ lines, scenarios, selectedId,
               `Time > 100 %: ${cell.hours_over ? fmtHours(cell.hours_over[0]) : '–'}`,
               `LODF: ${fmtLodf(cell.lodf)}`,
               cause ? CAUSE_LABEL[cause] : '',
+              cell.outaged_partly ? 'Switched off for a part of the outage windows; loading, REF and Δ are from the rest' : '',
             ].filter(Boolean).join('\n');
             return (
               <td key={s.scenario.id} className={`ab-heat__cell ab-fill--${band.id} ab-ink--${band.id}${cause === 'preexisting' ? ' ab-cell--pre' : cause === 'caused' || cause === 'aggravated' ? ' ab-cell--caused' : ''}`} title={tip}>
@@ -115,7 +116,7 @@ export default memo(function LineScenarioHeatmap({ lines, scenarios, selectedId,
     <SectionCard
       id={SUMMARY_IDS.heatmap}
       title="Equipment × scenario heatmap"
-      hint="Maximum loading in the outage window of the scenario, for lines and transformers (T). Base = REF maximum over the whole period. Outline: overload caused or aggravated by the outage (solid) or pre-existing load (dashed). By default the most conspicuous equipment."
+      hint="Maximum loading in the outage window of the scenario, for lines and transformers (T). Base = REF maximum over the whole period. Outline: overload caused or aggravated by the outage (solid) or already in REF (dashed), decided at every time step: caused where REF keeps the limit at that time. By default the most conspicuous equipment."
       actions={<>
         <input
           type="search" className="ab-control" style={{ width: '9.5rem' }} placeholder="Filter equipment"

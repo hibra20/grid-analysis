@@ -6,6 +6,7 @@ from app.simulation.across import across_scenarios
 from app.simulation.store import ScenarioStore
 
 from tests.qds_fixture import create_dummy_database
+from tests.stored_values import add_series
 
 
 def load(tmp_path):
@@ -200,10 +201,10 @@ def test_grid_filter_data_lists_lines_buses_components_and_profile(tmp_path, mon
     with store.db:
         for element_id in north:
             store.db.execute(
-                "UPDATE analysis_elements SET path='\\Dummy.IntPrj\\D7 Grid.ElmNet\\' || name WHERE id=?", (element_id,)
+                "UPDATE equipment SET path='\\Dummy.IntPrj\\D7 Grid.ElmNet\\' || name WHERE id=?", (element_id,)
             )
         store.db.execute(
-            "UPDATE analysis_elements SET path='\\Dummy.IntPrj\\D8 Grid.ElmNet\\' || name WHERE path NOT LIKE '%.ElmNet%'"
+            "UPDATE equipment SET path='\\Dummy.IntPrj\\D8 Grid.ElmNet\\' || name WHERE path NOT LIKE '%.ElmNet%'"
         )
     store.close()
     monkeypatch.setattr(settings, "ANALYSIS_MODE", "sqlite")
@@ -337,6 +338,7 @@ def _two_runs(ref_values, out_values):
     db = sqlite3.connect(":memory:")
     db.execute("CREATE TABLE analysis_series (id INTEGER, run_id TEXT, metric_id TEXT, element_id TEXT)")
     db.execute("CREATE TABLE analysis_values (series_id INTEGER, t REAL, value REAL)")
+    db.execute("CREATE TABLE run_times (run_id TEXT, t REAL)")
     for series_id, (run, series) in enumerate((("REF", ref_values), ("OUT", out_values)), 1):
         db.execute("INSERT INTO analysis_series VALUES (?,?,?,?)", (series_id, run, "loading", "L1"))
         db.executemany("INSERT INTO analysis_values VALUES (?,?,?)",
@@ -384,6 +386,8 @@ def test_the_voltage_change_is_coincident():
     db = sqlite3.connect(":memory:")
     db.execute("CREATE TABLE analysis_series (id INTEGER, run_id TEXT, metric_id TEXT, element_id TEXT)")
     db.execute("CREATE TABLE analysis_values (series_id INTEGER, t REAL, value REAL)")
+    db.execute("CREATE TABLE run_times (run_id TEXT, t REAL)")
+    db.execute("CREATE TABLE analysis_metrics (run_id TEXT, id TEXT, unit TEXT)")
     # REF lowest 0.95 at 0 h, the case lowest 0.96 at 2 h: the minima differ by +0.01, at the same time the case is
     # 0.04 lower (2 h, REF 1.00) and 0.01 higher (0 h).
     for series_id, (run, series) in enumerate((("REF", [0.95, 0.99, 1.00]), ("OUT", [0.96, 0.99, 0.96])), 1):
@@ -428,3 +432,177 @@ def test_cells_of_a_time_range_cover_only_that_range(tmp_path):
     assert before["period_hours"] < whole["period_hours"]
     assert before["span"] == [start - 7200, start - 3600]
     store.close()
+
+
+HOUR = 3600
+
+
+def _compared_scenario(tmp_path, loading, voltage, outages=None):
+    """The cells of one scenario from hourly values: `loading` and `voltage` = {element: (REF values, OUTAGE values)}."""
+    import json
+    from app.simulation import across, prepared
+    store = ScenarioStore(str(tmp_path / "compared.sqlite3"))
+    db = store.db
+    db.execute("PRAGMA foreign_keys=OFF")  # a scenario without the job that calculated it
+    outages = outages or [{"id": "o", "name": "o", "equipment_name": "X", "start": 0, "end": 5 * HOUR}]
+    stamps = [HOUR * k for k in range(len(next(iter({**loading, **voltage}.values()))[0]))]
+    for side, run in enumerate(("REF", "OUTAGE")):
+        db.execute("INSERT INTO analysis_runs VALUES(?,?,?,?,?,?)", (run, run, "p", "s", "test", "completed"))
+        clock = prepared.RunTimes(len(stamps))
+        for metric, category, given, metric_unit, lower, upper in (
+                ("loading", "line", loading, "%", None, 100), ("voltage", "bus", voltage, "p.u.", 0.9, 1.1)):
+            db.execute("INSERT INTO analysis_metrics VALUES(?,?,?,?,?,?)", (run, metric, metric, metric_unit, lower, upper))
+            for name, sides in given.items():
+                db.execute("INSERT INTO analysis_elements VALUES(?,?,?,?,?,?)", (run, name, name, "", category, ""))
+                db.execute("INSERT INTO element_limits VALUES(?,?,?,?,?)", (run, name, metric, lower, upper))
+                series = add_series(db, run, metric, name)
+                db.executemany("INSERT INTO analysis_values VALUES(?,?,?)", zip([series] * len(stamps), stamps, sides[side]))
+                clock.add(metric, category, sides[side], lower, upper)
+        clock.store(db, run, stamps)
+    db.execute("INSERT INTO scenarios(id,name,project,study_case,outages,created_at) VALUES('s','s','p','s',?,'2026-01-01')",
+               (json.dumps([o["id"] for o in outages]),))
+    db.execute("INSERT INTO scenario_provenance(scenario_id,payload) VALUES('s',?)", (json.dumps({"outages": outages}),))
+    db.executemany("INSERT INTO scenario_runs(scenario_id,run_id,kind) VALUES('s',?,?)", [("REF", "REF"), ("OUTAGE", "OUTAGE")])
+    db.commit()
+    return store, across
+
+
+def _cells(cells, kind):
+    return {item["id"]: item["cell"] for item in cells[kind]}
+
+
+def test_a_violation_is_compared_with_ref_at_every_time_step(tmp_path):
+    store, across = _compared_scenario(tmp_path, {
+        # REF is above the limit at another hour of the window: new at hour 1 all the same.
+        "moved": ([105, 90, 90, 90], [90, 101, 90, 90]),
+        "new": ([90, 90, 90, 90], [90, 104, 107, 90]),
+        "worse": ([105, 90, 90, 90], [105.3, 90, 90, 90]),
+        "same": ([105, 90, 90, 90], [105, 90, 90, 90]),
+        "open": ([90, None, 90, 90], [90, 120, 90, 90]),
+        "fine": ([90, 90, 90, 90], [100, 95, 90, 90]),
+    }, {})
+    try:
+        cells = across.scenario_cells(store, "s")
+        found = {name: cell["exceedance"] for name, cell in _cells(cells, "lines").items()}
+        assert found["fine"] is None
+        assert found["new"] == {"new": 7, "worse": None, "unreferenced": 0, "ref_beyond": False}
+        assert found["moved"] == {"new": 1, "worse": None, "unreferenced": 0, "ref_beyond": True}
+        assert round(found["worse"].pop("worse"), 9) == 0.3 and found["worse"] == {"new": None, "unreferenced": 0, "ref_beyond": True}
+        assert found["same"]["worse"] == 0
+        assert found["open"] == {"new": None, "worse": None, "unreferenced": 1, "ref_beyond": False}
+        # Another first limit: the prepared cells are compared again, exactly as if they were reduced for it.
+        with store.db:
+            across.prepare_cells(store, "s")
+        for limits in ((95.0, 110.0, 120.0), across.DEFAULT_LIMITS):
+            assert across._prepared_cells(store.db, "s", limits) == across._scenario_cells(store, "s", limits)
+    finally:
+        store.close()
+
+
+def test_equipment_is_assessed_while_only_another_outage_of_the_scenario_is_active(tmp_path):
+    """A is off at hours 0 to 2, B at 5 to 7. A counts at B's hours and B at A's, and neither outside both windows."""
+    outages = [{"id": "a", "name": "a", "equipment_name": "A", "start": 0, "end": 2 * HOUR},
+               {"id": "b", "name": "b", "equipment_name": "B, C", "equipment_paths": ["B", "C"], "start": 5 * HOUR, "end": 7 * HOUR}]
+    store, across = _compared_scenario(tmp_path, {
+        "A": ([95, 95, 95, 95, 95, 80, 82, 84, 50], [None, 0, 0, 130, 50, 108, 85, 90, 50]),
+        "B": ([50, 50, 50, 50, 50, 99, 99, 99, 50], [60, 70, 55, 50, 50, None, None, None, 50]),
+        "C": ([50] * 9, [None] * 9),                    # never in service: off for the whole scenario
+        "other": ([50] * 9, [60] * 9),
+    }, {"bus": ([1.0] * 9, [1.0] * 9)}, outages)
+    try:
+        cells = across.scenario_cells(store, "s")
+        found = _cells(cells, "lines")
+        a, b = found["A"], found["B"]
+        assert (a["outaged"], a["outaged_partly"], a["value"], a["window_base"]) == (False, True, 108, 84)
+        assert (a["delta"], a["delta_pairs"], a["window_intensity"], a["ref_window_intensity"]) == (28, 3, 8, 0)
+        assert a["exceedance"] == {"new": 8, "worse": None, "unreferenced": 0, "ref_beyond": False}
+        assert a["hours_over"][0] == 2, "over the whole period, with the time step of the run"
+        assert (b["outaged_partly"], b["value"], b["window_base"], b["delta"]) == (True, 70, 50, 20)
+        assert "C" not in found or found["C"]["outaged"]
+        assert not found["other"]["outaged"] and not found["other"]["outaged_partly"]
+        [index] = across.scenario_index(store, across.UNASSIGNED)["scenarios"]
+        assert index["outaged_element_ids"] == []
+        with store.db:
+            across.prepare_cells(store, "s")
+        for limits in ((60.0, 110.0, 120.0), (77.5, 83.0, 110.0), across.DEFAULT_LIMITS):
+            assert across._prepared_cells(store.db, "s", limits) == across._scenario_cells(store, "s", limits)
+        early = _cells(across.scenario_cells(store, "s", span=(0, 3 * HOUR)), "lines")
+        assert early["A"]["outaged"] and early["A"]["value"] is None and early["B"]["value"] == 70
+    finally:
+        store.close()
+
+
+def test_which_equipment_is_off_follows_the_windows_of_its_own_outages():
+    from app.simulation.across import back_in_service, is_off, off_windows
+    outages = [{"equipment_name": "L1", "equipment_paths": ["N\\G1\\L1", "N\\G1\\T1"], "start": 0, "end": 100},
+               {"equipment_name": "L2", "start": 50, "end": 200},
+               {"equipment_name": "L3", "start": None, "end": None}]
+    off = off_windows(outages)
+    assert is_off(off, "T1", "N\\G1\\T1", 100) and not is_off(off, "T1", "N\\G1\\T1", 101), "every component of an outage"
+    assert not is_off(off, "L1", "N\\G2\\L1", 10), "the same name in another grid is other equipment"
+    assert is_off(off, "L2", "anywhere", 60) and is_off(off, "L3", None, 9999)
+    assert back_in_service(outages) == {"N\\G1\\L1": [(100, 200)], "N\\G1\\T1": [(100, 200)], "L2": [(0, 49)]}
+    assert back_in_service(outages[:1]) == {}, "one outage: its equipment is never assessed"
+
+
+def test_each_side_of_the_voltage_band_is_compared_on_its_own(tmp_path):
+    store, across = _compared_scenario(tmp_path, {}, {
+        "low": ([1.0, 1.0, 1.0], [1.0, 0.88, 1.0]),
+        "deeper": ([0.89, 1.0, 1.0], [0.87, 1.0, 1.0]),
+        # Overvoltage beside an undervoltage in REF at the same time: the case causes it.
+        "opposite": ([0.88, 1.0, 1.0], [1.12, 1.0, 1.0]),
+        "fine": ([1.0, 1.0, 1.0], [0.93, 1.0, 1.0]),
+    })
+    try:
+        found = {name: cell["exceedance"] for name, cell in _cells(across.scenario_cells(store, "s"), "buses").items()}
+        assert found["fine"] is None
+        assert round(found["low"]["below"]["new"], 9) == 0.02 and found["low"]["above"] is None
+        assert found["low"]["below"]["ref_beyond"] is False
+        assert round(found["deeper"]["below"]["worse"], 9) == 0.02 and found["deeper"]["below"]["new"] is None
+        assert round(found["opposite"]["above"]["new"], 9) == 0.02 and found["opposite"]["above"]["ref_beyond"] is False
+        # A narrower band set in the dashboard decides anew.
+        with store.db:
+            across.prepare_cells(store, "s")
+        narrow = (0.95, 1.05)
+        prepared = across._prepared_cells(store.db, "s", across.DEFAULT_LIMITS, band=narrow)
+        assert prepared == across._scenario_cells(store, "s", across.DEFAULT_LIMITS, band=narrow)
+        assert round(_cells(prepared, "buses")["fine"]["exceedance"]["below"]["new"], 9) == 0.02
+    finally:
+        store.close()
+
+
+def test_a_busbar_without_voltage_is_no_undervoltage(tmp_path):
+    ok = [1.0] * 6
+    store, across = _compared_scenario(tmp_path, {}, {
+        "number": (ok, [1.0, 0.0, 0.02, 1.0, 1.0, 1.0]),     # PowerFactory wrote a number (earlier imports)
+        "nothing": (ok, [1.0, None, None, None, 1.0, 1.0]),  # the import stored no value
+        "always": (ok, [None] * 6),
+        "both": ([1.0, None, 0.0, 1.0, 1.0, 1.0], [1.0, None, 0.0, 1.0, 1.0, 1.0]),
+        "X": (ok, [None] * 6),                               # switched off by the scenario itself
+        "low": (ok, [0.88] * 6),
+    })
+    try:
+        buses = _cells(across.scenario_cells(store, "s"), "buses")
+        assert {name: cell["deenergised_hours"] for name, cell in buses.items()} == {
+            "number": 2.0, "nothing": 3.0, "always": 6.0, "both": 0.0, "X": 0.0, "low": 0.0}
+        assert buses["always"]["out"] is None and buses["number"]["out"] == [1.0, 1.0]
+        assert buses["number"]["exceedance"] is None and buses["number"]["hours_outside"] == 0
+        assert buses["low"]["hours_outside"] == 6.0
+    finally:
+        store.close()
+
+
+def test_every_view_of_a_time_marks_only_the_equipment_of_the_outage_active_then(tmp_path):
+    from app.simulation import timepoint
+    outages = [{"id": "a", "name": "a", "equipment_name": "A", "start": 0, "end": 2 * HOUR},
+               {"id": "b", "name": "b", "equipment_name": "B", "start": 5 * HOUR, "end": 7 * HOUR}]
+    store, _across = _compared_scenario(tmp_path, {
+        "A": ([50] * 9, [None] * 3 + [50] * 2 + [108] * 3 + [50]), "B": ([50] * 9, [120] * 3 + [50] * 2 + [None] * 3 + [50]),
+    }, {}, outages)
+    try:
+        for hour, off, overloaded in ((1, ["A"], ["B"]), (6, ["B"], ["A"]), (4, [], [])):
+            rows = timepoint.snapshot(store, "s", hour * HOUR)["rows"]
+            assert [row["name"] for row in rows if row["outaged"]] == off
+            assert [row["name"] for row in rows if not row["outaged"] and row["value"] > 100] == overloaded
+    finally:
+        store.close()

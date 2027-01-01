@@ -24,7 +24,7 @@ def product(tmp_path):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("Product fixture\n")
     (root / "backend/pyproject.toml").write_text('[project]\nversion = "1.2.3"\n')
-    (root / "powerfactory/gridlens_runtime.py").write_text(
+    (root / "powerfactory/outage_assessment/version.py").write_text(
         "PUBLISHER_VERSION='8.2.0'\n"
     )
     for name, text in {

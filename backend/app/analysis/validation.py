@@ -11,6 +11,7 @@ import sqlite3
 
 from pydantic import ValidationError
 
+from app.analysis import checked, metadata
 from app.analysis.models import Element, Metric, Run, RunBundle
 from app.core.cache import TTLCache
 from app.core.errors import StorageUnavailableError
@@ -33,7 +34,9 @@ def expected_tables():
     store = ScenarioStore(":memory:")
     try:
         return {name: [tuple(row) for row in store.db.execute(f'PRAGMA table_info("{name}")')]
-                for (name,) in store.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                for (name,) in store.db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")} | {
+                    name: metadata.columns(name) for name in metadata.LOGICAL}
     finally:
         store.close()
 
@@ -42,11 +45,14 @@ def structure(db, source, *, upgrade=False):
     from app.analysis.schema import SCHEMA_VERSION
     from app.simulation.store import ADDED_COLUMNS, LAYOUT_VERSION
     result = report(source)
-    actual = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' UNION SELECT name FROM sqlite_temp_master WHERE type IN ('table','view')")}
+    actual = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view') UNION SELECT name FROM sqlite_temp_master WHERE type IN ('table','view')")}
     layout = db.execute("PRAGMA user_version").fetchone()[0]
     older = upgrade and layout < LAYOUT_VERSION
     added = {(table, name) for table, name, _ in ADDED_COLUMNS}
+    begun_before = metadata.begun_before(db)
     for table, fields in expected_tables().items():
+        if begun_before and table in metadata.STORED:
+            continue
         if table not in actual:
             if older and (table not in BASE_TABLES or EARLIER.get(table, table).startswith('pf_')):
                 continue  # existing supported layouts are extended by ScenarioStore after this check
@@ -117,6 +123,12 @@ def inspect_database(source, analysis=None, *, all_analyses=False, upgrade=False
                     return result
                 if upgrade:
                     return result
+                if analysis is None and not all_analyses:
+                    from app.simulation.across import default_analysis
+                    default = default_analysis(db)
+                    if default is not None:
+                        # The page asks without a name first and for this analysis by name right after: one check for both.
+                        return inspect_database(path, default)
                 _inspect_contents(db, path, analysis, result, all_analyses)
         except sqlite3.DatabaseError as exc:
             # Lock/access errors are operational failures, not claims that stored data are invalid.
@@ -283,21 +295,79 @@ def _catalog(result, catalog, scenario_id, selected, context):
                   severity='warning', code='missing_outage_metadata', **context)
 
 
+def _sweep_values(db, path, stored, native, result, model):
+    """The cells of an n-1 result in its own file: that the file is the imported one, and what it holds."""
+    from app.simulation import sweeps, values
+    import duckdb
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    identifier, context = native['id'], dict(scenario=native['case_id'], model=model)
+    file = values.folder(path) / stored['path']
+    if not file.resolve().is_relative_to(values.folder(path).resolve()) or not file.is_file():
+        issue(result, f'sweep_values[{identifier}].path', 'Vorhandene Parquet-Datei im zugehörigen .values-Ordner', str(file),
+              'Die SQLite-Datei zusammen mit ihrem vollständigen .values-Ordner kopieren.', code='missing_file', **context)
+        return
+    try:
+        with pq.ParquetFile(file) as parquet:
+            expected = sweeps.cell_schema(pa)
+            if not parquet.schema_arrow.equals(expected, check_metadata=False):
+                issue(result, str(file), str(expected), str(parquet.schema_arrow),
+                      'Spalten und Datentypen an das Schema der n-1-Zellen anpassen.', code='invalid_schema', **context)
+                return
+        key = (str(file), _stat(file), _stat(path), _stat(str(path) + '-wal'), identifier, 'sweep')
+
+        def check():
+            digest = values.checksum(file)
+            # Everything of the database the check reads (sweeps.faults).
+            listed = hashlib.sha256(repr([sorted(map(tuple, db.execute(sql, (identifier,)))) for sql in (
+                'SELECT column_id,metric FROM result_columns WHERE result_id=?', 'SELECT id FROM contingencies WHERE result_id=?')]
+                ).encode()).hexdigest()
+            return {'sha256': digest, 'faults': checked.remembered(path, ['sweep', digest, listed, repr(sweeps._FAULTS)], lambda: {
+                name: [count, [list(e) if isinstance(e, tuple) else e for e in examples]]
+                for name, (count, examples) in sweeps.faults(db, identifier).items()})}
+        scanned = _raw.get_or_compute(key, check)
+    except PermissionError as exc:
+        raise StorageUnavailableError('Kein Lesezugriff auf die Parquet-Ergebnisdatei. Dateiberechtigungen prüfen.') from exc
+    except (pa.ArrowException, duckdb.Error, OSError) as exc:
+        issue(result, str(file), 'Lesbare n-1-Zellen im Backend-Schema', str(exc),
+              'Die beschädigte oder inkompatible Ergebnisdatei erneut exportieren.', code='invalid_parquet', **context)
+        return
+    if scanned['sha256'] != stored['sha256']:
+        issue(result, str(file) + '.sha256', stored['sha256'], scanned['sha256'],
+              'Die unveränderte Ergebnisdatei aus demselben Import verwenden; die Datei wurde verändert.', code='checksum_mismatch', **context)
+    gaps, _examples = scanned['faults']['gaps']
+    for field, (count, examples) in scanned['faults'].items():
+        if count and field != 'gaps':
+            issue(result, f'sweep_values[{identifier}].{field}', 'Gültige und eindeutig zugeordnete n-1-Zellen',
+                  {'invalid_rows': count, 'examples': examples},
+                  'Native Messwerte und ihre Zuordnung korrigieren und erneut importieren.', code='invalid_native_data', **context)
+    if gaps:
+        issue(result, f'sweep_values[{identifier}].state', 'Gültige Messwerte oder explizite Lücken', {'missing_or_invalid_rows': gaps},
+              'Nicht konvergierte Ausfälle und Lesefehler prüfen; diese Zellen werden als fehlend behandelt.',
+              severity='warning', code='missing_native_values', **context)
+
+
 def _native_values(db, path, native, result, model):
     from app.simulation.states import CELL_STATES
     identifier = native['id']
+    stored = db.execute('SELECT * FROM sweep_values WHERE result_id=?', (identifier,)).fetchone()
+    if stored:
+        _sweep_values(db, path, stored, native, result, model)
+        return
     key = (str(path), _stat(path), _stat(str(path) + '-wal'), identifier, 'native')
+    # Chosen before the LEFT JOIN: SQLite would otherwise build the whole view result_columns for every result.
+    columns = 'WITH c AS MATERIALIZED (SELECT column_id,metric FROM result_columns WHERE result_id=?) '
     def scan():
         placeholders = ','.join('?' for _ in CELL_STATES)
         return tuple(db.execute(
-            "SELECT COALESCE(SUM(v.value IS NOT NULL AND (typeof(v.value) NOT IN ('integer','real') OR abs(v.value)>1.7976931348623157e308 "
+            columns + "SELECT COALESCE(SUM(v.value IS NOT NULL AND (typeof(v.value) NOT IN ('integer','real') OR abs(v.value)>1.7976931348623157e308 "
             "OR (c.metric IN ('loading','voltage') AND v.value<0))),0),"
             "COALESCE(SUM(typeof(v.t)<>'integer' OR v.t < -62135596800 OR v.t > 253402300799),0),"
             f"COALESCE(SUM(v.state NOT IN ({placeholders}) OR (v.state='value' AND v.value IS NULL) OR (v.state<>'value' AND v.value IS NOT NULL)),0),"
             "COALESCE(SUM(c.column_id IS NULL),0),"
             "COALESCE(SUM(v.state IN ('invalid','read_error','missing_row','missing_column','invalid_or_missing')),0) "
-            "FROM result_values v LEFT JOIN result_columns c ON c.result_id=v.result_id AND c.column_id=v.column_id WHERE v.result_id=?",
-            (*CELL_STATES, identifier)).fetchone())
+            "FROM result_values v LEFT JOIN c ON c.column_id=v.column_id WHERE v.result_id=?",
+            (identifier, *CELL_STATES, identifier)).fetchone())
     counts = _raw.get_or_compute(key, scan)
     conditions = (
         "v.value IS NOT NULL AND (typeof(v.value) NOT IN ('integer','real') OR abs(v.value)>1.7976931348623157e308 OR (c.metric IN ('loading','voltage') AND v.value<0))",
@@ -310,9 +380,9 @@ def _native_values(db, path, native, result, model):
                                      CELL_STATES, 'Kennung einer gespeicherten Ergebnisspalte'), conditions):
         if count:
             examples = [dict(row) for row in db.execute(
-                'SELECT v.t,v.column_id,v.value,v.state FROM result_values v LEFT JOIN result_columns c '
-                f'ON c.result_id=v.result_id AND c.column_id=v.column_id WHERE v.result_id=? AND ({condition}) LIMIT 5',
-                (identifier, *CELL_STATES) if field == 'state' else (identifier,))]
+                columns + 'SELECT v.t,v.column_id,v.value,v.state FROM result_values v LEFT JOIN c '
+                f'ON c.column_id=v.column_id WHERE v.result_id=? AND ({condition}) LIMIT 5',
+                (identifier, identifier, *(CELL_STATES if field == 'state' else ())))]
             issue(result, f'result_values[{identifier}].{field}', expected, {'invalid_rows': count, 'examples': examples},
                   'Native Messwerte und ihre Zuordnung korrigieren und erneut importieren.', code='invalid_native_data',
                   scenario=native['case_id'], model=model)
@@ -363,9 +433,9 @@ def _inspect_run(db, path, run_id, result, scenario):
               'Messgrößen in PowerFactory aktivieren und Ergebnisse erneut importieren.',
               severity='warning' if r['status'] in ('failed', 'not_converged') else 'error', code='missing_series', **context)
         return
-    broken = db.execute('SELECT s.id FROM analysis_series s LEFT JOIN analysis_elements e ON e.run_id=s.run_id AND e.id=s.element_id '
-                        'LEFT JOIN analysis_metrics m ON m.run_id=s.run_id AND m.id=s.metric_id '
-                        'WHERE s.run_id=? AND (e.id IS NULL OR m.id IS NULL)', (run_id,)).fetchall()
+    broken = db.execute('SELECT s.id FROM analysis_series s WHERE s.run_id=? AND ('
+                        'NOT EXISTS (SELECT 1 FROM analysis_elements e WHERE e.run_id=s.run_id AND e.id=s.element_id) OR '
+                        'NOT EXISTS (SELECT 1 FROM analysis_metrics m WHERE m.run_id=s.run_id AND m.id=s.metric_id))', (run_id,)).fetchall()
     for (series_id,) in broken:
         issue(result, f'analysis_series[{series_id}]', 'Vorhandenes Betriebsmittel und vorhandene Messgröße', 'dangling reference',
               'Fehlende Betriebsmittel-/Messgrößenmetadaten ergänzen.', code='missing_reference', **context)
@@ -468,12 +538,9 @@ def _inspect_parquet(db, path, stored, series, result, context):
                 issue(result, str(file), {'rows': stored['rows'], 'bytes': stored['bytes']},
                       {'rows': parquet.metadata.num_rows, 'bytes': file.stat().st_size},
                       'Unveränderte Ergebnisdateien aus demselben Import zusammen verwenden.', code='incomplete_file', **context)
-        key = (str(file), _stat(file), stored['sha256'], hashlib.sha256(repr(series).encode()).hexdigest())
+        listed = hashlib.sha256(repr(series).encode()).hexdigest()
+        key = (str(file), _stat(file), stored['sha256'], listed)
         def scan():
-            digest = hashlib.sha256()
-            with file.open('rb') as stream:
-                for block in iter(lambda: stream.read(1024 * 1024), b''):
-                    digest.update(block)
             # Aggregate per series first (tens of thousands of groups) and only then join the series list: the same
             # counts as a row-by-row join, about ten times faster on all cores (393 M values: 21 s -> 1.7 s).
             with duckdb.connect() as connection:
@@ -483,8 +550,12 @@ def _inspect_parquet(db, path, stored, series, result, context):
                 missing = [s[0] for s in series if s[0] not in found]
                 return {'counts': dict(zip(('rows','missing','invalid_value','invalid_time','orphan'), row[:5])) | {'missing_series': len(missing)},
                         'examples': {'invalid_value': describe(row[6]), 'invalid_time': describe(row[7]),
-                                     'orphan': describe(row[8]), 'missing_series': missing}, 'sha256': digest.hexdigest()}
-        scanned = _raw.get_or_compute(key, scan)
+                                     'orphan': describe(row[8]), 'missing_series': missing}}
+
+        def check():
+            digest = values.checksum(file)
+            return checked.remembered(path, ['run', digest, listed, _RAW_SCAN], scan) | {'sha256': digest}
+        scanned = _raw.get_or_compute(key, check)
         if scanned['sha256'] != stored['sha256']:
             issue(result, str(file) + '.sha256', stored['sha256'], scanned['sha256'],
                   'Die unveränderte Ergebnisdatei aus demselben Import verwenden; die Datei wurde verändert.', code='checksum_mismatch', **context)

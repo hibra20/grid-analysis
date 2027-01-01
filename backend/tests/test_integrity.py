@@ -66,7 +66,7 @@ def test_missing_and_left_over_value_files(database):
     (values.folder(database) / 'left-over.parquet').write_bytes(b'x')
     found = integrity.check(database)
     assert 'value file missing' in titles(found, 'errors')
-    assert 'files in the values folder that no run refers to' in titles(found, 'warnings')
+    assert 'files in the values folder that no run or n-1 result refers to' in titles(found, 'warnings')
 
 
 def test_the_check_writes_nothing_and_explains_unreadable_files(tmp_path, database):

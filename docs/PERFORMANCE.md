@@ -1,3 +1,25 @@
+# Evaluation after an import and start of the dashboard · 2027-01-01
+
+Synthetic one-year data (30,000 elements, REF and six scenarios, 8,760 hours), copied to layout 28, measured in Python on the
+development computer without browser. Cold: the first request of a new process.
+
+| Request | before | after |
+|---|---:|---:|
+| Data check at the first start with a file | 18.1 s | 18.2 s |
+| Data check at every later start | 18.1 s | 7.3 s |
+| Evaluation of all six scenarios, cold, prepared by an earlier version | 45.3 s | 0.8 s after `refresh_summaries.py --apply` (42 s, once) |
+| Quality strip, repeated | 1.05 s | 3 ms |
+| n-1 states, repeated | 2.2 s | 0.08 s |
+| Writing the n-1 cells at import (benchmark of `SweepWriter`) | 4.37 s | 2.05 s |
+
+- The raw scan of a value file is kept by the checksum of the file (`checked.py`), checksums are still calculated.
+- The default analysis was checked twice, without and with its name (3.6 s); now once.
+- Answers whose key holds the revision of the database no longer expire.
+- Summaries of a sweep are calculated for 256 columns at once instead of one by one; file and summaries are identical.
+
+Not changed: distribution of a new filter 7–8 s, times of a new grid selection 5 s, evaluation with other loading thresholds
+3 s, the first n-1 states 2.4 s. A fresh import of 5,000 branches needed no change: its evaluation is prepared, 0.84 s cold.
+
 # Distribution over the period · 2026-11-28
 
 `distribution.distribution` on the one-year test data (14,900 elements per run, REF and six scenarios, 8,760 hours,

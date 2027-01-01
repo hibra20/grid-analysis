@@ -368,17 +368,6 @@ def lodf(store, con, q, context):
     ]
 
 
-# Every cell of one sweep with the value of the same element and contingency in the reference sweep. The reference
-# column (rc) is found by the index result_columns_element (gridlens_store.INDEXES).
-N1_COMPARISON_SQL = """SELECT v.*,c.element_id,c.name,c.unit,ct.name AS contingency_name,n.lower,n.upper,r.value AS reference_value
-    FROM result_values v JOIN result_columns c ON c.result_id=v.result_id AND c.column_id=v.column_id
-    JOIN contingencies ct ON ct.result_id=v.result_id AND ct.id=v.contingency_id
-    LEFT JOIN n1_columns n ON n.result_id=v.result_id AND n.column_id=v.column_id
-    LEFT JOIN result_columns rc ON rc.result_id=? AND rc.element_id=c.element_id AND rc.metric=c.metric
-    LEFT JOIN result_values r ON r.result_id=rc.result_id AND r.column_id=rc.column_id AND r.contingency_id=v.contingency_id AND r.t=v.t
-    WHERE v.result_id=? AND c.metric=?"""
-
-
 def contingency(store, con, q, context):
     import pyarrow as pa
     from app.simulation.chart_data import register, quote
@@ -426,24 +415,14 @@ def contingency(store, con, q, context):
             t: min(stamps[i + 1], t + step) if i + 1 < len(stamps) else t + step
             for i, t in enumerate(stamps)
         }
-        # SQLite keeps the historical sparse cells. Copy bounded columns to Arrow, then
-        # clip intervals, apply validity and compute excess inside DuckDB.
+        # Bounded batches; clipping the intervals, validity and excess are computed inside DuckDB.
+        from app.simulation import sweeps
         from app.simulation.chart_data import register_columns
-        from app.simulation.values import sqlite_in
 
         register(con, 'native_clock', [dict(t=t, stop=stop) for t,stop in clock.items()],
                  [('t', pa.int64()), ('stop', pa.int64())])
-        sql = N1_COMPARISON_SQL.replace(
-            'SELECT v.*,c.element_id,c.name,c.unit,ct.name AS contingency_name,n.lower,n.upper,r.value AS reference_value',
-            'SELECT v.contingency_id,ct.name,c.element_id,c.name,c.unit,v.t,v.value,r.value,n.lower,n.upper,v.state')
-        params = [reference[0] if reference else None, result['id'], metric]
-        if context['allowed'] is not None:
-            sql += ' AND ' + sqlite_in('c.element_id')
-            params.append(json.dumps(sorted(context['allowed'])))
-        if q.end is not None:
-            sql += ' AND v.t<=?'
-            params.append(q.end)
-        cursor = store.db.execute(sql, params)
+        batches = sweeps.compared_cells(store.db, result['id'], reference[0] if reference else None, metric,
+                                        context['allowed'], q.end)
         lower = str(float(q.voltage_lower))
         upper = str(float(q.loading_limit)) if metric == 'loading' else "CASE WHEN unit IN ('pu','p.u.','p.u') THEN " + str(float(q.voltage_upper)) + ' ELSE "upper" END'
         low = '"lower"' if metric == 'loading' else "CASE WHEN unit IN ('pu','p.u.','p.u') THEN " + lower + ' ELSE "lower" END'
@@ -460,12 +439,9 @@ def contingency(store, con, q, context):
             CASE WHEN valid IS NOT NULL AND (lo IS NOT NULL OR hi IS NOT NULL)
                 THEN GREATEST(0,COALESCE(lo-valid,0),COALESCE(valid-hi,0)) END,
             CASE WHEN stop>a THEN (stop-a)/3600.0 END FROM clipped'''
-        try:
-            while batch := cursor.fetchmany(16384):
-                register_columns(con, 'native_batch', batch, batch_schema)
-                con.execute(insert)
-        finally:
-            cursor.close()
+        for batch in batches:
+            register_columns(con, 'native_batch', batch, batch_schema)
+            con.execute(insert)
     expression = {
         "minimum": "MIN(value)",
         "delta": "arg_max(value-ref,abs(value-ref))",

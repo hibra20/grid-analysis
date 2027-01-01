@@ -14,8 +14,26 @@ import {
 } from '../../config/loadingBands.ts';
 import type { Listing } from './acrossLoad.ts';
 
+/**
+ * One side of a limit the scenario violates in its outage windows, compared with REF at every one of these time steps
+ * (backend across.exceedances). In the unit of the value; the cause of the violation follows from it alone.
+ */
+export interface Exceedance {
+  /** Largest violation at a time step at which REF keeps this side of the limit; null: there is none. */
+  new: number | null;
+  /** Largest increase of a violation REF has at the same time step (negative: it shrinks); null: there is none. */
+  worse: number | null;
+  /** Time steps of the violation at which REF has no value. */
+  unreferenced: number;
+  /** REF violates this side at some time step of the whole period. */
+  ref_beyond: boolean;
+}
+
 export interface AcrossCell {
+  /** Switched off by the scenario, without load at any time step of its outage windows: no values. */
   outaged: boolean;
+  /** Switched off for a part of the windows; the values are from the time steps at which it is in service (absent: older server). */
+  outaged_partly?: boolean;
   value: number | null;
   window_base: number | null;
   /** Coincident change OUTAGE(t) − REF(t) of largest magnitude in the outage windows (pp); null without a pair. */
@@ -32,6 +50,8 @@ export interface AcrossCell {
   intensity?: number | null;
   window_intensity?: number | null;
   ref_window_intensity?: number | null;
+  /** The overload above the first limit against REF; null without one. */
+  exceedance?: Exceedance | null;
   lodf: number | null;
   /** Hours above each limit of AcrossData.limits (100, 110, 120 %) in the whole simulation period. */
   hours_over: number[] | null;
@@ -53,10 +73,16 @@ export interface AcrossLine {
 /** Voltage of one busbar in one scenario: min/max in p.u. inside the outage windows. */
 export interface AcrossBusCell {
   outaged: boolean;
+  /** As for AcrossCell. */
+  outaged_partly?: boolean;
   ref: [number, number] | null;
   out: [number, number] | null;
   /** Hours outside the stored voltage band over the whole simulation period. */
   hours_outside: number | null;
+  /** Hours in the outage windows without voltage while REF has one. Such time steps count in no voltage figure. */
+  deenergised_hours?: number;
+  /** The violation of each end of the band against REF; null without one. */
+  exceedance?: { below: Exceedance | null; above: Exceedance | null } | null;
   /** Largest coincident rise and drop OUTAGE(t) − REF(t) in the outage windows; null without a pair (older servers: absent). */
   delta_up?: number | null;
   delta_up_time?: string | null;
@@ -94,6 +120,7 @@ export interface AcrossScenario {
   /** Free text of the case from the case manager; null or absent: none (older databases and servers have no field). */
   description?: string | null;
   outages: AcrossOutage[];
+  /** Switched off during every outage window of the scenario. */
   outaged_element_ids: string[];
   has_lodf: boolean;
   /** False for a scenario without a REF and an OUTAGE run (n-1 only): it has no time-series values (absent: older server, QDS). */
@@ -124,7 +151,7 @@ export interface RunQuality {
   not_converged: number | null;
   /** Every time step without a load-flow solution (epoch seconds). */
   not_converged_times: number[];
-  /** Time steps at which single series have no valid value (de-energised parts, invalid numbers). */
+  /** Time steps at which single series have no valid value (branches without a loading, invalid numbers). */
   steps_with_missing: number;
   step_seconds: number | null;
   first: number;
@@ -147,6 +174,13 @@ export interface N1Quality {
   requested: number;
   calculated: number;
   missing: number;
+  /** Study times the calculation method left out on purpose. */
+  left_out?: number;
+  /** 'full', 'P', …: how PowerFactory was asked to calculate the sweep; null for earlier imports. */
+  method?: string | null;
+  /** Contingencies × study times; null when the import did not record PowerFactory's convergence flag. */
+  calculated_loadflows?: number | null;
+  not_converged_loadflows?: number | null;
   unreadable_cells: number;
   recording_limits: { loading?: number[]; voltage?: number[] } | null;
 }

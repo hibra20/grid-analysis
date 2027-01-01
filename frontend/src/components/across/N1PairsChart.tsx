@@ -7,8 +7,8 @@ import { CanvasRenderer } from 'echarts/renderers';
 import { utc, views, type N1Pair, type N1Pairs } from '../../api/views';
 import { LOADING_LIMITS } from '../../config/loadingBands';
 import ReactECharts from '../charts/ReactECharts';
-import { useAnalysis } from '../../hooks/useAnalysis';
-import { gridlens, type SweepIndex } from '../../api/gridlens';
+import { useN1Sweep } from '../../hooks/useN1Sweep';
+import { N1SweepNotice, N1SweepPicker, N1SweepPlaceholder, N1SweepStatus } from './N1SweepChoice';
 import { useChartTheme, readChartSurface } from '../../hooks/useChartTheme';
 import { useGridFilter } from '../../hooks/useGridFilter';
 import { branchEquipment } from '../../util/across/acrossSelection';
@@ -22,7 +22,6 @@ echarts.use([ScatterChart, CustomChart, SankeyChart, GridComponent, TooltipCompo
 /** One of the two n-1 visualisations offered by the chart picker. */
 type Kind = 'n1BeforeAfter' | 'n1Flow';
 type Sweep = N1Pairs['kind'];
-const readableSweep = ({ status }: { status: string }) => status === 'completed' || status === 'incomplete';
 /** Pairs to show; ALL asks for every pair (the server caps at 100,000). */
 const ALL = 100_000;
 const TOPS = [10, 25, 50, ALL] as const;
@@ -68,46 +67,11 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
     [config.elementMode, config.elementIds],
   );
   const elementKey = [...elementIds].sort().join(',');
-  const { analysis } = useAnalysis();
-  const [indexState, setIndexState] = useState<{ analysis: string | null; data: SweepIndex | null; error: string } | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function load() {
-      try {
-        const data = await gridlens.sweeps(analysis, controller.signal);
-        if (controller.signal.aborted) return;
-        setIndexState({ analysis, data, error: '' });
-        if (data.status === 'importing' || data.status === 'evaluating') timer = setTimeout(load, 3000);
-      } catch {
-        if (!controller.signal.aborted) setIndexState({ analysis, data: null, error: 'The n-1 case list could not be loaded.' });
-      }
-    }
-    void load();
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [analysis, refreshKey]);
-  const currentIndex = indexState?.analysis === analysis ? indexState : null;
-  const scenarios = useMemo(() => {
-    const chosen = new Set(config.scenarioIds ?? []);
-    const excluded = new Set(excludedScenarioIds);
-    return (currentIndex?.data?.scenarios ?? [])
-      .filter(s => !excluded.has(s.id) && (!chosen.size || chosen.has(s.id)))
-      .map(s => ({ ...s, label: `${s.case_id} · ${s.name}` }));
-  }, [currentIndex, config.scenarioIds, excludedScenarioIds]);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [pickedSweep, setSweep] = useState<Sweep | null>(null);
-  const pickedCase = scenarios.find(s => s.id === picked);
-  const preferredCase = scenarios.find(s => s.id === preferred);
-  const scenarioItem = pickedCase ?? preferredCase ?? scenarios.find(s => s.sweeps.some(readableSweep)) ?? scenarios[0];
-  const available = scenarioItem?.sweeps ?? [];
-  const sweep: Sweep = pickedSweep && available.some((s) => s.kind === pickedSweep) ? pickedSweep
-    : available.some((s) => s.kind === "(n-1)'") ? "(n-1)'" : 'n-1';
-  const native = available.find((s) => s.kind === sweep);
+  const choice = useN1Sweep({ scenarioIds: config.scenarioIds, preferred, excludedScenarioIds, refreshKey });
+  const { sweep, native, scenario, readable } = choice;
   const [top, setTop] = useState<number>(config.topN && config.topN > 0 ? config.topN : 25);
   const [width, setWidth] = useState<'hours' | 'loading'>('hours');
   useEffect(() => setTop(config.topN && config.topN > 0 ? config.topN : 25), [config.topN]);
-  const scenario = scenarioItem?.id ?? null;
-  const readable = native !== undefined && readableSweep(native);
   const key = `${native?.id}|${native?.status}|${scenario}|${sweep}|${top}|${range.from}|${range.to}|${grid}|${kv}|${equipment}|${elementKey}|${refreshKey}`;
   const [result, setResult] = useState<{ key: string; data: N1Pairs | null; error: string } | null>(null);
 
@@ -195,34 +159,16 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
     };
   }, [showSankey, pairs, theme, colors, width, sweep, before]);
 
-  if (!currentIndex) return <CoffeeLoader size="md" label="Loading n-1 cases …" />;
-  if (currentIndex.error) return <div className="ab-empty" role="alert">{currentIndex.error}</div>;
-  if (scenarios.length === 0) {
-    // While PowerFactory's results are still being imported the n-1 sweeps come after every QDS run.
-    const importing = currentIndex?.data?.status === 'importing';
-    return <div className="ab-empty" role="status" aria-busy={importing}>{importing
-      ? 'The calculation is still being imported: the n-1 results follow after the QDS runs and appear here automatically.'
-      : currentIndex.data?.scenarios.length
-        ? 'No imported n-1 cases match the active case filter.'
-        : 'No n-1 results have been imported for this calculation.'}</div>;
-  }
+  if (!choice.scenarioItem) return <N1SweepPlaceholder choice={choice} />;
   const d = shown?.data;
   const side = new Set(pairs.map((p) => p.contingency)).size;
   const dumbbellHeight = 64 + 26 * pairs.length;
   const sankeyHeight = Math.max(320, 22 * Math.max(side, new Set(pairs.map((p) => p.element)).size));
   return (
     <SectionCard title={kind === 'n1Flow' ? 'N-1 · Flussverteilung' : 'N-1 · Vorher und Nachher'} className="across-scope">
-      {preferred && !preferredCase && !pickedCase && <p className="ab-sub" role="status">
-        The selected scenario is unavailable in this n-1 view. Showing {scenarioItem.label}.
-      </p>}
+      <N1SweepNotice choice={choice} />
       <div className="ab-chips">
-        <select className="ab-control" aria-label="Scenario" value={scenario ?? ''} onChange={(e) => setPicked(e.target.value)}>
-          {scenarios.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-        </select>
-        <button type="button" className="ab-chip" disabled={!available.some((s) => s.kind === "(n-1)'")} aria-pressed={sweep === "(n-1)'"} onClick={() => setSweep("(n-1)'")}
-          title="Contingencies during the planned outages of the scenario">(n-1)' · During the maintenance</button>
-        <button type="button" className="ab-chip" disabled={!available.some((s) => s.kind === 'n-1')} aria-pressed={sweep === 'n-1'} onClick={() => setSweep('n-1')}
-          title="The same contingencies without the planned outages">n-1 · Without maintenance</button>
+        <N1SweepPicker choice={choice} />
         <span className="ab-sub">Top</span>
         {TOPS.map((n) => <button key={n} type="button" className="ab-chip" aria-pressed={top === n} onClick={() => setTop(n)}>{n === ALL ? 'All' : n}</button>)}
         {showSankey && (
@@ -233,8 +179,7 @@ export default function N1PairsChart({ kind, config = { sourceKeys: [] }, prefer
           </>
         )}
       </div>
-      {native?.status === 'incomplete' && <p role="alert">Incomplete n-1 result: {native.reason || 'Some native values or study times are missing.'}</p>}
-      {!readable && <p role="status">{native?.status}: {native?.reason || 'No readable native result was stored.'}</p>}
+      <N1SweepStatus choice={choice} />
       {readable && !shown && <CoffeeLoader size="md" label="Loading n-1 results …" />}
       {shown?.error && <div className="ab-empty" role="status">{shown.error}</div>}
       {d && pairs.length === 0 && <div className="ab-empty">{native?.status === 'incomplete'

@@ -15,5 +15,5 @@ active project, study case, ComStatsim period and ElmRes variables. `DATABASE_DI
 login configuration.
 
 For server errors read `<database>.dashboard.log`. URL and PID are in `<database>.dashboard.json`.
-After an aborted PowerFactory process first check the original state of outages, the QDS option and
-the result binding. Running jobs are not re-run automatically; previous results are kept.
+After an aborted PowerFactory process start the script again: it puts back what the aborted run had changed
+(`<database>.restore.jsonl`) and lists what it could not. Then check the outages, the QDS option and the result binding. Running jobs are not re-run automatically; previous results are kept.

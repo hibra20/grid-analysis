@@ -15,6 +15,7 @@ from app.simulation import settings, values
 from app.simulation.store import ScenarioStore
 from tests.test_analysis import bundle
 from tests import large_dataset
+from tests.gridlens_fixture import App
 
 
 def test_bundle_collects_missing_types_units_times_and_references_before_writing(tmp_path):
@@ -71,10 +72,10 @@ def test_the_powerfactory_start_validates_the_bundle_like_the_direct_import(tmp_
     path = tmp_path / 'not-created.sqlite3'
     broken = {'request': {'cases': [{}], 'records': [{}]}, 'runs': [{}]}
     monkeypatch.setattr(gridlens_dashboard.engine, 'execute_outage_assessment',
-                        lambda app, result_consumer=None, journal=None: result_consumer(broken))
+                        lambda app, consumer=None: consumer(broken))
     monkeypatch.setattr(gridlens_dashboard.engine, 'reset_settings', lambda: None)
     with pytest.raises(DataValidationError) as failure:
-        gridlens_dashboard.run_assessment(object(), path)
+        gridlens_dashboard.run_assessment(App(), path)
     fields = {item['field'] for item in failure.value.report['issues']}
     assert {'request.run_id', 'request.cases.0.id', 'runs.0.id', 'n1_runs', 'logger'} <= fields
     assert not path.exists()
@@ -175,6 +176,7 @@ def test_native_cell_errors_include_concrete_examples_for_every_category(native)
     with sqlite3.connect(path) as db:
         result, column = db.execute("SELECT c.result_id,c.column_id FROM result_columns c JOIN assessment_results r ON r.id=c.result_id "
                                     "WHERE r.kind<>'QDS' LIMIT 1").fetchone()
+        db.execute('DELETE FROM sweep_values WHERE result_id=?', (result,))  # as imported before layout 27
         db.execute('INSERT INTO result_values VALUES(?,?,?,?,?,?,?)', (result, 'yesterday', 'invalid-test', column, '87 %', 0, 'unknown_state'))
         db.execute('INSERT INTO result_values VALUES(?,?,?,?,?,?,?)', (result, 123, 'invalid-test', -1, 3.0, 0, 'value'))
     report = inspect_database(path, analysis)

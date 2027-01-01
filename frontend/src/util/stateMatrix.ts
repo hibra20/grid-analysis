@@ -2,9 +2,9 @@
  * The four network states of one scenario and the four comparisons between them: n-0 (REF), n-0' (planning case),
  * n-1 (REF with contingencies) and (n-1)' (planning case with contingencies). Each state is assessed on its own (its
  * equipment beyond the limit); the horizontal comparisons show what the planned outages change, the vertical ones what
- * the contingencies add. n-1 counts only branches PowerFactory recorded above the recording limit.
+ * the contingencies add. n-1 counts only branches PowerFactory recorded above the recording limit. (n-1)' is compared
+ * with n-1 at the same contingency and study time (backend sweeps.changes).
  */
-import { ASSESSMENT } from '../config/assessment.ts';
 import { LOADING_LIMITS } from '../config/loadingBands.ts';
 import type { AcrossBus, AcrossBusCell, AcrossCell, AcrossLine } from './across/acrossScenarios.ts';
 import { busBand, causeOf, equipmentKind, marginOf, voltageResult } from './outageAssessment.ts';
@@ -16,7 +16,15 @@ export interface N1Element {
   pre?: number | null; hours_over?: number; contingencies?: number;
 }
 export interface N1Sweep { available: boolean; elements: Record<string, N1Element> }
-export type N1States = Record<'n-1' | "(n-1)'", N1Sweep>;
+export type ChangeStatus = 'new' | 'worsened' | 'not_comparable' | 'pre_existing' | 'improved' | 'resolved';
+/** What (n-1)' changes against n-1 for one branch: its most important status and the pair of contingency and study time
+ *  with the highest loading of that status. `before`/`after`: null where the value was inside the recording limits. */
+export interface N1Change {
+  name: string; grid: string; nominal_kv?: number | null; status: ChangeStatus; contingency: string; t: number;
+  before: number | null; after: number | null; limit: number; counts: Record<ChangeStatus, number>;
+}
+/** `changes`: null without both sweeps. */
+export type N1States = Record<'n-1' | "(n-1)'", N1Sweep> & { changes: Record<string, N1Change> | null };
 
 export type StateId = 'ref' | 'planning' | 'n1' | 'prime';
 export type ComparisonId = 'outage' | 'contingency' | 'refVertical' | 'planningVertical';
@@ -27,7 +35,7 @@ export type ComparisonId = 'outage' | 'contingency' | 'refVertical' | 'planningV
  * `pre`, `time` and the contingency figures from the sweep, the voltage figures from the busbar.
  */
 export type FigureId =
-  | 'contingencyBefore' | 'limit' | 'excess' | 'time' | 'pre' | 'contingencyHours' | 'contingencyCount'
+  | 'limit' | 'excess' | 'time' | 'pre' | 'contingencyHours' | 'contingencyCount'
   | 'refMax' | 'outMax' | 'delta' | 'deltaTime' | 'hours100' | 'hours110' | 'hours120' | 'refIntensity' | 'intensity' | 'lodf'
   | 'refLow' | 'refHigh' | 'outLow' | 'outHigh' | 'rise' | 'riseTime' | 'drop' | 'dropTime' | 'hoursOutside';
 export type Figures = Partial<Record<FigureId, number | string | null>>;
@@ -45,7 +53,8 @@ export interface Entry {
   figures?: Figures;
 }
 export interface StateCell { id: StateId; available: boolean; entries: Entry[] }
-export interface ComparisonCell { id: ComparisonId; available: boolean; worse: Entry[]; better: Entry[] }
+/** `open`: beyond the limit on one side, without a result to compare with on the other. */
+export interface ComparisonCell { id: ComparisonId; available: boolean; worse: Entry[]; better: Entry[]; open: Entry[] }
 
 const pct = (value: number) => `${value.toFixed(1)} %`;
 const above = (value: number | null, limit: number) => (value !== null && value > limit ? value - limit : null);
@@ -89,6 +98,7 @@ export function stateMatrix(scenarioId: string, lines: readonly AcrossLine[], bu
   const planning: Entry[] = [];
   const caused: Entry[] = [];
   const relieved: Entry[] = [];
+  const unknown: Entry[] = [];
   for (const line of lines) {
     const cell = line.cells[scenarioId];
     if (!cell || cell.outaged) continue;
@@ -105,6 +115,7 @@ export function stateMatrix(scenarioId: string, lines: readonly AcrossLine[], bu
     const cause = causeOf(cell);
     if (cell.value !== null && cell.value > LOADING_LIMITS.overload) planning.push({ ...figures, note: pct(cell.value), finding: cause ?? 'beyond the limit' });
     if (cause === 'caused' || cause === 'aggravated') caused.push({ ...figures, note: cause, finding: cause });
+    if (cause === 'unknown') unknown.push({ ...figures, note: 'no REF value', finding: 'not comparable' });
     if (cell.value !== null && cell.window_base !== null && cell.window_base > LOADING_LIMITS.overload && cell.value <= LOADING_LIMITS.overload) {
       relieved.push({ ...figures, note: `${pct(cell.window_base)} → ${pct(cell.value)}`, finding: 'relieved',
         figures: details(cell.window_base) });
@@ -123,6 +134,8 @@ export function stateMatrix(scenarioId: string, lines: readonly AcrossLine[], bu
     const result = voltageResult(bus, cell);
     if (result.state === 'violated') planning.push({ ...figures, note: 'outside the band', finding: result.cause ?? 'outside the band' });
     if (result.cause === 'caused' || result.cause === 'aggravated') caused.push({ ...figures, note: result.cause, finding: result.cause });
+    if (result.state === 'deenergised') caused.push({ ...figures, note: 'without voltage', finding: `without voltage ${cell.deenergised_hours} h` });
+    if (result.cause === 'unknown') unknown.push({ ...figures, note: 'no REF value', finding: 'not comparable' });
   }
   // Equipment the scenario switches off is no finding of it, in neither sweep (as in n-0').
   const off = new Set(switchedOff);
@@ -132,12 +145,11 @@ export function stateMatrix(scenarioId: string, lines: readonly AcrossLine[], bu
   };
   const n1Elements = sweep('n-1').elements;
   const primeElements = sweep("(n-1)'").elements;
-  // `without` is the entry of the sweep without the planned outage, when the row compares the two sweeps.
-  const branch = (id: string, e: N1Element, without?: N1Element) => {
+  const branch = (id: string, e: N1Element) => {
     const line = byId.get(id);
     const kind = !line ? 'Branch' as const : equipmentKind(line.type) === 'transformer' ? 'Transformer' as const : 'Line' as const;
     const figures: Figures = {
-      ...runFigures(line?.cells[scenarioId]), contingencyBefore: without?.contingency ?? null, limit: pct(e.limit),
+      ...runFigures(line?.cells[scenarioId]), limit: pct(e.limit),
       excess: above(e.post, e.limit), time: e.t, pre: e.pre ?? null, contingencyHours: e.hours_over ?? null,
       contingencyCount: e.contingencies ?? null,
     };
@@ -147,21 +159,21 @@ export function stateMatrix(scenarioId: string, lines: readonly AcrossLine[], bu
   const listed = (elements: Record<string, N1Element>): Entry[] => Object.entries(elements)
     .map(([id, e]) => ({ ...branch(id, e), before: null, after: e.post, note: `${pct(e.post)} · ${e.contingency}`, finding: 'beyond the limit' }))
     .sort((a, b) => elements[b.id].post - elements[a.id].post);
-  const worse: Entry[] = [];
-  const better: Entry[] = [];
-  for (const [id, element] of Object.entries(primeElements)) {
-    const before = n1Elements[id];
-    if (!before) worse.push({ ...branch(id, element), before: null, after: element.post, note: `new · ${pct(element.post)}`, finding: 'new' });
-    else if (element.post > before.post + ASSESSMENT.aggravationPp) {
-      worse.push({ ...branch(id, element, before), before: before.post, after: element.post, note: `${pct(before.post)} → ${pct(element.post)}`, finding: 'worse' });
-    }
-  }
-  for (const [id, element] of Object.entries(n1Elements)) {
-    const after = primeElements[id];
-    if (!after) better.push({ ...branch(id, element, element), before: element.post, after: null, note: `resolved · was ${pct(element.post)}`, finding: 'resolved' });
-    else if (after.post < element.post - ASSESSMENT.aggravationPp) {
-      better.push({ ...branch(id, after, element), before: element.post, after: after.post, note: `${pct(element.post)} → ${pct(after.post)}`, finding: 'better' });
-    }
+  const compared: Record<'worse' | 'better' | 'open', Entry[]> = { worse: [], better: [], open: [] };
+  const shown = (value: number | null) => (value === null ? 'inside the recording limits' : pct(value));
+  const LISTED: Record<ChangeStatus, [keyof typeof compared, string] | null> = {
+    new: ['worse', 'new'], worsened: ['worse', 'worse'], improved: ['better', 'better'], resolved: ['better', 'resolved'],
+    not_comparable: ['open', 'not comparable'], pre_existing: null,
+  };
+  for (const [id, change] of Object.entries(n1?.changes ?? {})) {
+    const target = LISTED[change.status];
+    if (!target || off.has(id)) continue;
+    // The hours and the loading before belong to the pair of the state's own row; they apply only where it is the same one.
+    const own = [primeElements[id], n1Elements[id]].find((e) => e?.contingency === change.contingency && e.t === change.t);
+    const row = branch(id, { ...change, post: change.after ?? change.before ?? 0, pre: own?.pre, hours_over: own?.hours_over,
+      contingencies: (primeElements[id] ?? n1Elements[id])?.contingencies });
+    compared[target[0]].push({ ...row, before: change.before, after: change.after, finding: target[1],
+      note: `${target[1]} · ${shown(change.before)} → ${change.status === 'not_comparable' ? '–' : shown(change.after)}` });
   }
   const only = (upper: Record<string, N1Element>, lower: Entry[]): Entry[] => {
     const known = new Set(lower.map((entry) => entry.id));
@@ -177,10 +189,10 @@ export function stateMatrix(scenarioId: string, lines: readonly AcrossLine[], bu
       prime: { id: 'prime', available: primeAvailable, entries: listed(primeElements) },
     },
     comparisons: {
-      outage: { id: 'outage', available: true, worse: caused, better: relieved },
-      contingency: { id: 'contingency', available: n1Available && primeAvailable, worse, better },
-      refVertical: { id: 'refVertical', available: n1Available, worse: only(n1Elements, ref), better: [] },
-      planningVertical: { id: 'planningVertical', available: primeAvailable, worse: only(primeElements, planning), better: [] },
+      outage: { id: 'outage', available: true, worse: caused, better: relieved, open: unknown },
+      contingency: { id: 'contingency', available: n1Available && primeAvailable && !!n1?.changes, ...compared },
+      refVertical: { id: 'refVertical', available: n1Available, worse: only(n1Elements, ref), better: [], open: [] },
+      planningVertical: { id: 'planningVertical', available: primeAvailable, worse: only(primeElements, planning), better: [], open: [] },
     },
   };
 }

@@ -125,8 +125,8 @@ def at_time(store, analysis, t, element=None, grid=None, kv=None, scope=FULL_SCO
                     found = values.element_values_at(store.db, run, metric, t, [element])
                     vals.append(found.get(element))
                 entry.update(value=vals[0], ref=vals[1], metric=metric)
-                _ids, _chosen, windows, equipment = across._outage_context(store, row)
-                entry['outaged'] = selected['name'] in equipment and any(a <= t <= b for a, b in windows)
+                _ids, chosen, _windows, _equipment = across._outage_context(store, row)
+                entry['outaged'] = across.is_off(across.off_windows(chosen), selected['name'], selected['path'], t)
             power = powers.get(runs['OUTAGE'], {})
         else:
             power = {}
@@ -164,10 +164,12 @@ def equipment_at_time(store, analysis, t, element):
     def read(run):
         if run not in samples:
             rows = store.db.execute(
-                'SELECT se.id AS series_id,m.id,m.name,m.unit,COALESCE(l.lower,m.lower) AS lower,'
-                'COALESCE(l.upper,m.upper) AS upper FROM analysis_series se '
+                'SELECT se.id AS series_id,m.id,m.name,m.unit,'
+                'COALESCE((SELECT l.lower FROM element_limits l WHERE l.run_id=se.run_id AND l.element_id=se.element_id '
+                'AND l.metric_id=se.metric_id),m.lower) AS lower,'
+                'COALESCE((SELECT l.upper FROM element_limits l WHERE l.run_id=se.run_id AND l.element_id=se.element_id '
+                'AND l.metric_id=se.metric_id),m.upper) AS upper FROM analysis_series se '
                 'JOIN analysis_metrics m ON m.run_id=se.run_id AND m.id=se.metric_id '
-                'LEFT JOIN element_limits l ON l.run_id=se.run_id AND l.element_id=se.element_id AND l.metric_id=se.metric_id '
                 'WHERE se.run_id=? AND se.element_id=?', (run, element)).fetchall() if run else []
             series = {r['series_id']: r['id'] for r in rows}
             samples[run] = {series[sid]: v for sid, v in values.samples_at(store.db, run, t, series).items()}
@@ -183,8 +185,8 @@ def equipment_at_time(store, analysis, t, element):
             value, ref = actual.get(key), reference.get(key)
             metrics.append({**meta, 'value': value, 'ref': ref,
                             'delta': value-ref if value is not None and ref is not None else None})
-        _ids, _chosen, windows, equipment = across._outage_context(store, row)
-        off = selected['name'] in equipment and any(a <= t <= b for a, b in windows)
+        _ids, chosen, _windows, _equipment = across._outage_context(store, row)
+        off = across.is_off(across.off_windows(chosen), selected['name'], selected['path'], t)
         rd = costs.get((row['id'], element))
         result.append({'id': row['id'], 'name': row['name'], 'has_time': bool(actual), 'has_qds': 'OUTAGE' in runs,
                        'outaged': off, 'metrics': metrics,

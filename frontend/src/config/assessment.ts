@@ -4,13 +4,15 @@
  *
  * A scenario is judged on all evaluated equipment: branches by thermal loading
  * (lines, transformers) and busbars by voltage. The decisive question is whether a
- * violation is *caused* by the outage or was already there in the reference run.
+ * violation is *caused* by the outage or was already there in the reference run at the
+ * same time step. Rules and tolerances are those of the calculation package, so its
+ * report and the dashboard judge the same run alike.
  */
 import { readOverrides } from './overrides.ts';
 
 export const DEFAULT_ASSESSMENT = {
-  /** Loading increase (pp) against REF from which an existing overload counts as aggravated. */
-  aggravationPp: 2,
+  /** An overload REF has at the same time step counts as aggravated when the outage raises it by more than this (pp). */
+  aggravationPp: 0.1,
   /** Remaining thermal reserve (pp below 100 %) under which a branch counts as heavily utilised after the outage. */
   thermalReservePp: 5,
   /**
@@ -19,9 +21,9 @@ export const DEFAULT_ASSESSMENT = {
    */
   voltageBandPu: { lower: 0.9, upper: 1.1 },
   /** Distance to a voltage limit (p.u.) below which a busbar counts as close to the limit. */
-  voltageMarginPu: 0.02,
-  /** Voltage change (p.u.) beyond the REF range from which an existing violation counts as aggravated. */
-  voltageAggravationPu: 0.002,
+  voltageMarginPu: 0.01,
+  /** A voltage violation REF has at the same time step counts as aggravated when it grows by more than this (p.u.). */
+  voltageAggravationPu: 0.001,
 } as const;
 
 /** The criteria in force: the defaults with the changes of the Limits dialog (an inverted band is ignored). */
@@ -49,7 +51,7 @@ export const VERDICTS: Record<Verdict, { label: string; glyph: string; descripti
   conditional: {
     label: 'Conditionally permissible',
     glyph: '!',
-    description: 'No new violation, but pre-existing load above the limits, a small thermal reserve, the warning range or a small voltage reserve.',
+    description: 'No new violation, but busbars without voltage, pre-existing load above the limits, a small thermal reserve, the warning range or a small voltage reserve.',
   },
   'not-permissible': {
     label: 'Not permissible',

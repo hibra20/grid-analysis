@@ -57,7 +57,7 @@ def select_database(value):
             tables = {
                 current(row[0])
                 for row in db.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table'"
+                    "SELECT name FROM sqlite_master WHERE type IN ('table','view')"
                 )
             }
             if "schema_migrations" in tables:

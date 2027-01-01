@@ -281,10 +281,10 @@ def test_modules_of_an_earlier_run_are_not_reused(monkeypatch):
     monkeypatch.setattr(sys, "path", list(sys.path))
     saved = dict(sys.modules)
     try:
-        for name in ("gridlens_runtime", "gridlens_dashboard", "dashboard_launcher", "app", "app.simulation.store"):
+        for name in ("gridlens_runtime", "native_rows", "outage_assessment.config", "gridlens_dashboard", "dashboard_launcher", "app", "app.simulation.store"):
             sys.modules.setdefault(name, ModuleType(name))
         starter.prepare_imports()
-        assert not {"gridlens_runtime", "gridlens_dashboard", "dashboard_launcher", "app", "app.simulation.store"} & set(sys.modules)
+        assert not {"gridlens_runtime", "native_rows", "outage_assessment.config", "gridlens_dashboard", "dashboard_launcher", "app", "app.simulation.store"} & set(sys.modules)
         assert "json" in sys.modules
     finally:
         sys.modules.clear()
@@ -311,7 +311,7 @@ def test_release_package_contains_what_the_powerfactory_pc_needs_and_no_secrets(
         "backend/app/main.py": "x", "backend/app/__pycache__/main.pyc": "x", "backend/pyproject.toml": 'version = "9.9.9"',
         "backend/data/results.sqlite3": "secret-data", "backend/.venv/bin/python": "x",
         "frontend/dist/index.html": "<html>", "frontend/node_modules/a.js": "x",
-        "powerfactory/start_assessment.py": "x", "powerfactory/gridlens_runtime.py": "PUBLISHER_VERSION = '8.2.0'",
+        "powerfactory/start_assessment.py": "x", "powerfactory/outage_assessment/version.py": "PUBLISHER_VERSION = '8.2.0'",
         "powerfactory/.gitignore": "local files",
         "powerfactory/assessment.config.json": '{"token":"secret"}',
         "scripts/serve.py": "x", "scripts/dashboard_launcher.py": "x", "scripts/appconfig.py": "x",

@@ -6,6 +6,8 @@ import re
 # Only these trees admit recursively discovered files, and only the extensions below.
 PRODUCT_TREES = {
     "backend/app": frozenset({".py", ".sql"}),
+    # The unchanged copy of the calculation package (scripts/sync_calculation.py).
+    "powerfactory/outage_assessment": frozenset({".py", ".html"}),
     "frontend/dist": frozenset(
         {
             ".html",
@@ -30,22 +32,11 @@ PRODUCT_FILES = (
     "backend/constraints.txt",
     "powerfactory/start_assessment.py",
     "powerfactory/gridlens_runtime.py",
-    "powerfactory/gridlens_parts/configuration.py",
-    "powerfactory/gridlens_parts/powerfactory_access.py",
-    "powerfactory/gridlens_parts/settings.py",
-    "powerfactory/gridlens_parts/n1_native.py",
-    "powerfactory/gridlens_parts/reporting.py",
-    "powerfactory/gridlens_parts/evaluation.py",
-    "powerfactory/gridlens_parts/report_tables.py",
-    "powerfactory/gridlens_parts/diagnostics.py",
-    "powerfactory/gridlens_parts/planning.py",
-    "powerfactory/gridlens_parts/case_editor.py",
-    "powerfactory/gridlens_parts/qt_toolkit.py",
-    "powerfactory/gridlens_parts/case_window.py",
-    "powerfactory/gridlens_parts/qds.py",
-    "powerfactory/gridlens_parts/contingency.py",
-    "powerfactory/gridlens_parts/request.py",
-    "powerfactory/gridlens_parts/orchestration.py",
+    "powerfactory/native_rows.py",
+    "powerfactory/restore_journal.py",
+    "powerfactory/export_results.py",
+    "powerfactory/outage_assessment.manifest.json",
+    "powerfactory/outage_assessment/version.py",
     "powerfactory/gridlens_dashboard.py",
     "powerfactory/first_run.py",
     "scripts/appconfig.py",

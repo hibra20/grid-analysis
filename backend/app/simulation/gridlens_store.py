@@ -2,7 +2,8 @@
 
 import json
 
-from app.simulation import values
+from app.analysis import metadata
+from app.simulation import sweeps, values
 from app.simulation.grids import grid_name
 from app.simulation.states import INVALID_OR_MISSING
 from app.simulation.names import current, file_name
@@ -10,7 +11,7 @@ import re
 
 # Version of the result contract written by the bridge (assessments.result_schema_version). 1: imports made
 # before analyses, master data and import status were recorded; 2: with them.
-RESULT_SCHEMA_VERSION = 4
+RESULT_SCHEMA_VERSION = 5
 
 TABLES = """
 -- One analysis: one import of one PowerFactory run. status: importing, complete or failed ('unknown' for an import
@@ -58,12 +59,7 @@ CREATE TABLE IF NOT EXISTS unresolved_rows (
     result_id TEXT NOT NULL REFERENCES assessment_results(id), t INTEGER NOT NULL, row_index INTEGER NOT NULL,
     diagnostic TEXT NOT NULL, cells TEXT NOT NULL, PRIMARY KEY(result_id,t,row_index)
 );
-CREATE TABLE IF NOT EXISTS result_columns (
-    result_id TEXT NOT NULL REFERENCES assessment_results(id), column_id INTEGER NOT NULL,
-    element_id TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, class_name TEXT NOT NULL,
-    variable TEXT NOT NULL, metric TEXT NOT NULL, unit TEXT NOT NULL,
-    PRIMARY KEY(result_id, column_id)
-);
+-- result_columns: app/analysis/metadata.py. It is a view, which no foreign key can refer to; integrity.py checks column_id.
 CREATE TABLE IF NOT EXISTS contingencies (
     result_id TEXT NOT NULL REFERENCES assessment_results(id), id TEXT NOT NULL,
     name TEXT NOT NULL, path TEXT NOT NULL, equipment TEXT NOT NULL,
@@ -74,9 +70,8 @@ CREATE TABLE IF NOT EXISTS result_times (
     PRIMARY KEY(result_id, t)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS result_time_columns (
-    result_id TEXT NOT NULL, t INTEGER NOT NULL, column_id INTEGER NOT NULL,
-    PRIMARY KEY(result_id, t, column_id),
-    FOREIGN KEY(result_id, column_id) REFERENCES result_columns(result_id, column_id)
+    result_id TEXT NOT NULL REFERENCES assessment_results(id), t INTEGER NOT NULL, column_id INTEGER NOT NULL,
+    PRIMARY KEY(result_id, t, column_id)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS result_pairs (
     result_id TEXT NOT NULL, t INTEGER NOT NULL, contingency_id TEXT NOT NULL,
@@ -84,10 +79,9 @@ CREATE TABLE IF NOT EXISTS result_pairs (
     FOREIGN KEY(result_id, contingency_id) REFERENCES contingencies(result_id, id)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS result_values (
-    result_id TEXT NOT NULL, t INTEGER NOT NULL, contingency_id TEXT NOT NULL,
+    result_id TEXT NOT NULL REFERENCES assessment_results(id), t INTEGER NOT NULL, contingency_id TEXT NOT NULL,
     column_id INTEGER NOT NULL, value REAL, code INTEGER, state TEXT NOT NULL,
-    PRIMARY KEY(result_id, contingency_id, column_id, t),
-    FOREIGN KEY(result_id, column_id) REFERENCES result_columns(result_id, column_id)
+    PRIMARY KEY(result_id, contingency_id, column_id, t)
 ) WITHOUT ROWID;
 -- n-1 summaries written while a sweep is imported, so that the dashboard never scans the raw cells.
 -- Per monitored column and study time: the lowest and highest value over every contingency, the contingency that
@@ -137,7 +131,7 @@ ELEMENT_TERMINALS_TABLE = """
 
 
 # Per contingency and overloaded branch over a whole sweep: the highest loading after the contingency, the study time
-# of it and at how many study times the branch was above its limit. Written once at import (build_n1_pairs), so the
+# of it and at how many study times the branch was above its limit. Written once at import (sweeps.SweepWriter), so the
 # n-1 pairs chart never aggregates the raw cells per request (385,000 cells per sweep in the 30,000-element test,
 # far more in a real run). Only pairs above the limit at least once are stored.
 N1_PAIRS_TABLE = """
@@ -153,11 +147,10 @@ CREATE INDEX IF NOT EXISTS n1_pairs_rank ON n1_pairs(result_id, post DESC, over_
 # Indexes added after tables already existed in the field: {name: statement}. A new database gets them with its tables
 # and an import creates them; an existing database gets them only on request (scripts/add_indexes.py), never by being
 # opened. The layout number stays, so older program versions still open the file.
-#   result_columns_element: the n-1 comparison looks up each element's column in the reference sweep; without it every column
-#   of that sweep is read for every cell (30,000 elements: not finished within 60 s, with the index 0.55 s in SQLite).
+#   result_columns_element: the columns of ONE element in a result. The n-1 comparison of a whole sweep does not need it
+#   (sweeps.REFERENCE_COLUMNS_SQL). In a file begun with layout 28 it is an index of result_equipment (metadata.COLUMN_INDEX).
 INDEXES = {'result_columns_element': 'CREATE INDEX IF NOT EXISTS result_columns_element '
                                  'ON result_columns(result_id, element_id, metric, column_id)'}
-TABLES += ''.join(statement + ';\n' for statement in INDEXES.values())
 
 
 def missing_indexes(db):
@@ -170,26 +163,12 @@ def create_indexes(db):
     """Create what is missing, inside the caller's transaction; returns the created names."""
     created = missing_indexes(db)
     for name in created:
+        if not metadata.begun_before(db):
+            db.execute(metadata.COLUMN_INDEX)
+            continue
         # A file not written since its tables were renamed still has the earlier table names.
         db.execute(re.sub(r'(\bON\s+)(\w+)', lambda found: found[1] + file_name(db, found[2]), INDEXES[name]))
     return created
-
-
-# The aggregate behind n1_pairs; also the fallback for databases written before it existed, and for a time window.
-# SQLite returns t of the row that holds the maximum (bare column next to MAX).
-_PAIRS_SQL = (
-    'SELECT v.contingency_id, v.column_id, MAX(v.value) post, v.t, '
-    'SUM(CASE WHEN v.value > COALESCE(k.upper, 100) THEN 1 ELSE 0 END) over_n, k.upper '
-    'FROM result_values v JOIN n1_columns k ON k.result_id=v.result_id AND k.column_id=v.column_id '
-    "WHERE v.result_id=? AND k.metric='loading' AND v.contingency_id<>'' AND v.value IS NOT NULL{window} "
-    'GROUP BY v.contingency_id, v.column_id HAVING over_n > 0')
-
-
-def build_n1_pairs(db, result_id):
-    """Store the overload pairs of one imported sweep, inside the caller's transaction. The caller marks the result
-    with metadata `n1_pairs: 1`; without that mark (older databases) the pairs are aggregated from the raw cells."""
-    db.execute('INSERT OR REPLACE INTO n1_pairs SELECT ?, pairs.* FROM (' + _PAIRS_SQL.format(window='') + ') pairs',
-               (result_id, result_id))
 
 
 def decode_row(row, fields=()):
@@ -260,10 +239,12 @@ def series(db, identifier, column, contingency, start=None, end=None, limit=1000
     native = result(db, identifier)
     if native['kind'] == 'QDS':
         return qds_series(db, native, column, start, end, limit, offset)
-    rows = _n1_series_rows(db, identifier, column, contingency, start, end, limit, offset)
+    rows = sweeps.series_rows(db, identifier, column, contingency, start, end, limit, offset)
     found = []
     for row in rows:
-        if row['pair_time'] is None:
+        if row['state'] == 'not_converged':
+            state, code = 'not_converged', None
+        elif row['pair_time'] is None:
             state, code = 'missing_row', None
         elif row['column_time'] is None:
             state, code = 'missing_column', None
@@ -274,25 +255,6 @@ def series(db, identifier, column, contingency, start=None, end=None, limit=1000
         found.append({'timestamp': row['t'], 'value': row['value'], 'code': code, 'state': state})
     return found
 
-
-
-def _n1_series_rows(db, identifier, column, contingency, start, end, limit, offset):
-    condition, params = '', [identifier]
-    if start is not None:
-        condition += ' AND tm.t>=?'
-        params.append(start)
-    if end is not None:
-        condition += ' AND tm.t<?'
-        params.append(end)
-    return db.execute(
-        'SELECT tm.t, p.t AS pair_time, c.t AS column_time, v.value, v.code, v.state '
-        'FROM result_times tm '
-        'LEFT JOIN result_pairs p ON p.result_id=tm.result_id AND p.t=tm.t AND p.contingency_id=? '
-        'LEFT JOIN result_time_columns c ON c.result_id=tm.result_id AND c.t=tm.t AND c.column_id=? '
-        'LEFT JOIN result_values v ON v.result_id=tm.result_id AND v.t=tm.t '
-        'AND v.contingency_id=? AND v.column_id=? '
-        'WHERE tm.result_id=?' + condition + ' ORDER BY tm.t LIMIT ? OFFSET ?',
-        (contingency, column, contingency, column, *params, limit, offset))
 
 
 def series_columns(db, identifier, column, contingency, start=None, end=None, limit=1000, offset=0):
@@ -309,14 +271,15 @@ def series_columns(db, identifier, column, contingency, start=None, end=None, li
         state = pa.array([p['state'] for p in points], pa.string())
         presence = {}
     else:
-        rows = _n1_series_rows(db, identifier, column, contingency, start, end, limit, offset).fetchall()
+        rows = sweeps.series_rows(db, identifier, column, contingency, start, end, limit, offset)
         schema = [('t',pa.int64()),('row',pa.int64()),('column',pa.int64()),('v',pa.float64()),('code',pa.int64()),('state',pa.string())]
         columns = zip(*rows) if rows else [[] for _ in schema]
         table = pa.table({name:pa.array(c,kind) for c,(name,kind) in zip(columns,schema)})
         row = pc.is_valid(table['row'])
         recorded = pc.is_valid(table['column'])
-        state = pc.if_else(pc.invert(row), 'missing_row', pc.if_else(pc.invert(recorded), 'missing_column',
-                          pc.fill_null(table['state'], 'not_recorded')))
+        failed = pc.fill_null(pc.equal(table['state'], 'not_converged'), False)
+        state = pc.if_else(pc.invert(row), 'missing_row', pc.if_else(failed, 'not_converged', pc.if_else(pc.invert(recorded), 'missing_column',
+                          pc.fill_null(table['state'], 'not_recorded'))))
         codes = pc.if_else(pc.and_(row,recorded),pc.if_else(pc.is_null(table['state']),3,table['code']),None)
         stamps, vals = table['t'],table['v']
         presence = {'row_present':pc.cast(row,pa.uint8()),'column_present':pc.cast(recorded,pa.uint8())}
@@ -335,12 +298,12 @@ def qds_series(db, native, column, start, end, limit, offset):
         condition += ' AND tm.t<?'
         params.append(end)
     rows = db.execute(
-        'SELECT tm.t,s.id series,q.state,q.code FROM result_times tm '
+        'SELECT tm.t,(SELECT s.id FROM analysis_series s WHERE s.run_id=? AND s.element_id=c.element_id '
+        'AND s.metric_id=c.metric) series,q.state,q.code FROM result_times tm '
         'JOIN result_columns c ON c.result_id=tm.result_id AND c.column_id=? '
-        'LEFT JOIN analysis_series s ON s.run_id=? AND s.element_id=c.element_id AND s.metric_id=c.metric '
         "LEFT JOIN result_values q ON q.result_id=tm.result_id AND q.t=tm.t AND q.column_id=c.column_id AND q.contingency_id='' "
         'WHERE tm.result_id=?' + condition + ' ORDER BY tm.t LIMIT ? OFFSET ?',
-        (column, native['analysis_run_id'], *params, limit, offset)).fetchall()
+        (native['analysis_run_id'], column, *params, limit, offset)).fetchall()
     # The values of the page, from wherever the run keeps them (SQLite or its Parquet file).
     series = rows[0]['series'] if rows else None
     stored = {} if series is None else {r[0]: r[1] for r in values.query(
@@ -371,7 +334,7 @@ def sweep_index(db, analysis=None):
 
 
 def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, grid=None, kv=None,
-             equipment="all", element_ids=None):
+             equipment="all", element_ids=None, off=()):
     """Which contingency overloads which branch, and how strongly: per pair the highest loading after the
     contingency, the loading before it at that time, and the hours above the branch's limit, worst first.
 
@@ -382,6 +345,8 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
     `kind` "(n-1)'" is the sweep with the scenario's planned outages, "n-1" the one without (before: the QDS of the
     planning case, or REF). Reads the recorded n-1 cells (above the recording limit) and one value per pair from
     the QDS. None when the scenario has no such sweep.
+
+    `off` = [(element id, start, end)]: equipment left out at the study times in [start, end), at which the case switches it off.
     """
     assessment, _sep, case = scenario_id.rpartition('-')
     native = db.execute("SELECT id, json_extract(metadata, '$.step_seconds'), json_extract(metadata, '$.n1_pairs') "
@@ -394,20 +359,13 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
     if not isinstance(step_seconds, (int, float)) or step_seconds <= 0:
         step_seconds = min((b - a for a, b in zip(stamps, stamps[1:])), default=3600)
     step = step_seconds / 3600
-    window, params = '', [identifier]
-    if start is not None:
-        window += ' AND v.t>=?'
-        params.append(start)
-    if end is not None:
-        window += ' AND v.t<=?'
-        params.append(end)
-    stored = not window and pairs_ready
+    stored = start is None and end is None and pairs_ready
     column_sql = ("SELECT c.column_id, c.element_id, c.name, c.path, e.nominal_kv, "
                   "CASE WHEN c.class_name IN ('ElmTr2', 'ElmTr3') THEN 'transformer' ELSE 'line' END FROM result_columns c "
                   'LEFT JOIN elements e ON e.assessment_id=? AND e.element_id=c.element_id WHERE c.result_id=?')
     chosen_ids = set(element_ids or ())
     filtered = grid is not None or kv is not None or equipment != 'all' or chosen_ids
-    if stored and not filtered:
+    if stored and not filtered and not off:
         # The usual chart: every branch, the strongest N first. Counts and the top N come straight from the stored
         # pairs and their rank index; branch details only for the rows shown.
         total, contingency_count, element_count = db.execute(
@@ -422,14 +380,25 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
     else:
         found = (db.execute('SELECT contingency_id, column_id, post, t, over_n, upper FROM n1_pairs WHERE result_id=?',
                             (identifier,)).fetchall() if stored
-                 else db.execute(_PAIRS_SQL.format(window=window), params).fetchall())
+                 else sweeps.overload_pairs(db, identifier, start, end))
         columns = {r[0]: r[1:] for r in db.execute(column_sql, (assessment, identifier))}
+        if off:
+            # Only these branches are read again, and only when they are in service at some study time.
+            windows = {}
+            for element, first, last in off:
+                windows.setdefault(element, []).append((first, last))
+            away = {column: windows[row[0]] for column, row in columns.items() if row[0] in windows}
+            found = [r for r in found if r[1] not in away]
+            back = [(column, *window) for column, own in away.items() for window in own if not all(
+                any((a is None or a <= t) and (b is None or t < b) for a, b in own) for t in stamps)]
+            if back:
+                found += sweeps.overload_pairs(db, identifier, start, end, back)
         if filtered:
             found = [r for r in found if (grid is None or grid_name(columns[r[1]][2]) == grid)
                      and (kv is None or columns[r[1]][3] == kv)
                      and (equipment == 'all' or columns[r[1]][4] == equipment)
                      and (not chosen_ids or columns[r[1]][0] in chosen_ids)]
-        found.sort(key=lambda r: (-r[2], -r[4]))
+        found.sort(key=lambda r: (-r[2], -r[4], r[0], r[1]))
         shown = found[:limit]
         total, contingency_count, element_count = len(found), len({r[0] for r in found}), len({r[1] for r in found})
     names = dict(db.execute('SELECT id, name FROM contingencies WHERE result_id=?', (identifier,)).fetchall())
@@ -464,16 +433,78 @@ def n1_pairs(db, scenario_id, kind="(n-1)'", start=None, end=None, limit=100, gr
     }
 
 
-def n1_states(db, scenario_id, scope=None, start=None, end=None):
+# How a sweep was calculated and what is not in it, from its metadata; null when the import did not record it.
+COVERAGE = ('method', 'only_critical', 'screening', 'retried', 'uncalculated_times', 'missing_times', 'left_out_times', 'cut_off',
+            'not_converged_loadflows', 'calculated_loadflows', 'unreadable_cells', 'step_seconds')
+
+
+def n1_course(db, scenario_id, kind="(n-1)'", metric='loading', start=None, end=None, grid=None, kv=None,
+              equipment='all', element_ids=None):
+    """The n-1 sweep of a scenario over its study times: the worst value with its element and contingency, how much is beyond
+    a limit, and the contingencies without a load flow solution. grid, kv, equipment and element_ids choose the elements
+    looked at; the contingency may lie anywhere. points is None for a result imported before the course was kept; the method
+    and coverage of the sweep come with it. None when the scenario has no such sweep."""
+    assessment, _sep, case = scenario_id.rpartition('-')
+    native = db.execute('SELECT id, status, reason, metadata FROM assessment_results WHERE assessment_id=? AND case_id=? AND kind=?',
+                        (assessment, case, kind)).fetchone()
+    if native is None:
+        return None
+    identifier, status, reason, metadata = native
+    chosen_ids, columns = set(element_ids or ()), None
+    if grid is not None or kv is not None or equipment != 'all' or chosen_ids:
+        columns = [number for number, element, path, class_name, nominal_kv in db.execute(
+            'SELECT c.column_id, c.element_id, c.path, c.class_name, e.nominal_kv FROM result_columns c LEFT JOIN elements e '
+            'ON e.assessment_id=? AND e.element_id=c.element_id WHERE c.result_id=? AND c.metric=?', (assessment, identifier, metric))
+            if (grid is None or grid_name(path) == grid) and (kv is None or nominal_kv == kv)
+            and (not chosen_ids or element in chosen_ids)
+            and (equipment == 'all' or metric != 'loading' or (class_name in ('ElmTr2', 'ElmTr3')) == (equipment == 'transformer'))]
+    metadata = json.loads(metadata or '{}')
+    failed, contingencies = sweeps.not_converged(db, identifier, start=start, end=end)
+    return {
+        'scenario_id': scenario_id, 'kind': kind, 'result_id': identifier, 'status': status, 'reason': reason, 'metric': metric,
+        'points': sweeps.course(db, identifier, metric, start, end, columns),
+        'not_converged': {'total': failed, 'contingencies': contingencies},
+        'coverage': {name: metadata.get(name) for name in COVERAGE},
+    }
+
+
+def n1_changes(db, scenario_id, scope, start=None, end=None, tolerance=sweeps.CHANGE_TOLERANCE, off=()):
+    """{element: what (n-1)' changes against n-1} (sweeps.changes) of the branches in the scope, with their names; None when
+    the scenario does not have both sweeps."""
+    from app.simulation.grids import in_scope
+    assessment, _sep, case = scenario_id.rpartition('-')
+    results = dict(db.execute('SELECT kind, id FROM assessment_results WHERE assessment_id=? AND case_id=? AND kind IN (?,?)',
+                              (assessment, case, 'n-1', "(n-1)'")).fetchall())
+    if len(results) < 2:
+        return None
+    found = sweeps.changes(db, results["(n-1)'"], results['n-1'], start, end, tolerance, off)
+    names = dict(db.execute('SELECT id, name FROM contingencies WHERE result_id IN (?,?)', tuple(results.values())).fetchall())
+    known = {element: (name, grid_name(path), nominal_kv) for element, name, path, nominal_kv in db.execute(
+        'SELECT c.element_id, c.name, c.path, e.nominal_kv FROM result_columns c LEFT JOIN elements e ON e.assessment_id=? '
+        "AND e.element_id=c.element_id WHERE c.result_id IN (?,?) AND c.metric='loading'", (assessment, *results.values()))}
+    listed = {}
+    for element, entry in found.items():
+        name, grid, nominal_kv = known[element]
+        if in_scope(grid, nominal_kv, scope):
+            listed[element] = {'name': name, 'grid': grid, 'nominal_kv': nominal_kv, **entry,
+                               'contingency': names.get(entry['contingency'], entry['contingency'])}
+    return listed
+
+
+def n1_states(db, scenario_id, scope=None, start=None, end=None, tolerance=sweeps.CHANGE_TOLERANCE):
     """The critical branches of the n-1 and the (n-1)' sweep of a scenario: per kind whether it exists and, per
     overloaded branch, its name, grid, nominal voltage, the highest loading after a contingency with its limit, time,
     the loading before it at that time and the hours above the limit, and how many contingencies overload the branch.
+    `changes` compares the two sweeps at the same contingency and study time (n1_changes).
+    Equipment the case switches off is left out while it is off, in both sweeps.
     The scope (grids / nominal voltages left out) applies to the overloaded branch; the contingency may lie anywhere."""
+    from app.simulation.across import elements_off
     from app.simulation.grids import FULL_SCOPE, in_scope
+    off = elements_off(db, scenario_id)
     scope = scope or FULL_SCOPE
     found = {}
     for kind in ("n-1", "(n-1)'"):
-        result = n1_pairs(db, scenario_id, kind, start, end, limit=100_000)
+        result = n1_pairs(db, scenario_id, kind, start, end, limit=100_000, off=off)
         if result is None:
             found[kind] = {"available": False, "elements": {}}
             continue
@@ -492,4 +523,5 @@ def n1_states(db, scenario_id, scope=None, start=None, end=None):
         for element_id, entry in elements.items():
             entry["contingencies"] = len(causes[element_id])
         found[kind] = {"available": True, "elements": elements, "contingencies": result["contingencies"]}
+    found["changes"] = n1_changes(db, scenario_id, scope, start, end, tolerance, off)
     return found

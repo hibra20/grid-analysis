@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from app.analysis import metadata
 from app.simulation.names import current, current_names, file_name
 
 
@@ -19,7 +20,13 @@ def adapt(db):
     """Shadow absent metadata with TEMP tables/views; raw result tables are never copied."""
     from app.simulation.store import ADDED_COLUMNS
     current_names(db)  # first, so that everything below finds the earlier tables under the current names
-    actual = {current(r[0]) for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table'")}
+    actual = {current(r[0]) for r in db.execute("SELECT name FROM main.sqlite_master WHERE type IN ('table','view')")}
+    earlier = metadata.begun_before(db)
+    if earlier:
+        actual |= set(metadata.STORED)  # not in such a file: the names below are its tables
+        for name in metadata.LOGICAL:
+            if name not in actual:
+                db.execute(metadata.LOGICAL[name].replace('CREATE TABLE', 'CREATE TEMP TABLE', 1))
     for name, kind, sql in _definitions():
         if kind == 'table' and name not in actual:
             db.execute(sql.replace('CREATE TABLE', 'CREATE TEMP TABLE', 1))
@@ -48,8 +55,8 @@ def adapt(db):
             db.execute(f'DROP VIEW IF EXISTS temp."{table}"')
             db.execute(f'CREATE TEMP VIEW "{table}" AS SELECT s.rowid AS rowid,s.*,' + ','.join(added) + f' FROM main."{source}" s')
     # TEMP views resolve the compatible metadata on this connection, including older readable public views.
-    for _name, kind, sql in _definitions():
-        if kind == 'view':
+    for name, kind, sql in _definitions():
+        if kind == 'view' and not (name in metadata.LOGICAL and (earlier or name in actual)):
             db.execute(sql.replace('CREATE VIEW', 'CREATE TEMP VIEW', 1))
 
 

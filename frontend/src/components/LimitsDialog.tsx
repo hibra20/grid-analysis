@@ -16,7 +16,7 @@ const FIELDS: { key: Field; label: string; unit: string; step: number; current: 
   { key: 'voltageUpper', label: 'Voltage band, upper', unit: 'p.u.', step: 0.005, current: ASSESSMENT.voltageBandPu.upper, fallback: DEFAULT_ASSESSMENT.voltageBandPu.upper },
   { key: 'voltageMargin', label: 'Close to the band within', unit: 'p.u.', step: 0.005, current: ASSESSMENT.voltageMarginPu, fallback: DEFAULT_ASSESSMENT.voltageMarginPu },
   { key: 'thermalReservePp', label: 'Small thermal reserve below', unit: 'pp', step: 1, current: ASSESSMENT.thermalReservePp, fallback: DEFAULT_ASSESSMENT.thermalReservePp },
-  { key: 'aggravationPp', label: 'Aggravated overload from', unit: 'pp', step: 0.5, current: ASSESSMENT.aggravationPp, fallback: DEFAULT_ASSESSMENT.aggravationPp },
+  { key: 'aggravationPp', label: 'Overload aggravated by more than', unit: 'pp', step: 0.1, current: ASSESSMENT.aggravationPp, fallback: DEFAULT_ASSESSMENT.aggravationPp },
 ];
 
 /**

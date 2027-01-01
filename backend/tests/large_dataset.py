@@ -1,6 +1,6 @@
 """A large synthetic results database for trying the dashboard locally. Development only, never shipped.
 
-Runs the real path of a PowerFactory run: the main.py runtime (planning cases, REF and case QDS runs,
+Runs the real path of a PowerFactory run: the calculation package (planning cases, REF and case QDS runs,
 restoration) and the dashboard bridge (case-by-case import, dashboard summaries, n-1 summaries). Only
 PowerFactory is replaced by synthetic objects; the n-1 and (n-1)' sweeps of every case are synthetic kept
 results handed to the bridge as PowerFactory's contingency analysis would leave them.
@@ -24,8 +24,10 @@ import math
 import sys
 import tempfile
 import time
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 for folder in ('backend', 'powerfactory'):
@@ -34,6 +36,8 @@ for folder in ('backend', 'powerfactory'):
 
 import gridlens_dashboard as bridge
 import gridlens_runtime as gl
+from outage_assessment import config as oa_config
+from outage_assessment.planning.case_config import empty_case_config
 from tests.gridlens_fixture import App, PFObject, PlannedOutage, VariableSelection
 
 YEAR_START = int(datetime(2025, 1, 1, tzinfo=timezone.utc).timestamp())
@@ -67,7 +71,7 @@ class Model:
                        for j in range(contingencies)]
         self.fault_branch = [(j * 13) % branches for j in range(contingencies)]
         # Hours between the starts of two planned outages; by default spread over the year. A small spacing keeps the
-        # QDS period short (main.py follows the outages), for very many branches.
+        # QDS period short (it follows the outages), for very many branches.
         spacing = spacing or max(window_hours + 24, (300 * 24) // max(cases, 1))
         self.outages = []
         for k in range(cases):
@@ -243,7 +247,7 @@ class Sweep(PFObject):
 
 
 def synthetic_n1(model, bundle):
-    """Kept n-1 and (n-1)' sweeps of every calculated case over its outage window, as main.py hands them over."""
+    """Kept n-1 and (n-1)' sweeps of every calculated case over its outage window, as the package hands them over."""
     elements_of = {gl.object_key(f): {gl.object_key(model.branches[b])} for f, b in zip(model.faults, model.fault_branch)}
     entries = {}
     for plan in bundle['request']['cases']:
@@ -263,31 +267,23 @@ def synthetic_n1(model, bundle):
 
 
 def build(path, branches=330, cases=6, contingencies=100, window=120, spacing=None, model=None, *,
-          period_hours=8760, settings=None):
+          period_hours=8760, whole_period=False):
     """Run the synthetic PowerFactory run into `path`; `model` replaces the generated network (tests/ieee39.py).
 
-    `period_hours` is the ComStatsim period from YEAR_START; `settings` are extra run settings (for example
-    {'qds_period': gl.QDS_SPAN_CONFIGURED} to calculate the whole period instead of following the outages).
+    `period_hours` is the ComStatsim period from YEAR_START. A run calculates from the first planned outage to the last;
+    `whole_period` makes the synthetic one cover the whole ComStatsim period instead.
     """
     model = model or Model(branches, cases, contingencies, window, spacing)
     app = App(model.outages)
     app.qds.startTime, app.qds.endTime = YEAR_START, YEAR_START + period_hours * 3600
-    if (settings or {}).get('qds_period') == gl.QDS_SPAN_CONFIGURED:
-        app.qds.calcPeriod = 4  # user-defined startTime .. endTime, as set for a run over the whole period
     app.qds.stepSize, app.qds.stepUnit = 1, 2
     app.qds.results = app.original_result = QdsResult(model, app.qds)
-    gl.CASE_SOURCE = 'gui'
-    gl.CASE_CONFIG_DIR = tempfile.mkdtemp()
-    gl.GRID_NAME_FILTER = ''
 
     def case_manager(records, *_args, **_kwargs):
-        config = gl.empty_case_config()
-        # As the engineer sets it in Settings -> Run when there are more cases than the default allows.
-        config['settings'] = {'max_cases': max(len(records), gl.MAX_CASES), **(settings or {})}
+        config = empty_case_config()
         config['cases'] = [{'id': 'C%d' % (k + 1), 'name': record['name'], 'outages': [record['key']]}
                            for k, record in enumerate(records)]
         return config
-    gl.run_case_manager = case_manager
     started = time.monotonic()
 
     def saved(done, total, detail, scenarios):
@@ -298,8 +294,19 @@ def build(path, branches=330, cases=6, contingencies=100, window=120, spacing=No
         print('PowerFactory part done (synthetic); importing:', flush=True)
         bundle['n1_runs'] = synthetic_n1(model, bundle) if model.faults else {}
         return bridge.import_results(bundle, path, saved)
+    patches = [mock.patch.object(oa_config, 'CASE_SOURCE', 'gui'),
+               mock.patch.object(oa_config, 'CASE_CONFIG_DIR', tempfile.mkdtemp()),
+               mock.patch('outage_assessment.gui.window.run_case_manager', case_manager),
+               # The case manager takes a few cases per run; a synthetic one may have more.
+               mock.patch('outage_assessment.planning.requests.MAX_CASES', None)]
+    if whole_period:
+        patches.append(mock.patch('outage_assessment.qds.period.outage_span',
+                                  lambda *_args: (YEAR_START, YEAR_START + period_hours * 3600)))
     try:
-        return gl.execute_outage_assessment(app, result_consumer=consumer)
+        with ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            return gl.execute_outage_assessment(app, consumer)
     finally:
         gl.reset_settings()
 
@@ -308,7 +315,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--db', type=Path, default=ROOT / 'backend/data/synthetic-large.sqlite3')
     parser.add_argument('--branches', type=int, default=330, help='branches; as many busbars are added')
-    parser.add_argument('--cases', type=int, default=6, help='planning cases, one planned outage each (at most {})'.format(gl.MAX_PLANNING_CASES))
+    parser.add_argument('--cases', type=int, default=6, help='planning cases, one planned outage each')
     parser.add_argument('--contingencies', type=int, default=100)
     parser.add_argument('--window', type=int, default=120, help='hours of every planned outage (n-1 study times)')
     parser.add_argument('--spacing', type=int, default=None, help='hours between two planned outages (default: over the year)')

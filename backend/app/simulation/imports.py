@@ -59,7 +59,7 @@ def recover(db, database):
     only generated UUID/hash-named files absent from the committed manifest; leave unrelated files untouched.
     """
     removed = []
-    referenced = {r[0] for r in db.execute('SELECT path FROM run_values')}
+    referenced = {r[0] for r in db.execute('SELECT path FROM run_values UNION ALL SELECT path FROM sweep_values')}
     kept = referenced | {name for p in referenced for table in values._METADATA for name in values.sidecar_names(p, table)}
     pattern = re.compile(r'^(?:[0-9a-f]{32}|[0-9a-f]{64})(?:\.(?:analysis_series|analysis_elements|element_limits|pf_element_limits))?\.parquet(?:\.partial)?$')
     for file in values.folder(database).glob('*'):

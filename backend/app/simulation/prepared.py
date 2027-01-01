@@ -16,6 +16,7 @@ deliver (None) counts in no extreme, count or violation, as in the SQL it replac
 from bisect import bisect_left, bisect_right
 
 from app.simulation.across import DEFAULT_LIMITS, LOADING, VOLTAGE, _step_hours
+from app.simulation.quality import nominal_step
 
 # Values aggregated in one go: bounds the memory of the tiled index arrays (16 bytes per value).
 GROUP_VALUES = 1_000_000
@@ -230,14 +231,14 @@ class RunStats:
         if n is None or tuple(limits) != self.limits:
             return None
         rows, c = self._rows(LOADING)
-        ids, result = self.ids[LOADING], {}
+        ids, result, run_step = self.ids[LOADING], {}, (nominal_step(self.times.to_pylist()) or 0) / 3600
         for i in rows:
             count, t0, t1 = c["v_count"][i], c["t_min"][i], c["t_max"][i]
             step = _step_hours(count, t0, t1)
             result[ids[i]] = {
                 "full_max": c["v_max"][i],
                 "win_max": c[f"w{n}_max"][i],
-                "hours_over": [(c[f"o{k}_sum"][i] or 0) * step for k in range(len(self.limits))],
+                "hours_over": [(c[f"o{k}_sum"][i] or 0) * run_step for k in range(len(self.limits))],
                 "period": count * step,
             }
         return result
@@ -255,5 +256,5 @@ class RunStats:
         """As across._hours_outside: hours outside the stored band, for the series that have one."""
         rows, c = self._rows(VOLTAGE)
         ids = self.ids[VOLTAGE]
-        return {ids[i]: (c["bad_sum"][i] or 0) * _step_hours(c["v_count"][i], c["t_min"][i], c["t_max"][i])
-                for i in rows if self.limited[i]}
+        step = (nominal_step(self.times.to_pylist()) or 0) / 3600
+        return {ids[i]: (c["bad_sum"][i] or 0) * step for i in rows if self.limited[i]}

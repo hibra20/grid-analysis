@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from app.core.cache import TTLCache
 from app.analysis.bootstrap import database_path, get_repository, select_database
 from app.analysis.schema import OutdatedDatabaseError
-from app.simulation import across, areas, columnar, criteria, files, gridlens_store, compare, data, distribution, grids,inventory, maps, network, redispatch, settings, states, timepoint
+from app.simulation import across, areas, columnar, criteria, files, gridlens_store, compare, data, distribution, grids,inventory, maps, network, redispatch, settings, states, sweeps, timepoint
 from app.simulation.store import ScenarioStore, catalog_signature, database_revision, now
 from app.analysis.validation import inspect_database
 from app.core.validation import DataValidationError, require_valid
@@ -461,16 +461,23 @@ def across_index(analysis: str | None = Query(None, max_length=200), db=Depends(
     return across.scenario_index(db, analysis)
 
 
+# Finished answers of figures that are read from the whole analysis; the revision of the database is in the key.
+_figures_json = TTLCache(max_entries=64, ttl_seconds=float('inf'), max_bytes=32 * 1024 * 1024)
+
+
 @router.get("/across-scenarios/quality-strip")
 def across_quality_strip(request: Request, analysis: str | None = Query(None, max_length=200), db=Depends(store)):
     """Convergence and missing values over the study period, for the data quality light in the dashboard head."""
-    return _revalidate(request, JSONResponse(across.quality_timeline(db, analysis)))
+    key = (db.path, database_revision(db.db), 'quality strip', analysis)
+    return _revalidate(request, Response(_figures_json.get_or_compute(
+        key, lambda: JSONResponse(across.quality_timeline(db, analysis)).body), media_type="application/json"))
 
 
 # Bound retained JSON independently of the number of assets and requested threshold combinations.
 _decode_cells = partial(from_json, cache_strings='keys')
-_cells_json = TTLCache(max_entries=64, ttl_seconds=600, max_bytes=64 * 1024 * 1024)
-_full_cells = TTLCache(max_entries=4, ttl_seconds=600, max_bytes=128*1024*1024,
+# Every key holds the revision of the database, so an entry never outlives its data and needs no expiry.
+_cells_json = TTLCache(max_entries=64, ttl_seconds=float('inf'), max_bytes=64 * 1024 * 1024)
+_full_cells = TTLCache(max_entries=4, ttl_seconds=float('inf'), max_bytes=128*1024*1024,
                       size_of=lambda cells: 2048+2048*(len(cells['lines'])+len(cells['buses'])) if cells else 0)
 
 
@@ -479,7 +486,7 @@ class Relevance(BaseModel):
     warning: float = 80.0
     band_lower: float = 0.9
     band_upper: float = 1.1
-    margin: float = 0.02
+    margin: float = 0.01
     full: bool = False
     offset: int = Field(0, ge=0)
     limit: int = Field(500, ge=1, le=1000)
@@ -500,7 +507,7 @@ class Relevance(BaseModel):
         key = (store.path, database_revision(store.db), ids, limits, self.warning, band, self.margin, batch, compress, span,
                self.full, self.offset if self.full else None, self.limit if self.full else None)
 
-        tag = _revision_etag(("evaluation-v2", key))
+        tag = _revision_etag(("evaluation-v3", key))
         headers = {"ETag": tag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
         if _matches_etag(request, tag, exists=False):
             return Response(status_code=304, headers=headers)
@@ -520,15 +527,15 @@ class Relevance(BaseModel):
             for scenario in ids:
                 if self.full:
                     def read_complete(scenario=scenario):
-                        native=None if span else across._prepared_cells(store.db,scenario,limits,decode=_decode_cells)
-                        native=native if native is not None else across._scenario_cells(store,scenario,limits,span=span)
+                        native=None if span else across._prepared_cells(store.db,scenario,limits,band=band,decode=_decode_cells)
+                        native=native if native is not None else across._scenario_cells(store,scenario,limits,span=span,band=band)
                         return across._with_nominal_kv(store.db,scenario,native)
-                    complete=_full_cells.get_or_compute((store.path,database_revision(store.db),scenario,limits,span),read_complete)
+                    complete=_full_cells.get_or_compute((store.path,database_revision(store.db),scenario,limits,span,band),read_complete)
                     result[scenario]=select(complete)
                     continue
-                prepared = None if span else across._prepared_cells(store.db, scenario, limits, decode=_decode_cells)
+                prepared = None if span else across._prepared_cells(store.db, scenario, limits, band=band, decode=_decode_cells)
                 if prepared is None:
-                    cells = across.scenario_cells(store, scenario, limits, span)
+                    cells = across.scenario_cells(store, scenario, limits, span, band)
                     result[scenario] = select(cells)
                 else:
                     listed = select(prepared)
@@ -966,15 +973,40 @@ def scenario_n1_pairs(scenario_id: str,
     return JSONResponse(result)
 
 
+@router.get("/scenarios/{scenario_id}/n1-course")
+def scenario_n1_course(scenario_id: str,
+                       kind: str = Query("(n-1)'", pattern="^(n-1|\\(n-1\\)')$"),
+                       metric: str = Query("loading", pattern="^(loading|voltage)$"),
+                       start: int | None = Query(None, description="Range start, epoch seconds (inclusive)"),
+                       end: int | None = Query(None, description="Range end, epoch seconds (inclusive)"),
+                       grid: str | None = Query(None, max_length=200), kv: float | None = None,
+                       equipment: str = Query('all', pattern='^(all|line|transformer)$'),
+                       element_ids: str | None = Query(None, max_length=20_000), db=Depends(store)):
+    """The n-1 sweep over its study times: per time the worst value with its element and contingency and how many cells,
+    elements and contingencies are beyond a limit; the contingencies that did not converge; method and coverage."""
+    if start is not None and end is not None and end < start:
+        raise HTTPException(422, "The range ends before it starts.")
+    chosen = [item for item in (element_ids or '').split(',') if item]
+    result = gridlens_store.n1_course(db.db, scenario_id, kind, metric, start, end, grid, kv, equipment, chosen)
+    if result is None:
+        raise HTTPException(404, "The scenario has no such n-1 sweep.")
+    return JSONResponse(result)
+
+
 @router.get("/scenarios/{scenario_id}/n1-states")
 def scenario_n1_states(scenario_id: str, xgrid: str | None = Query(None, max_length=20000),
                        xkv: str | None = Query(None, max_length=2000), start: int | None = None,
-                       end: int | None = None, db=Depends(store)):
+                       end: int | None = None,
+                       tolerance: float = Query(sweeps.CHANGE_TOLERANCE, ge=0, le=100), db=Depends(store)):
     """The overloaded branches of the n-1 and (n-1)' sweep of one scenario in the evaluation scope: the two lower
-    states of the network state matrix."""
+    states of the network state matrix, and what (n-1)' changes against n-1 per contingency and study time. An overload
+    counts as worsened or improved when it changes by more than `tolerance` percentage points."""
     if start is not None and end is not None and end < start:
         raise HTTPException(422, "The range ends before it starts.")
-    return JSONResponse(gridlens_store.n1_states(db.db, scenario_id, _scope(xgrid, xkv), start, end))
+    scope = _scope(xgrid, xkv)
+    key = (db.path, database_revision(db.db), 'n-1 states', scenario_id, scope, start, end, tolerance)
+    return Response(_figures_json.get_or_compute(key, lambda: JSONResponse(
+        gridlens_store.n1_states(db.db, scenario_id, scope, start, end, tolerance)).body), media_type="application/json")
 
 
 @router.get("/scenarios/{scenario_id}/snapshot")

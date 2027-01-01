@@ -13,13 +13,13 @@ is optional. PowerFactory needs Python 3.12 or newer.
 
 1. The starter starts the local dashboard server at once (or reuses the one
    that serves this database) and lets it come up in the background.
-2. The 8.2 Qt case manager opens: cases, outage
-   assignments, fixed background outages, settings, network filters and
-   calculation choices, exactly as in main_qt.py.
+2. The case manager of the calculation package opens, the same one as in
+   GridLensAssessment: cases, outage assignments, network filters, settings and
+   calculation choices.
 3. Start the calculation: REF and every independent QDS case, then the
    selected n-1 and (n-1)' sweeps. Identical cases reuse native results.
 4. The settings written for the run (Study Case time, 'Planned Outages'
-   option, QDS period) are restored and verified. Native `ElmRes` copies stay
+   option, QDS period, parallel computation, contingency analysis) are restored and verified. Native `ElmRes` copies stay
    in the study case. No report tables or PDF are published.
 5. The bridge reads the copies into the local results database, REF first,
    then case by case, each in its own transaction. As soon as the first
@@ -27,15 +27,25 @@ is optional. PowerFactory needs Python 3.12 or newer.
    cases by itself as they arrive (progress banner). Each case is stored with
    its dashboard summary (`scenario_cells`), so the evaluation appears at
    once instead of reducing every value on first view.
-6. n-1 sweeps follow; while their cells are read the bridge writes the n-1
-   summaries (`n1_hourly`, `n1_columns`: per column and study time the worst value and contingency, per
-   column the extremes, limits and violating times) used by the asset view and the n-1 charts.
+6. n-1 results follow, each with a file of its cells (`sweep_values`) and the summaries written with it: `n1_times`
+   (per study time the worst value, its element and contingency, the extent of the violations, the convergence),
+   `n1_columns` (per element the extremes, limits and violating times) and `n1_pairs` (which contingency overloads
+   which branch).
 
-**n-1 study times per batch** in Settings limits a single native sweep (default 2,000 study times).
-A longer case runs in multiple sweeps at the selected time resolution. PowerFactory keeps each batch as a
-numbered result object. The import commits the batches separately under one result per case and sweep type.
-If the import stops, committed batches are available with an incomplete status. The **Results** choice can
-reimport kept batches, and missing study times are reported.
+**How n-1 is calculated** is chosen in step 2 of the case manager: DC screening (default), Flow estimate, DC time
+series or Full AC. The method and its coverage are stored with the result and shown with it: study times left out on
+purpose, study times missing, contingencies already cut off by the planned outages, load flows without a solution. A
+screening calculates only the contingencies it finds critical; the others have no result, which is not the same as "no
+violation". The DC time series gives estimates only; its figures are kept as metadata of a result that is marked as not
+calculated.
+
+**From GridLensAssessment itself:** its case manager offers *Export to dashboard* in step 3. The run then
+also imports its results here (`powerfactory/export_results.py`), in addition to its own reports. A failed export is
+reported in the log and does not stop the reports. *Database* below it chooses the file: an existing one, to which the
+run is added as a new study, or a new one. Empty means the database this dashboard is set up with
+(`outage-assessment.config.json`, else `backend/data`). The dashboard opens another file with
+`scripts/start-dashboard.cmd -Database <file>` or **Open SQLite**. Started from here (`start_assessment.py`), the case
+manager offers no such choice: the results always go into the configured database.
 
 A cancelled case manager calculates nothing, opens no browser and stops the
 server it started. A failure keeps the cases already stored; the cases that
@@ -48,8 +58,7 @@ verdicts, no episodes, nothing held in memory for an evaluation). The assessment
 n-1 summaries). Databases written by earlier versions may still carry `evaluating` / `evaluation_failed` and stored
 source findings (`evaluations`); these are shown as before.
 
-Untick n-0 for n-1 only. No ComStatsim is required: the source samples outage windows using the n-1 time
-step in Settings. These cases appear in the source panel with paginated contingency extremes. QDS widgets
+Untick n-0 for n-1 only. The package then takes the study times from the outage windows. These cases appear in the source panel with paginated contingency extremes. QDS widgets
 remain unavailable without QDS measurements; no baseline or QDS values are synthesized.
 
 Select a kept run in the case manager's **Results** choice to import its
@@ -78,7 +87,7 @@ dashboard answers the evaluation of all five cases in 11 ms (before: about
 1.2 s per case on first view). A sweep of 13.4 million n-1 cells (168 study
 times × 200 contingencies × 400 columns) answered the former n-1 Gantt chart in 21 ms
 (5 ms cached). About 70 % of the import is SQLite inserting one row per value;
-the PowerFactory reads use one `GetColumnValues` call per column, as main.py.
+the PowerFactory reads use one `GetColumnValues` call per column.
 
 ## Stored quantities
 
@@ -150,7 +159,9 @@ paths and contingency equipment remain available to widgets for that purpose.
 The verified interface does not expose a reliable post-fault phase identity;
 `phase` is explicitly null. Do not compare differently configured phases.
 QDS bulk reads expose values without per-cell return codes; invalid/missing
-values remain null and are marked `invalid_or_missing`.
+values remain null and are marked `invalid_or_missing`. A busbar without voltage
+(no number or below 0.1 p.u. at a converged step) is null as well, marked
+`de_energised`, and leaves the run complete.
 
 Absolute native timestamps are retained. A relative QDS axis is accepted only
 when it starts at zero and the configured QDS start supplies its origin;
@@ -191,17 +202,16 @@ The raw contract is not tied to QDS. A further calculation type adds result kind
 | Load flow (planned) | e.g. `LF` | one row per operating point | – |
 | Short circuit (planned) | e.g. `SC` | calculation time | one row per fault (location, type, method in `equipment`/metadata) |
 
-Values go to `result_values` with their state; `assessments.calculation_types` lists the kinds of an analysis. Which
+The cells of n-1 results go to a Parquet file per result with their state (`sweep_values`); `assessments.calculation_types` lists the kinds of an analysis. Which
 PowerFactory commands and variables deliver load flow and short circuit is not verified yet.
 
 ## Runtime and acceptance
 
-`gridlens_runtime.py` is main.py 8.1.0 of GridLensAssessment/outage-assessment
-(see powerfactory/SOURCE.md). Its calculation, case-manager and restoration
-definitions are main.py's own. main.py 8.1 sets the QDS period of a run from the
-planned outages; the bridge anchors relative time axes on that run period. Its optional result-consumer hook hands off after verified
-restoration, before report evaluation. `gridlens_dashboard.py` supplies that
-consumer. No LODF is calculated.
+`powerfactory/outage_assessment/` is an unmodified copy of the calculation package of GridLensAssessment, taken over
+with `scripts/sync_calculation.py` (see [SOURCE.md](../powerfactory/SOURCE.md)). Case manager, calculation and
+restoration are the package's own. It sets the QDS period of a run from the planned outages; the bridge anchors relative
+time axes on that period. After the verified restoration it hands the native results to `gridlens_dashboard.py` instead
+of evaluating them. No LODF is calculated.
 
 Tests cover real orchestration against native API stand-ins, QDS sample
 completeness, n-1/(n-1)' time grids, state restoration, kept/reused runs, sparse
@@ -231,12 +241,12 @@ Neither visiting n-1 review nor **Expand** starts n-1-pairs requests. Only **Loa
 
 ## Calculation names and contingency import diagnostics
 
-In the case manager, **Calculation name** names the complete run containing its planning cases. Enter it
-before Start calculation. It is saved with the case configuration, shown in the dashboard analysis picker,
+In the case manager, the study name names the complete run containing its planning cases. It is optional. It is saved
+with the case configuration, shown in the dashboard analysis picker,
 source assessment heading and comparison search, and retained in archives. Individual C1/C2 case identifiers
 remain local to that named calculation. Earlier imports display project and native run stamp as a fallback.
 
-When reimporting kept results through **Results**, enter the desired calculation name and select the old
+When reimporting kept results through **Results**, enter the desired study name and select the old
 run stamp: this creates a new named import without repeating the PowerFactory calculation.
 
 For contingency results, the importer reads the row-axis object or resolves its stored index using `GetObj`.
@@ -257,15 +267,17 @@ The starter rebuilds a frontend whose source files are newer than its build auto
 
 ## Finding n-1 results and running a read-only diagnostic
 
-Select the intended calculation and open **N-1 & Inselnetze** for the overload-pair charts. These use the native sweep index
+Select the intended calculation and open **N-1 & Inselnetze**. The first card shows the course over the study time: the
+worst value, how many elements are beyond a limit, the same by hour of the day, weekday and month, and the contingencies
+without a load-flow solution (`GET /api/simulation/scenarios/{id}/n1-course`). The overload-pair charts follow. These use the native sweep index
 (`GET /api/simulation/gridlens/sweeps?analysis=<id>`) independently of QDS. Only imported sweep types are
 enabled: a calculation containing only n-1 selects n-1 automatically. The pair charts show overloads only;
 an empty pair chart does not mean that no results were imported. Sparse code-3 cells have no numeric value
 to plot. The stored assessment and the `/results/{id}/extremes` API provide the source import status and extrema.
 
 Storage: `assessment_results` links result kind/status to calculation and case, `contingencies` identifies faults,
-`result_times` records study times, `result_columns` describes recorded quantities, and `result_values` holds sparse raw
-cells. `n1_columns` / `n1_hourly` hold extrema and violation summaries. Unresolved native row identities
+`result_times` records study times, `result_columns` describes recorded quantities, and `sweep_values` names the Parquet
+file with the cells. `n1_times`, `n1_columns` and `n1_pairs` hold the summaries. Unresolved native row identities
 are retained separately in `unresolved_rows`.
 
 For a real PowerFactory check, create another external **ComPython** pointing to

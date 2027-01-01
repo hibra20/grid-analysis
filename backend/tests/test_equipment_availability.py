@@ -4,6 +4,7 @@ import pytest
 
 from app.simulation import equipment_availability as equipment, values
 from app.simulation.store import ScenarioStore
+from tests.stored_values import add_series
 
 
 @pytest.fixture(params=["sqlite", "parquet"])
@@ -46,8 +47,7 @@ def store(request, tmp_path):
             pytest.importorskip("duckdb")
             writer = values.ValueWriter(result.path, run)
         for element, metric, samples in series:
-            sid = db.execute("INSERT INTO analysis_series(run_id,metric_id,element_id) VALUES(?,?,?) RETURNING id",
-                             (run, metric, element)).fetchone()[0]
+            sid = add_series(db, run, metric, element)
             if writer:
                 writer.add(sid, clocks, samples)
             else:

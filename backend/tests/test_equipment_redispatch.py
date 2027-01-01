@@ -4,6 +4,7 @@ import pytest
 
 from app.simulation import equipment_availability as equipment, equipment_totals
 from app.simulation.store import ScenarioStore
+from tests.stored_values import add_series
 
 HOUR = 3600
 
@@ -21,7 +22,7 @@ def store(tmp_path):
     db.execute("INSERT INTO scenario_runs VALUES('s','out','OUTAGE')")
     db.execute("INSERT INTO analysis_elements VALUES('out','G','G','ElmSym','plant','Grid.ElmNet/G')")
     db.execute("INSERT INTO analysis_metrics VALUES('out','active_power','active_power','MW',NULL,NULL)")
-    series = db.execute("INSERT INTO analysis_series(run_id,metric_id,element_id) VALUES('out','active_power','G') RETURNING id").fetchone()[0]
+    series = add_series(db, "out", "active_power", "G")
     db.executemany("INSERT INTO analysis_values VALUES(?,?,?)",
                    [(series, t * HOUR, v) for t, v in enumerate([100.0, 200.0, None, 50.0])])
     db.commit()

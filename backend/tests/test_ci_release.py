@@ -23,7 +23,7 @@ def handoff(tmp_path, monkeypatch):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("fixture")
     (root / "backend/pyproject.toml").write_text('[project]\nversion = "1.2.3"\n')
-    (root / "powerfactory/gridlens_runtime.py").write_text(
+    (root / "powerfactory/outage_assessment/version.py").write_text(
         "PUBLISHER_VERSION='8.2.0'\n"
     )
     (root / "backend/app").mkdir(parents=True)

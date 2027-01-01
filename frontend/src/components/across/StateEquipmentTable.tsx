@@ -17,7 +17,6 @@ const STAMP = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', dateStyle: 'sh
 type Format = 'text' | 'value' | 'change' | 'time' | 'number' | 'factor';
 /** The further columns, in this order; a column appears when a listed equipment has a value for it. */
 const FIGURES: [FigureId, string, Format][] = [
-  ['contingencyBefore', 'Contingency n-1', 'text'],
   ['limit', 'Limit', 'text'],
   ['excess', 'Above limit', 'change'],
   ['time', 'Time of value (UTC)', 'time'],
@@ -68,7 +67,7 @@ export default function StateEquipmentTable({ entries, compare, valueLabel = 'Va
       { key: 'after', label: compare ? compare[1] : valueLabel, type: 'number', value: (e) => e.after },
       ...(compare ? [{ key: 'change', label: 'Δ', type: 'number' as const, value: change }] : []),
       { key: 'finding', label: 'Finding', type: 'text', value: (e) => e.finding },
-      ...(contingencies ? [{ key: 'contingency', label: compare ? `Contingency ${compare[1]}` : 'Contingency', type: 'text' as const, value: (e: Entry) => e.contingency }] : []),
+      ...(contingencies ? [{ key: 'contingency', label: 'Contingency', type: 'text' as const, value: (e: Entry) => e.contingency }] : []),
     ];
     // A figure that already is one of the compared values (n-0, n-0') is not repeated.
     const taken = new Set(main.map((c) => c.label));
@@ -80,7 +79,7 @@ export default function StateEquipmentTable({ entries, compare, valueLabel = 'Va
   }, [compare, contingencies, entries, valueLabel]);
   const searched = useMemo(() => {
     const needle = deferred.trim().toLocaleLowerCase('en');
-    return needle ? entries.filter((e) => [e.name, e.grid, e.contingency, e.figures?.contingencyBefore]
+    return needle ? entries.filter((e) => [e.name, e.grid, e.contingency]
       .some((text) => typeof text === 'string' && text.toLocaleLowerCase('en').includes(needle))) : entries;
   }, [entries, deferred]);
   const table = useColumnFilters(searched, columns);

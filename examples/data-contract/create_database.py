@@ -5,12 +5,14 @@ import json
 from pathlib import Path
 import sys
 
+import pyarrow as pa
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'backend'))
 from app.analysis.repository import AnalysisRepository
 from app.analysis.validation import inspect_database, validate_bundle
 from app.core.validation import require_valid, report_json
-from app.simulation import across, gridlens_store, redispatch, timepoint
+from app.simulation import across, gridlens_store, redispatch, sweeps, timepoint
 from app.simulation.store import ScenarioStore, now
 
 BASE = Path(__file__).resolve().parent
@@ -78,19 +80,13 @@ def build(path):
                 insert(db,'result_columns',dict(result_id=result_id,column_id=0,element_id='line-a',name='Line A',path=ref.elements[0].path,
                                           class_name='ElmLne',variable='external:loading',metric='loading',unit='%'))
                 insert(db,'contingencies',dict(result_id=result_id,**{k:json.dumps(v) if k=='equipment' else v for k,v in fault.items()}))
-                for sample in samples:
-                    t,value=sample['t'],sample['loading']
-                    insert(db,'result_times',dict(result_id=result_id,t=t))
-                    insert(db,'result_time_columns',dict(result_id=result_id,t=t,column_id=0))
-                    insert(db,'result_pairs',dict(result_id=result_id,t=t,contingency_id=fault['id']))
-                    insert(db,'result_values',dict(result_id=result_id,t=t,contingency_id=fault['id'],column_id=0,value=value,code=0,state='value'))
-                    insert(db,'n1_hourly',dict(result_id=result_id,column_id=0,t=t,low=value,low_contingency=fault['id'],high=value,
-                                                 high_contingency=fault['id'],violations=int(value>100)))
-                low=min(samples,key=lambda s:s['loading']);high=max(samples,key=lambda s:s['loading'])
-                insert(db,'n1_columns',dict(result_id=result_id,column_id=0,metric='loading',lower=None,upper=100,
-                    low=low['loading'],low_t=low['t'],low_contingency=fault['id'],high=high['loading'],high_t=high['t'],
-                    high_contingency=fault['id'],violation_times=sum(s['loading']>100 for s in samples),severity=high['loading']-100,violations=sum(s['loading']>100 for s in samples)))
-                gridlens_store.build_n1_pairs(db,result_id)
+                db.executemany('INSERT INTO result_times VALUES(?,?)',[(result_id,s['t']) for s in samples])
+                # The cells go into a file of their own; the writer also stores n1_columns, n1_pairs and n1_times.
+                times=[s['t'] for s in samples]
+                writer=sweeps.SweepWriter(path,result_id,{0:('loading',None,100)},[fault['id']],times)
+                writer.rows([(t,[0],set()) for t in times])   # contingency 0 was calculated at every study time and converged
+                writer.cells(0,[(s['t'],pa.array([0],pa.int32()),pa.array([s['loading']],pa.float64())) for s in samples])
+                writer.close(db)
                 db.execute('UPDATE assessment_results SET metadata=? WHERE id=?',(json.dumps({'n1_pairs':1,'source':'ExternalTool example'}),result_id))
         redispatch.import_csv(store,analysis,'synthetic-external-example','planned',(BASE/'redispatch.csv').read_text())
         with db:

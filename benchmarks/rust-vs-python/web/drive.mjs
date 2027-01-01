@@ -1,9 +1,11 @@
 // Runs the browser scenarios against one running backend and appends one JSON line per scenario.
 //   node web/drive.mjs <backend> <api url> <page url> <round> <out.jsonl> [quick]
+import { execSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
-const playwrightAt = process.env.PLAYWRIGHT_MODULE ?? '/opt/homebrew/lib/node_modules/playwright/index.mjs';
+const playwrightAt = process.env.PLAYWRIGHT_MODULE
+  ?? join(execSync('npm root -g', { encoding: 'utf8' }).trim(), 'playwright', 'index.mjs');
 const { chromium } = await import(resolve(playwrightAt));
 const [backend, api, pageUrl, round, out, quick] = process.argv.slice(2);
 

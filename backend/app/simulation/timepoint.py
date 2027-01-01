@@ -230,7 +230,9 @@ _ELEMENTS_SQL = """
     FROM analysis_series so
     JOIN analysis_elements e ON e.run_id = so.run_id AND e.id = so.element_id
     LEFT JOIN elements g ON g.assessment_id = :analysis AND g.element_id = e.id
-    LEFT JOIN element_limits l ON l.run_id = so.run_id AND l.element_id = e.id AND l.metric_id = so.metric_id
+    -- Chosen before the join: SQLite would otherwise build the whole view element_limits.
+    LEFT JOIN (SELECT element_id, lower, upper FROM element_limits WHERE run_id = :run AND metric_id = :metric) l
+         ON l.element_id = e.id
     WHERE so.run_id = :run AND so.metric_id = :metric
 """
 # The value of every series of a run and metric at one time: one key lookup per series.
@@ -246,10 +248,10 @@ _SNAPSHOT_CACHE = TTLCache(max_entries=4, ttl_seconds=600)
 
 
 def _run_elements(store, run_id, metric, analysis):
-    """(element_id, name, class, type, grid, nominal kV, lower, upper) of every element of the run with the metric."""
+    """(element_id, name, class, type, grid, nominal kV, lower, upper, path) of every element of the run with the metric."""
     def compute():
         rows = store.db.execute(_ELEMENTS_SQL, {"run": run_id, "metric": metric, "analysis": analysis}).fetchall()
-        return [(r[0], r[1], r[2], r[3], grid_name(r[4]), r[5], r[6], r[7]) for r in rows]
+        return [(r[0], r[1], r[2], r[3], grid_name(r[4]), r[5], r[6], r[7], r[4]) for r in rows]
     return _ELEMENTS_CACHE.get_or_compute((database_revision(store.db), run_id, metric, analysis), compute)
 
 
@@ -309,13 +311,14 @@ def snapshot(store, scenario_id, t, metric="loading", limit=50, offset=0, grid=N
     row, runs = _scenario(store, scenario_id)
     if row is None or metric not in ("loading", "voltage"):
         return None
-    _ids, _chosen, windows, equipment = across._outage_context(store, row)
+    _ids, chosen, windows, _equipment = across._outage_context(store, row)
     in_window = any(start <= t <= end for start, end in windows)
+    off = across.off_windows(chosen)
     low, default_upper = float("-inf"), 100.0
 
     def severity(item):
-        _id, name, _cls, _type, _path, _kv, _ref, value, lower, upper = item
-        if value is None or (in_window and name in equipment):
+        value, lower, upper = item[7:10]
+        if value is None or item[10]:
             return low
         if metric == "loading":
             return value - (upper if upper is not None else default_upper)
@@ -329,13 +332,14 @@ def snapshot(store, scenario_id, t, metric="loading", limit=50, offset=0, grid=N
             out_values = pool.submit(_values_at, store.path, runs["OUTAGE"], metric, t)
             ref_values = pool.submit(_values_at, store.path, runs.get("REF"), metric, t)
             values, reference = out_values.result(), ref_values.result()
-        found = [(e[0], e[1], e[2], e[3], e[4], e[5], reference.get(e[0]), values.get(e[0]), e[6], e[7]) for e in elements]
+        found = [(e[0], e[1], e[2], e[3], e[4], e[5], reference.get(e[0]), values.get(e[0]), e[6], e[7],
+                  across.is_off(off, e[1], e[8], t)) for e in elements]
+        found.sort(key=lambda item: item[0])  # equal severity: by element id, whatever order the file lists them in
         return sorted(((severity(item), item) for item in found), key=lambda pair: pair[0], reverse=True)
     scored = _SNAPSHOT_CACHE.get_or_compute((database_revision(store.db), scenario_id, t, metric, grid, kv, scope), compute)
 
     def as_row(item):
-        element_id, name, class_name, kind, grid_of, nominal_kv, ref, value, lower, upper = item
-        outaged = in_window and name in equipment
+        element_id, name, class_name, kind, grid_of, nominal_kv, ref, value, lower, upper, outaged = item
         return {
             "element_id": element_id, "name": name, "class_name": class_name, "type": kind, "grid": grid_of,
             "nominal_kv": nominal_kv, "ref": ref, "value": value,
@@ -350,7 +354,7 @@ def snapshot(store, scenario_id, t, metric="loading", limit=50, offset=0, grid=N
         "violations": sum(1 for score, _item in scored if score > 0),
         "distribution": {
             "edges": list(edges),
-            "outage": _histogram((item[7] for _s, item in scored if not (in_window and item[1] in equipment)), edges),
+            "outage": _histogram((item[7] for _s, item in scored if not item[10]), edges),
             "ref": _histogram((item[6] for _s, item in scored), edges),
         },
         "rows": [as_row(item) for _score, item in scored[offset:offset + limit]], "offset": offset, "limit": limit,

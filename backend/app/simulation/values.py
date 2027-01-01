@@ -400,6 +400,7 @@ def query_arrow(db, run_id, sql, params=()):
     if path is None:
         return None
     digest = db.execute("SELECT sha256 FROM run_values WHERE run_id=?", (run_id,)).fetchone()[0]
+    sql, params = _bind_id_lists(sql, params, False)
     cursor = _engine(db, database_of(db), run_id, path, digest).cursor()
     try:
         # A relation straight to Arrow: no extra copy of the rows through the DB-API result.

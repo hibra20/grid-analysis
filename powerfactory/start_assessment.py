@@ -39,8 +39,12 @@ def venv_packages(root=PROJECT_DIR, version=sys.version_info):
     return None
 
 
-def prepare_imports():
-    """Reload this installation in PowerFactory's persistent Python interpreter.
+# Modules of this project outside the packages app and outage_assessment.
+MODULES = {'gridlens_runtime', 'gridlens_dashboard', 'native_rows', 'restore_journal', 'appconfig', 'dashboard_launcher', 'first_run'}
+
+
+def prepare_imports(packages=('app', 'outage_assessment')):
+    """Reload this installation in PowerFactory's persistent Python interpreter; `packages` are loaded anew as well.
 
     The results are written as Parquet (pyarrow): the packages of backend/.venv are used when that environment was
     made for the same Python version as PowerFactory's; preflight() says so plainly when they cannot be loaded.
@@ -49,12 +53,11 @@ def prepare_imports():
         path = str(PROJECT_DIR / folder)
         if path not in sys.path:
             sys.path.insert(0, path)
-    packages = venv_packages()
-    if packages is not None and str(packages) not in sys.path:
-        sys.path.append(str(packages))  # last: PowerFactory's own packages keep precedence
-    names = {'app', 'gridlens_runtime', 'gridlens_dashboard', 'appconfig', 'dashboard_launcher', 'first_run'}
+    installed = venv_packages()
+    if installed is not None and str(installed) not in sys.path:
+        sys.path.append(str(installed))  # last: PowerFactory's own packages keep precedence
     for name in list(sys.modules):
-        if name in names or name.startswith('app.'):
+        if name in MODULES or name.split('.')[0] in packages:
             del sys.modules[name]
 
 
@@ -152,6 +155,17 @@ def ensure_installation(app):
     return ensure(app, PROJECT_DIR, DASHBOARD_PYTHON)
 
 
+def configuration():
+    """The database and address of the dashboard: the values above, overridden by the configuration file."""
+    import appconfig
+    directory = Path(DATABASE_DIRECTORY).expanduser()
+    if not directory.is_absolute():
+        directory = PROJECT_DIR / directory
+    if not DATABASE_NAME or Path(DATABASE_NAME).name != DATABASE_NAME:
+        raise ValueError('DATABASE_NAME must be a file name.')
+    return appconfig.load(PROJECT_DIR, database=directory / DATABASE_NAME, host=DASHBOARD_HOST, port=DASHBOARD_PORT)
+
+
 def main():
     prepare_imports()
     import powerfactory
@@ -161,18 +175,12 @@ def main():
     ensure_installation(app)
     # Setup may just have created site-packages. Reload paths before importing project dependencies.
     prepare_imports()
-    import appconfig
     import gridlens_runtime as engine
     from app.simulation.store import ScenarioStore
     from dashboard_launcher import validate_installation
 
     logger = engine.RunLogger(app)
-    directory = Path(DATABASE_DIRECTORY).expanduser()
-    if not directory.is_absolute():
-        directory = PROJECT_DIR / directory
-    if not DATABASE_NAME or Path(DATABASE_NAME).name != DATABASE_NAME:
-        raise ValueError('DATABASE_NAME must be a file name.')
-    config = appconfig.load(PROJECT_DIR, database=directory / DATABASE_NAME, host=DASHBOARD_HOST, port=DASHBOARD_PORT)
+    config = configuration()
     database = config['database']
     if SHOW_DASHBOARD:
         validate_installation(PROJECT_DIR, DASHBOARD_PYTHON)

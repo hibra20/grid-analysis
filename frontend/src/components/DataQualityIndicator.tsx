@@ -97,7 +97,7 @@ export default function DataQualityIndicator({ overview, page, search, onNavigat
       {fill && strip?.start != null && strip.end != null && <div className="data-quality__timeline">
         <span className="data-quality__heat" style={{ backgroundImage: fill }} aria-hidden />
         <p className="data-quality__range"><span>{utcDay(strip.start)}</span><span>{utcDay(strip.end - 1)} (UTC)</span></p>
-        <p className="data-quality__scale">Grün: keine Probleme. Je mehr Stunden betroffen sind, desto röter.</p>
+        <p className="data-quality__scale">Grün: keine Probleme. Je mehr Stunden betroffen sind, desto röter. Grau: Konvergenz nicht bekannt.</p>
         <ul className="data-quality__legend" aria-label="Zeitverlauf">
           {legend.map(entry => <li key={entry.state}><i data-state={entry.state} aria-hidden />{entry.label}: {stepCount(entry.steps)}</li>)}
         </ul>

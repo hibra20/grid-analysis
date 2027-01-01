@@ -1,9 +1,9 @@
 """Multi-Source Intelligence Dashboard calculation -> native results -> local dashboard storage.
 
 Runs inside PowerFactory; the source Qt manager and Parquet writer need PyQt and pyarrow. All calculation,
-case-manager and restoration logic belongs to gridlens_runtime (the Outage
-Assessment main.py). This adapter reads native results after restoration; it
-then stores the original evaluation without report table publication.
+case-manager and restoration logic belongs to the outage_assessment package beside this file (an unmodified
+copy, see SOURCE.md), reached through gridlens_runtime. This adapter reads the
+native results after restoration; no report table is built.
 
 Every QDS run and every n-1 sweep is committed on its own, REF first: the
 dashboard shows the first scenario while the remaining ones are still read.
@@ -14,18 +14,25 @@ import json
 import math
 import uuid
 from array import array
-from collections import Counter
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from itertools import repeat
 
 import gridlens_runtime as engine
-from app.simulation import across, areas, imports, prepared
+import native_rows
+import restore_journal
+from app.analysis.metadata import next_series_id, update_statistics
+from app.simulation import across, areas, imports, prepared, sweeps
 from app.simulation import values as value_files
 from app.simulation import assets, gridlens_store as raw_store
+from app.simulation.across import ENERGISED_MIN_PU, VOLTAGE, per_unit
 from app.simulation.gridlens_store import RESULT_SCHEMA_VERSION
 from app.simulation.grids import grid_name
+from app.simulation.states import DE_ENERGISED, INVALID_OR_MISSING
 from app.simulation.store import ScenarioStore
+from outage_assessment.config import N1_METHOD_FULL
+from outage_assessment.core.sweep_values import UNREADABLE, UNRECORDED, SweepValues
+from outage_assessment.n1.results import N1_VARIABLES
 
 
 STANDARD_METRICS = {
@@ -36,8 +43,6 @@ STANDARD_METRICS = {
     'm:S:bus1': 'apparent_power', 'm:S:bushv': 'apparent_power',
     'm:I:bus1': 'current', 'm:I:bushv': 'current',
 }
-# Rows handed to SQLite per executemany call for sparse n-1 cells.
-CELL_BATCH = 50000
 
 
 def identifier(value):
@@ -88,7 +93,7 @@ class Elements:
     Every kept result of one run records the same objects; name, class, grid
     scope, nominal voltage and voltage band are asked once and reused by every later QDS run and
     sweep. Without a grid selection every element is in scope and its grid is not
-    read at all, as main.py does. Every assessed element is written once to elements (the master data
+    read at all, as the package does. Every assessed element is written once to elements (the master data
     of the analysis), inside the transaction of the run that first records it: `flush()` writes the elements met
     since the last call in one statement.
     """
@@ -96,7 +101,7 @@ class Elements:
     def __init__(self, project_path, db=None, assessment_id=None):
         self.project_path = project_path
         self.db, self.assessment_id = db, assessment_id
-        self.scoped = bool(engine.current_setting('monitoring_grids') or engine.GRID_NAME_FILTER)
+        self.scoped = bool(engine.current_setting('monitoring_grids'))
         self._known = {}
         self._rows, self._ends = [], []
 
@@ -107,13 +112,14 @@ class Elements:
         self._rows, self._ends = [], []
 
     def get(self, obj):
-        """The facts of `obj`, or None when it is not assessed (out of scope or a DC node)."""
+        """The facts of `obj`, or None when it is not assessed (out of scope, a DC node or an internal node
+        of a station, which only repeats the voltage of its busbar)."""
         key = engine.object_key(obj)
         found = self._known.get(key)
         if found is None:
             kind = engine.class_name(obj)
             assessed = (not self.scoped or engine.element_in_scope(obj)) and not (
-                kind == 'ElmTerm' and engine.is_dc_terminal(obj))
+                kind == 'ElmTerm' and (engine.is_dc_terminal(obj) or engine.is_internal_node(obj)))
             found = self._known[key] = {
                 'key': key, 'id': identifier(self.project_path + '|' + key), 'name': engine.object_name(obj),
                 'class': kind, 'category': _category(kind), 'assessed': assessed, 'obj': obj,
@@ -129,6 +135,10 @@ class Elements:
                 if 'ends' in found:
                     self._ends.append((self.assessment_id, found['id'], *found['ends']))
         return found if found['assessed'] else None
+
+    def known(self, key):
+        """The facts of an object that get() was asked for, by its full name."""
+        return self._known[key]
 
     def limits(self, entry, metric):
         """(lower, upper) of the metric: the voltage band of a node, the loading limit of a branch."""
@@ -165,7 +175,7 @@ def _native_result(db, assessment_id, case_id, kind, obj, status, reason='', met
 def _run_period(bundle):
     """(start, end) of the period every run of this assessment was calculated over, in epoch seconds.
 
-    main.py sets the QDS period of a run from the planned outages (Settings: QDS period) and restores it
+    The package sets the QDS period of a run from the planned outages and restores it
     afterwards; the restored ComStatsim then shows the configured period, not the one the results cover.
     """
     ready = [plan for plan in bundle['request']['cases'] if plan['status'] == engine.PLAN_READY]
@@ -210,8 +220,8 @@ def _values(result, column, rows):
     """All values of one QDS column from one GetColumnValues call.
 
     A column of finite numbers (the usual case) is checked as a whole; any other
-    column is converted value by value as main.py does (decimal commas, a
-    de-energised NaN becomes None). Without an IntVec main.py reads cell by cell.
+    column is converted value by value as the package does (decimal commas, a
+    de-energised NaN becomes None). Without an IntVec the package reads cell by cell.
     """
     vector = engine.COLUMN_BUFFER
     if vector is not None:
@@ -315,7 +325,7 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
         per_area = areas.AreaTimes(len(timestamps))
         per_scenario = ScenarioStats(timestamps, window_sets)
         # The transaction already owns SQLite's write lock. Reserve ids once, then insert metadata in batches.
-        next_id = db.execute('SELECT COALESCE(MAX(id),0)+1 FROM analysis_series').fetchone()[0]
+        next_id = next_series_id(db)
         columns, series, limits, metrics, equipment = [], [], [], {}, {}
         ordered = list(chosen.values())
         for offset, (_priority, column, entry, variable) in enumerate(ordered):
@@ -337,7 +347,7 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
         db.executemany('INSERT INTO element_limits VALUES(?,?,?,?,?)', limits)
         db.executemany('INSERT INTO analysis_series VALUES(?,?,?,?)', series)
         metadata_rows = {'analysis_series': series, 'analysis_elements': equipment.values(), 'element_limits': limits}
-        for row, (_priority, column, entry, variable) in zip(series, ordered):
+        for row, stored, (_priority, column, entry, variable) in zip(series, columns, ordered):
             series_id, _run, metric, _element = row
             lower, upper = elements.limits(entry, metric)
             native_values = _values(obj, column, len(timestamps))
@@ -346,22 +356,27 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
                 arrow = pc.if_else(skip, no_value, arrow)
                 if metric == areas.METRIC:
                     native_values = arrow.to_pylist()
+            if metric == VOLTAGE and per_unit(stored[-1]):
+                # A busbar cut off from the grid is reported as 0 or as no number: both mean de-energised, no value.
+                arrow = pc.if_else(pc.less(arrow, ENERGISED_MIN_PU), no_value, arrow)
             writer.add(series_id, timestamps, arrow)
             per_time.add(metric, entry['category'], arrow, lower, upper)
             per_scenario.add(entry['id'], metric, arrow, lower, upper)
             if metric == areas.METRIC:
                 per_area.add(entry['category'], entry['area'], native_values, entry.get('ends'))
             if arrow.null_count:
-                gaps.append((column, pc.indices_nonzero(pc.is_null(arrow))))
+                gaps.append((column, metric, pc.indices_nonzero(pc.is_null(arrow))))
         # Only PowerFactory's flag says that a step did not converge; its values are one state of the step, not missing
-        # cells. A step without values that PowerFactory does not flag is a step with missing values.
+        # cells. A step without values that PowerFactory does not flag is a step with missing values; a busbar without
+        # voltage is a result of its own (de-energised) and leaves the run complete.
         not_converged = [t for t, bad in zip(timestamps, flagged) if bad]
         incomplete = False
-        for column, rows in gaps:
-            cells = [(result_id, timestamps[row], '', column, None, None, 'invalid_or_missing')
+        for column, metric, rows in gaps:
+            state = DE_ENERGISED if metric == VOLTAGE else INVALID_OR_MISSING
+            cells = [(result_id, timestamps[row], '', column, None, None, state)
                      for row in rows.to_pylist() if not flagged[row]]
             if cells:
-                incomplete = True
+                incomplete = incomplete or state == INVALID_OR_MISSING
                 db.executemany('INSERT INTO result_values VALUES(?,?,?,?,?,?,?)', cells)
         per_time.store(db, analysis_id, timestamps)
         per_area.store(db, analysis_id, timestamps)
@@ -391,261 +406,195 @@ def _read_qds(db, assessment_id, run, bundle, catalog, elements, database, stats
     return result_id, analysis_id
 
 
-def _sweep_cells(sub, column, rows):
-    """(code, value) of every row of one sub-result column.
+def _native_sweep(found, elements, notes, units):
+    """A sweep of the calculation package with its native results read, in the form load_sides() takes.
 
-    One GetColumnValues call when every row holds a positive value, as main.py
-    reads n-1 columns; otherwise cell by cell, so that code 3 (inside the
-    recording limits), a real zero and an unreadable cell stay distinct.
+    Its repetition ('retry') and the runs added for a screening ('added') are read as well. `notes` gathers what the
+    package's data has no place for: rows without a clear contingency and the codes of cells without a value.
     """
-    vector = engine.COLUMN_BUFFER
-    if vector is not None:
-        try:
-            code = engine.finite_number(sub.GetColumnValues(vector, column))
-            bulk = engine.safe_attr(vector, 'V')
-        except Exception:
-            code, bulk = None, None
-        if code == 0.0 and isinstance(bulk, (list, tuple)) and len(bulk) == rows:
-            numbers = [engine.finite_number(value) for value in bulk]
-            if all(number is not None and number > 0.0 for number in numbers):
-                return [(0, number) for number in numbers]
-    cells = []
-    for row in range(rows):
-        try:
-            cells.append(engine._status_pair(sub.GetValue(row, column)))
-        except Exception:
-            cells.append((None, None))
-    return cells
+    def in_scope(obj):
+        return elements.get(obj) is not None
+
+    def part(sweep):
+        if sweep.get('kept') is None:
+            raise engine.OutageAssessmentError('No kept native n-1 result is available for raw import.')
+        read = native_rows.read_result(sweep['kept'], engine.n1_wanted_variables(), in_scope, sweep.get('recording_limits'), units)
+        notes['unassigned'] += read.pop('unassigned')
+        notes['codes'].update(read.pop('codes'))
+        notes['objects'].append(engine.object_name(sweep['kept']))
+        for name in ('screening', 'reported'):
+            if sweep.get(name) and sweep[name] not in notes[name]:
+                notes[name].append(sweep[name])
+        return read
+
+    if found is None:
+        return None
+    # Only the study times inside the outage windows count: what PowerFactory calculated between two windows is
+    # left out. Study times without a result are named in the metadata instead of refusing the whole result.
+    result = {'parts': [part(sweep) for sweep in engine.sweep_parts(found)]}
+    if found.get('window_times') is not None:
+        result.update(window_times=[int(round(t)) for t in found['window_times']], chosen_times=True)
+    for name in ('retry', 'added'):
+        if found.get(name):
+            result[name] = _native_sweep(found[name], elements, notes, units)
+    return result
 
 
-class SweepSummary:
-    """The n-1 summaries of one sweep, built while its cells are read (n1_hourly, n1_columns).
+class SweepSide:
+    """One side of a planning case, n-1 or (n-1)', as it is stored."""
 
-    A sweep holds millions of cells; the dashboard reads these summaries by key instead and answers in
-    milliseconds whatever the size of the sweep. Limits are those of the run's settings.
-    """
+    def __init__(self, sweep, data, notes, units, filtered):
+        self.sweep, self.data, self.notes, self.units = sweep, data, notes, units
+        self.times = sorted(data['times'])
+        self.present = {t: set((data.get('present') or {}).get(t) or ()) - filtered for t in self.times}
+        self.failed = {t: set((data.get('nonconverged') or {}).get(t) or ()) & self.present[t] for t in self.times}
+        self.retried = {t: sorted(set((data.get('retried') or {}).get(t) or ()) & self.present[t]) for t in self.times}
 
-    def __init__(self, db, result_id):
-        self.db, self.result_id = db, result_id
-        self.columns = {}
-        self.hourly = []
+    def columns(self):
+        """{(element, quantity): None} in the order PowerFactory recorded them."""
+        return dict.fromkeys(name for t in self.times for name in self._cells(t).columns)
 
-    def column(self, slot, metric, lower, upper):
-        self.columns.setdefault(slot, {'metric': metric, 'lower': lower, 'upper': upper, 'low': None, 'high': None,
-                                       'times': 0, 'violations': 0})
+    def _cells(self, t):
+        values = self.data['times'][t]
+        if isinstance(values, SweepValues):
+            return values
+        # Two sweeps held different contingencies of one study time; the package joins them as a dict.
+        rows = tuple(sorted(self.data['present'][t]))
+        columns = tuple(dict.fromkeys((element, quantity) for _contingency, element, quantity in values))
+        joined = SweepValues(rows, columns, [array('d', (
+            UNREADABLE if (row, *column) not in values else UNRECORDED if values[row, *column] is None
+            else values[row, *column] for row in rows)) for column in columns])
+        self.data['times'][t] = joined
+        return joined
 
-    def start(self, moment):
-        self.moment = moment
+    def take(self, t):
+        """The cells of the study time `t`, which the side then no longer holds."""
+        values = self._cells(t).of_contingencies(self.present[t])
+        del self.data['times'][t]
+        return values
 
-    def add(self, slot, low, low_fault, high, high_fault, violating):
-        """The extremes of one column at the current study time; `violating` the contingencies beyond a limit."""
-        info = self.columns[slot]
-        moment = self.moment
-        self.hourly.append((self.result_id, slot, moment, low, low_fault, high, high_fault, len(violating)))
-        if info['low'] is None or low < info['low'][0]:
-            info['low'] = (low, moment, low_fault)
-        if info['high'] is None or high > info['high'][0]:
-            info['high'] = (high, moment, high_fault)
-        info['times'] += bool(violating)
-        info['violations'] += len(violating)
-        if len(self.hourly) >= CELL_BATCH:
-            self.flush()
-
-    def flush(self):
-        self.db.executemany('INSERT INTO n1_hourly VALUES(?,?,?,?,?,?,?,?)', self.hourly)
-        self.hourly.clear()
-
-    def finish(self):
-        self.flush()
-        rows = []
-        for slot, info in self.columns.items():
-            if info['high'] is None:
-                continue
-            low, high, lower, upper = info['low'][0], info['high'][0], info['lower'], info['upper']
-            beyond = [value for value in (None if upper is None else high - upper, None if lower is None else lower - low)
-                      if value is not None]
-            rows.append((self.result_id, slot, info['metric'], *info['low'], *info['high'], lower, upper,
-                         max(beyond) if beyond else None, info['times'], info['violations']))
-        self.db.executemany('INSERT OR REPLACE INTO n1_columns VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', rows)
+    def unreadable(self, t):
+        """(contingency, element, quantity, code, state) of the cells without a value whose contingency converged."""
+        for key in sorted((self.data.get('absent') or {}).get(t) or ()):
+            if key[0] in self.present[t] and key[0] not in self.failed[t]:
+                yield (*key, *self.notes['codes'].get((t, *key), (None, 'read_error')))
 
 
-def _read_sweep_part(db, obj, result_id, elements, checked, column_ids, moments, summary, contingency, filtered):
-    """Append one native result object and release each sub-result after reading it."""
-    from app.core.validation import require_valid
-    cells = []
-    unreadable = unresolved = duplicate_rows = 0
-    for sub in engine._contents(obj, '*.ElmRes'):
-        moment = engine.finite_number(engine.safe_attr(sub, 'cnttime'))
-        if moment is None or moment != round(moment):
-            raise engine.OutageAssessmentError('Contingency result has no exact epoch-second cnttime.')
-        moment = int(moment)
-        if moment in moments:
-            raise engine.OutageAssessmentError('Contingency result contains duplicate study times.')
-        moments.add(moment)
-        db.execute('INSERT INTO result_times VALUES(?,?)', (result_id, moment))
-        summary.start(moment)
-        sub.Load()
-        try:
-            columns = []
-            for column in range(int(sub.GetNumberOfColumns())):
-                owner, variable = sub.GetObject(column), str(sub.GetVariable(column))
-                if owner is None or variable not in ('c:loading', 'm:u'):
-                    continue
-                element = elements.get(owner)
-                if element is None:
-                    continue
-                key = element['key'], variable
-                if key not in column_ids:
-                    column_ids[key] = len(column_ids)
-                    metric = _column(db, result_id, column_ids[key], element, variable, _unit(sub, column), checked)
-                    summary.column(column_ids[key], metric, *elements.limits(element, metric))
-                columns.append((column, column_ids[key]))
-            require_valid(checked)
-            db.executemany('INSERT INTO result_time_columns VALUES(?,?,?)', ((result_id, moment, slot) for _c, slot in columns))
-            rows = int(sub.GetNumberOfRows())
-            identities = []
-            for row in range(rows):
-                outage, diagnostic = engine.contingency_row_object(sub, row)
-                path = engine.object_key(outage) if outage is not None else None
-                identities.append((outage, path, diagnostic))
-            counts = Counter(path for _outage, path, _diagnostic in identities if path is not None)
-            faults = []
-            for row, (outage, path, diagnostic) in enumerate(identities):
-                if path in filtered:
-                    faults.append(None)
-                    continue
-                if path is not None and counts[path] == 1:
-                    faults.append(contingency(path, engine.object_name(outage)))
-                    continue
-                # A repeated identity is ambiguous even for its first row. Keep every original row beside the
-                # assigned values; only uniquely identified rows may feed the extrema and overload pairs.
-                if path is not None:
-                    diagnostic.append({'reason': 'Duplicate contingency identity', 'contingency_path': path,
-                                       'rows_with_identity': counts[path]})
-                    duplicate_rows += 1
-                raw_cells = []
-                for column, slot in columns:
-                    try:
-                        code, value = engine._status_pair(sub.GetValue(row, column))
-                    except Exception:
-                        code, value = None, None
-                    number = engine.finite_number(value) if code == 0 else None
-                    state = 'value' if number is not None else 'not_recorded' if code == 3 else 'invalid' if code == 0 else 'read_error'
-                    raw_cells.append({'column_id': slot, 'code': code, 'value': number, 'state': state})
-                db.execute('INSERT INTO unresolved_rows VALUES(?,?,?,?,?)',
-                           (result_id, moment, row, text_json(diagnostic), text_json(raw_cells)))
-                unresolved += 1
-                faults.append(None)
-            db.executemany('INSERT INTO result_pairs VALUES(?,?,?)',
-                           ((result_id, moment, fault) for fault in faults if fault is not None))
-            for column, slot in columns:
-                lower, upper = summary.columns[slot]['lower'], summary.columns[slot]['upper']
-                low = high = low_fault = high_fault = None
-                violating = []
-                for fault, (raw_code, raw_value) in zip(faults, _sweep_cells(sub, column, rows)):
-                    if fault is None or raw_code == 3:
-                        continue
-                    value = engine.finite_number(raw_value) if raw_code == 0 else None
-                    if value is None:
-                        unreadable += 1
-                        cells.append((result_id, moment, fault, slot, None, raw_code, 'invalid' if raw_code == 0 else 'read_error'))
-                        continue
-                    cells.append((result_id, moment, fault, slot, value, raw_code, 'value'))
-                    if high is None or value > high:
-                        high, high_fault = value, fault
-                    if low is None or value < low:
-                        low, low_fault = value, fault
-                    if (upper is not None and value > upper) or (lower is not None and value < lower):
-                        violating.append(fault)
-                if high is not None:
-                    summary.add(slot, low, low_fault, high, high_fault, violating)
-                if len(cells) >= CELL_BATCH:
-                    db.executemany('INSERT INTO result_values VALUES(?,?,?,?,?,?,?)', cells)
-                    cells.clear()
-        finally:
-            sub.Release()
-    db.executemany('INSERT INTO result_values VALUES(?,?,?,?,?,?,?)', cells)
-    elements.flush()
-    return unreadable, unresolved, duplicate_rows
+def _read_sides(entry, elements):
+    """{side: SweepSide} of one planning case, with the repetitions and added runs taken in as the package does it."""
+    names = [side for side in ('reference', 'scenario') if entry.get(side)]
+    notes = {side: {'unassigned': [], 'codes': {}, 'objects': [], 'screening': [], 'reported': []} for side in names}
+    units = {}
+    native = {side: _native_sweep(entry[side], elements, notes[side], units) for side in names}
+    data = engine.load_sides(native.get('reference'), native.get('scenario'))
+    filtered = set(entry.get('filtered_out') or ())
+    return {side: SweepSide(entry[side], found, notes[side], units, filtered)
+            for side, found in zip(('reference', 'scenario'), data) if side in names}
 
 
-def _read_sweep(db, assessment_id, case_id, kind, sweep, entry, elements):
-    from app.core.validation import report
+def _store_sweep(db, assessment_id, case_id, kind, side, entry, elements):
+    """One n-1 result in one transaction: its rows in SQLite and its cells in a file of their own (sweeps.py)."""
+    from app.core.validation import report, require_valid
     checked = report(value_files.database_of(db), assessment_id)
-    parts = sweep.get('parts') or [sweep]
-    objects = [part.get('kept') for part in parts]
-    if any(obj is None for obj in objects):
-        raise engine.OutageAssessmentError('No kept native ' + kind + ' result is available for raw import.')
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    data, sweep, notes = side.data, side.sweep, side.notes
+    filtered, elements_of = entry.get('filtered_out') or {}, entry.get('elements_of') or {}
+    paths = {identifier(path): path for path in {*elements_of, *(key for keys in side.present.values() for key in keys)}
+             if path not in filtered}
+    order = sorted(paths)
+    number = {paths[name]: place for place, name in enumerate(order)}
+    requested = [int(round(t)) for t in sweep.get('window_times') or ()]
+    left_out = sorted(set(requested) - set(side.times))
+    first = engine.sweep_parts(sweep)[0]
     metadata = {
-        'requested_times': sweep.get('window_times') or [],
-        'calculated_times': [],
-        'recording_limits': sweep.get('recording_limits') or {},
-        'filtered_out': entry.get('filtered_out') or {},
-        'calculated_with': entry.get('calculated_with') or engine.n1_filter_text(),
-        'phase': None, 'phase_source': 'not exposed by the verified native result interface',
-        'implicit_cell_code': 3,
+        'requested_times': requested, 'calculated_times': side.times,
+        # The flow estimate calculates some study times only: the others are left out on purpose, not missing.
+        'missing_times': [] if sweep.get('chosen_times') else left_out,
+        'left_out_times': left_out if sweep.get('chosen_times') else [],
+        'recording_limits': sweep.get('recording_limits') or first.get('recording_limits') or {},
+        'filtered_out': filtered, 'calculated_with': entry.get('calculated_with') or engine.n1_filter_text(),
+        'method': entry.get('method') or N1_METHOD_FULL, 'only_critical': bool(entry.get('only_critical')),
+        'screening': notes['screening'], 'reported': notes['reported'],
+        'retried': {str(t): [identifier(key) for key in keys] for t, keys in side.retried.items() if keys},
+        'uncalculated_times': sorted(int(t) for t in data.get('uncalculated') or {} if t in side.present),
+        'native_results': notes['objects'],
+        'phase': None, 'phase_source': 'not exposed by the verified native result interface', 'implicit_cell_code': 3,
     }
+    if kind == engine.N1_PRIME:
+        metadata['cut_off'] = sorted({identifier(key) for keys in (entry.get('cut_off') or {}).values() for key in keys})
     if sweep.get('step_seconds') is not None:
         metadata['step_seconds'] = sweep['step_seconds']
-    if 'parts' in sweep:
-        metadata['native_batches'] = [engine.object_name(obj) for obj in objects]
-    elements_of = entry.get('elements_of') or {}
-    filtered = entry.get('filtered_out') or {}
-    known = set()
-
-    def contingency(path, name):
-        contingency_id = identifier(path)
-        if contingency_id not in known:
-            known.add(contingency_id)
-            db.execute('INSERT OR IGNORE INTO contingencies VALUES(?,?,?,?,?)',
-                       (result_id, contingency_id, name, path, text_json(sorted(elements_of.get(path) or ()))))
-        return contingency_id
-
-
-    column_ids, moments = {}, set()
-    wanted = set(metadata['requested_times'])
-    unreadable = unresolved = duplicate_rows = 0
-    for index, obj in enumerate(objects, 1):
+    writer = None
+    try:
         with db:
-            if index == 1:
-                result_id = _native_result(db, assessment_id, case_id, kind, obj, 'incomplete', metadata=metadata)
-                summary = SweepSummary(db, result_id)
-                for path in elements_of:
-                    if path not in filtered:
-                        contingency(path, path.rsplit('\\', 1)[-1].removesuffix('.ComOutage'))
-            bad_cells, bad_rows, repeated_rows = _read_sweep_part(
-                db, obj, result_id, elements, checked, column_ids, moments, summary, contingency, filtered)
-            unreadable += bad_cells
-            unresolved += bad_rows
-            duplicate_rows += repeated_rows
-            summary.finish()
-            missing = sorted(wanted - moments)
-            metadata.update(calculated_times=sorted(moments), missing_times=missing, unreadable_cells=unreadable,
-                            unresolved_rows=unresolved, duplicate_contingency_rows=duplicate_rows)
-            if 'parts' in sweep:
-                metadata['imported_batches'] = index
-            notes = []
-            if index < len(objects):
-                notes.append('Imported {} of {} native batches.'.format(index, len(objects)))
-            if missing:
-                notes.append('{} requested study time(s) missing.'.format(len(missing)))
-            if unreadable:
-                notes.append('{} unreadable contingency cell(s).'.format(unreadable))
-            if duplicate_rows:
-                notes.append('{} rows share a contingency identity at the same study time.'.format(duplicate_rows))
-            if unresolved > duplicate_rows:
-                notes.append('{} contingency row(s) could not be identified.'.format(unresolved - duplicate_rows))
+            result_id = _native_result(db, assessment_id, case_id, kind, first.get('kept'), 'incomplete', metadata=metadata)
+            elements.flush()
+            db.executemany('INSERT INTO contingencies VALUES(?,?,?,?,?)', (
+                (result_id, name, data['contingencies'].get(paths[name])
+                 or paths[name].rsplit('\\', 1)[-1].removesuffix('.ComOutage'), paths[name],
+                 text_json(sorted(elements_of.get(paths[name]) or ()))) for name in order))
+            db.executemany('INSERT INTO result_times VALUES(?,?)', ((result_id, t) for t in side.times))
+            slots, columns = {}, {}
+            for slot, (key, quantity) in enumerate(side.columns()):
+                element = elements.known(key)
+                variable = N1_VARIABLES[quantity][0]
+                metric = _column(db, result_id, slot, element, variable, side.units.get((key, quantity), ''), checked)
+                limit = engine.n1_limit(quantity, element['category'], element.get('nominal_kv'))
+                assessed = quantity == 'voltage' or element['category'] in ('line', 'transformer')
+                slots[key, quantity] = slot
+                columns[slot] = (metric, limit.get('min'), limit['max']) if assessed else (metric, None, None)
+            require_valid(checked)
+            writer = sweeps.SweepWriter(value_files.database_of(db), result_id, columns, order, side.times)
+            writer.rows([(t, [number[key] for key in sorted(side.present[t])], {number[key] for key in side.failed[t]})
+                         for t in side.times])
+            parts, seen, bad = {}, {}, {}
+            for t in side.times:
+                values = side.take(t)
+                rows = pa.array([number[key] for key in values.contingencies], pa.int32())
+                for name, cells in zip(values.columns, values.cells):
+                    seen.setdefault(slots[name], set()).add(t)
+                    if cells.count(UNRECORDED) == len(cells):
+                        continue
+                    found = pa.Array.from_buffers(pa.float64(), len(cells), [None, pa.py_buffer(cells)])
+                    finite = pc.is_finite(found)
+                    parts.setdefault(slots[name], []).append((t, rows.filter(finite), found.filter(finite)))
+                for contingency, element, quantity, code, state in side.unreadable(t):
+                    if (element, quantity) in slots:
+                        bad.setdefault(slots[element, quantity], []).append((number[contingency], t, code, state))
+            for slot in columns:
+                writer.cells(slot, parts.pop(slot, ()), bad.get(slot, ()), sorted(set(side.times) - seen[slot]))
+            unresolved = duplicates = 0
+            for t, row, repeated, diagnostics, cells in notes['unassigned']:
+                if t not in side.present or repeated and diagnostics[-1]['contingency_path'] in filtered:
+                    continue
+                unresolved, duplicates = unresolved + 1, duplicates + repeated
+                db.execute('INSERT INTO unresolved_rows VALUES(?,?,?,?,?)', (result_id, t, row, text_json(diagnostics), text_json(
+                    [dict(column_id=slots[cell['element'], cell['quantity']], code=cell['code'], value=cell['value'],
+                          state=cell['state']) for cell in cells])))
+            not_converged = sum(map(len, side.failed.values()))
+            metadata.update(unreadable_cells=writer.unreadable, unresolved_rows=unresolved, duplicate_contingency_rows=duplicates,
+                            calculated_loadflows=sum(map(len, side.present.values())), not_converged_loadflows=not_converged)
+            reasons = [text.format(count) for count, text in (
+                (len(metadata['missing_times']), '{} requested study time(s) missing.'),
+                (len(metadata['uncalculated_times']), '{} study time(s) without a load flow result.'),
+                (not_converged, '{} contingency load flow(s) did not converge.'),
+                (writer.unreadable, '{} unreadable contingency cell(s).'),
+                (duplicates, '{} rows share a contingency identity at the same study time.'),
+                (unresolved - duplicates, '{} contingency row(s) could not be identified.')) if count]
             if unresolved:
-                notes.append('Raw cells and diagnostics retained separately.')
+                reasons.append('Raw cells and diagnostics retained separately.')
+            reasons += ['PowerFactory reported: ' + text for text in notes['reported']]
             if sweep.get('failure'):
-                notes.append(sweep['failure'])
-            db.execute('UPDATE assessment_results SET metadata=?,reason=? WHERE id=?',
-                       (text_json(metadata), ' '.join(notes), result_id))
-    with db:
-        raw_store.build_n1_pairs(db, result_id)
-        metadata['n1_pairs'] = 1
-        db.execute('UPDATE assessment_results SET metadata=?,status=? WHERE id=?',
-                   (text_json(metadata), 'incomplete' if notes else 'completed', result_id))
+                reasons.append(sweep['failure'])
+            writer.close(db)
+            metadata['n1_pairs'] = 1     # the overload pairs of the whole period are stored
+            db.execute('UPDATE assessment_results SET metadata=?,reason=?,status=? WHERE id=?', (
+                text_json(metadata), ' '.join(reasons), 'incomplete' if reasons else 'completed', result_id))
+    except BaseException:
+        if writer is not None:
+            writer.abort()  # the transaction is rolled back; the file must not stay behind
+        raise
     return result_id
 
 
@@ -782,14 +731,14 @@ def _import_results(bundle, database, on_saved=None):
     plans = {plan['id']: plan for plan in request['cases']}
     runs = bundle['runs']
     reused = {run['id']: run['reuse_of'] for run in runs if run.get('reuse_of')}
-    sweeps = []
+    results = []
     for case_id, entry in bundle['n1_runs'].items():
         if entry.get('status') != 'CALCULATED':
-            sweeps.append((case_id, None, None))
+            results.append((case_id, None, None))
             continue
-        sweeps.extend((case_id, side, kind) for side, kind in (('reference', engine.N1_REFERENCE), ('scenario', engine.N1_PRIME))
+        results.extend((case_id, side, kind) for side, kind in (('reference', engine.N1_REFERENCE), ('scenario', engine.N1_PRIME))
                       if entry.get(side))
-    total = len(runs) + len(sweeps)
+    total = len(runs) + len(results)
     progress = {'done': 0, 'scenarios': 0}
 
     def saved(detail):
@@ -819,17 +768,17 @@ def _import_results(bundle, database, on_saved=None):
             windows_by_run.setdefault(source, []).append(windows)
     engine.open_column_buffer(app)
     try:
-        logger.step(6, 'Read native results for the dashboard (no report evaluation)')
+        logger.write('DASHBOARD', 'Storing the results in ' + str(database) + ' ...', 6)
         with db:
             kinds = (['QDS'] if any(not run.get('failed') for run in runs) else []) + sorted(
-                {kind for _case, _side, kind in sweeps if kind})
+                {kind for _case, _side, kind in results if kind})
             db.execute(
                 'INSERT INTO assessments(id,native_run_id,project,study_case,engine_version,created_at,settings,'
                 'configuration,mode,status,source_system,calculation_types,project_path,study_case_path,created_by,'
                 'period_start,period_end,result_schema_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', (
                     assessment_id, request['run_id'], catalog['project'], catalog['study_case'], engine.PUBLISHER_VERSION,
                     datetime.now(timezone.utc).isoformat(), text_json(request['settings_snapshot']),
-                    text_json(dict(request.get('config') or {}, analysis_name=(request.get('config') or {}).get('analysis_name', '').strip()
+                    text_json(dict(request.get('config') or {}, analysis_name=request.get('study_name') or (request.get('config') or {}).get('analysis_name', '').strip()
                                    or '{} - {}'.format(catalog['project'], request['run_id']))), 'kept' if request.get('evaluate_stamp') else 'calculated',
                     'importing', 'PowerFactory', text_json(kinds), catalog['project_path'], catalog['study_case_path'],
                     engine._generated_by(), *(None if t is None else int(t) for t in run_period), RESULT_SCHEMA_VERSION))
@@ -884,17 +833,25 @@ def _import_results(bundle, database, on_saved=None):
                 with db:
                     _save_scenario(db, assessment_id, plan, loaded, reused, catalog)
                     progress['scenarios'] += 1
-        for case_id, side, kind in sweeps:
+        sides, source = {}, None
+        for case_id, side, kind in results:
             entry = bundle['n1_runs'][case_id]
             if side is None:
                 with db:
+                    # The DC time series only estimates; its figures are kept beside the statement that nothing was calculated.
+                    estimate = {'dc_series': assessment_json(entry['dc_series'])} if entry.get('dc_series') else None
                     kind = entry.get('kind') or engine.N1_REFERENCE
                     _native_result(db, assessment_id, case_id, kind, None, 'not_calculated',
-                                   entry.get('reason') or 'No native result')
+                                   entry.get('reason') or 'No native result', estimate)
             else:
                 logger.detail('Reading ' + kind + ' of case ' + case_id)
-                _read_sweep(db, assessment_id, case_id, kind, entry[side], entry, elements)
+                # Both sides are read together and given up when stored: a second case of the same entry reads them again.
+                if source is not entry or side not in sides:
+                    sides = {}
+                    sides, source = _read_sides(entry, elements), entry
+                _store_sweep(db, assessment_id, case_id, kind, sides.pop(side), entry, elements)
             saved(kind + ' ' + case_id)
+        sides = {}
         with db:
             db.execute("UPDATE assessments SET status='complete' WHERE id=?", (assessment_id,))
         # Identity across analyses is additional: a problem here never turns a stored result into a failed import.
@@ -905,6 +862,12 @@ def _import_results(bundle, database, on_saved=None):
                 '{} by {}'.format(count, match) for match, count in sorted(matched.items())) or 'no equipment'), 6)
         except Exception as exc:
             logger.write('DASHBOARD', 'Equipment identity not assigned: ' + str(exc)[:300], 6, 'WARNING')
+        # Only speeds up reading: a problem here never turns a stored result into a failed import.
+        try:
+            with db:
+                update_statistics(db)
+        except Exception as exc:
+            logger.write('DASHBOARD', 'Database statistics not updated: ' + str(exc)[:300], 6, 'WARNING')
         _log_outage_findings(store, assessment_id, logger)
         logger.write('DASHBOARD', 'Native results imported without report evaluation: ' + assessment_id, 6)
         return {'assessment_id': assessment_id, 'native_run_id': request['run_id'], 'database': str(database),
@@ -939,8 +902,8 @@ def run_assessment(app, database, on_saved=None):
 
     try:
         # Next to the database: what PowerFactory has changed and not put back, should it die during the run.
-        return engine.execute_outage_assessment(app, result_consumer=consume,
-                                                journal=str(database) + '.restore.jsonl')
+        with restore_journal.journalled(app, str(database) + '.restore.jsonl'):
+            return engine.execute_outage_assessment(app, consume)
     finally:
         try:
             engine.reset_settings()
