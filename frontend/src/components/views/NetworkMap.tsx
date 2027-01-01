@@ -10,6 +10,7 @@ import { LIGHT_ACROSS_COLORS, type AcrossColors } from '../../util/across/across
 import { readParam, writeParam } from '../../util/shareLink';
 import { costHeatColour, costMagnitude, mapVoltageBounds } from '../../util/map/mapHeat';
 import { clearMapBackground, outlineEquipment, outlineMapPlots, prepareHeatBackground } from '../../util/map/mapBackground';
+import CgmesDrop from '../network/CgmesDrop';
 import MapMapping from '../network/MapMapping';
 import MapEquipmentHover from '../network/MapEquipmentHover';
 import { clearRoad, drawRoad, drawnEnds, isCircuit, roadEnds, shapeEnds, type RoadEnd, type RoadTerminal } from '../../util/map/mapRoad';
@@ -50,6 +51,8 @@ interface MappingReport {
   database?: boolean;
   file: { file: string; state: 'absent' | 'read' | 'invalid'; error: string | null; lines: number; empty: number;
     applied: number; unverified: number; issues: MappingIssues };
+  /** Only for a map generated from CGMES: linked to the results by mRID. */
+  cgmes?: { objects: number; linked: number; ambiguous: number; elements_without_mrid: number } | null;
   /** Links of earlier dashboard imports in the database: no longer applied, offered in the template. */
   stored: number;
 }
@@ -708,6 +711,10 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
     if (area) zoomAt(event.clientX - area.left, event.clientY - area.top, event.shiftKey ? 1 / 2 : 2);
   };
 
+  const showGenerated=useCallback((maps:string[])=>{
+    setChosen(maps[0]);writeParam('map',maps[0]);setMapRevision(n=>n+1);
+  },[]);
+  const cgmesDrop=(large=false)=>canImportMapping&&<CgmesDrop large={large} onImported={showGenerated}/>;
   const mapFiles=<div id="map-files-panel" className="ab-map__files">
     <p>Aktiver Kartenordner: <code>{list?.folder??'wird geladen …'}</code></p>
     <MapFileSteps />
@@ -720,7 +727,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
 
   if (list && list.maps.length === 0) {
     return (
-      <div className="ab-map"><p className="across-card__hint">Noch keine Netzkarte.</p><div className="ab-chips ab-map__controls">{toolbarStart}<InfoBubble label="Netzkarte laden">{mapFiles}</InfoBubble>{toolbarEnd}</div></div>
+      <div className="ab-map">{cgmesDrop(true)||<p className="across-card__hint">Noch keine Netzkarte.</p>}<div className="ab-chips ab-map__controls">{toolbarStart}<InfoBubble label="Netzkarte laden">{mapFiles}</InfoBubble>{toolbarEnd}</div></div>
     );
   }
   const m = shownMap?.match;
@@ -744,6 +751,7 @@ export default function NetworkMap({ scenarioId, t, onPickAsset, onOpenAssetPlot
         {toolbarStart}
         <div className="ab-map__view-controls">{viewControls}</div>
         <div className="ab-map__view-menu"><InfoBubble label="Kartenansicht und Zoom" icon={<SlidersHorizontal size={16} />}><div className="ab-chips">{viewControls}</div></InfoBubble></div>
+        {cgmesDrop()}
         <InfoBubble label="Informationen zur Netzkarte" warning={!hasResults || !!m?.unmatched_layers.length || !!m?.duplicate_layers?.length}>{() => <>
           <h3>Bedienung</h3><p>Klick: Betriebsmittel auswählen. {onOpenAssetPlot?'Doppelklick: Zeitreihe öffnen.':'Doppelklick: vergrößern.'} Mausrad: Zoom. Ziehen: Karte verschieben.</p>
           {contextInfo}
@@ -832,7 +840,8 @@ function MapStatus({ match: m, hasResults, noResultsReason }: { match: MapMatch;
     ? 'Karte geladen – die SVG enthält keine zuordenbaren Objekte (UUID-Gruppen oder Ebenen unter „Elements“).'
     : m.counts.matched === 0 ? 'Karte geladen – keine PowerFactory-Zuordnung vorhanden.'
     : `Karte geladen – ${m.counts.matched.toLocaleString('de-DE')} von ${m.counts.layers.toLocaleString('de-DE')} Betriebsmitteln zugeordnet.`;
-  const source = !file ? null
+  const cgmes = report?.cgmes;
+  const source = !file || (cgmes && file.state === 'absent') ? null
     : file.state === 'absent' ? `Keine Zuordnungsdatei ${file.file} im Kartenordner (optional).`
     : file.state === 'invalid' ? `Zuordnungsdatei ${file.file} nicht verwendet: ${file.error}`
     : `Zuordnungsdatei ${file.file}: ${file.applied.toLocaleString('de-DE')} Zuordnungen übernommen${file.empty ? `, ${file.empty.toLocaleString('de-DE')} Zeilen ohne element_id` : ''}.`;
@@ -840,6 +849,8 @@ function MapStatus({ match: m, hasResults, noResultsReason }: { match: MapMatch;
     <p><strong>{headline}</strong></p>
     {m.counts.matched === 0 && m.counts.layers > 0 && <p>Zoom und Verschieben funktionieren; Betriebsmittel sind nicht auswählbar und es gibt keine Messwerte oder Ergebnisfarben.</p>}
     {source && <p>{source}</p>}
+    {cgmes && <p>Aus CGMES erzeugt: {cgmes.linked.toLocaleString('de-DE')} von {cgmes.objects.toLocaleString('de-DE')} gezeichneten Objekten über die mRID mit der Berechnung verknüpft.{cgmes.elements_without_mrid > 0 && ` ${cgmes.elements_without_mrid.toLocaleString('de-DE')} Betriebsmittel der Berechnung haben keine mRID.`}{cgmes.ambiguous > 0 && ` ${cgmes.ambiguous.toLocaleString('de-DE')} mRIDs sind mehrfach vergeben und werden nicht verwendet.`}</p>}
+    {cgmes && <p>Je Station und Spannungsebene ist eine Sammelschiene gezeichnet; sie zeigt den Knoten mit den meisten Anschlüssen. Leitungen ohne Verlauf im GL-Profil sind auf der Geokarte nur als Verbindung dargestellt.</p>}
     {report && report.stored > 0 && <p>{report.stored.toLocaleString('de-DE')} frühere Dashboard-Zuordnungen sind nicht mehr wirksam; sie stehen als Vorschlag in der CSV-Vorlage („Figma-Karte laden · Speicherort & Zuordnung“).</p>}
     {report?.database === false && <p>Die Ergebnisdatenbank ist nicht erreichbar; die Karte wird allein aus der SVG gezeichnet.</p>}
     {report && !report.verifiable && <p>Keine PowerFactory-Berechnung geöffnet: Zuordnungen lassen sich nicht gegen den Betriebsmittelkatalog prüfen und werden deshalb nicht angewendet{file?.unverified ? ` (${file.unverified.toLocaleString('de-DE')} Zeilen warten auf Prüfung)` : ''}.</p>}
@@ -855,6 +866,7 @@ function MapStatus({ match: m, hasResults, noResultsReason }: { match: MapMatch;
 
 function MapFileSteps() {
   return <>
+    <p>Am einfachsten: einen CGMES-Datensatz (XML oder ZIP) auf die Seite ziehen. Geokarte und Single Line werden erzeugt und über die mRID mit den Ergebnissen verknüpft. Alternativ eine eigene Zeichnung:</p>
     <ol><li>Netzplan in Figma als SVG mit „Include id attribute“ exportieren.</li>
       <li>Die SVG-Datei in diesen Ordner kopieren, zum Beispiel <code>nord.svg</code>. Mehrere Karten können nebeneinander liegen.</li>
       <li>„Karten neu laden“ klicken und oben die Karte auswählen. Der Server muss nicht neu gestartet werden.</li></ol>

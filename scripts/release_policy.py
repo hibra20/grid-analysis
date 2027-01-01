@@ -6,6 +6,8 @@ import re
 # Only these trees admit recursively discovered files, and only the extensions below.
 PRODUCT_TREES = {
     "backend/app": frozenset({".py", ".sql"}),
+    # The unchanged copy of the GridHorizon network generator (scripts/sync_network.py).
+    "backend/app/gridhorizon": frozenset({".py", ".json", ".geojson"}),
     # The unchanged copy of the calculation package (scripts/sync_calculation.py).
     "powerfactory/outage_assessment": frozenset({".py", ".html"}),
     "frontend/dist": frozenset(

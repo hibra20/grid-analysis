@@ -15,6 +15,12 @@ dependencies = [
     "pyarrow>=18",
     "duckdb>=1.1",
     "certifi>=2026.10.19",
+    # The network from CGMES files: app/gridhorizon, the unchanged copy of the GridHorizon generator.
+    "numpy>=2.0",
+    "openpyxl>=3.1,<3.2",
+    "defusedxml>=0.7",
+    "python-multipart>=0.0.9",
+    "tzdata",
 ]
 
 [project.optional-dependencies]
@@ -31,6 +37,7 @@ include = ["app*"]
 
 [tool.setuptools.package-data]
 "app.analysis" = ["migrations/*.sql"]
+"app.gridhorizon" = ["generator/*.json", "generator/*.geojson"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

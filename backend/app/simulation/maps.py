@@ -2,7 +2,7 @@
 
 A map is shown from its SVG alone. Its objects are assigned to PowerFactory elements only by the optional
 `<name>.mapping.csv` next to the SVG (docs/FIGMA-ZUORDNUNG.md); legacy layer names and links of earlier imports are
-template suggestions, never applied.
+template suggestions, never applied. Maps generated from CGMES (cgmes_map.py) are assigned by mRID; a CSV line still wins.
 """
 
 import csv
@@ -23,7 +23,7 @@ from app.simulation.store import database_revision
 from app.simulation.values import samples_at
 from app.simulation import columnar, values as raw_values
 
-MAX_BYTES = 20 * 1024 * 1024
+MAX_BYTES = 80 * 1024 * 1024
 # The optional assignment file next to `<name>.svg`.
 MAPPING_SUFFIX = ".mapping.csv"
 ELEMENTS_GROUP = "elements"
@@ -89,16 +89,24 @@ def mapping_file(name):
     return file if file.parent == base and file.is_file() else None
 
 
+def cgmes_file(name):
+    """The mRIDs beside a map generated from CGMES; None for every other map."""
+    from app.simulation.cgmes_map import SUFFIX
+    file = _file(name)
+    beside = file and file.with_name(file.stem + SUFFIX)
+    return beside if beside and beside.is_file() else None
+
+
 def match_revision(db, name, analysis):
     """What a match depends on: the SVG, its optional mapping CSV (added, changed or removed at any time), the
     stored links and the analysis. Checked on every request, so a new CSV needs no restart."""
     file = file_revision(name)
     if file is None:
         return None
-    csv_file = mapping_file(name)
-    if db is None:  # no results database: the drawing and the CSV alone
-        return file, csv_file and _stat(csv_file), None, None
-    return file, csv_file and _stat(csv_file), database_revision(db), across.resolve_analysis(db, analysis)
+    beside = tuple(found and _stat(found) for found in (mapping_file(name), cgmes_file(name)))
+    if db is None:  # no results database: the drawing and the files beside it alone
+        return file, beside, None, None
+    return file, beside, database_revision(db), across.resolve_analysis(db, analysis)
 
 
 def read(name):
@@ -111,16 +119,20 @@ def read(name):
     return file.read_text(encoding="utf-8")
 
 
-def scan_layers(svg):
-    """(objects, duplicated): nested UUID objects in drawing order plus the named objects of legacy maps, and the
-    UUIDs that occur more than once. A drawing without either is a valid map with no objects to assign."""
-    # Figma writes no DTD; refusing one rules out entity expansion and external entities before parsing.
+def parse(svg):
+    """The root of an SVG text. Figma writes no DTD; refusing one rules out entity expansion and external entities."""
     if re.search(r"<!(DOCTYPE|ENTITY)", svg, re.IGNORECASE):
         raise ValueError("The map declares a DOCTYPE or entities; export it from Figma again.")
     try:
-        root = ET.fromstring(svg)
+        return ET.fromstring(svg)
     except ET.ParseError as error:
         raise ValueError(f"The map is not valid SVG: {error}") from None
+
+
+def scan_layers(svg):
+    """(objects, duplicated): nested UUID objects in drawing order plus the named objects of legacy maps, and the
+    UUIDs that occur more than once. A drawing without either is a valid map with no objects to assign."""
+    root = parse(svg)
     uuids = []
     seen = set()
     duplicated = []
@@ -162,7 +174,7 @@ def element_layers(svg):
 def _elements(db, analysis):
     if db is None or analysis is None or analysis == across.UNASSIGNED:
         return []
-    return db.execute("SELECT element_id, name, class_name, grid, path, nominal_kv FROM elements "
+    return db.execute("SELECT element_id, name, class_name, grid, path, nominal_kv, mrid FROM elements "
                       "WHERE assessment_id = ?", (analysis,)).fetchall()
 
 
@@ -284,6 +296,32 @@ def _file_mapping(name, layers, targets):
     return report, applied
 
 
+def _by_mrid(name, layers, elements):
+    """Assign a map generated from CGMES by mRID: (report, {layer: element_id}); (None, {}) for every other map.
+
+    Only an mRID that exactly one element of the analysis carries assigns; nothing is guessed from names."""
+    from app.simulation import cgmes_map
+    file = cgmes_file(name)
+    if file is None:
+        return None, {}
+    drawn = {layer: ids for layer, ids in cgmes_map.read_links(file).items() if layer in layers}
+    holders = {}
+    for row in elements:
+        if row[6]:
+            holders.setdefault(cgmes_map.plain_id(row[6]), []).append(row[0])
+    found, ambiguous = {}, set()
+    for layer, ids in drawn.items():
+        for identifier in ids:
+            holding = holders.get(identifier, ())
+            if len(holding) == 1:
+                found[layer] = holding[0]
+                break
+            if holding:
+                ambiguous.add(identifier)
+    return {"objects": len(drawn), "linked": len(found), "ambiguous": len(ambiguous),
+            "elements_without_mrid": sum(not row[6] for row in elements)}, found
+
+
 def match(db, name, analysis=None, *, revision=None):
     """Which layer of the map shows which element of the analysis, and what is left over on either side (cached).
 
@@ -308,7 +346,9 @@ def _match(db, name, analysis):
     elements = _elements(db, analysis)
     by_id = {r[0]: r for r in elements}
     targets = _targets(db, analysis)
-    file_report, matched = _file_mapping(name, set(layers), targets)
+    file_report, assigned = _file_mapping(name, set(layers), targets)
+    cgmes_report, by_mrid = _by_mrid(name, set(layers), elements)
+    matched = {**by_mrid, **assigned}
     stored = 0 if db is None else db.execute("SELECT COUNT(*) FROM map_element_links WHERE map_id=?", (name,)).fetchone()[0]
     unmatched = [layer for layer in layers if layer not in matched]
     shown = set(matched.values())
@@ -334,6 +374,8 @@ def _match(db, name, analysis):
             "verifiable": targets is not None,
             "database": db is not None,
             "file": file_report,
+            # Only for a map generated from CGMES: how many drawn objects found their element by mRID.
+            "cgmes": cgmes_report,
             # Links of earlier dashboard imports: no longer applied, offered in the template.
             "stored": stored,
         },

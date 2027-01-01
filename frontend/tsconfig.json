@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.gridhorizon.json" },
     { "path": "./tsconfig.node.json" }
   ]
 }

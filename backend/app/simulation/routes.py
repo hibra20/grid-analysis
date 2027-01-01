@@ -12,7 +12,7 @@ from functools import partial
 from datetime import datetime
 from time import perf_counter
 from threading import BoundedSemaphore
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from pydantic_core import from_json
 from pydantic import BaseModel, Field, ConfigDict
@@ -731,6 +731,47 @@ def voltage_levels(analysis: str | None = Query(None, max_length=200), db=Depend
 def network_maps():
     """The network maps (SVG exported from Figma) in the folder `maps` next to the results database."""
     return {"folder": str(maps.folder()), "maps": maps.available()}
+
+
+CGMES_BYTES = 4 * 1024 ** 3
+
+
+def cgmes_access():
+    if not settings.ALLOW_DB_SWITCH:
+        raise HTTPException(403, "Der lokale Datenimport ist deaktiviert.")
+
+
+@router.post("/cgmes/network", dependencies=[Depends(cgmes_access)])
+def cgmes_network(files: list[UploadFile] = File(...)):
+    """The network of a dropped CGMES data set (XML or ZIP), for the browser to draw. Nothing is kept yet."""
+    from app.simulation import cgmes_map
+    if sum(file.size or 0 for file in files) > CGMES_BYTES:
+        raise HTTPException(413, "Die CGMES-Dateien sind zusammen größer als 4 GiB.")
+    try:
+        return JSONResponse(cgmes_map.build([(Path(file.filename or "file").name, file.file) for file in files]))
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+
+
+class CgmesDrawings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=400)
+    views: dict[str, str]
+    ids: dict[str, list[str]]
+
+
+@router.post("/cgmes/maps", dependencies=[Depends(cgmes_access)])
+def save_cgmes_maps(body: CgmesDrawings):
+    """Keep the drawings as maps of the map folder, linked to the results by mRID."""
+    from app.simulation import cgmes_map
+    try:
+        return {"maps": cgmes_map.save(body.name, body.views, body.ids)}
+    except FileExistsError as error:
+        raise HTTPException(409, str(error)) from None
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    except OSError as error:
+        raise HTTPException(409, f"Der Kartenordner ist nicht beschreibbar ({error.strerror or error}).") from None
 
 
 _map_bytes = TTLCache(max_entries=24, ttl_seconds=600, max_bytes=32 * 1024 * 1024)
